@@ -372,6 +372,13 @@ rows 102 {"COPY": 15, "FRAME": 3, "OWN": 36, "PLACE": 5, "R5": 1, "R5TAIL": 2, "
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): key_spells_indexed_singleton moves into lexscope/hier.rs with its `segs` (L12 closed) ; gather_decl_positions' `pos` is a fn-local name collection again (q7: decl_pos back to BTreeMap<String, u32>, DK1-1's note above reversed) — R-LOCAL +1
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): q7: the two `dpos=gather_decl_positions` bindings (elaborate_iface_instances, elaborate_instance) are untyped name collections again (DK1-1's note above reversed)
 # NOT-PROMISED NP19-12 (HBR's head): the unit named in these `#` lines is read by no rule (a row's unit is a comment, no column).
+# NOT-PROMISED (§5.2 Q-RTNSCOPE RS1 u9, DELTA21F F5.3 verbatim but its count, S11-J R-M32 NUM-1 ; one shape a line):
+#   NP20-6  the stores left as text (the plan's LATER and OUT stores):  `<such a store>.insert(format!("{pkg}::{name}"), v)`
+#   NP21-3  a routine map kept as text off the Elaborator:  `struct Side { rtn: BTreeMap<String, u32> }` filled from AST names —
+#           H5 reads the structs it reaches ; a fill from `rtn_obs_name(&k)` is stopped (HBR_END, a new reader).
+#   NP21E-1 as it reads after HRK:  `let ks: BTreeSet<RtnKey> = self.func_table.keys().cloned().collect();` — a fn-local or
+#           returned collection of RtnKey is listed by no home table (H7 reads String collections). Its second half (a new caller
+#           of rtn_spells / rtn_spelled_in / is_pkg_scoped / is_gen_scoped / rtn_show over it) CLOSES at HRK and leaves the line.
 file	fn	lets	bindings
 block_local/gate.rs	deny_static_init_reading_per_entry	1	hits
 block_local/hoist.rs	hoist_block_local_nets	1	pushed
@@ -877,6 +884,8 @@ reads 39 roles {"composite": 4, "whole": 35} stores {"array_param_overrides": 1,
 # §5.2 Q-DECLKEY DK1-5b round 2 (2026-11-25, the cost trip on the package path): the two `starts_with <mine>` are one `starts_with <prefix>`, in the closure `mine` the debug_assert and the retain both call (TAG / UNIT kept)
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): five segment tests re-homed with their fns: X12 dynarr.rs -> lexscope/elab.rs bare_name_of_net, X13 net_is_compiler_internal moved in, X15 bind_iface_port's two -> alias_iface_port (TAG key, UNIT DK3 kept)
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): frame_init_name_is_local_or_const's `$func$` segment test is DeclKey::has_func_segment (lexscope/key.rs, L11 closed) ; key_spells_indexed_singleton's split re-homed (lexscope/hier.rs) — TAG / UNIT kept
+# NOT-PROMISED (§5.2 Q-RTNSCOPE RS1 u9, DELTA21F F5.3 verbatim ; one shape a line):
+#   NP20-5  the routine name read back out of a scope segment:  `seg.strip_prefix("$func$") == Some(f.name.name.as_str())`
 file	fn	method	arg	count	TAG	UNIT
 block_local/gate.rs	actual_is_record_of	starts_with	'$'	1	spelling	-
 block_local/gate.rs	actual_is_record_of	strip_prefix	"$unp$"	1	spelling	-
@@ -1360,6 +1369,10 @@ lexscope/rtn.rs	with_itask_scope	with_scope	&format!("$itask${}$L", key.0)	1
 # disp_root_swap_decl_inst / disp_class_method_swap) and a RESTORE a disp_*_restore(<local>) ; the display fields
 # are read as `<recv>.lex.F` too (disp_chain / disp_root / disp_method).
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): net_name_table's display_of_key_text row re-homed (lexscope/disp.rs) ; + 4 `scope_out` fn-value rows: its Vec<Shown> leaves through api.rs, and the three by-id diagnostics (cont_var.rs, lvalue.rs, netdecl.rs) print net_key_shown's Shown
+# NOT-PROMISED (§5.2 Q-RTNSCOPE RS1 u9, DELTA21F F5.3 verbatim but its count, S11-J R-M32 NUM-1 ; one shape a line):
+#   NP21F-2 NEW  an early exit between a display-field save and its restore, the restore still in the text:
+#           `let s = self.lex.disp_chain_swap_rtn(&k); let v = self.step()?; self.lex.disp_restore_chain(s);` — no Drop guard on
+#           SavedChain / SavedRoot / SavedMethod, no pairing check in HOUT ; T's state for every save entry.
 file	fn	what	arg	sink	count
 api.rs	elaborate_located_params	LIT:InstanceInfo	path=scope_out(r.path)	CLOSURE>ARG:std::mem::take(&mut el.instances_info).into_iter().map	1
 api.rs	elaborate_located_params	LIT:ProcIdent	scope=scope_out(r.scope)	CLOSURE>ARG:std::mem::take(&mut el.ca_idents).into_iter().map	1
@@ -1983,8 +1996,10 @@ lexscope/tests.rs	DeclKey	ctor	1
 lexscope/walk.rs	AtKey	ctor	3
 lexscope/walk.rs	AtKey	write	5
 lexscope/walk.rs	DeclKey	ctor	3
+lexscope/elab.rs	RtnKey	ctor	1
+lexscope/rtn.rs	RtnKey	ctor	4
 == HKC_COUNTS
-ctor[AtKey=8 DeclKey=4 NewKey=2] value[AtKey=0 DeclKey=0 NewKey=0] alias[AtKey=0 DeclKey=0 NewKey=0] write[AtKey=5 DeclKey=0 NewKey=0]
+ctor[AtKey=8 DeclKey=4 NewKey=2 RtnKey=5] value[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] alias[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] write[AtKey=5 DeclKey=0 NewKey=0 RtnKey=0]
 == HSHOW
 # HSHOW (§5.2 Q-DECLKEY DK4 (2026-11-27), DELTA19 H4 (4), DELTA14 DK4 ; engine test hshow_the_display_sites_are_pinned): every call of
 # key_show (a NewKey's display text) and Scopes::show_miss (a name's display text in the current scope) outside lexscope, by (file, fn,
@@ -2106,3 +2121,472 @@ lexscope/mod.rs	zn:ShownCtx	PartialEq,Eq,PartialOrd,Ord,core::hash::Hash,core::f
 lexscope/mod.rs	zn:RtnKey	Copy,Default,core::fmt::Display,core::fmt::Debug,core::ops::Deref<Target=str>,core::borrow::Borrow<str>,core::borrow::Borrow<String>,AsRef<str>,From<String>,Into<String>,PartialEq<str>,PartialEq<String>,From<&'staticstr>,PartialEq<&'staticstr>,AsRef<String>,core::str::FromStr
 == HKT_COUNTS
 types=5 impls=1 zn=17
+== HRK
+# HRK (§5.2 Q-RTNSCOPE RS1 u9, RS-13 ; PLAN20:273, DELTA20B:368-369, DELTA21F F2.2 R-C, DELTA21G G1.6): every call OUTSIDE
+# lexscope of a routine-key entry at an expression position syn parses, relative to X1-X3 and outside SITE_CUT (cfg(test)
+# items), a pattern's own paths (C9, T30) and literal contents (C10), in the spellings FORM_MATRIX lists (a regression pin: a
+# spelling it does not list is not promised) — THE PROMISE below (S11-I, judge u9b N5 ; S11-J, judge u9c N-3) — the births,
+# compares, cuts, leaves and scope entries of RtnKey and the spelling index — by (file, fn, entry, count). The entry set is DERIVED (hrk_entries_of, printed as dump HRK_ENTRIES): every `pub` /
+# `pub(crate)` fn of lexscope/rtn.rs, and every one of another lexscope file whose signature names `RtnKey` ; an associated
+# fn with no receiver is `Type::fn` ; plus the outside fn HRK_NAMED names, with_default_arg_scope (the text head, DELTA20B:214).
+# A call (hrk_census_of, S11-H): a filter over the events of SiteV, the one reader of u9's engines (syn's own traversal) — a simple
+# entry by a method of that name or a call / value whose spelling resolves (SiteNames) to a path ending in it ; a `Type::fn` entry
+# by the resolved path's last two segments ; fn = the innermost fn's hf_fns name, else `const <NAME>` / `static <NAME>`.
+# THE PROMISE (§5.2 Q-RTNSCOPE RS1 u9 S11-H, R-M29 B2): every expression position syn parses is read, relative to X1-X3 and
+# outside SITE_CUT (cfg(test) items), a pattern's own paths (C9, T30) and literal contents (C10) ; spellings as FORM_MATRIX
+# lists them (a regression pin: completeness is not claimed). X1 syn parses every loaded file as rustc does ; X2 syn's
+# generated traversal visits every child node ; X3 source reaches the crate only as files under src (derive expansions are
+# generated code: 0 on the watched enums). The forms: FORM_MATRIX ; the positions: SITE-ALL ; the unread: SITE_MAC, SITE_CUT,
+# SITE_OPAQUE ; the in / out rule R-IO's tool: W/scopebind/plan21/tools21j/forms21j.py (md5 2c03b3f9, output md5 a6673583).
+# A row of HK or HBR for the same call is not removed from HRK (PLAN20:273).
+# NOT-PROMISED (§5.2 Q-RTNSCOPE RS1 u9, DELTA21F F5.3 verbatim ; one shape a line):
+#   NP20-1  a text round trip made on purpose:  `let k2 = lexscope::rtn_key_unwalked(&scope_out(lexscope::rtn_show(&k)));`
+#   NP20-2  an unwalked birth, or a spelling compare, where the scope walk was wanted — the key does not record its birth form
+#           (judge_e N4 joins here):  `self.func_table.get(&lexscope::rtn_key_unwalked(name))` for
+#           `self.func_table.get(&self.resolve_rtn_key(name))` ; `lexscope::rtn_spells(&k, name)` likewise. HRK shows the new row.
+#   NP20-3  a key used against another instance's tables, for the stores taken and restored per instance:
+#           `saved_of_other_instance.func_table.get(&k)`
+#   NP20-4  a function's key probed in the task table, and the reverse:  `self.task_table.get(&func_key)`
+#   NP20-7  two answerers of one fact, a new reader picks either:  `self.rtn_key_pkg(&k)` beside `self.rtn_pkg.get(&k)`
+#   NP20-9  an escaped identifier holding `::` or `$` as a routine or package name:  `function int \a::b ();` — the cut entries
+#           answer by text.
+#   NP20-10 `g$f` declared beside a generate block `g` declaring `f`: one key text, two declarations.
+#   NP20-11 an imported name holding `::`: rtn_scoped_pkg's split and rtn_pkg's answer differ.
+#   NP20-12 the shown text compared or cut by hand:  `scope_out(lexscope::rtn_show(&k)) == name`
+#   NP20-13 a carrier kept as text on purpose, a leave on one side and b5 on the other:
+#           `let t: String = lexscope::rtn_obs_name(&k); … lexscope::rtn_key_unwalked(&t)`
+#   NP21-1  NP20-1 across a fn:  `fn h(s: &str) -> RtnKey { lexscope::rtn_key_unwalked(s) }` fed
+#           `&scope_out(lexscope::rtn_show(&k))` by its caller (TW21-6's gadget check is intra-fn).
+#   NP21-2  `unsafe { std::mem::transmute::<RtnKey, String>(k) }` outside lexscope — RECOMMEND listed as STOPPED, not as
+#           not-promised: `unsafe_code = "forbid"` is the workspace's (CONTRIBUTING.md:126-127).
+#   NP21-4  a cut entry's logic changed inside lexscope/rtn.rs under the same signature:  `k.0.contains(':')` — SURF_BODY's hash
+#           and the cells are the stop.
+#   NP21E-2 a third text arm on a stored enum:  `pub(crate) enum InlineEntry { Text(String), Key(RtnKey), Other(String) }` —
+#           HRK's TWO-FORM table reads producers per form ; whether it reads an enum's arms is u9's to print (F7.3).
+#   NP21F-1 NEW  who holds a RtnKey in a signature or a local is pinned by no table (HOLDER_TYPES names no RtnKey ; the ledger's
+#           CARRIER records are the census of the row, not a test):  `fn helper(&self, k: &RtnKey) -> RtnKey { k.clone() }`
+#   NP21F-3 NEW  a wrapper written OUTSIDE lexscope around a listed entry:  `fn enter_f<R>(&mut self, k: &RtnKey, f: impl
+#           FnOnce(&mut Self) -> R) -> R { self.with_func_scope(k, f) }` — its one call is HK's and HRK's NEW ROW ; its callers
+#           are seen by no table (T's form: HK's KIND `BY-CALLER`).
+#   NP21F-4 NEW  HWRAP's and HRK's walker: a call written inside another macro's body is not read (HXF's head: the comment of
+#           hxf_the_found_set_fills_are_pinned, "a macro body"). S11-H: a macro's ARGUMENTS are read at any depth ; what
+#           stays unread is SITE_MAC's rows (a `macro_rules!` body, a macro whose tokens are no expression list).
+# NOT-PROMISED (§5.2 Q-RTNSCOPE RS1 u9 S11-H, I-TABLE / DELTA21J J2.3 ; S11-J, R-M32 NUM-1: a line carries a count only where the
+# count is its reason or its pin ; these hold for HRK, HTWO and HWRAP alike):
+#   T30  a pattern's own path (Pat::Path ; a tuple / struct pattern's path) — grammar, a destructuring is no producer (the watched
+#        arms' patterns in lib.rs ; a matches! pattern).
+#   T31  a macro's own body, a `macro_rules!` definition (zn's) — counted, not read: SITE_MAC's `def` row.
+#   T32  a call through a stored fn pointer, a closure binding, a type parameter or a trait object, AFTER the name — needs a type syn
+#        does not have: a parenthesised callee `(..)(..)` (da/mod.rs:622 `(ctx.out_writes)(cn, args, name)`) ; a binding called by its
+#        name (lexscope/elab.rs:28 `f(self)`, a parameter bounded by FnOnce ; da/reads.rs:406 `sub(lhs)`, a `let` closure, :401).
+#        Where an entry is written as a value it IS read (K4: the name as a value ; forms21j S13: frames_classify.rs:935 :1066).
+#   T33  `#[cfg(test)]` items (has_cfg_test's substring rule) — SITE_CUT pins the 8 ; a doc test
+#        is a doc comment's text, a literal's contents (C10).
+#   C10  a literal's contents — a format capture `{name}` of a fn is COMPILER E0277 (T37, S11-H's probe) ; a Lit::Verbatim's
+#        contents likewise ; File.shebang is a String in syn's File (syn 2.0.119 src/file.rs:82), no expression.
+#   J1.5 (c) a parent module's private `use .. as Z` or alias used from a descendant module's file (`super::Z::Arm`, `use super::*`) —
+#        SiteNames' crate-wide set holds only items with a visibility ; not counted (needs the module tree).
+#   J1.5 (e) a +1 and a -1 inside ONE (file, fn, entry) row leave its count equal (HRK's rows that hold more than one site).
+#   J1.5 (f) a watched item spelled through an alias inside unread tokens (SITE_MAC's zn rows ; SITE_OPAQUE's `attr` rows).
+#   NP21I-1 a new home engine — a new fn of crates/elaborate/tests/*.rs that reads src — is a reviewed act: a row's builder writes it
+#        and a judge reads it ; the row promises that ITS engines (FORM_ENGINES: HRK1 HRKQ HTWO HEAD HWRAP) hold no traversal of
+#        their own and are tested cell by cell, and that the reader they share equals syn's on every src file (SITE-ALL). A later
+#        engine written beside SiteV instead of over it passes every home test.
+# NP21E-2, as u9 prints it (F7.3): HTWO reads an enum's arms from its definition (htwo_fixture: a third arm's producer is a NEW ROW) ; NP21-2 is STOPPED, not not-promised (`unsafe_code = "forbid"`).
+file	fn	entry	count
+const_level_header.rs	task_enable_blocker	resolve_rtn_key	1
+expr_ctx.rs	ast_expr_self_width	get_unwalked	1
+frames_body.rs	lower_frame_body_inner_lower_frame_func_body	rtn_show	1
+frames_body.rs	lower_frame_body_inner_lower_frame_func_body	with_func_scope	1
+frames_body.rs	lower_frame_body_inner_lower_frame_task_body	with_func_scope	1
+frames_body.rs	lower_frame_func_body	disp_enter_frame_root	1
+frames_body.rs	lower_frame_task_body	disp_enter_frame_root	1
+frames_body.rs	note_subroutine_route	rtn_obs_name	1
+frames_body.rs	seed_subroutine_routes	rtn_obs_name	2
+frames_call/emit.rs	emit_frame_call	rtn_key_unwalked	1
+frames_call/emit.rs	emit_frame_dyn_formal_markers	rtn_key_unwalked	1
+frames_call/emit.rs	emit_frame_func_out_call	with_default_arg_scope	1
+frames_call/emit.rs	emit_frame_task_call	with_default_arg_scope	1
+frames_classify.rs	build_frame_set	RtnSpelledMap::new	1
+frames_classify.rs	build_frame_set	put_key	1
+frames_classify.rs	build_frame_set	rtn_key_unwalked_owned	1
+frames_classify.rs	build_task_frame_set	rtn_key_unwalked_owned	1
+frames_classify.rs	build_task_frame_set	rtn_spelled_in	1
+frames_classify.rs	resolve_frame_task_rejects	rtn_show	2
+frames_classify_write.rs	refuse_body_write_call	is_pkg_scoped	1
+frames_classify_write.rs	refuse_body_write_call	rtn_show	1
+frames_reserve.rs	reserve_frame_func	disp_frame_path_of	1
+frames_reserve.rs	reserve_frame_func	is_gen_scoped	1
+frames_reserve.rs	reserve_frame_func	is_pkg_scoped	1
+frames_reserve.rs	reserve_frame_func	new_key_of_rtn	1
+frames_reserve.rs	reserve_frame_func	with_func_scope	1
+frames_reserve.rs	reserve_frame_task	disp_frame_path_of	1
+frames_reserve.rs	reserve_frame_task	is_gen_scoped	1
+frames_reserve.rs	reserve_frame_task	is_pkg_scoped	1
+frames_reserve.rs	reserve_frame_task	new_key_of_rtn	1
+frames_reserve.rs	reserve_frame_task	with_func_scope	1
+generate.rs	register_gen_func	cur_gen_rtn_key	1
+generate.rs	register_gen_func	rtn_key_bound	1
+generate.rs	register_gen_task	cur_gen_rtn_key	1
+generate.rs	register_gen_task	rtn_key_bound	1
+hoist/mod.rs	dyn_formal_call_target	resolve_rtn_key	1
+hoist/mod.rs	inout_call_target	resolve_rtn_key	1
+iface_inst.rs	elaborate_iface_instances	rtn_key_bound	1
+iface_rtn_scope.rs	static_scoped_keys	is_pkg_scoped	2
+inline_fn.rs	inline_function	resolve_rtn_key	1
+inline_fn.rs	inline_function	rtn_show	1
+inline_fn.rs	inline_pkg_function	rtn_key_scoped	1
+inline_fn.rs	inline_resolved_func_in_pkg	with_default_arg_scope	1
+inline_task.rs	inline_static_task	disp_chain_swap_rtn	1
+inline_task.rs	inline_static_task	rtn_show	8
+inline_task.rs	inline_static_task	taskarg_net_name	1
+inline_task.rs	inline_static_task	with_itask_scope	1
+inline_task.rs	inline_task	resolve_rtn_key	1
+inline_task.rs	inline_task	rtn_show	3
+lib.rs	matches_key	rtn_spells	1
+lib.rs	matches_spelling	rtn_spells	1
+lib.rs	matches_spelling#2	rtn_spells	1
+lib.rs	shown	rtn_show	1
+package.rs	apply_import_routines	rtn_key_bound	3
+package.rs	inject_pkg_callees	rtn_key_scoped	1
+package.rs	lookup_func	resolve_rtn_key	1
+package.rs	lookup_task	resolve_rtn_key	1
+package.rs	rtn_key_pkg	rtn_scoped_pkg	1
+pkg_body_scope.rs	imported_routine_bodies	is_pkg_scoped	1
+pkg_body_scope.rs	with_default_arg_scope	rtn_key_unwalked	1
+pkg_body_scope.rs	with_rtn_default_scope	rtn_bare_name	1
+pkg_scoped_frames.rs	scoped_reachable_callees	rtn_key_scoped	1
+proc_builder.rs	stmt_disables_name	rtn_spells	1
+rtn_decl.rs	register_declared_routine	rtn_key_bound	2
+== HRK_COUNTS
+entries=25 sites=79
+== HRK_UNWALKED
+# HRK_UNWALKED (§5.2 Q-RTNSCOPE RS1 u9): the sites per unwalked entry (a spelling taken as a routine key without the scope
+# walk: b5 rtn_key_unwalked / rtn_key_unwalked_owned, the text head with_default_arg_scope, the index's get_unwalked) — may
+# only fall (ROSE fails ; a fall is set in the same commit).
+entry	count
+rtn_key_unwalked	3
+rtn_key_unwalked_owned	2
+with_default_arg_scope	3
+get_unwalked	1
+== HTWO
+# HTWO (§5.2 Q-RTNSCOPE RS1 u9, RS-13 ; DELTA20B K2.3 T1-T12, :369): the two-form holders at the row's end and the producers
+# of each form, by (holder, form, file, fn, count) ; a new producer of a form, or a new form (an arm added to the enum's
+# definition), fails NEW ROW. T1 inline_stack's InlineEntry {Text, Key} and T5 disable_stack's DisableLabel {Text, Key} by
+# the arms of their definition (lib.rs) ; T2 the default-argument scope by its heads (with_default_arg_scope, the text
+# head, b5 inside ; with_default_arg_scope_keyed). T3 T4 T6-T12: no row — each holds one form by its type at the row's end,
+# or is a message name (DELTA20B K2.3 gives each its reading ; T12's holder at the row's end is RtnSpelledMap, DELTA21G G1.2).
+# A producer of an arm (htwo_census_of, S11-H): a call, a value or a struct literal at a site SiteV reads whose spelling resolves
+# (SiteNames) to a path ending in `Enum::Arm`, Arm an arm of the enum's definition (the one definition scan, htwo_arms) ; a head's
+# producer (head_census_of): a call or a value of the head ; fn = the innermost fn's hf_fns name, else `const <NAME>` / `static <NAME>`.
+# THE PROMISE (§5.2 Q-RTNSCOPE RS1 u9 S11-H, R-M29 B2): every expression position syn parses is read, relative to X1-X3 and
+# outside SITE_CUT (cfg(test) items), a pattern's own paths (C9, T30) and literal contents (C10) ; spellings as FORM_MATRIX
+# lists them (a regression pin: completeness is not claimed). X1 syn parses every loaded file as rustc does ; X2 syn's
+# generated traversal visits every child node ; X3 source reaches the crate only as files under src (derive expansions are
+# generated code: 0 on the watched enums). The forms: FORM_MATRIX ; the positions: SITE-ALL ; the unread: SITE_MAC, SITE_CUT,
+# SITE_OPAQUE ; the in / out rule R-IO's tool: W/scopebind/plan21/tools21j/forms21j.py (md5 2c03b3f9, output md5 a6673583).
+# NOT-PROMISED: HRK's head's S11-H group (T30 T31 T32 T33 C10 J1.5 (c) (e) (f) NP21I-1).
+holder	form	file	fn	count
+T1	InlineEntry::Key	inline_task.rs	inline_static_task	1
+T1	InlineEntry::Text	inline_fn.rs	inline_resolved_func_in_pkg	1
+T2	with_default_arg_scope	frames_call/emit.rs	emit_frame_func_out_call	1
+T2	with_default_arg_scope	frames_call/emit.rs	emit_frame_task_call	1
+T2	with_default_arg_scope	inline_fn.rs	inline_resolved_func_in_pkg	1
+T2	with_default_arg_scope_keyed	frames_call/emit.rs	emit_frame_call	1
+T2	with_default_arg_scope_keyed	inline_task.rs	inline_static_task	1
+T5	DisableLabel::Key	frames_body.rs	lower_frame_body_stmt	1
+T5	DisableLabel::Text	stmt_main.rs	lower_stmt_inner	1
+== HTWO_COUNTS
+holders=3 forms=6 producers=9
+== HWRAP
+# HWRAP (§5.2 Q-RTNSCOPE RS1 u9, RS-13 ; DELTA21F F2.2 R-B, DELTA21G G3): a `pub` / `pub(crate)` fn of a lexscope file that
+# calls — at a site SiteV reads (S11-H: hwrap_census_of, a filter over SiteV's events of load_src's lexscope files, tests.rs out ;
+# a nested fn's call is its outermost crate-visible fn's, by that fn's bare ident) — a callee whose OUTSIDE callers a table pins (groups: HK HOUT HC_ARGS LEX WALK HBR HSHOW HCALL
+# HC_CARRY HXF HKI HSTAY HC_SCOPEQ, each read from the list its table reads), the fn's own name not a name of that group:
+# (group, file, fn, callee, count, WHY). WHY: `PINNED-BY:<TABLE>` (checked: the fn's name is a watched name of TABLE, HRK's
+# derived entries included), `NP:<id>`, or `BASE` (the row exists at 27582f49: the rows DELTA21G G3 lists, written once here).
+# THE PROMISE (§5.2 Q-RTNSCOPE RS1 u9 S11-H, R-M29 B2): every expression position syn parses is read, relative to X1-X3 and
+# outside SITE_CUT (cfg(test) items), a pattern's own paths (C9, T30) and literal contents (C10) ; spellings as FORM_MATRIX
+# lists them (a regression pin: completeness is not claimed). X1 syn parses every loaded file as rustc does ; X2 syn's
+# generated traversal visits every child node ; X3 source reaches the crate only as files under src (derive expansions are
+# generated code: 0 on the watched enums). The forms: FORM_MATRIX ; the positions: SITE-ALL ; the unread: SITE_MAC, SITE_CUT,
+# SITE_OPAQUE ; the in / out rule R-IO's tool: W/scopebind/plan21/tools21j/forms21j.py (md5 2c03b3f9, output md5 a6673583).
+# NOT-PROMISED: HRK's head's S11-H group (T30 T31 T32 T33 C10 J1.5 (c) (e) (f) NP21I-1), and the lines below.
+# NOT-PROMISED (§5.2 Q-RTNSCOPE RS1 u9, DELTA21F F5.3 verbatim ; one shape a line):
+#   NP21F-3 NEW  a wrapper written OUTSIDE lexscope around a listed entry:  `fn enter_f<R>(&mut self, k: &RtnKey, f: impl
+#           FnOnce(&mut Self) -> R) -> R { self.with_func_scope(k, f) }` — its one call is HK's and HRK's NEW ROW ; its callers
+#           are seen by no table (T's form: HK's KIND `BY-CALLER`).
+#   NP21F-4 NEW  HWRAP's and HRK's walker: a call written inside another macro's body is not read (HXF's head: the comment of
+#           hxf_the_found_set_fills_are_pinned, "a macro body"). S11-H: a macro's ARGUMENTS are read at any depth ; what
+#           stays unread is SITE_MAC's rows (a `macro_rules!` body, a macro whose tokens are no expression list).
+# NOT-PROMISED (§5.2 Q-RTNSCOPE RS1 u9 S11-I, judge u9b N3):
+#   HWRAP-TI  a call written in a trait impl's method body in lexscope, or in a trait's default body: HWRAP keys an event by the
+#           outermost fn on its stack whose own `vis` is crate-visible (scope_home.rs:10426 `crate_visible(&f.vis)` — a trait impl's
+#           method has none ; :10436 a trait default body enters with `false` ; :10936-10938 an event with no such fn is dropped).
+#           On the tree: the trait-impl bodies are HT-SURF SURF_BODY's rows whose fn is `<Trait> for <Type>::<fn>` (lexscope/mod.rs
+#           :169-251 ; lexscope/key.rs :81) ; lexscope/mod.rs:166 `fn plain`, a trait's fn, has no body. What stops an
+#           edit there is HT-SURF BODY-ALL, not HWRAP: every fn body of lexscope's file set by sha256 (scope_surface.rs:36-38 ;
+#           bodies_check :4347-4348 ; a new body :4410, a changed body :4413).
+group	file	fn	callee	count	WHY
+HCALL	lexscope/walk.rs	walk_from_net_or_refused_clk	hit_clk_refused	1	BASE
+HC_ARGS	lexscope/elab.rs	flush_block_local_inits	scope_swap_text	1	BASE
+HC_ARGS	lexscope/mod.rs	scope_swap_empty	scope_swap_text	1	PINNED-BY:LEX
+HC_ARGS	lexscope/mod.rs	swap_to_mark	scope_swap	1	PINNED-BY:LEX
+HC_ARGS	lexscope/rtn.rs	with_func_scope	with_scope	1	PINNED-BY:HK
+HC_ARGS	lexscope/rtn.rs	with_itask_scope	with_scope	1	PINNED-BY:HK
+HC_SCOPEQ	lexscope/hier.rs	hier_resolve	scope_is_pkg	1	PINNED-BY:HC_ARGS
+HOUT	lexscope/disp.rs	net_name_table	display_of_key_text	1	NP:NP19-6
+HOUT	lexscope/mod.rs	scope_child	child_prefix	1	PINNED-BY:HC_ARGS
+LEX	lexscope/elab.rs	flush_block_local_inits	scope_restore	1	BASE
+LEX	lexscope/elab.rs	flush_block_local_inits	scope_swap_text	1	BASE
+LEX	lexscope/elab.rs	report_at	scope_restore	1	PINNED-BY:HC_ARGS
+LEX	lexscope/elab.rs	report_at	scope_swap	1	PINNED-BY:HC_ARGS
+LEX	lexscope/elab.rs	with_scope	scope_enter	1	PINNED-BY:HK
+LEX	lexscope/elab.rs	with_scope	scope_restore	1	PINNED-BY:HK
+WALK	lexscope/elab.rs	walk_hits_decl_pos	walk_key_net	1	BASE
+WALK	lexscope/rtn.rs	resolve_rtn_key	walk_rtn_scopes	1	PINNED-BY:HRK
+== HWRAP_COUNTS
+groups=13 rows=17 calls=17
+== SITE_FIXTURE_VARIANTS
+# SITE_FIXTURE_VARIANTS (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21J J1.3): the syn version Cargo.lock holds and the Expr variants of
+# SITE-ALL's fixture's RefV trace — a HAND list, called one: a syn update or a fixture edit fails here, and the step is to re-run
+# G1 G2 G3 (DELTA21J J1.0, J2.4's awk) on the new gen/visit.rs before setting the line. Absent from syn 2.0.119's Expr: Group, Infer,
+# Repeat, TryBlock, Yield (S11-I: Repeat was missing from this list) ; Verbatim is the fixture's stray `;` (premise21j N-10: the parser does make it from source, with empty tokens).
+syn=2.0.119 variants=Array,Assign,Async,Await,Binary,Block,Break,Call,Cast,Closure,Const,Continue,Field,ForLoop,If,Index,Let,Lit,Loop,Macro,Match,MethodCall,Paren,Path,Range,RawAddr,Reference,Return,Struct,Try,Tuple,Unary,Unsafe,Verbatim,While
+== SITE_MAC
+# SITE_MAC (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21J J1.1 C4 C5, J1.3 C): every macro call SiteV does not read as expressions, by
+# (kind, macro, file, detail, n) — `unread` a macro whose tokens are no expression list (site_mac's step 4: its first expression,
+# if one parses, is read ; the rest is not), n its calls ; `def` a `macro_rules!` body, n its LEAF tokens (proc_macro2 Ident /
+# Punct / Literal ; a group's delimiters are not counted) ; `split` SITE-ALL C: a read macro whose
+# expressions (site_mac) are not its top-level token segments split at `,` and `;`, detail `<expressions>/<segments>`, n its calls
+# (bound/mod.rs: `size_of::<Bound<A, B>>()`, a generic's comma ; J1.5 (b): a drop inside these calls is hidden by their pin). A new row
+# fails NEW ROW: read its tokens before setting it. `matches!` is read by matches_parts: its scrutinee and its guard ; its PATTERN is not
+# read (S11-I, judge u9b N4) — a pattern's own path is T30, and an expression inside a matches! pattern (a range end) is not read
+# either, where syn's traversal reaches it in a `match` arm.
+# What C cannot see (J1.5 (a), premise21j M-d): a parse with the right count and the wrong content — FORM_MATRIX M2 and M3n carry it.
+# (These rows bound THE PROMISE of u9's engines, HRK's head: what is outside it is listed here by name and count.)
+kind	macro	file	detail	n
+def	macro_rules	lexscope/mod.rs	leaves	85
+split	assert	bound/mod.rs	1/3	6
+unread	zn	lexscope/mod.rs	calls	17
+== SITE_CUT
+# SITE_CUT (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21J J1.1 C3 C12): every item SiteV (and RefV) does not enter, by (file, kind, name,
+# attribute, n) — site_cut = has_cfg_test, the cut of load_src and hf_fns. The `mod x;` declarations are also load_src's file
+# cut (C12). A new cut, or one whose attribute is not `cfg(test)`, fails NEW ROW.
+# (These rows bound THE PROMISE of u9's engines, HRK's head: what is outside it is listed here by name and count.)
+file	kind	name	attribute	n
+const_eval.rs	mod	value_rules_call_site_tests	cfg(test)	1
+edge_gate.rs	mod	tests	cfg(test)	1
+lexscope/mod.rs	mod	tests	cfg(test)	1
+lib.rs	mod	tests	cfg(test)	1
+literal.rs	mod	shape_tests	cfg(test)	1
+sys_special.rs	mod	tests	cfg(test)	1
+value/arms.rs	mod	tests	cfg(test)	1
+wext.rs	mod	tests	cfg(test)	1
+== SITE_OPAQUE
+# SITE_OPAQUE (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21J J1.1 C6 OPQ): the token streams syn's traversal holds unparsed outside
+# macros (G3: an attribute's list arguments, a Verbatim node), by (kind, name, n) — `attr` an attribute's list by its name ;
+# `verbatim -` the non-empty Verbatim nodes ; `opq` OPQ: the identifiers of EVERY unread token stream (these, SITE_MAC's unread
+# and `macro_rules` tokens) that are a target name of u9's engines (opq_names: HRK's derived entries and HRK_NAMED, HTWO_HEADS,
+# HTWO_ENUMS, hwrap_groups ; a pair target by its type), n their number ; a hit names a site no engine reads (SITE_OPQ_HITS, dumped).
+# opq_nested_group_fixture: a target name inside a NESTED group of an unread macro's tokens is one hit, its `_zz` twin none
+# (S11-I, judge u9b N2: token_idents' Group arm is what reaches it).
+# (These rows bound THE PROMISE of u9's engines, HRK's head: what is outside it is listed here by name and count.)
+kind	name	n
+attr	allow	22
+attr	derive	122
+attr	inline	34
+attr	repr	1
+attr	serde	3
+opq	target names in unread tokens	0
+verbatim	-	0
+== FORM_MATRIX
+# FORM_MATRIX (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21I I2.5, DELTA21J J1.4 C8 C14): every (form, engine) pair of FORMS x
+# FORM_ENGINES, by (form, engine, verdict) — READ: the form's template with the engine's one target (HRK1 rtn_show, HRKQ
+# RtnSpelledMap::new, HTWO InlineEntry::Text, HEAD with_default_arg_scope, HWRAP with_scope in group HK) gives exactly one row,
+# count 1, the expected fn, and its negative twin (the same template, `<target>_zz`) none ; `n/a: <reason>` is admit()'s, the
+# one rule of which pairs are cells. An n/a reason is a compiler fact — the error rustc prints for the form written on the
+# engine's REAL target at its real path, by the compile probes the reason names (S11-I B1: W/scopebind/plan21/s11/s11i/na/
+# SUMMARY.txt) — or a measurement the test makes on every run (`measured:` ; K3 for a pair target, P3 / P4 for HWRAP). The
+# k1 templates write HEAD's and HWRAP's targets as fns of crate::lexscope, or (K3 S1 S9 S11 P4) as associated fns of a type
+# `Host` ; the probes write them as the Elaborator methods they are.
+# The forms are a REGRESSION PIN of the spellings and positions listed, not a claim that the
+# list is complete (THE PROMISE, HRK's head). An admitted cell that is not READ fails whatever this table says.
+form	engine	verdict
+K1	HRK1	READ
+K1	HRKQ	READ
+K1	HTWO	READ
+K1	HEAD	READ
+K1	HWRAP	READ
+K2	HRK1	READ
+K2	HRKQ	n/a: rustc E0599 "no method named `new` found for reference `&RtnSpelledMap<u8>` in the current scope" (probe K2-k2-HRKQ)
+K2	HTWO	n/a: rustc E0599 "no method named `Text` found for reference `&InlineEntry` in the current scope" (probe K2-k3-HTWO)
+K2	HEAD	READ
+K2	HWRAP	READ
+K3	HRK1	READ
+K3	HRKQ	n/a: measured: for a pair target `T::f(x)` is K1's template text (`Type::item(x)`), the K1 cell (form_matrix checks it)
+K3	HTWO	n/a: measured: for a pair target `T::f(x)` is K1's template text (`Type::item(x)`), the K1 cell (form_matrix checks it)
+K3	HEAD	READ
+K3	HWRAP	READ
+K4	HRK1	READ
+K4	HRKQ	READ
+K4	HTWO	READ
+K4	HEAD	READ
+K4	HWRAP	READ
+K5	HRK1	n/a: rustc E0574 "expected struct, variant or union type, found function `crate::lexscope::rtn_show`" (probe K5-k1-HRK1)
+K5	HRKQ	n/a: rustc E0223 "ambiguous associated type" (probes K5-k1-HEAD, K5-k1-HWRAP, K5-k2-HRKQ)
+K5	HTWO	READ
+K5	HEAD	n/a: rustc E0223 "ambiguous associated type" (probes K5-k1-HEAD, K5-k1-HWRAP, K5-k2-HRKQ)
+K5	HWRAP	n/a: rustc E0223 "ambiguous associated type" (probes K5-k1-HEAD, K5-k1-HWRAP, K5-k2-HRKQ)
+S1	HRK1	READ
+S1	HRKQ	READ
+S1	HTWO	READ
+S1	HEAD	READ
+S1	HWRAP	READ
+S2	HRK1	READ
+S2	HRKQ	n/a: rustc E0432 "unresolved import `crate::lexscope::RtnSpelledMap`": `RtnSpelledMap` is a struct, not a module (probes S2-k2-HRKQ, S3-k2-HRKQ, S4-k2-HRKQ, S13-k2-HRKQ)
+S2	HTWO	READ
+S2	HEAD	READ
+S2	HWRAP	READ
+S3	HRK1	READ
+S3	HRKQ	n/a: rustc E0432 "unresolved import `crate::lexscope::RtnSpelledMap`": `RtnSpelledMap` is a struct, not a module (probes S2-k2-HRKQ, S3-k2-HRKQ, S4-k2-HRKQ, S13-k2-HRKQ)
+S3	HTWO	READ
+S3	HEAD	READ
+S3	HWRAP	READ
+S4	HRK1	READ
+S4	HRKQ	n/a: rustc E0432 "unresolved import `crate::lexscope::RtnSpelledMap`": `RtnSpelledMap` is a struct, not a module (probes S2-k2-HRKQ, S3-k2-HRKQ, S4-k2-HRKQ, S13-k2-HRKQ)
+S4	HTWO	READ
+S4	HEAD	READ
+S4	HWRAP	READ
+S5	HRK1	READ
+S5	HRKQ	READ
+S5	HTWO	READ
+S5	HEAD	READ
+S5	HWRAP	READ
+S6	HRK1	READ
+S6	HRKQ	READ
+S6	HTWO	READ
+S6	HEAD	READ
+S6	HWRAP	READ
+S7	HRK1	READ
+S7	HRKQ	READ
+S7	HTWO	READ
+S7	HEAD	READ
+S7	HWRAP	READ
+S8	HRK1	READ
+S8	HRKQ	READ
+S8	HTWO	READ
+S8	HEAD	READ
+S8	HWRAP	READ
+S9	HRK1	n/a: rustc E0573 "expected type, found function `crate::lexscope::rtn_show`", and of its module "expected type, found module `crate::lexscope`" (probes S9fn-k1-HRK1, S9-k1-HRK1)
+S9	HRKQ	READ
+S9	HTWO	READ
+S9	HEAD	READ
+S9	HWRAP	READ
+S10	HRK1	READ
+S10	HRKQ	READ
+S10	HTWO	READ
+S10	HEAD	READ
+S10	HWRAP	READ
+S11	HRK1	READ
+S11	HRKQ	READ
+S11	HTWO	READ
+S11	HEAD	READ
+S11	HWRAP	READ
+S12	HRK1	n/a: rustc E0107 "function takes 0 generic arguments but 1 generic argument was supplied" (probe S12-k1-HRK1)
+S12	HRKQ	READ
+S12	HTWO	n/a: rustc E0107 "enum takes 0 generic arguments but 1 generic argument was supplied" (probe S12-k3-HTWO)
+S12	HEAD	READ
+S12	HWRAP	READ
+S13	HRK1	READ
+S13	HRKQ	n/a: rustc E0432 "unresolved import `crate::lexscope::RtnSpelledMap`": `RtnSpelledMap` is a struct, not a module (probes S2-k2-HRKQ, S3-k2-HRKQ, S4-k2-HRKQ, S13-k2-HRKQ)
+S13	HTWO	READ
+S13	HEAD	READ
+S13	HWRAP	READ
+S14	HRK1	READ
+S14	HRKQ	READ
+S14	HTWO	READ
+S14	HEAD	READ
+S14	HWRAP	READ
+S15	HRK1	READ
+S15	HRKQ	READ
+S15	HTWO	READ
+S15	HEAD	READ
+S15	HWRAP	READ
+S16	HRK1	READ
+S16	HRKQ	READ
+S16	HTWO	READ
+S16	HEAD	READ
+S16	HWRAP	READ
+S17	HRK1	READ
+S17	HRKQ	READ
+S17	HTWO	READ
+S17	HEAD	READ
+S17	HWRAP	READ
+M0	HRK1	READ
+M0	HRKQ	READ
+M0	HTWO	READ
+M0	HEAD	READ
+M0	HWRAP	READ
+M1	HRK1	READ
+M1	HRKQ	READ
+M1	HTWO	READ
+M1	HEAD	READ
+M1	HWRAP	READ
+M2	HRK1	READ
+M2	HRKQ	READ
+M2	HTWO	READ
+M2	HEAD	READ
+M2	HWRAP	READ
+M3e	HRK1	READ
+M3e	HRKQ	READ
+M3e	HTWO	READ
+M3e	HEAD	READ
+M3e	HWRAP	READ
+M3n	HRK1	READ
+M3n	HRKQ	READ
+M3n	HTWO	READ
+M3n	HEAD	READ
+M3n	HWRAP	READ
+M4	HRK1	READ
+M4	HRKQ	READ
+M4	HTWO	READ
+M4	HEAD	READ
+M4	HWRAP	READ
+P1	HRK1	READ
+P1	HRKQ	READ
+P1	HTWO	READ
+P1	HEAD	READ
+P1	HWRAP	READ
+P2	HRK1	READ
+P2	HRKQ	READ
+P2	HTWO	READ
+P2	HEAD	READ
+P2	HWRAP	READ
+P3	HRK1	READ
+P3	HRKQ	READ
+P3	HTWO	READ
+P3	HEAD	READ
+P3	HWRAP	n/a: measured: hwrap_census_of on the template gives no row, HWRAP's row being the outermost crate-visible fn and a const outside every fn having none (form_matrix checks it) ; rustc E0015 was measured for a call of with_scope in a `const fn` body (probe P3c-k1-HWRAP), not on this template
+P4	HRK1	READ
+P4	HRKQ	READ
+P4	HTWO	READ
+P4	HEAD	READ
+P4	HWRAP	n/a: measured: hwrap_census_of on the template gives no row, HWRAP's row being the outermost crate-visible fn and a const outside every fn having none (form_matrix checks it) ; rustc E0015 was measured for a call of with_scope in a `const fn` body (probe P3c-k1-HWRAP), not on this template
+P5	HRK1	READ
+P5	HRKQ	READ
+P5	HTWO	READ
+P5	HEAD	READ
+P5	HWRAP	READ
+P6	HRK1	READ
+P6	HRKQ	READ
+P6	HTWO	READ
+P6	HEAD	READ
+P6	HWRAP	READ
+P7	HRK1	READ
+P7	HRKQ	READ
+P7	HTWO	READ
+P7	HEAD	READ
+P7	HWRAP	READ
+== FORM_MATRIX_COUNTS
+forms=35 engines=5 pairs=175 cells=158 na=17

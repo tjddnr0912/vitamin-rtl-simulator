@@ -115,13 +115,13 @@
 //!   `debug_assert*!` calls by (file, fn, macro) with a count (DELTA9 N-8, DELTA10 N-g).
 //! - HBR every call of a bridge entry (SURF_LEAVE's items) outside lexscope by (file, fn,
 //!   entry, SINK) with a count, SINK as HOUT's (DELTA10 w1 ; TW-BR: a bridge that closes at a
-//!   unit — L2 / L3 at RS1 ; L11 / L12 closed at DK3-b — may only fall ; L13, the permanent class of
+//!   unit — L2 / L3 closed at RS1 ; L11 / L12 closed at DK3-b — may only fall ; L13, the permanent class of
 //!   bare declared names (R-K3 q6), takes a row only with the unit that names it, as
 //!   `bare_name_of_net`'s at §5.2 Q-DECLKEY DK3-a) ; and each SURF_LEAVE row closes `permanent`
-//!   exactly when its id is one of `LEAVE_PERMANENT` (L0, L13 ; NP19-7). §5.2 Q-DECLKEY DK4: the
-//!   row's end in code, `HBR_END` (R's three reads, RS1's, and L13's five) and `LEAVE_IDS_END`
-//!   (L0, L2, L3, L13): a read off it or a SURF_LEAVE id off it fails `HBR END` by name, a
-//!   re-pinned table or not.
+//!   exactly when its id is one of `LEAVE_PERMANENT` (L0, L13, L14, L15 ; NP19-7). §5.2 Q-DECLKEY DK4: the
+//!   row's end in code, `HBR_END` (L13's five reads ; since §5.2 Q-RTNSCOPE RS1, R's three closed, L14's two
+//!   and L15's four) and `LEAVE_IDS_END` (L0, L13, L14, L15): a read off it or a SURF_LEAVE id off it fails
+//!   `HBR END` by name, a re-pinned table or not ; a read named twice in it fails `HBR END DUP`.
 //! - HC ARGS for every SURF_ENTER row of role to-scope, the token text of the argument at that
 //!   parameter in every call of the entry, crate-wide, by (file, fn, callee, tokens) with a
 //!   count (DELTA11 R4 N-8, DELTA12 S2 r4) ; the entry's name must be unique in the crate.
@@ -7308,11 +7308,12 @@ fn hbr_the_bridge_reads_are_pinned() {
     finish("HBR", &msgs);
 }
 
-/// §5.2 Q-DECLKEY DK4 (DELTA19 H4 (1), R-K3 q6): the row's end, `HBR == R + the permanent class`,
-/// in code beside the table — R's three reads (RS1, Q-RTNSCOPE: L3 cur_gen_rtn_key 2, L2
-/// walk_rtn_scopes 1) and L13's five (names_with_pkg_var_aliases 4, bare_name_of_net 1), by (id,
-/// file, fn, entry, count). A re-pinned HBR table does not move it: a sixth L13 reader, a fourth R
-/// read or a moved count fails `HBR END` by name.
+/// §5.2 Q-DECLKEY DK4 (DELTA19 H4 (1), R-K3 q6): the row's end, `HBR == the permanent classes`,
+/// in code beside the table — R's three reads (L3 cur_gen_rtn_key 2, L2 walk_rtn_scopes 1) closed
+/// at §5.2 Q-RTNSCOPE RS1 (RS-2) ; L13's five (names_with_pkg_var_aliases 4, bare_name_of_net 1),
+/// L14's two and L15's four (RS-3), by (id, file, fn, entry, count). A re-pinned HBR table does not
+/// move it: a new reader of a permanent class or a moved count fails `HBR END` by name, a read
+/// named twice here `HBR END DUP`.
 const HBR_END: &[(&str, &str, &str, &str, usize)] = &[
     (
         "L13",
@@ -7374,7 +7375,7 @@ const HBR_END: &[(&str, &str, &str, &str, usize)] = &[
     ),
 ];
 
-/// The SURF_LEAVE ids the row ends with: L0 (the BOUNDARY) and L13 (permanent), L2 / L3 (R, RS1's).
+/// The SURF_LEAVE ids the row ends with: L0 (the BOUNDARY), L13, L14 and L15 (permanent).
 /// §5.2 Q-RTNSCOPE RS1: L2 / L3 closed at RS1 (RS-2) ; L14 (a name cut from a routine key) and L15 (a routine key's text
 /// inside an output name) entered, permanent (RS-3).
 /// Any other id (a new bridge, or L4 / L9 / L11 / L12 written back) fails `HBR END LEAVE ID`.
@@ -7383,6 +7384,16 @@ const LEAVE_IDS_END: &[&str] = &["L0", "L13", "L14", "L15"];
 /// `HBR == R + the permanent class` (HBR_END, LEAVE_IDS_END) against the computed reads (`rows`,
 /// keyed `file\tfn\tentry\tsink`) and SURF_LEAVE's rows ; each message names its row.
 fn hbr_end_check(rows: &BTreeMap<String, usize>, leave: &[Vec<String>]) -> Vec<String> {
+    hbr_end_check_with(HBR_END, rows, leave)
+}
+
+/// hbr_end_check against the end list `end` (§5.2 Q-RTNSCOPE RS1 u9, RS-13: the list a parameter, so its fixture can name
+/// one read twice ; judge_g4 D7 / N3).
+fn hbr_end_check_with(
+    end: &[(&str, &str, &str, &str, usize)],
+    rows: &BTreeMap<String, usize>,
+    leave: &[Vec<String>],
+) -> Vec<String> {
     let mut msgs = Vec::new();
     let mut got: BTreeMap<(String, String, String), usize> = BTreeMap::new();
     for (k, n) in rows {
@@ -7398,7 +7409,7 @@ fn hbr_end_check(rows: &BTreeMap<String, usize>, leave: &[Vec<String>]) -> Vec<S
         if !LEAVE_IDS_END.contains(&r[0].as_str()) {
             msgs.push(format!(
                 "HBR END LEAVE ID  {} · {} · {} — the row ends with {LEAVE_IDS_END:?} only (L2 / L3 \
-                 close at RS1, L0 / L13 are permanent): a new LEAVE id is a new bridge, a closed one \
+                 closed at RS1 ; L0, L13, L14, L15 are permanent): a new LEAVE id is a new bridge, a closed one \
                  written back reopens it",
                 r[0],
                 r.get(1).map(String::as_str).unwrap_or(""),
@@ -7412,8 +7423,15 @@ fn hbr_end_check(rows: &BTreeMap<String, usize>, leave: &[Vec<String>]) -> Vec<S
         }
     }
     let mut want: BTreeMap<(String, String, String), usize> = BTreeMap::new();
-    for (id, file, qual, entry, n) in HBR_END {
-        want.insert((file.to_string(), qual.to_string(), entry.to_string()), *n);
+    for (id, file, qual, entry, n) in end {
+        if want
+            .insert((file.to_string(), qual.to_string(), entry.to_string()), *n)
+            .is_some()
+        {
+            msgs.push(format!(
+                "HBR END DUP  {file} · {qual} · {entry} — the end list names this read twice: one row a read"
+            ));
+        }
         let gives: Vec<&str> = ids
             .get(*entry)
             .map(|s| s.iter().map(String::as_str).collect())
@@ -7433,8 +7451,8 @@ fn hbr_end_check(rows: &BTreeMap<String, usize>, leave: &[Vec<String>]) -> Vec<S
     for (k, n) in &got {
         match want.get(k) {
             None => msgs.push(format!(
-                "HBR END NEW READ  {} · {} · {} [{n}] — HBR == R (RS1: L2 / L3, 3 reads) + L13 (the \
-                 permanent class: 5 reads) ; a new reader of a bridge is not the row's end",
+                "HBR END NEW READ  {} · {} · {} [{n}] — HBR == the permanent classes (L13: 5 reads, L14: 2, \
+                 L15: 4 ; R's 3 closed at RS1) ; a new reader of a bridge is not the row's end",
                 k.0, k.1, k.2
             )),
             Some(w) if w != n => msgs.push(format!(
@@ -7447,8 +7465,8 @@ fn hbr_end_check(rows: &BTreeMap<String, usize>, leave: &[Vec<String>]) -> Vec<S
     for (k, w) in &want {
         if !got.contains_key(k) {
             msgs.push(format!(
-                "HBR END GONE  {} · {} · {} [{w}] — an end read is gone: R closes at RS1 (name it), \
-                 L13 is permanent",
+                "HBR END GONE  {} · {} · {} [{w}] — an end read is gone: name the unit that removed it \
+                 (L13, L14 and L15 are permanent)",
                 k.0, k.1, k.2
             ));
         }
@@ -8290,7 +8308,8 @@ fn holders_the_lexscope_types_holders_are_pinned() {
 /// HKC: the key types whose tuple constructor is a lexscope door — NewKey's field is private
 /// to `key.rs` ; AtKey's (DK1-4b-1) and DeclKey's (DK1-4b-2) are `pub(super)`: the walk forms
 /// its candidates and returns its found key, so their door is the whole module.
-const HKC_TYPES: &[&str] = &["AtKey", "NewKey", "DeclKey"];
+/// §5.2 Q-RTNSCOPE RS1 u9 (RS-13, DELTA20B T-1): `RtnKey`, the routine key, whose field is `pub(super)` to lexscope.
+const HKC_TYPES: &[&str] = &["AtKey", "NewKey", "DeclKey", "RtnKey"];
 /// HKC: the forms counted per (file, type) — `ctor` the constructor named (a call, a struct
 /// literal, a pattern, a macro argument) ; `value` the type's path used as a VALUE (not called,
 /// not a type, not a pattern: `.map(AtKey)`, `let mk = AtKey`) ; `alias` a `type` alias or a
@@ -8683,6 +8702,14 @@ fn hkc_the_key_constructions_are_pinned() {
     // DK1-6 (DELTA17 F6 (3)): `Self` inside a key type's own impl, inherent or trait, is that
     // type (a call, a struct literal, a pattern, a value) ; `Self::new()` and `Self` of a non-key
     // impl are not counted
+    // §5.2 Q-RTNSCOPE RS1 u9 S11-F (judge_g4b N8, agy_g4b NB-7): `RtnKey`, the type u9 adds to HKC_TYPES
+    let fx =
+        syn::parse_file("fn r(s: String) -> RtnKey { RtnKey(s) }").expect("HKC fixture RtnKey");
+    assert_eq!(
+        shown(hkc_count(&fx)),
+        ["RtnKey:ctor=1"],
+        "HKC FIXTURE: RtnKey"
+    );
     let fx = syn::parse_file(
         "impl AtKey { fn a(s: String) -> Self { Self(s) } fn b(&self) -> bool { let Self(t) = self; t.is_empty() } \
          fn c() -> Self { Self::new() } } \
@@ -9283,4 +9310,2489 @@ fn hs_key_record_fixture() {
     ] {
         assert!(!string_keyed(&ty(s)), "{s} is not");
     }
+}
+
+// =====================================================================================
+// §5.2 Q-RTNSCOPE RS1 u9 (RS-13, DELTA21F F5.2, DELTA21G G5.4): the row's end, tests only —
+// HRK (the callers of every routine-key entry, its entry set derived, the unwalked rows that
+// may only fall), HTWO (the two-form holders and the producers of each form), HWRAP (a
+// crate-visible lexscope fn that wraps a listed callee is listed or names the table that
+// pins its callers)
+// =====================================================================================
+
+/// HRK: the one fn OUTSIDE lexscope whose callers HRK pins by name, with its reason — the text
+/// head of the default-argument scope (DELTA20B:214: it takes b5 after the `is_default` test
+/// and calls the keyed head ; its callers are HRK's `unwalked` rows).
+const HRK_NAMED: &[(&str, &str)] = &[(
+    "with_default_arg_scope",
+    "the text head of the default-argument scope (b5 after the is_default test, DELTA20B:214)",
+)];
+
+/// HRK: the entries whose callers hand a call SPELLING to a routine-key holder without the scope
+/// walk (b5 and its index ; the text head) — their sites may only fall (HRK_UNWALKED).
+const HRK_UNWALKED: &[&str] = &[
+    "rtn_key_unwalked",
+    "rtn_key_unwalked_owned",
+    "with_default_arg_scope",
+    "get_unwalked",
+];
+
+/// Does a signature (a parameter or the return) name `RtnKey`?
+fn sig_names_rtn_key(sig: &syn::Signature) -> bool {
+    struct V(bool);
+    impl<'a> Visit<'a> for V {
+        fn visit_path_segment(&mut self, s: &'a syn::PathSegment) {
+            if s.ident == "RtnKey" {
+                self.0 = true;
+            }
+            visit::visit_path_segment(self, s);
+        }
+    }
+    let mut v = V(false);
+    for a in &sig.inputs {
+        if let syn::FnArg::Typed(t) = a {
+            v.visit_type(&t.ty);
+        }
+    }
+    if let syn::ReturnType::Type(_, t) = &sig.output {
+        v.visit_type(t);
+    }
+    v.0
+}
+
+/// HRK's entry set (DELTA21F F2.2 R-C), derived from lexscope's texts: every `pub` / `pub(crate)`
+/// fn of lexscope/rtn.rs, and every `pub` / `pub(crate)` fn of another lexscope file whose
+/// signature names `RtnKey` (carried_params' form) ; an associated fn with no receiver is
+/// `Type::fn` (its callers are path calls) ; tests.rs and `#[cfg(test)]` items out.
+fn hrk_entries_of(texts: &[(String, String)]) -> BTreeSet<String> {
+    struct V<'o> {
+        rtn: bool,
+        self_ty: Option<String>,
+        out: &'o mut BTreeSet<String>,
+    }
+    impl V<'_> {
+        fn sig(
+            &mut self,
+            vis: &syn::Visibility,
+            attrs: &[syn::Attribute],
+            sig: &syn::Signature,
+            in_impl: bool,
+        ) {
+            let v = vis_str(vis);
+            if has_cfg_test(attrs) || (v != "pub" && v != "pub(crate)") {
+                return;
+            }
+            if !self.rtn && !sig_names_rtn_key(sig) {
+                return;
+            }
+            let recv = sig
+                .inputs
+                .iter()
+                .any(|a| matches!(a, syn::FnArg::Receiver(_)));
+            let name = sig.ident.to_string();
+            let entry = match &self.self_ty {
+                Some(t) if in_impl && !recv => format!("{t}::{name}"),
+                _ => name,
+            };
+            self.out.insert(entry);
+        }
+    }
+    impl<'a> Visit<'a> for V<'_> {
+        fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+            self.sig(&f.vis, &f.attrs, &f.sig, false);
+        }
+        fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
+            self.sig(&f.vis, &f.attrs, &f.sig, true);
+        }
+        fn visit_item_impl(&mut self, i: &'a syn::ItemImpl) {
+            if has_cfg_test(&i.attrs) {
+                return;
+            }
+            let prev = self.self_ty.take();
+            self.self_ty = match &*i.self_ty {
+                syn::Type::Path(p) => p.path.segments.last().map(|s| s.ident.to_string()),
+                _ => None,
+            };
+            visit::visit_item_impl(self, i);
+            self.self_ty = prev;
+        }
+        fn visit_item_mod(&mut self, m: &'a syn::ItemMod) {
+            if !has_cfg_test(&m.attrs) {
+                visit::visit_item_mod(self, m);
+            }
+        }
+    }
+    let mut out = BTreeSet::new();
+    for (rel, text) in texts {
+        if rel.ends_with("tests.rs") {
+            continue;
+        }
+        let file = syn::parse_file(text).unwrap_or_else(|e| panic!("parse {rel}: {e}"));
+        V {
+            rtn: rel == "lexscope/rtn.rs",
+            self_ty: None,
+            out: &mut out,
+        }
+        .visit_file(&file);
+    }
+    out
+}
+
+/// HRK's census: the calls OUTSIDE lexscope of every entry by (file, fn, entry) with a count —
+/// hrk_census_of, a filter over SiteV's events (S11-H).
+fn hrk_census(entries: &BTreeSet<String>) -> BTreeMap<String, usize> {
+    let simple: Vec<&str> = entries
+        .iter()
+        .filter(|e| !e.contains("::"))
+        .map(String::as_str)
+        .collect();
+    let qual: Vec<(String, String)> = entries
+        .iter()
+        .filter_map(|e| e.split_once("::"))
+        .map(|(t, f)| (t.to_string(), f.to_string()))
+        .collect();
+    hrk_census_of(&load_src(), &simple, &qual)
+}
+
+/// HRK_UNWALKED's check (S11-H made it a fn for its fixture): per unwalked entry, its sites `unw`
+/// against the pinned `pinned` — NOT AN ENTRY, NEW ROW, ROSE (a row may only fall), CHANGED, GONE ROW.
+fn hrk_unwalked_check(
+    unwalked: &[&str],
+    unw: &BTreeMap<String, usize>,
+    pinned: &BTreeMap<String, usize>,
+    entries: &BTreeSet<String>,
+) -> Vec<String> {
+    let mut msgs = Vec::new();
+    for e in unwalked {
+        let n = unw.get(*e).copied().unwrap_or(0);
+        if !entries.iter().any(|x| x.rsplit("::").next() == Some(*e)) {
+            msgs.push(format!(
+                "HRK_UNWALKED NOT AN ENTRY  {e} — no entry of HRK has that name (renamed? rename it with its unit)"
+            ));
+        }
+        match pinned.get(*e) {
+            None => msgs.push(format!(
+                "HRK_UNWALKED NEW ROW  {e}  [{n}] — an unwalked entry with no row: pin its sites"
+            )),
+            Some(p) if n > *p => msgs.push(format!(
+                "HRK_UNWALKED ROSE  {e}  table [{p}]  code [{n}] — an unwalked row may only fall: a new \
+                 spelling taken as a routine key without the scope walk (NP20-2) is not the row's end"
+            )),
+            Some(p) if n < *p => msgs.push(format!(
+                "HRK_UNWALKED CHANGED  {e}  table [{p}]  code [{n}] — the row fell: set it in the same commit"
+            )),
+            _ => {}
+        }
+    }
+    for e in pinned.keys() {
+        if !unwalked.contains(&e.as_str()) {
+            msgs.push(format!(
+                "HRK_UNWALKED GONE ROW {e}  [{}] — not an unwalked entry: remove the row",
+                pinned[e]
+            ));
+        }
+    }
+    msgs
+}
+
+#[test]
+fn hrk_the_routine_key_entries_callers_are_pinned() {
+    // §5.2 Q-RTNSCOPE RS1 u9 (RS-13 ; PLAN20:273, DELTA20B:368-369, DELTA21F F2.2 R-C): one table of
+    // every birth, compare, cut, leave and scope entry of the routine key -> its callers outside
+    // lexscope (file, fn, entry, count) ; a new caller fails NEW ROW, a row with no call is STALE.
+    // The entry set is DERIVED from lexscope's text (hrk_entries_of): a new crate-visible entry of
+    // lexscope/rtn.rs, or of another lexscope file with `RtnKey` in its signature, is watched from
+    // the commit that writes it (HRK_ENTRIES is printed). HRK_UNWALKED: the unwalked entries' sites
+    // per entry may only fall. S11-H: the calls are hrk_census_of's, a filter over SiteV's events —
+    // every expression position syn parses is read, relative to X1-X3 and outside SITE_CUT (cfg(test)
+    // items), a pattern's own paths (C9, T30) and literal contents (C10) ; spellings as FORM_MATRIX
+    // lists them (THE PROMISE, HRK's head in scope_home.tables).
+    let mut entries = hrk_entries_of(&lexscope_texts());
+    for (n, _) in HRK_NAMED {
+        entries.insert(n.to_string());
+    }
+    let listed: Vec<String> = entries.iter().cloned().collect();
+    dump("HRK_ENTRIES", "entry", &listed);
+    let rows = hrk_census(&entries);
+    let simple: Vec<&str> = entries
+        .iter()
+        .map(|e| e.rsplit("::").next().unwrap_or(e))
+        .collect();
+    let mut msgs = outside_calls_check(
+        "HRK",
+        &simple,
+        &rows,
+        "a new caller outside lexscope of a routine-key entry (a birth, a compare, a cut, a leave, a \
+         scope entry or the spelling index): name the unit, read whether the walk or the spelling was \
+         wanted (NP20-2), add the row",
+    );
+    let mut unw: BTreeMap<String, usize> = BTreeMap::new();
+    for (k, n) in &rows {
+        let e = k.rsplit('\t').next().unwrap_or("");
+        if HRK_UNWALKED.contains(&e) {
+            *unw.entry(e.to_string()).or_default() += n;
+        }
+    }
+    let dumped: Vec<String> = HRK_UNWALKED
+        .iter()
+        .map(|e| format!("{e}\t{}", unw.get(*e).copied().unwrap_or(0)))
+        .collect();
+    dump("HRK_UNWALKED", "entry\tcount", &dumped);
+    let mut pinned: BTreeMap<String, usize> = BTreeMap::new();
+    for row in table(&tables::get("HRK_UNWALKED")) {
+        assert_eq!(
+            row.len(),
+            2,
+            "HRK_UNWALKED row has {} columns, not 2: {row:?}",
+            row.len()
+        );
+        pinned.insert(row[0].clone(), row[1].parse().expect("HRK_UNWALKED count"));
+    }
+    msgs.extend(hrk_unwalked_check(HRK_UNWALKED, &unw, &pinned, &entries));
+    finish("HRK", &msgs);
+}
+
+/// u9's fixture of HRK's entry set (RS-13): a crate-visible fn of lexscope/rtn.rs is an entry
+/// whatever its signature, an associated fn with no receiver as `Type::fn` ; in another lexscope
+/// file only a crate-visible fn whose signature names `RtnKey` ; a private fn, a `pub(super)`
+/// fn, a `#[cfg(test)]` fn and tests.rs are not.
+#[test]
+fn hrk_entries_fixture() {
+    let t = |r: &str, s: &str| (r.to_string(), s.to_string());
+    let got = hrk_entries_of(&[
+        t(
+            "lexscope/rtn.rs",
+            "pub(crate) fn rtn_a(s: &str) -> bool { true }\n\
+             fn rtn_private(k: &RtnKey) {}\n\
+             pub(super) fn rtn_super(k: &RtnKey) {}\n\
+             #[cfg(test)] pub(crate) fn rtn_test() {}\n\
+             pub(crate) struct M<V>(V);\n\
+             impl<V> M<V> { pub(crate) fn new() -> M<V> { todo!() } pub(crate) fn put(&mut self, k: &RtnKey) {} }",
+        ),
+        t(
+            "lexscope/disp.rs",
+            "impl Scopes { pub(crate) fn takes(&mut self, k: &RtnKey) {} pub(crate) fn gives(&self) -> Option<RtnKey> { None } \
+             pub(crate) fn text(&self, s: &str) {} }",
+        ),
+        t("lexscope/tests.rs", "pub(crate) fn rtn_in_tests(k: &RtnKey) {}"),
+    ]);
+    let want: BTreeSet<String> = ["M::new", "gives", "put", "rtn_a", "takes"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    assert_eq!(got, want, "HRK FIXTURE: the derived entry set");
+}
+
+/// HTWO (DELTA20B K2.3 T1 / T5, DELTA21F F5.2 item 1): the two-form holders kept as an enum of the
+/// row's end — every arm of the enum's definition is a form ; a producer is a use of the arm as a
+/// value, a call or a struct literal at a site SiteV reads in crates/elaborate/src (htwo_census_of).
+const HTWO_ENUMS: &[(&str, &str)] = &[("T1", "InlineEntry"), ("T5", "DisableLabel")];
+
+/// HTWO (DELTA20B K2.3 T2): the two-form holder kept as TWO HEADS — each head is a form ; a producer
+/// is a call of the head (or the head named as a value).
+const HTWO_HEADS: &[(&str, &[&str])] = &[(
+    "T2",
+    &["with_default_arg_scope", "with_default_arg_scope_keyed"],
+)];
+
+/// HTWO's forms: every arm of each listed enum (found in `srcs`) and every head.
+fn htwo_forms(srcs: &[Src]) -> usize {
+    HTWO_HEADS.iter().map(|(_, h)| h.len()).sum::<usize>()
+        + htwo_arms(srcs).values().map(Vec::len).sum::<usize>()
+}
+
+#[test]
+fn htwo_the_two_form_holders_are_pinned() {
+    // §5.2 Q-RTNSCOPE RS1 u9 (RS-13 ; DELTA20B K2.3, :369 "the TWO-FORM table (T1-T12: holder, forms,
+    // producers per form — a new producer of a form FAILS)") by (holder, form, file, fn) with a
+    // count: T1 inline_stack's InlineEntry and T5 disable_stack's DisableLabel by their arms (a new
+    // arm is a new form, its producers NEW ROWs), T2 the default-argument scope by its two heads.
+    // T3 T4 T6 T7-T9 T10 T11 T12 are no rows: at the row's end each holds one form by its type, or
+    // is a message name (HTWO's head).
+    let srcs = load_src();
+    let mut rows = htwo_census_of(&srcs);
+    rows.extend(head_census_of(&srcs));
+    let got: BTreeMap<String, String> = rows
+        .iter()
+        .map(|(k, n)| (k.clone(), n.to_string()))
+        .collect();
+    let dumped: Vec<String> = rows.iter().map(|(k, n)| format!("{k}\t{n}")).collect();
+    dump("HTWO", "holder\tform\tfile\tfn\tcount", &dumped);
+    let mut want = BTreeMap::new();
+    for row in table(&tables::get("HTWO")) {
+        assert_eq!(
+            row.len(),
+            5,
+            "HTWO table row has {} columns, not 5: {row:?}",
+            row.len()
+        );
+        want.insert(row[..4].join("\t"), row[4].clone());
+    }
+    let mut msgs = diff_rows(
+        "HTWO",
+        &got,
+        &want,
+        "a new producer of a form of a two-form holder (an arm built, a head called): name the unit, \
+         read which form the site hands, add the row",
+        "STALE: a producer with no site — name the unit that removed it, remove the row",
+    );
+    let counts = format!(
+        "holders={} forms={} producers={}",
+        HTWO_ENUMS.len() + HTWO_HEADS.len(),
+        htwo_forms(&srcs),
+        rows.values().sum::<usize>()
+    );
+    let want_counts = tables::get("HTWO_COUNTS");
+    if counts != want_counts {
+        msgs.push(format!("HTWO COUNTS table [{want_counts}] now [{counts}]"));
+    }
+    finish("HTWO", &msgs);
+}
+
+/// u9's fixture of HTWO (RS-13): a third arm of a listed enum is a form, and its producer a row
+/// (NP21E-2's shape, read by the arms of the definition).
+#[test]
+fn htwo_fixture() {
+    let text = "pub(crate) enum InlineEntry { Text(String), Key(RtnKey), Other(String) }\n\
+                fn produce(x: String) {\n    let _e = InlineEntry::Other(x);\n}\n";
+    let src = Src {
+        rel: "lib.rs".to_string(),
+        text: text.to_string(),
+        file: syn::parse_file(text).expect("parse the fixture"),
+    };
+    let rows = htwo_census_of(std::slice::from_ref(&src));
+    let got: Vec<String> = rows.iter().map(|(k, n)| format!("{k}\t{n}")).collect();
+    assert_eq!(
+        got,
+        vec!["T1\tInlineEntry::Other\tlib.rs\tproduce\t1".to_string()],
+        "HTWO FIXTURE: the third arm's producer"
+    );
+    assert_eq!(
+        htwo_forms(std::slice::from_ref(&src)),
+        5,
+        "HTWO FIXTURE: 3 arms + 2 heads"
+    );
+}
+
+/// u9's fixture of HTWO's forms after `Enum::Arm` (S11-F, agy_g4b B-1): `Self::Arm` inside an
+/// impl of the enum, inherent and trait ; a bare arm a `use` of the same file imports (by name, by
+/// glob) ; an arm a `use .. as` rename imports (S11-H: SiteNames reads it) ; an arm in a macro
+/// call's arguments ; an arm in a const item's value. Not: `Self::Arm` in another type's impl, a
+/// bare name the file does not import, `matches!`'s pattern.
+#[test]
+fn htwo_self_use_fixture() {
+    let src = |rel: &str, text: &str| Src {
+        rel: rel.to_string(),
+        text: text.to_string(),
+        file: syn::parse_file(text).expect("parse the fixture"),
+    };
+    let a = src(
+        "lib.rs",
+        "pub(crate) enum InlineEntry { Text(String), Key(RtnKey) }\n\
+         pub(crate) enum DisableLabel { Text(String), Key(RtnKey) }\n\
+         use crate::InlineEntry::Key;\n\
+         use crate::InlineEntry::Text as Tx;\n\
+         impl InlineEntry { fn text(s: String) -> Self { Self::Text(s) } }\n\
+         impl From<RtnKey> for InlineEntry { fn from(k: RtnKey) -> Self { Self::Key(k) } }\n\
+         impl Other { fn o(s: String) -> Self { Self::Text(s) } }\n\
+         fn bare(k: RtnKey, s: String, t: String) { let _a = Key(k); let _b = Text(s); let _c = Tx(t); }\n\
+         fn mac(s: String) { let _v = vec![InlineEntry::Text(s)]; }\n\
+         fn pat(e: &InlineEntry) -> bool { matches!(e, InlineEntry::Text(_)) }\n\
+         const C: InlineEntry = InlineEntry::Text(String::new());\n",
+    );
+    let b = src(
+        "stmt_main.rs",
+        "use crate::DisableLabel::*;\nfn lab(s: String) { let _l = Text(s); }\n",
+    );
+    let got: Vec<String> = htwo_census_of(&[a, b])
+        .iter()
+        .map(|(k, n)| format!("{k}\t{n}"))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            "T1\tInlineEntry::Key\tlib.rs\tbare\t1",
+            "T1\tInlineEntry::Key\tlib.rs\tfrom\t1",
+            "T1\tInlineEntry::Text\tlib.rs\tbare\t1",
+            "T1\tInlineEntry::Text\tlib.rs\tconst C\t1",
+            "T1\tInlineEntry::Text\tlib.rs\tmac\t1",
+            "T1\tInlineEntry::Text\tlib.rs\ttext\t1",
+            "T5\tDisableLabel::Text\tstmt_main.rs\tlab\t1",
+        ],
+        "HTWO FIXTURE: Self::Arm, a use-imported arm, a renamed arm, a macro's argument, a const"
+    );
+}
+
+/// u9's fixture of HRK's census (S11-F, the sweep of u9's engines ; hrk_census_of since S11-H): outside
+/// lexscope, `Type::fn` with a turbofish, in a macro call's arguments, through a qualified self type,
+/// and `Self::fn` inside an impl of `Type` are each a call of the entry ; so are a `Type::fn` and a
+/// simple entry in a const or static item's value. Not: `Self::fn` in another type's impl,
+/// `Other::fn`, a call inside lexscope.
+#[test]
+fn hrk_more_fixture() {
+    let src = |rel: &str, text: &str| Src {
+        rel: rel.to_string(),
+        text: text.to_string(),
+        file: syn::parse_file(text).expect("parse the fixture"),
+    };
+    let a = src(
+        "lexscope/rtn.rs",
+        "impl<V> RtnSpelledMap<V> { pub(crate) fn new() -> Self { todo!() } fn z() -> Self { Self::new() } }\n",
+    );
+    let b = src(
+        "user.rs",
+        "fn a() { let _m = RtnSpelledMap::<u32>::new(); }\n\
+         fn b() { let _v = vec![lexscope::RtnSpelledMap::<u32>::new()]; }\n\
+         fn c() { let _m = <RtnSpelledMap<u32>>::new(); }\n\
+         impl<V> RtnSpelledMap<V> { fn d() -> Self { Self::new() } }\n\
+         impl Other { fn e() -> Self { Self::new() } }\n\
+         fn f() { let _x = Other::new(); }\n\
+         const M: () = { let _m = RtnSpelledMap::<u32>::new(); };\n\
+         static K: std::sync::LazyLock<RtnKey> = std::sync::LazyLock::new(|| lexscope::rtn_key_unwalked(\"np\"));\n",
+    );
+    let qual = [("RtnSpelledMap".to_string(), "new".to_string())];
+    let got: Vec<String> = hrk_census_of(&[a, b], &["rtn_key_unwalked"], &qual)
+        .iter()
+        .map(|(k, n)| format!("{k}\t{n}"))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            "user.rs\ta\tRtnSpelledMap::new\t1",
+            "user.rs\tb\tRtnSpelledMap::new\t1",
+            "user.rs\tc\tRtnSpelledMap::new\t1",
+            "user.rs\tconst M\tRtnSpelledMap::new\t1",
+            "user.rs\td\tRtnSpelledMap::new\t1",
+            "user.rs\tstatic K\trtn_key_unwalked\t1",
+        ],
+        "HRK FIXTURE: the census outside lexscope"
+    );
+}
+
+/// HWRAP's groups (DELTA21F F2.2 R-B): for each table whose callers OUTSIDE lexscope it pins by a
+/// list of callee / entry names, the names, read from the list the table itself reads (no copy).
+fn hwrap_groups() -> Vec<(&'static str, Vec<String>)> {
+    let s = |v: &[&str]| -> Vec<String> { v.iter().map(|n| n.to_string()).collect() };
+    let mut hout = s(HOUT_CALLEES);
+    hout.extend(HOUT_SAVE_ENTRIES.iter().map(|(n, _)| n.to_string()));
+    hout.extend(HOUT_RESTORE_ENTRIES.iter().map(|(n, _)| n.to_string()));
+    let mut hc: Vec<String> = surf_rows("SURF_ENTER")
+        .iter()
+        .filter(|r| r[2] == "to-scope")
+        .map(|r| item_simple(&r[0]))
+        .collect();
+    hc.extend(carried_params().into_iter().map(|(n, _, _)| n));
+    let mut lex = s(LEX_OPENERS);
+    lex.extend(s(LEX_CLOSERS));
+    let mut walk: Vec<String> = WALK_ENTRIES.iter().map(|(n, _)| n.to_string()).collect();
+    walk.extend(named_entries().0.keys().cloned());
+    let hbr: Vec<String> = surf_rows("SURF_LEAVE")
+        .iter()
+        .filter(|r| r[0] != "L0")
+        .map(|r| item_simple(&r[1]))
+        .collect();
+    let scopeq: Vec<String> = table(&tables::get("W12_SCOPEQ"))
+        .iter()
+        .map(|r| r[0].clone())
+        .collect();
+    vec![
+        (
+            "HK",
+            HK_ENTRY_ARG.iter().map(|(n, _)| n.to_string()).collect(),
+        ),
+        ("HOUT", hout),
+        ("HC_ARGS", hc),
+        ("LEX", lex),
+        ("WALK", walk),
+        ("HBR", hbr),
+        ("HSHOW", s(HSHOW_ENTRIES)),
+        ("HCALL", s(HCALL_ENTRIES)),
+        ("HC_CARRY", s(&["scope_carry"])),
+        ("HXF", s(&["extend_found"])),
+        ("HKI", s(&["key_in"])),
+        ("HSTAY", s(&["keys_under_cur"])),
+        ("HC_SCOPEQ", scopeq),
+    ]
+}
+
+/// HWRAP's WHY check of one table row (S11-H made it a fn for its fixture): `PINNED-BY:<TABLE>` with
+/// the row's fn a watched name of that table, `NP:<id>` or `BASE`.
+fn hwrap_why_check(row: &[String], pin: &[(&str, Vec<String>)]) -> Vec<String> {
+    let mut msgs = Vec::new();
+    let why = row[5].as_str();
+    if let Some(t) = why.strip_prefix("PINNED-BY:") {
+        match pin.iter().find(|(g, _)| *g == t) {
+            Some((_, names)) if names.contains(&row[2]) => {}
+            Some(_) => msgs.push(format!(
+                "HWRAP WHY  {} · {} · {} · {}  {why} — {} is no watched name of {t}",
+                row[0], row[1], row[2], row[3], row[2]
+            )),
+            None => msgs.push(format!(
+                "HWRAP WHY  {} · {} · {} · {}  {why} — {t} is no table of HWRAP's groups or HRK",
+                row[0], row[1], row[2], row[3]
+            )),
+        }
+    } else if why != "BASE" && !why.starts_with("NP:") {
+        msgs.push(format!(
+            "HWRAP WHY  {} · {} · {} · {}  [{why}] — WHY is PINNED-BY:<TABLE>, NP:<id> or BASE",
+            row[0], row[1], row[2], row[3]
+        ));
+    }
+    msgs
+}
+
+#[test]
+fn hwrap_the_lexscope_wrappers_are_listed() {
+    // §5.2 Q-RTNSCOPE RS1 u9 (RS-13 ; DELTA21F F2.2 R-B, DELTA21G G3): a crate-visible lexscope fn
+    // that calls a callee whose OUTSIDE callers a table pins (the groups of hwrap_groups) is a row
+    // (group, file, fn, callee, count, WHY ; S11-H: the calls at every site SiteV reads, a nested
+    // fn's call its outermost crate-visible fn's) ; WHY is `PINNED-BY:<TABLE>` (checked: the fn's own name
+    // is a watched name of that table, HRK's derived entries included), `NP:<id>` or `BASE` (the row
+    // exists at 27582f49). A row the table lacks fails NEW ROW.
+    let groups = hwrap_groups();
+    let rows = hwrap_census_of(&load_src(), &groups);
+    let mut pin: Vec<(&str, Vec<String>)> = groups.clone();
+    let hrk: Vec<String> = {
+        let mut e = hrk_entries_of(&lexscope_texts());
+        for (n, _) in HRK_NAMED {
+            e.insert(n.to_string());
+        }
+        e.iter()
+            .map(|x| x.rsplit("::").next().unwrap_or(x).to_string())
+            .collect()
+    };
+    pin.push(("HRK", hrk));
+    let mut pins_of: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    for k in rows.keys() {
+        let f = k.split('\t').nth(2).unwrap_or("").to_string();
+        let by: Vec<&str> = pin
+            .iter()
+            .filter(|(_, n)| n.contains(&f))
+            .map(|(t, _)| *t)
+            .collect();
+        pins_of.insert(f, by);
+    }
+    let pdump: Vec<String> = pins_of
+        .iter()
+        .map(|(f, by)| {
+            format!(
+                "{f}\t{}",
+                if by.is_empty() {
+                    "-".to_string()
+                } else {
+                    by.join(",")
+                }
+            )
+        })
+        .collect();
+    dump("HWRAP_PIN", "fn\tpinned_by", &pdump);
+    let got: BTreeMap<String, String> = rows
+        .iter()
+        .map(|(k, n)| (k.clone(), n.to_string()))
+        .collect();
+    let dumped: Vec<String> = rows.iter().map(|(k, n)| format!("{k}\t{n}")).collect();
+    dump("HWRAP", "group\tfile\tfn\tcallee\tcount", &dumped);
+    let mut want = BTreeMap::new();
+    let mut msgs = Vec::new();
+    for row in table(&tables::get("HWRAP")) {
+        assert_eq!(
+            row.len(),
+            6,
+            "HWRAP table row has {} columns, not 6: {row:?}",
+            row.len()
+        );
+        want.insert(row[..4].join("\t"), row[4].clone());
+        msgs.extend(hwrap_why_check(&row, &pin));
+    }
+    msgs.extend(diff_rows(
+        "HWRAP",
+        &got,
+        &want,
+        "a crate-visible lexscope fn calls a callee whose outside callers <TABLE> pins and is on no \
+         list: add its name to the list (HK_ENTRY_ARG with its argument index ; HOUT_SAVE_ENTRIES \
+         with its field) or name the table that pins its callers",
+        "STALE: a wrapper row with no call — name the unit that removed it, remove the row",
+    ));
+    let counts = format!(
+        "groups={} rows={} calls={}",
+        groups.len(),
+        rows.len(),
+        rows.values().sum::<usize>()
+    );
+    let want_counts = tables::get("HWRAP_COUNTS");
+    if counts != want_counts {
+        msgs.push(format!("HWRAP COUNTS table [{want_counts}] now [{counts}]"));
+    }
+    finish("HWRAP", &msgs);
+}
+
+/// u9's fixture of HWRAP (DELTA21F F2.2 R-B FIXTURE): (a) a crate-visible fn that calls `with_scope`
+/// is a row of group HK ; (b) the same fn named `with_scope` is none ; (c) `pub(super)` is none ;
+/// (d) a body calling no listed name is none.
+#[test]
+fn hwrap_fixture() {
+    let groups = hwrap_groups();
+    let one = |src: &str| {
+        let s = Src {
+            rel: "lexscope/fx.rs".to_string(),
+            text: src.to_string(),
+            file: syn::parse_file(src).expect("parse the fixture"),
+        };
+        hwrap_census_of(std::slice::from_ref(&s), &groups)
+    };
+    let a = one(
+        "impl Scopes { pub(crate) fn w(&mut self, k: &K, f: impl FnOnce(&mut Self)) { self.with_scope(&format!(\"$x${}\", k.0), f) } }",
+    );
+    assert!(
+        a.contains_key("HK\tlexscope/fx.rs\tw\twith_scope"),
+        "HWRAP FIXTURE (a): {a:?}"
+    );
+    let b = one(
+        "impl Scopes { pub(crate) fn with_scope(&mut self, k: &K, f: impl FnOnce(&mut Self)) { self.with_scope(&format!(\"$x${}\", k.0), f) } }",
+    );
+    assert!(
+        !b.keys().any(|k| k.starts_with("HK\t")),
+        "HWRAP FIXTURE (b): {b:?}"
+    );
+    let c = one(
+        "impl Scopes { pub(super) fn w(&mut self, k: &K, f: impl FnOnce(&mut Self)) { self.with_scope(&format!(\"$x${}\", k.0), f) } }",
+    );
+    assert!(c.is_empty(), "HWRAP FIXTURE (c): {c:?}");
+    let d = one("impl Scopes { pub(crate) fn w(&mut self) -> usize { 1 } }");
+    assert!(d.is_empty(), "HWRAP FIXTURE (d): {d:?}");
+}
+
+/// u9's fixture of `HBR END DUP` (RS-13 ; judge_g4 D7 / N3): an end list naming one read twice
+/// fails by name, whatever the census.
+#[test]
+fn hbr_end_dup_fixture() {
+    let end: &[(&str, &str, &str, &str, usize)] =
+        &[("L13", "a.rs", "f", "e", 1), ("L13", "a.rs", "f", "e", 1)];
+    let mut rows = BTreeMap::new();
+    rows.insert("a.rs\tf\te\tLOCAL:x#1".to_string(), 1);
+    let leave = [vec!["L13".to_string(), "e".to_string(), "x".to_string()]];
+    let msgs = hbr_end_check_with(end, &rows, &leave);
+    assert!(
+        msgs.iter().any(|m| m.starts_with("HBR END DUP")),
+        "HBR END DUP FIXTURE: {msgs:?}"
+    );
+}
+
+// =====================================================================================
+// §5.2 Q-RTNSCOPE RS1 u9 S11-H (DELTA21I I2 / I-TABLE, DELTA21J J1-J4, R-M27..R-M29): u9's
+// engines read their sites through ONE reader, syn's own traversal (SiteV), with ONE macro
+// reading (site_mac) and ONE spelling resolver (SiteNames) ; each engine is a filter over the
+// reader's events (no use-site traversal, macro parse or `use` reading of its own ; two
+// DEFINITION scans stay: HTWO's enum scan and hrk_entries_of). SITE-ALL checks the reader
+// against a bare syn visitor (RefV) on every loaded file and a fixture ; FORM_MATRIX tests every
+// (form, engine) pair cell by cell with a negative twin. HoutW, Kids, mac_exprs, flatten_use,
+// watched_calls and outside_calls are not edited: the tables landed before u9 read what they
+// read before (filing f1).
+// =====================================================================================
+
+/// The one item cut of SiteV and RefV: an item under `#[cfg(test)]` (has_cfg_test's rule).
+fn site_cut(attrs: &[syn::Attribute]) -> bool {
+    has_cfg_test(attrs)
+}
+
+/// A cut item's cfg attribute text, for SITE_CUT.
+fn site_cut_text(attrs: &[syn::Attribute]) -> String {
+    attrs
+        .iter()
+        .filter(|a| a.path().is_ident("cfg"))
+        .map(|a| match &a.meta {
+            syn::Meta::List(l) => format!("cfg({})", l.tokens),
+            _ => "cfg".to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn mac_name(m: &syn::Macro) -> String {
+    m.path
+        .segments
+        .last()
+        .map(|s| s.ident.to_string())
+        .unwrap_or_default()
+}
+
+/// A token stream split at top-level punctuation `at` (a group is one token).
+fn top_split(ts: &proc_macro2::TokenStream, at: &[char]) -> Vec<proc_macro2::TokenStream> {
+    let mut parts = vec![proc_macro2::TokenStream::new()];
+    for t in ts.clone() {
+        match &t {
+            proc_macro2::TokenTree::Punct(p) if at.contains(&p.as_char()) => {
+                parts.push(proc_macro2::TokenStream::new())
+            }
+            _ => parts.last_mut().expect("a part").extend(std::iter::once(t)),
+        }
+    }
+    parts
+}
+
+/// The identifiers of a token stream, groups included (OPQ's input).
+fn token_idents(ts: &proc_macro2::TokenStream, out: &mut Vec<String>) {
+    for t in ts.clone() {
+        match t {
+            proc_macro2::TokenTree::Ident(i) => out.push(i.to_string()),
+            proc_macro2::TokenTree::Group(g) => token_idents(&g.stream(), out),
+            _ => {}
+        }
+    }
+}
+
+/// The LEAF tokens of a stream (proc_macro2 Ident / Punct / Literal ; a group's two delimiters
+/// are not leaves): SITE_MAC's count for a `macro_rules!` body (premise21j N-8's rule).
+fn token_leaves(ts: &proc_macro2::TokenStream) -> usize {
+    ts.clone()
+        .into_iter()
+        .map(|t| match t {
+            proc_macro2::TokenTree::Group(g) => token_leaves(&g.stream()),
+            _ => 1,
+        })
+        .sum()
+}
+
+/// SV-2, the ONE macro reading of u9's engines, in this order: 0 `macro_rules` by name: no
+/// expression, unread ; 1 `matches` by name, matches_parts -> [scrutinee, guard] (the pattern is
+/// not read: neither its own path, T30, nor an expression inside it such as a range end — S11-I,
+/// judge u9b N4 ; a `matches!` that does not parse is unread) ; 2 a comma list ; 3 split at
+/// top-level `;`, each part a comma list -> every part's list (`vec![e; n]`) ; 4 else the first
+/// expression, unread unless the tokens are empty. -> (expressions, read).
+fn site_mac(m: &syn::Macro) -> (Vec<Expr>, bool) {
+    if m.path.is_ident("macro_rules") {
+        return (Vec::new(), false);
+    }
+    let comma =
+        |t: proc_macro2::TokenStream| Punctuated::<Expr, Token![,]>::parse_terminated.parse2(t);
+    if mac_name(m) == "matches" {
+        return match m.parse_body_with(matches_parts) {
+            Ok((e, _, guard)) => (std::iter::once(e).chain(guard).collect(), true),
+            Err(_) => (Vec::new(), false),
+        };
+    }
+    if let Ok(l) = comma(m.tokens.clone()) {
+        return (l.into_iter().collect(), true);
+    }
+    let parts = top_split(&m.tokens, &[';']);
+    if parts.len() > 1 {
+        let mut out = Vec::new();
+        let ok = parts
+            .into_iter()
+            .filter(|p| !p.is_empty())
+            .all(|p| match comma(p) {
+                Ok(l) => {
+                    out.extend(l);
+                    true
+                }
+                Err(_) => false,
+            });
+        if ok {
+            return (out, true);
+        }
+    }
+    let first = |input: ParseStream| -> syn::Result<Expr> {
+        let e: Expr = input.parse()?;
+        let _: proc_macro2::TokenStream = input.parse()?;
+        Ok(e)
+    };
+    (
+        first.parse2(m.tokens.clone()).into_iter().collect(),
+        m.tokens.is_empty(),
+    )
+}
+
+/// SITE-ALL C's count for a read macro, by tokens and no parse: `matches!` 1 + (a top-level `if`
+/// after the first top-level `,`) ; else the non-empty runs of the top-level tokens split at `,`
+/// and `;`.
+fn site_segments(m: &syn::Macro) -> usize {
+    if mac_name(m) == "matches" {
+        let toks: Vec<proc_macro2::TokenTree> = m.tokens.clone().into_iter().collect();
+        let comma = toks
+            .iter()
+            .position(|t| matches!(t, proc_macro2::TokenTree::Punct(p) if p.as_char() == ','));
+        let guard = comma.is_some_and(|c| {
+            toks[c + 1..]
+                .iter()
+                .any(|t| matches!(t, proc_macro2::TokenTree::Ident(i) if i == "if"))
+        });
+        return 1 + usize::from(guard);
+    }
+    top_split(&m.tokens, &[',', ';'])
+        .iter()
+        .filter(|p| !p.is_empty())
+        .count()
+}
+
+/// The name of an expression's variant (syn 2.0.119's 40 ; `Other` for a later one).
+fn expr_variant(e: &Expr) -> &'static str {
+    match e {
+        Expr::Array(_) => "Array",
+        Expr::Assign(_) => "Assign",
+        Expr::Async(_) => "Async",
+        Expr::Await(_) => "Await",
+        Expr::Binary(_) => "Binary",
+        Expr::Block(_) => "Block",
+        Expr::Break(_) => "Break",
+        Expr::Call(_) => "Call",
+        Expr::Cast(_) => "Cast",
+        Expr::Closure(_) => "Closure",
+        Expr::Const(_) => "Const",
+        Expr::Continue(_) => "Continue",
+        Expr::Field(_) => "Field",
+        Expr::ForLoop(_) => "ForLoop",
+        Expr::Group(_) => "Group",
+        Expr::If(_) => "If",
+        Expr::Index(_) => "Index",
+        Expr::Infer(_) => "Infer",
+        Expr::Let(_) => "Let",
+        Expr::Lit(_) => "Lit",
+        Expr::Loop(_) => "Loop",
+        Expr::Macro(_) => "Macro",
+        Expr::Match(_) => "Match",
+        Expr::MethodCall(_) => "MethodCall",
+        Expr::Paren(_) => "Paren",
+        Expr::Path(_) => "Path",
+        Expr::Range(_) => "Range",
+        Expr::RawAddr(_) => "RawAddr",
+        Expr::Reference(_) => "Reference",
+        Expr::Repeat(_) => "Repeat",
+        Expr::Return(_) => "Return",
+        Expr::Struct(_) => "Struct",
+        Expr::Try(_) => "Try",
+        Expr::TryBlock(_) => "TryBlock",
+        Expr::Tuple(_) => "Tuple",
+        Expr::Unary(_) => "Unary",
+        Expr::Unsafe(_) => "Unsafe",
+        Expr::Verbatim(_) => "Verbatim",
+        Expr::While(_) => "While",
+        Expr::Yield(_) => "Yield",
+        _ => "Other",
+    }
+}
+
+/// A path's own segments (no qself).
+fn path_own(p: &syn::Path) -> Vec<String> {
+    p.segments.iter().map(|s| s.ident.to_string()).collect()
+}
+
+/// An event's segments (premise21i N13): a qself whose self type is a path puts that path's last
+/// segment first ; any other self type (a slice, a tuple, a reference) adds nothing.
+fn path_segs(q: Option<&syn::QSelf>, p: &syn::Path) -> Vec<String> {
+    let mut s = path_own(p);
+    if let Some(syn::Type::Path(tp)) = q.map(|q| &*q.ty) {
+        if let Some(l) = tp.path.segments.last() {
+            s.insert(0, l.ident.to_string());
+        }
+    }
+    s
+}
+
+/// The TRACE tag of an expression node: variant, in-macro depth, and for a Path its own
+/// segments, a MethodCall its method, a Struct its path, a Macro its name.
+fn site_tag(e: &Expr, depth: usize) -> String {
+    let d = match e {
+        Expr::Path(p) => path_own(&p.path).join("::"),
+        Expr::MethodCall(m) => m.method.to_string(),
+        Expr::Struct(s) => path_own(&s.path).join("::"),
+        Expr::Macro(m) => mac_name(&m.mac),
+        _ => String::new(),
+    };
+    format!("{}@{depth}:{d}", expr_variant(e))
+}
+
+/// One site event of SiteV: kind (call / value / method / lit), the segments (qself rule), the
+/// node's own segments or method (SITE-ALL B's projection), and its context.
+struct Ev {
+    kind: &'static str,
+    segs: Vec<String>,
+    own: String,
+    file: String,
+    /// the fn stack, outermost first: (bare ident, hf_fns' qual, crate-visible)
+    fns: Vec<(String, String, bool)>,
+    /// the innermost fn's qual ; outside every fn `const <NAME>` / `static <NAME>` ; else `-`
+    owner: String,
+    impl_ty: Option<String>,
+}
+
+#[derive(Default)]
+struct SiteRead {
+    events: Vec<Ev>,
+    trace: BTreeMap<String, Vec<String>>,
+    /// SITE_MAC: `unread <macro> <file> calls` -> calls ; `def macro_rules <file> leaves` -> the body's
+    /// leaf tokens ; `split <macro> <file> <expressions>/<segments>` -> calls
+    mac: BTreeMap<String, usize>,
+    /// SITE_CUT: `<file> <kind> <name> <attribute>` -> items
+    cut: BTreeMap<String, usize>,
+    /// SITE_OPAQUE: `attr <name>` -> meta lists ; `verbatim -` -> non-empty Verbatim streams
+    opaque: BTreeMap<String, usize>,
+    /// every unread token stream's identifiers (OPQ's input), with what it is
+    unread: Vec<(String, Vec<String>)>,
+    /// `<file> <fn>`: a fn with a body hf_fns does not hold and site_cut does not cut
+    nofn: Vec<String>,
+    names: SiteNames,
+}
+
+/// SV-1, the ONE site reader of u9's engines: syn's generated traversal with these overrides
+/// and no other — visit_expr (the TRACE tag ; a Call whose func is a Path marks that node `call` ;
+/// a Path, MethodCall or Struct is an EVENT ; then the default), visit_macro (site_mac's
+/// expressions, each through visit_expr at depth + 1 ; `macro_rules` and an unread macro to
+/// SITE_MAC, their tokens to OPQ), visit_token_stream (SITE_OPAQUE + OPQ: reached only for a meta
+/// list or a Verbatim node, visit_macro not calling its default), visit_meta_list (the
+/// attribute's name), the three fn kinds (site_cut -> SITE_CUT, not entered ; else the fn pushed
+/// with hf_fns' qual by its body's address, crate-visible from its own `vis` ; a bodiless fn is
+/// the default with the enclosing owner), visit_item_impl (site_cut ; the impl's type pushed),
+/// visit_item_mod (site_cut), the four const / static kinds (site_cut ; with no fn on the stack
+/// the item is the owner `const <NAME>` / `static <NAME>`). A pattern's own path never reaches
+/// visit_expr (syn's visit_pat calls the five visit_expr_* of DELTA21J J1.0 G1 directly).
+struct SiteV<'q> {
+    file: String,
+    quals: &'q BTreeMap<usize, String>,
+    fns: Vec<(String, String, bool)>,
+    owners: Vec<String>,
+    impls: Vec<Option<String>>,
+    depth: usize,
+    calls: BTreeSet<usize>,
+    meta: Option<String>,
+    trace: Vec<String>,
+    r: &'q mut SiteRead,
+}
+
+impl SiteV<'_> {
+    fn event(&mut self, kind: &'static str, segs: Vec<String>, own: String) {
+        let owner = match (self.fns.last(), self.owners.last()) {
+            (Some(f), _) => f.1.clone(),
+            (None, Some(o)) => o.clone(),
+            (None, None) => "-".to_string(),
+        };
+        self.r.events.push(Ev {
+            kind,
+            segs,
+            own,
+            file: self.file.clone(),
+            fns: self.fns.clone(),
+            owner,
+            impl_ty: self.impls.last().cloned().flatten(),
+        });
+    }
+    fn cut(&mut self, kind: &str, name: &str, attrs: &[syn::Attribute]) {
+        *self
+            .r
+            .cut
+            .entry(format!(
+                "{}\t{kind}\t{name}\t{}",
+                self.file,
+                site_cut_text(attrs)
+            ))
+            .or_default() += 1;
+    }
+    /// Pushes a fn with a body (true) ; a bodiless fn pushes nothing (false).
+    fn enter(&mut self, ident: &syn::Ident, body: Option<&syn::Block>, vis: bool) -> bool {
+        let Some(b) = body else { return false };
+        let qual = match self.quals.get(&(b as *const syn::Block as usize)) {
+            Some(q) => q.clone(),
+            None => {
+                self.r.nofn.push(format!("{}\t{ident}", self.file));
+                ident.to_string()
+            }
+        };
+        self.fns.push((ident.to_string(), qual, vis));
+        true
+    }
+    fn owned(&mut self, owner: String, f: impl FnOnce(&mut Self)) {
+        if self.fns.is_empty() {
+            self.owners.push(owner);
+            f(self);
+            self.owners.pop();
+        } else {
+            f(self);
+        }
+    }
+}
+
+fn crate_visible(v: &syn::Visibility) -> bool {
+    let s = vis_str(v);
+    s == "pub" || s == "pub(crate)"
+}
+
+impl<'a> Visit<'a> for SiteV<'_> {
+    fn visit_expr(&mut self, e: &'a Expr) {
+        self.trace.push(site_tag(e, self.depth));
+        match e {
+            Expr::Call(c) => {
+                if let Expr::Path(_) = &*c.func {
+                    self.calls.insert(&*c.func as *const Expr as usize);
+                }
+            }
+            Expr::Path(p) => {
+                let call = self.calls.remove(&(e as *const Expr as usize));
+                let kind = if call { "call" } else { "value" };
+                self.event(
+                    kind,
+                    path_segs(p.qself.as_ref(), &p.path),
+                    path_own(&p.path).join("::"),
+                );
+            }
+            Expr::MethodCall(m) => {
+                let n = m.method.to_string();
+                self.event("method", vec![n.clone()], n);
+            }
+            Expr::Struct(s) => self.event(
+                "lit",
+                path_segs(s.qself.as_ref(), &s.path),
+                path_own(&s.path).join("::"),
+            ),
+            _ => {}
+        }
+        visit::visit_expr(self, e);
+    }
+    fn visit_macro(&mut self, m: &'a syn::Macro) {
+        let name = mac_name(m);
+        let (es, read) = site_mac(m);
+        let mut idents = Vec::new();
+        if m.path.is_ident("macro_rules") {
+            *self
+                .r
+                .mac
+                .entry(format!("def\tmacro_rules\t{}\tleaves", self.file))
+                .or_default() += token_leaves(&m.tokens);
+            token_idents(&m.tokens, &mut idents);
+            self.r
+                .unread
+                .push((format!("macro_rules {}", self.file), idents));
+        } else if read {
+            let segs = site_segments(m);
+            if segs != es.len() {
+                *self
+                    .r
+                    .mac
+                    .entry(format!("split\t{name}\t{}\t{}/{segs}", self.file, es.len()))
+                    .or_default() += 1;
+            }
+        } else {
+            *self
+                .r
+                .mac
+                .entry(format!("unread\t{name}\t{}\tcalls", self.file))
+                .or_default() += 1;
+            token_idents(&m.tokens, &mut idents);
+            self.r
+                .unread
+                .push((format!("{name}! {}", self.file), idents));
+        }
+        for e in &es {
+            self.depth += 1;
+            self.visit_expr(e);
+            self.depth -= 1;
+        }
+    }
+    fn visit_token_stream(&mut self, t: &'a proc_macro2::TokenStream) {
+        let k = match &self.meta {
+            Some(n) => format!("attr\t{n}"),
+            None => "verbatim\t-".to_string(),
+        };
+        if self.meta.is_some() || !t.is_empty() {
+            *self.r.opaque.entry(k.clone()).or_default() += 1;
+        }
+        let mut idents = Vec::new();
+        token_idents(t, &mut idents);
+        self.r.unread.push((format!("{k} {}", self.file), idents));
+    }
+    fn visit_meta_list(&mut self, l: &'a syn::MetaList) {
+        let n = l
+            .path
+            .segments
+            .last()
+            .map(|s| s.ident.to_string())
+            .unwrap_or_default();
+        let prev = self.meta.replace(n);
+        visit::visit_meta_list(self, l);
+        self.meta = prev;
+    }
+    fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+        if site_cut(&f.attrs) {
+            return self.cut("fn", &f.sig.ident.to_string(), &f.attrs);
+        }
+        let pushed = self.enter(&f.sig.ident, Some(&f.block), crate_visible(&f.vis));
+        visit::visit_item_fn(self, f);
+        if pushed {
+            self.fns.pop();
+        }
+    }
+    fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
+        if site_cut(&f.attrs) {
+            return self.cut("fn", &f.sig.ident.to_string(), &f.attrs);
+        }
+        let pushed = self.enter(&f.sig.ident, Some(&f.block), crate_visible(&f.vis));
+        visit::visit_impl_item_fn(self, f);
+        if pushed {
+            self.fns.pop();
+        }
+    }
+    fn visit_trait_item_fn(&mut self, f: &'a syn::TraitItemFn) {
+        if site_cut(&f.attrs) {
+            return self.cut("fn", &f.sig.ident.to_string(), &f.attrs);
+        }
+        let pushed = self.enter(&f.sig.ident, f.default.as_ref(), false);
+        visit::visit_trait_item_fn(self, f);
+        if pushed {
+            self.fns.pop();
+        }
+    }
+    fn visit_item_impl(&mut self, i: &'a syn::ItemImpl) {
+        let ty = match &*i.self_ty {
+            syn::Type::Path(p) => p.path.segments.last().map(|s| s.ident.to_string()),
+            _ => None,
+        };
+        if site_cut(&i.attrs) {
+            return self.cut("impl", ty.as_deref().unwrap_or("-"), &i.attrs);
+        }
+        self.impls.push(ty);
+        visit::visit_item_impl(self, i);
+        self.impls.pop();
+    }
+    fn visit_item_mod(&mut self, m: &'a syn::ItemMod) {
+        if site_cut(&m.attrs) {
+            return self.cut("mod", &m.ident.to_string(), &m.attrs);
+        }
+        visit::visit_item_mod(self, m);
+    }
+    fn visit_item_const(&mut self, c: &'a syn::ItemConst) {
+        if site_cut(&c.attrs) {
+            return self.cut("const", &c.ident.to_string(), &c.attrs);
+        }
+        self.owned(format!("const {}", c.ident), |s| {
+            visit::visit_item_const(s, c)
+        });
+    }
+    fn visit_item_static(&mut self, c: &'a syn::ItemStatic) {
+        if site_cut(&c.attrs) {
+            return self.cut("static", &c.ident.to_string(), &c.attrs);
+        }
+        self.owned(format!("static {}", c.ident), |s| {
+            visit::visit_item_static(s, c)
+        });
+    }
+    fn visit_impl_item_const(&mut self, c: &'a syn::ImplItemConst) {
+        if site_cut(&c.attrs) {
+            return self.cut("const", &c.ident.to_string(), &c.attrs);
+        }
+        self.owned(format!("const {}", c.ident), |s| {
+            visit::visit_impl_item_const(s, c)
+        });
+    }
+    fn visit_trait_item_const(&mut self, c: &'a syn::TraitItemConst) {
+        if site_cut(&c.attrs) {
+            return self.cut("const", &c.ident.to_string(), &c.attrs);
+        }
+        self.owned(format!("const {}", c.ident), |s| {
+            visit::visit_trait_item_const(s, c)
+        });
+    }
+}
+
+/// SITE-ALL's reference (DELTA21J J1.3): syn's traversal with visit_expr (the TRACE tag, then the
+/// default), visit_macro (every expression site_mac returns, at depth + 1) and site_cut on the
+/// same nine item fns — no context, no event, no engine word. What it SHARES with SiteV (premise21j
+/// N-5): load_src (the file set and the parse), syn's default traversal, site_mac (looked at from
+/// outside only by SITE-ALL C, by count), site_cut (SITE_CUT), matches_parts, and site_tag (a
+/// projection of the node) ; B compares SiteV's events with the node's OWN path segments, so the
+/// qself rule of an event's segments (path_segs) is FORM_MATRIX S11's cell, not B's.
+struct RefV {
+    depth: usize,
+    trace: Vec<String>,
+}
+
+impl<'a> Visit<'a> for RefV {
+    fn visit_expr(&mut self, e: &'a Expr) {
+        self.trace.push(site_tag(e, self.depth));
+        visit::visit_expr(self, e);
+    }
+    fn visit_macro(&mut self, m: &'a syn::Macro) {
+        for e in site_mac(m).0 {
+            self.depth += 1;
+            self.visit_expr(&e);
+            self.depth -= 1;
+        }
+    }
+    fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+        if !site_cut(&f.attrs) {
+            visit::visit_item_fn(self, f);
+        }
+    }
+    fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
+        if !site_cut(&f.attrs) {
+            visit::visit_impl_item_fn(self, f);
+        }
+    }
+    fn visit_trait_item_fn(&mut self, f: &'a syn::TraitItemFn) {
+        if !site_cut(&f.attrs) {
+            visit::visit_trait_item_fn(self, f);
+        }
+    }
+    fn visit_item_impl(&mut self, i: &'a syn::ItemImpl) {
+        if !site_cut(&i.attrs) {
+            visit::visit_item_impl(self, i);
+        }
+    }
+    fn visit_item_mod(&mut self, m: &'a syn::ItemMod) {
+        if !site_cut(&m.attrs) {
+            visit::visit_item_mod(self, m);
+        }
+    }
+    fn visit_item_const(&mut self, c: &'a syn::ItemConst) {
+        if !site_cut(&c.attrs) {
+            visit::visit_item_const(self, c);
+        }
+    }
+    fn visit_item_static(&mut self, c: &'a syn::ItemStatic) {
+        if !site_cut(&c.attrs) {
+            visit::visit_item_static(self, c);
+        }
+    }
+    fn visit_impl_item_const(&mut self, c: &'a syn::ImplItemConst) {
+        if !site_cut(&c.attrs) {
+            visit::visit_impl_item_const(self, c);
+        }
+    }
+    fn visit_trait_item_const(&mut self, c: &'a syn::TraitItemConst) {
+        if !site_cut(&c.attrs) {
+            visit::visit_trait_item_const(self, c);
+        }
+    }
+}
+
+type NameSets = BTreeMap<String, BTreeSet<Vec<String>>>;
+
+/// SV-3, the ONE spelling resolver of u9's engines (flatten_use is Pass's and is not edited):
+/// per file, every `use` at any depth and every `type Z = <path>` (an impl's associated type
+/// too) at any depth binds a name to a SET of paths — `n` -> prefix + n ; `self` -> last(prefix)
+/// -> prefix ; `x as z` -> z -> prefix + x ; `self as z` -> z -> prefix ; `as _` nothing ; a glob
+/// adds its prefix to the glob set ; an item that carries a visibility binds crate-wide (a
+/// visible glob adds its prefix to EVERY file's glob set). FILE-WIDE UNION, MULTI-VALUED: a name
+/// bound twice in a file keeps both paths ; it over-reads (a false hit is a loud NEW ROW) and
+/// does not under-read on what it models.
+#[derive(Default)]
+struct SiteNames {
+    per: BTreeMap<String, (NameSets, BTreeSet<Vec<String>>)>,
+    krate: (NameSets, BTreeSet<Vec<String>>),
+}
+
+fn site_use(t: &UseTree, pre: &mut Vec<String>, out: &mut (NameSets, BTreeSet<Vec<String>>)) {
+    match t {
+        UseTree::Path(p) => {
+            pre.push(p.ident.to_string());
+            site_use(&p.tree, pre, out);
+            pre.pop();
+        }
+        UseTree::Name(n) => {
+            if n.ident == "self" {
+                if let Some(l) = pre.last() {
+                    out.0.entry(l.clone()).or_default().insert(pre.clone());
+                }
+            } else {
+                let mut v = pre.clone();
+                v.push(n.ident.to_string());
+                out.0.entry(n.ident.to_string()).or_default().insert(v);
+            }
+        }
+        UseTree::Rename(r) => {
+            if r.rename != "_" {
+                let mut v = pre.clone();
+                if r.ident != "self" {
+                    v.push(r.ident.to_string());
+                }
+                out.0.entry(r.rename.to_string()).or_default().insert(v);
+            }
+        }
+        UseTree::Glob(_) => {
+            out.1.insert(pre.clone());
+        }
+        UseTree::Group(g) => {
+            for t in &g.items {
+                site_use(t, pre, out);
+            }
+        }
+    }
+}
+
+fn site_names(srcs: &[Src]) -> SiteNames {
+    struct N<'o> {
+        file: &'o mut (NameSets, BTreeSet<Vec<String>>),
+        krate: &'o mut (NameSets, BTreeSet<Vec<String>>),
+    }
+    impl N<'_> {
+        fn bind(&mut self, vis: &syn::Visibility, name: String, ty: &syn::Type) {
+            if let syn::Type::Path(p) = ty {
+                let to = if matches!(vis, syn::Visibility::Inherited) {
+                    &mut *self.file
+                } else {
+                    &mut *self.krate
+                };
+                to.0.entry(name).or_default().insert(path_own(&p.path));
+            }
+        }
+    }
+    impl<'a> Visit<'a> for N<'_> {
+        fn visit_item_use(&mut self, u: &'a syn::ItemUse) {
+            let to = if matches!(u.vis, syn::Visibility::Inherited) {
+                &mut *self.file
+            } else {
+                &mut *self.krate
+            };
+            site_use(&u.tree, &mut Vec::new(), to);
+        }
+        fn visit_item_type(&mut self, t: &'a syn::ItemType) {
+            self.bind(&t.vis, t.ident.to_string(), &t.ty);
+            visit::visit_item_type(self, t);
+        }
+        fn visit_impl_item_type(&mut self, t: &'a syn::ImplItemType) {
+            self.bind(&t.vis, t.ident.to_string(), &t.ty);
+            visit::visit_impl_item_type(self, t);
+        }
+    }
+    let mut n = SiteNames::default();
+    for s in srcs {
+        let mut file = Default::default();
+        N {
+            file: &mut file,
+            krate: &mut n.krate,
+        }
+        .visit_file(&s.file);
+        n.per.insert(s.rel.clone(), file);
+    }
+    n
+}
+
+/// premise21i N12: every leading `crate` / `self` / `super` segment dropped.
+fn strip_head(p: &[String]) -> Vec<String> {
+    p.iter()
+        .skip_while(|s| matches!(s.as_str(), "crate" | "self" | "super"))
+        .cloned()
+        .collect()
+}
+
+impl SiteNames {
+    /// Is `name` bound by a `use` / `type` of `rel` or crate-wide ?
+    fn binds(&self, rel: &str, name: &str) -> bool {
+        self.krate.0.contains_key(name) || self.per.get(rel).is_some_and(|f| f.0.contains_key(name))
+    }
+    /// Is the first segment after the leading `crate` / `self` / `super` heads (N12) `Self` or bound
+    /// by a `use` / `type` of `rel` or crate-wide ? (canon's shortcut: a path whose first name is not
+    /// bound resolves only to itself.)
+    fn binds_head(&self, rel: &str, segs: &[String]) -> bool {
+        strip_head(segs)
+            .first()
+            .is_some_and(|f| f == "Self" || self.binds(rel, f))
+    }
+    /// canon(segs): the segments themselves, then (heads dropped, a first `Self` taken as the
+    /// impl's type) every expansion of the first segment through the file's and the crate's
+    /// names, and for one segment each glob prefix + it — to a fixpoint, 4 steps at most.
+    fn canon(&self, rel: &str, segs: &[String], self_ty: Option<&str>) -> Vec<Vec<String>> {
+        let none = (NameSets::new(), BTreeSet::new());
+        let (fm, fg) = self.per.get(rel).unwrap_or(&none);
+        let (km, kg) = &self.krate;
+        let mut start = strip_head(segs);
+        if let (Some(f), Some(t)) = (start.first_mut(), self_ty) {
+            if *f == "Self" {
+                *f = t.to_string();
+            }
+        }
+        let mut seen: BTreeSet<Vec<String>> = BTreeSet::new();
+        seen.insert(segs.to_vec());
+        let mut front = vec![start];
+        for step in 0..5 {
+            let mut next = Vec::new();
+            for p in front {
+                if p.is_empty() || (!seen.insert(p.clone()) && step > 0) {
+                    continue;
+                }
+                if step == 4 {
+                    continue;
+                }
+                for m in [fm, km] {
+                    for t in m.get(&p[0]).into_iter().flatten() {
+                        let mut n = strip_head(t);
+                        n.extend_from_slice(&p[1..]);
+                        next.push(n);
+                    }
+                }
+                if p.len() == 1 {
+                    for g in fg.iter().chain(kg.iter()) {
+                        let mut n = strip_head(g);
+                        n.push(p[0].clone());
+                        next.push(n);
+                    }
+                }
+            }
+            if next.is_empty() {
+                break;
+            }
+            front = next;
+        }
+        seen.into_iter().collect()
+    }
+}
+
+/// One walk of SiteV over `srcs` (fn quals from hf_fns by body address ; names from SiteNames).
+fn site_walk(srcs: &[Src]) -> SiteRead {
+    let fns = hf_fns(srcs);
+    let quals: BTreeMap<usize, String> = fns
+        .iter()
+        .filter_map(|f| {
+            f.body
+                .map(|b| (b as *const syn::Block as usize, f.qual.clone()))
+        })
+        .collect();
+    let mut r = SiteRead {
+        names: site_names(srcs),
+        ..SiteRead::default()
+    };
+    for s in srcs {
+        let mut v = SiteV {
+            file: s.rel.clone(),
+            quals: &quals,
+            fns: Vec::new(),
+            owners: Vec::new(),
+            impls: Vec::new(),
+            depth: 0,
+            calls: BTreeSet::new(),
+            meta: None,
+            trace: Vec::new(),
+            r: &mut r,
+        };
+        v.visit_file(&s.file);
+        let t = std::mem::take(&mut v.trace);
+        r.trace.insert(s.rel.clone(), t);
+    }
+    r
+}
+
+/// RefV's TRACE per file.
+fn ref_trace(srcs: &[Src]) -> BTreeMap<String, Vec<String>> {
+    srcs.iter()
+        .map(|s| {
+            let mut v = RefV {
+                depth: 0,
+                trace: Vec::new(),
+            };
+            v.visit_file(&s.file);
+            (s.rel.clone(), v.trace)
+        })
+        .collect()
+}
+
+impl SiteRead {
+    fn canon(&self, ev: &Ev) -> Vec<Vec<String>> {
+        self.names.canon(&ev.file, &ev.segs, ev.impl_ty.as_deref())
+    }
+    /// (k1) a simple name: a method of that name, or a call / value some canon of which ENDS in
+    /// it ; the name hit (one event, one hit).
+    fn k1(&self, ev: &Ev, names: &[String]) -> Option<String> {
+        match ev.kind {
+            "method" => names
+                .iter()
+                .find(|n| ev.segs[..] == [n.to_string()])
+                .cloned(),
+            "call" | "value" => {
+                let last = ev.segs.last()?;
+                if names.contains(last) {
+                    return Some(last.clone());
+                }
+                if !self.names.binds_head(&ev.file, &ev.segs) {
+                    return None;
+                }
+                let c = self.canon(ev);
+                names
+                    .iter()
+                    .find(|n| c.iter().any(|p| p.last() == Some(*n)))
+                    .cloned()
+            }
+            _ => None,
+        }
+    }
+    /// (k2 / k3) a pair `A::b`: a call / value (and a lit when `lit`) some canon of which ends in
+    /// the two segments.
+    fn k2(&self, ev: &Ev, pairs: &[(String, String)], lit: bool) -> Option<(String, String)> {
+        if !(ev.kind == "call" || ev.kind == "value" || (lit && ev.kind == "lit")) {
+            return None;
+        }
+        let last = ev.segs.last()?;
+        if !pairs.iter().any(|(_, b)| b == last) && !self.names.binds_head(&ev.file, &ev.segs) {
+            return None;
+        }
+        let c = self.canon(ev);
+        pairs
+            .iter()
+            .find(|(a, b)| {
+                c.iter()
+                    .any(|p| p.len() >= 2 && &p[p.len() - 2] == a && &p[p.len() - 1] == b)
+            })
+            .cloned()
+    }
+}
+
+/// HRK's census (HRK1 + HRKQ, SV-5) over `srcs` OUTSIDE lexscope: (file, fn, entry) -> calls — a
+/// simple entry by k1, a `Type::fn` entry by its last two segments (k2) ; fn = the event's owner.
+fn hrk_census_of(
+    srcs: &[Src],
+    simple: &[&str],
+    qual: &[(String, String)],
+) -> BTreeMap<String, usize> {
+    let r = site_walk(srcs);
+    let simple: Vec<String> = simple.iter().map(|s| s.to_string()).collect();
+    let mut rows: BTreeMap<String, usize> = BTreeMap::new();
+    for ev in &r.events {
+        if in_lexscope(&ev.file) {
+            continue;
+        }
+        let hit = r
+            .k1(ev, &simple)
+            .or_else(|| r.k2(ev, qual, false).map(|(a, b)| format!("{a}::{b}")));
+        if let Some(h) = hit {
+            *rows
+                .entry(format!("{}\t{}\t{h}", ev.file, ev.owner))
+                .or_default() += 1;
+        }
+    }
+    rows
+}
+
+/// HTWO's arms (the DEFINITION scan, kept): every arm of each listed enum found in `srcs`.
+fn htwo_arms(srcs: &[Src]) -> BTreeMap<String, Vec<String>> {
+    let mut arms: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    struct E<'o>(&'o mut BTreeMap<String, Vec<String>>);
+    impl<'a> Visit<'a> for E<'_> {
+        fn visit_item_enum(&mut self, e: &'a syn::ItemEnum) {
+            let n = e.ident.to_string();
+            if HTWO_ENUMS.iter().any(|(_, x)| *x == n) {
+                self.0
+                    .entry(n)
+                    .or_default()
+                    .extend(e.variants.iter().map(|v| v.ident.to_string()));
+            }
+        }
+    }
+    for s in srcs {
+        E(&mut arms).visit_file(&s.file);
+    }
+    arms
+}
+
+/// HTWO's census of the arms (k3, SV-5) over `srcs`: (holder, form, file, fn) -> producers — a
+/// call, a value or a struct literal some canon of which ends in `Enum::Arm`, Arm an arm of the
+/// enum's definition.
+fn htwo_census_of(srcs: &[Src]) -> BTreeMap<String, usize> {
+    let arms = htwo_arms(srcs);
+    let pairs: Vec<(String, String)> = arms
+        .iter()
+        .flat_map(|(e, v)| v.iter().map(move |a| (e.clone(), a.clone())))
+        .collect();
+    let r = site_walk(srcs);
+    let mut rows: BTreeMap<String, usize> = BTreeMap::new();
+    for ev in &r.events {
+        if let Some((t, a)) = r.k2(ev, &pairs, true) {
+            let h = HTWO_ENUMS
+                .iter()
+                .find(|(_, x)| *x == t)
+                .map(|(h, _)| *h)
+                .unwrap_or("?");
+            *rows
+                .entry(format!("{h}\t{t}::{a}\t{}\t{}", ev.file, ev.owner))
+                .or_default() += 1;
+        }
+    }
+    rows
+}
+
+/// HTWO's census of the heads (HEAD, k1, SV-5) over `srcs`: (holder, head, file, fn) -> calls.
+fn head_census_of(srcs: &[Src]) -> BTreeMap<String, usize> {
+    let r = site_walk(srcs);
+    let mut rows: BTreeMap<String, usize> = BTreeMap::new();
+    for (h, heads) in HTWO_HEADS {
+        let watch: Vec<String> = heads.iter().map(|x| x.to_string()).collect();
+        for ev in &r.events {
+            if let Some(c) = r.k1(ev, &watch) {
+                *rows
+                    .entry(format!("{h}\t{c}\t{}\t{}", ev.file, ev.owner))
+                    .or_default() += 1;
+            }
+        }
+    }
+    rows
+}
+
+/// HWRAP's census (k1, SV-5 ; premise21i N4 / N6) over the lexscope files of `srcs` (tests.rs
+/// out): an event whose fn stack holds a crate-visible fn is that fn's — the OUTERMOST one, by its
+/// bare ident (a nested fn's call is the visible fn's) — and a call of a group's name, the fn's own
+/// name not one of the group: (group, file, fn, callee) -> calls.
+fn hwrap_census_of(srcs: &[Src], groups: &[(&str, Vec<String>)]) -> BTreeMap<String, usize> {
+    let r = site_walk(srcs);
+    let mut rows: BTreeMap<String, usize> = BTreeMap::new();
+    for ev in &r.events {
+        if !in_lexscope(&ev.file) || ev.file.ends_with("tests.rs") {
+            continue;
+        }
+        let Some((f, _, _)) = ev.fns.iter().find(|f| f.2) else {
+            continue;
+        };
+        for (g, names) in groups {
+            if names.contains(f) {
+                continue;
+            }
+            if let Some(c) = r.k1(ev, names) {
+                *rows
+                    .entry(format!("{g}\t{}\t{f}\t{c}", ev.file))
+                    .or_default() += 1;
+            }
+        }
+    }
+    rows
+}
+
+/// FORMS (DELTA21I I2.5, DELTA21J S14 ; S11-H S15 ; S11-I S16 S17): the spellings and positions u9's engines are tested on,
+/// one cell per (form, engine) pair.
+const FORMS: &[(&str, &str)] = &[
+    ("K1", "a call"),
+    ("K2", "a method call"),
+    ("K3", "`T::f(x)`"),
+    ("K4", "the name as a value"),
+    ("K5", "a brace-built arm"),
+    ("S1", "`Self::`"),
+    ("S2", "a `use` of the item"),
+    ("S3", "a `use` group"),
+    ("S4", "a `use` glob"),
+    ("S5", "`use .. as` at file level"),
+    ("S6", "`use .. as` in the fn"),
+    ("S7", "`{self as Z}`"),
+    (
+        "S8",
+        "an alias bound twice in the file, the other target first and last",
+    ),
+    ("S9", "a `type` alias"),
+    ("S10", "a crate-visible alias used in another file"),
+    ("S11", "`<T>::`"),
+    ("S12", "a turbofish"),
+    (
+        "S13",
+        "a crate-visible import used through a glob in another file",
+    ),
+    ("S14", "a `super::` head"),
+    ("S15", "a crate-visible alias named by its path `crate::Z`"),
+    (
+        "S16",
+        "a crate-visible alias of the parent module named by its path `super::Z`",
+    ),
+    ("S17", "a file's alias named by its path `self::Z`"),
+    ("M0", "a comma macro's argument"),
+    ("M1", "`matches!`'s scrutinee"),
+    ("M2", "`matches!`'s guard"),
+    ("M3e", "`m![e; n]`'s e"),
+    ("M3n", "`m![e; n]`'s n"),
+    ("M4", "a non-comma macro's first expression"),
+    ("P1", "a closure"),
+    ("P2", "a nested fn"),
+    ("P3", "a file-level const"),
+    ("P4", "an impl const"),
+    ("P5", "a fn-local const"),
+    ("P6", "a paren callee"),
+    ("P7", "an item in a `const { }` block"),
+];
+
+/// One engine of FORM_ENGINES: its target kind (k1 a simple name, k2 `Type::fn`, k3
+/// `Enum::Arm`), the target, and where the target lives.
+struct FormEng {
+    id: &'static str,
+    kind: &'static str,
+    item: &'static str,
+    qual: &'static str,
+    qpath: &'static str,
+}
+
+/// FORM_ENGINES (DELTA21I I2.5): u9's five engines, each by one target of its kind ; the census
+/// fn of each is form_census's arm.
+const FORM_ENGINES: &[FormEng] = &[
+    FormEng {
+        id: "HRK1",
+        kind: "k1",
+        item: "rtn_show",
+        qual: "",
+        qpath: "crate::lexscope",
+    },
+    FormEng {
+        id: "HRKQ",
+        kind: "k2",
+        item: "new",
+        qual: "RtnSpelledMap",
+        qpath: "crate::lexscope",
+    },
+    FormEng {
+        id: "HTWO",
+        kind: "k3",
+        item: "Text",
+        qual: "InlineEntry",
+        qpath: "crate",
+    },
+    FormEng {
+        id: "HEAD",
+        kind: "k1",
+        item: "with_default_arg_scope",
+        qual: "",
+        qpath: "crate::lexscope",
+    },
+    FormEng {
+        id: "HWRAP",
+        kind: "k1",
+        item: "with_scope",
+        qual: "",
+        qpath: "crate::lexscope",
+    },
+];
+
+/// admit(form, engine), the ONE rule of which pairs are cells ; Err is the reason a pair is `n/a`
+/// (J1.4: every pair has a row). S11-I: a reason is either the error rustc prints for the form
+/// written on the engine's REAL target at its real path (rtn_show in crate::lexscope ;
+/// RtnSpelledMap::new ; InlineEntry::Text ; with_default_arg_scope and with_scope, inherent
+/// methods of Elaborator — the compile probes named in the reason), or what
+/// form_matrix_every_pair_is_pinned measures on every run (K3 for a pair target ; P3 / P4 for
+/// HWRAP).
+fn admit(form: &str, e: &FormEng) -> Result<(), &'static str> {
+    match (e.id, form) {
+        ("HRK1", "K5") => Err("rustc E0574 \"expected struct, variant or union type, found function \
+             `crate::lexscope::rtn_show`\" (probe K5-k1-HRK1)"),
+        ("HEAD" | "HWRAP" | "HRKQ", "K5") => Err("rustc E0223 \"ambiguous associated type\" (probes \
+             K5-k1-HEAD, K5-k1-HWRAP, K5-k2-HRKQ)"),
+        ("HRK1", "S9") => Err("rustc E0573 \"expected type, found function `crate::lexscope::rtn_show`\", \
+             and of its module \"expected type, found module `crate::lexscope`\" (probes S9fn-k1-HRK1, \
+             S9-k1-HRK1)"),
+        ("HRK1", "S12") => Err("rustc E0107 \"function takes 0 generic arguments but 1 generic argument \
+             was supplied\" (probe S12-k1-HRK1)"),
+        ("HRKQ", "K2") => Err("rustc E0599 \"no method named `new` found for reference \
+             `&RtnSpelledMap<u8>` in the current scope\" (probe K2-k2-HRKQ)"),
+        ("HTWO", "K2") => Err("rustc E0599 \"no method named `Text` found for reference `&InlineEntry` \
+             in the current scope\" (probe K2-k3-HTWO)"),
+        ("HRKQ" | "HTWO", "K3") => Err("measured: for a pair target `T::f(x)` is K1's template text \
+             (`Type::item(x)`), the K1 cell (form_matrix checks it)"),
+        ("HRKQ", "S2" | "S3" | "S4" | "S13") => Err("rustc E0432 \"unresolved import \
+             `crate::lexscope::RtnSpelledMap`\": `RtnSpelledMap` is a struct, not a module (probes \
+             S2-k2-HRKQ, S3-k2-HRKQ, S4-k2-HRKQ, S13-k2-HRKQ)"),
+        ("HTWO", "S12") => Err("rustc E0107 \"enum takes 0 generic arguments but 1 generic argument was \
+             supplied\" (probe S12-k3-HTWO)"),
+        ("HWRAP", "P3" | "P4") => Err("measured: hwrap_census_of on the template gives no row, HWRAP's \
+             row being the outermost crate-visible fn and a const outside every fn having none \
+             (form_matrix checks it) ; rustc E0015 was measured for a call of with_scope in a \
+             `const fn` body (probe P3c-k1-HWRAP), not on this template"),
+        _ => Ok(()),
+    }
+}
+
+/// The files of one cell (the user file first) and the owner its row must carry: the form's
+/// template with the engine's target, or (`decoy`) the negative twin — the same template with
+/// `<item>_zz`, a name of the same shape that is no target.
+fn form_plant(form: &str, e: &FormEng, decoy: bool) -> (Vec<(String, String)>, String) {
+    let it = if decoy {
+        format!("{}_zz", e.item)
+    } else {
+        e.item.to_string()
+    };
+    let k1 = e.kind == "k1";
+    let q = e.qual;
+    let qp = format!("{}::{q}", e.qpath);
+    let callee = if k1 { it.clone() } else { format!("{q}::{it}") };
+    let call = format!("{callee}(x)");
+    let xp = if k1 {
+        format!("{}::{it}", e.qpath)
+    } else {
+        format!("{qp}::{it}")
+    };
+    let z = if k1 { "zq" } else { "Zq" };
+    let at = if k1 { xp.clone() } else { qp.clone() };
+    let acall = if k1 {
+        "zq(x)".to_string()
+    } else {
+        format!("Zq::{it}(x)")
+    };
+    let other = if k1 {
+        "crate::m::other"
+    } else {
+        "crate::m::Other"
+    };
+    let host_ty = if k1 { "Host" } else { q };
+    let user = if e.id == "HWRAP" {
+        "lexscope/user.rs"
+    } else {
+        "user.rs"
+    };
+    let host = |body: &str| format!("pub(crate) fn host(x: u32) {{\n    {body}\n}}\n");
+    let mut owner = "host".to_string();
+    let inner = if e.id == "HWRAP" {
+        "host"
+    } else {
+        "host::inner"
+    };
+    let mut extra: Vec<(String, String)> = Vec::new();
+    let text = match form {
+        "K1" => host(&format!("let _ = {call};")),
+        "K2" => host(&format!("let _ = x.{it}();")),
+        "K3" => host(&format!("let _ = Host::{it}(x);")),
+        "K4" => host(&format!("let _f = {callee};")),
+        "K5" => host(&format!("let _ = {q}::{it} {{ 0: x }};")),
+        "S1" => format!(
+            "impl {host_ty} {{\n    pub(crate) fn host(x: u32) {{\n        let _ = Self::{it}(x);\n    }}\n}}\n"
+        ),
+        "S2" => format!("use {xp};\n{}", host(&format!("let _ = {it}(x);"))),
+        "S3" => {
+            let g = if k1 {
+                format!("{}::{{other, {it}}}", e.qpath)
+            } else {
+                format!("{qp}::{{Key, {it}}}")
+            };
+            format!("use {g};\n{}", host(&format!("let _ = {it}(x);")))
+        }
+        "S4" => {
+            let g = if k1 { e.qpath.to_string() } else { qp.clone() };
+            format!("use {g}::*;\n{}", host(&format!("let _ = {it}(x);")))
+        }
+        "S5" => format!("use {at} as {z};\n{}", host(&format!("let _ = {acall};"))),
+        "S6" => host(&format!("use {at} as {z};\n    let _ = {acall};")),
+        "S7" => {
+            // the target's parent imported by `{self as Zq}`: k1 its module (qpath), a pair its type
+            let pa = if k1 { e.qpath.to_string() } else { qp.clone() };
+            format!(
+                "use {pa}::{{self as Zq}};\n{}",
+                host(&format!("let _ = Zq::{it}(x);"))
+            )
+        }
+        "S8" => format!(
+            "fn f0() {{\n    use {other} as {z};\n}}\n{}fn f2() {{\n    use {other} as {z};\n}}\n",
+            host(&format!("use {at} as {z};\n    let _ = {acall};"))
+        ),
+        "S9" => {
+            // a `type` alias of the target's type: k1 the Host type its method lives in, a pair its type
+            let ty = if k1 { format!("crate::{host_ty}") } else { qp.clone() };
+            format!(
+                "type Zq = {ty};\n{}",
+                host(&format!("let _ = Zq::{it}(x);"))
+            )
+        }
+        "S10" => {
+            extra.push((
+                "alias.rs".to_string(),
+                format!("pub(crate) use {at} as {z};\n"),
+            ));
+            format!(
+                "use crate::alias::{z};\n{}",
+                host(&format!("let _ = {acall};"))
+            )
+        }
+        "S15" => {
+            extra.push((
+                "lib.rs".to_string(),
+                format!("pub(crate) use {at} as {z};\n"),
+            ));
+            host(&format!("let _ = crate::{acall};"))
+        }
+        "S16" => {
+            // the alias in the user file's PARENT module file, named through `super::`
+            let parent = if e.id == "HWRAP" {
+                "lexscope/mod.rs"
+            } else {
+                "lib.rs"
+            };
+            extra.push((parent.to_string(), format!("pub(crate) use {at} as {z};\n")));
+            host(&format!("let _ = super::{acall};"))
+        }
+        "S17" => format!(
+            "use {at} as {z};\n{}",
+            host(&format!("let _ = self::{acall};"))
+        ),
+        "S11" => host(&format!("let _ = <{host_ty}>::{it}(x);")),
+        "S12" => {
+            if k1 {
+                host(&format!("let _ = {it}::<u8>(x);"))
+            } else {
+                host(&format!("let _ = {q}::<u8>::{it}(x);"))
+            }
+        }
+        "S13" => {
+            extra.push(("alias.rs".to_string(), format!("pub(crate) use {xp};\n")));
+            format!(
+                "use crate::alias::*;\n{}",
+                host(&format!("let _ = {it}(x);"))
+            )
+        }
+        "S14" => {
+            let p = if k1 {
+                format!("super::lexscope::{it}")
+            } else if e.qpath == "crate" {
+                format!("super::{q}::{it}")
+            } else {
+                format!("super::lexscope::{q}::{it}")
+            };
+            host(&format!("let _ = {p}(x);"))
+        }
+        "M0" => host(&format!("println!(\"{{}}\", {call});")),
+        "M1" => host(&format!("let _ = matches!({call}, _);")),
+        "M2" => host(&format!("let _ = matches!(x, _ if {call} == 0);")),
+        "M3e" => host(&format!("let _ = vec![{call}; 2];")),
+        "M3n" => host(&format!("let _ = vec![0u8; {call}];")),
+        "M4" => host(&format!("zq!({call} => x);")),
+        "P1" => host(&format!("let _c = |x: u32| {call};")),
+        "P2" => {
+            owner = inner.to_string();
+            host(&format!("fn inner(x: u32) {{\n        let _ = {call};\n    }}"))
+        }
+        "P3" => {
+            owner = "const C".to_string();
+            format!("const C: u32 = {callee}(1);\n")
+        }
+        "P4" => {
+            owner = "const C".to_string();
+            format!("impl {host_ty} {{\n    const C: u32 = {callee}(1);\n}}\n")
+        }
+        "P5" => host(&format!("const C: u32 = {callee}(1);")),
+        "P6" => host(&format!("let _ = ({callee})(x);")),
+        "P7" => {
+            owner = inner.to_string();
+            host(&format!(
+                "let _ = const {{\n        fn inner(x: u32) -> u32 {{\n            let _ = {call};\n            0\n        }}\n        0\n    }};"
+            ))
+        }
+        f => panic!("FORM_MATRIX: no template for form {f}"),
+    };
+    let mut files = vec![(user.to_string(), text)];
+    files.extend(extra);
+    (files, owner)
+}
+
+/// The row a READ cell must give: exactly this key, count 1.
+fn form_row(e: &FormEng, file: &str, owner: &str) -> String {
+    match e.id {
+        "HRK1" => format!("{file}\t{owner}\t{}", e.item),
+        "HRKQ" => format!("{file}\t{owner}\t{}::{}", e.qual, e.item),
+        "HTWO" => format!("T1\t{}::{}\t{file}\t{owner}", e.qual, e.item),
+        "HEAD" => format!("T2\t{}\t{file}\t{owner}", e.item),
+        "HWRAP" => format!("HK\t{file}\t{owner}\t{}", e.item),
+        x => panic!("FORM_MATRIX: no row shape for engine {x}"),
+    }
+}
+
+/// The matrix's defs file: InlineEntry's definition (HTWO's arms come from the definition scan).
+const FORM_DEFS: &str = "pub(crate) enum InlineEntry {\n    Text(String),\n    Key(RtnKey),\n}\n";
+
+fn form_srcs(files: &[(String, String)]) -> Vec<Src> {
+    std::iter::once(("lib.rs".to_string(), FORM_DEFS.to_string()))
+        .chain(files.iter().cloned())
+        .map(|(rel, text)| Src {
+            file: syn::parse_file(&text).unwrap_or_else(|err| {
+                panic!("FORM_MATRIX: the template of {rel} does not parse: {err}\n{text}")
+            }),
+            rel,
+            text,
+        })
+        .collect()
+}
+
+/// Every (form, engine) pair: (form, engine, verdict) — READ, MISS, EXTRA <rows>, n/a: <reason>,
+/// each admitted cell with ` TWIN-LOUD <rows>` when its negative twin gives a row.
+/// One engine's census over a cell's sources: (row key -> count).
+type FormCensus = dyn Fn(&FormEng, &[Src]) -> BTreeMap<String, usize>;
+
+fn form_cells(census: &FormCensus) -> Vec<String> {
+    let mut out = Vec::new();
+    for (form, _) in FORMS {
+        for e in FORM_ENGINES {
+            let v = match admit(form, e) {
+                Err(why) => format!("n/a: {why}"),
+                Ok(()) => {
+                    let (files, owner) = form_plant(form, e, false);
+                    let want = form_row(e, &files[0].0, &owner);
+                    let got = census(e, &form_srcs(&files));
+                    let show = |m: &BTreeMap<String, usize>| {
+                        m.iter()
+                            .map(|(k, n)| format!("[{} {n}]", k.replace('\t', " · ")))
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    };
+                    let mut v = if got.len() == 1 && got.get(&want) == Some(&1) {
+                        "READ".to_string()
+                    } else if got.is_empty() {
+                        "MISS".to_string()
+                    } else {
+                        format!("EXTRA {}", show(&got))
+                    };
+                    let (tf, _) = form_plant(form, e, true);
+                    let twin = census(e, &form_srcs(&tf));
+                    if !twin.is_empty() {
+                        v.push_str(&format!(" TWIN-LOUD {}", show(&twin)));
+                    }
+                    v
+                }
+            };
+            out.push(format!("{form}\t{}\t{v}", e.id));
+        }
+    }
+    out
+}
+
+/// FORM_MATRIX's COUNTS line, printed from admit() (no hand total).
+fn form_counts() -> String {
+    let pairs = FORMS.len() * FORM_ENGINES.len();
+    let cells = FORMS
+        .iter()
+        .flat_map(|(f, _)| FORM_ENGINES.iter().map(move |e| admit(f, e).is_ok()))
+        .filter(|ok| *ok)
+        .count();
+    format!(
+        "forms={} engines={} pairs={pairs} cells={cells} na={}",
+        FORMS.len(),
+        FORM_ENGINES.len(),
+        pairs - cells
+    )
+}
+
+/// SITE-ALL (DELTA21J J1.3) over `srcs`: the A / B / NOFN difference lines (none = equal) and the walk.
+fn site_all(srcs: &[Src]) -> (Vec<String>, SiteRead) {
+    let r = site_walk(srcs);
+    let rt = ref_trace(srcs);
+    let mut msgs = Vec::new();
+    let at = |v: &[String], i: usize| {
+        v.iter()
+            .skip(i)
+            .take(3)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let first = |a: &[String], b: &[String]| {
+        (0..a.len().max(b.len()))
+            .find(|&i| a.get(i) != b.get(i))
+            .unwrap_or(0)
+    };
+    for s in srcs {
+        let a = &rt[&s.rel];
+        let b = &r.trace[&s.rel];
+        if a != b {
+            let i = first(a, b);
+            msgs.push(format!(
+                "SITE-ALL A DIFF {} @{i} ref [{}] site [{}]",
+                s.rel,
+                at(a, i),
+                at(b, i)
+            ));
+        }
+        let proj = |t: &String| -> Option<String> {
+            let (v, rest) = t.split_once('@')?;
+            if !matches!(v, "Path" | "MethodCall" | "Struct") {
+                return None;
+            }
+            Some(format!("{v}:{}", rest.split_once(':')?.1))
+        };
+        let rb: Vec<String> = a.iter().filter_map(proj).collect();
+        let eb: Vec<String> = r
+            .events
+            .iter()
+            .filter(|e| e.file == s.rel)
+            .map(|e| {
+                let v = match e.kind {
+                    "method" => "MethodCall",
+                    "lit" => "Struct",
+                    _ => "Path",
+                };
+                format!("{v}:{}", e.own)
+            })
+            .collect();
+        if rb != eb {
+            let i = first(&rb, &eb);
+            msgs.push(format!(
+                "SITE-ALL B DIFF {} @{i} ref [{}] site [{}]",
+                s.rel,
+                at(&rb, i),
+                at(&eb, i)
+            ));
+        }
+    }
+    for n in &r.nofn {
+        msgs.push(format!("SITE-ALL NOFN {}", n.replace('\t', " ")));
+    }
+    (msgs, r)
+}
+
+/// OPQ's name set (premise21j N-6), built from the engines' own sources: HRK's derived entries and
+/// HRK_NAMED, HTWO_HEADS, HTWO_ENUMS, hwrap_groups ; a pair target (`Type::fn`, `Enum::Arm`)
+/// meets an identifier by its type.
+fn opq_names() -> BTreeSet<String> {
+    let mut n = BTreeSet::new();
+    let mut e = hrk_entries_of(&lexscope_texts());
+    for (x, _) in HRK_NAMED {
+        e.insert(x.to_string());
+    }
+    for x in e {
+        match x.split_once("::") {
+            Some((t, _)) => n.insert(t.to_string()),
+            None => n.insert(x),
+        };
+    }
+    for (_, hs) in HTWO_HEADS {
+        n.extend(hs.iter().map(|s| s.to_string()));
+    }
+    for (_, x) in HTWO_ENUMS {
+        n.insert(x.to_string());
+    }
+    for (_, g) in hwrap_groups() {
+        n.extend(g);
+    }
+    n
+}
+
+/// OPQ (premise21j N-6): every (where, identifier) of a walk's unread token streams (SITE_MAC's
+/// unread macros and `macro_rules` bodies, SITE_OPAQUE's streams ; token_idents, groups included)
+/// that is a name of `names`, as `<where>\t<ident>`.
+fn opq_hits_of(r: &SiteRead, names: &BTreeSet<String>) -> Vec<String> {
+    r.unread
+        .iter()
+        .flat_map(|(w, ids)| ids.iter().map(move |i| (w, i)))
+        .filter(|(_, i)| names.contains(*i))
+        .map(|(w, i)| format!("{w}\t{i}"))
+        .collect()
+}
+
+/// form_census: FORM_ENGINES' census fns, each over the cell's `&[Src]` (the real engines, called
+/// with the cell's one target).
+fn form_census(e: &FormEng, srcs: &[Src]) -> BTreeMap<String, usize> {
+    match e.id {
+        "HRK1" => hrk_census_of(srcs, &[e.item], &[]),
+        "HRKQ" => hrk_census_of(srcs, &[], &[(e.qual.to_string(), e.item.to_string())]),
+        "HTWO" => htwo_census_of(srcs),
+        "HEAD" => head_census_of(srcs),
+        "HWRAP" => hwrap_census_of(srcs, &[("HK", vec![e.item.to_string()])]),
+        x => panic!("FORM_MATRIX: no census for engine {x}"),
+    }
+}
+
+/// SITE-ALL's fixture (DELTA21J J1.3): one text holding the expression variants the parser makes
+/// from source, a `#[cfg(test)]` item, an unread macro, a guard, `vec![e; n]`, a nested fn, consts,
+/// an impl and a stray `;` (premise21j N-10: syn may make a Verbatim node from source) ; the variant set of its RefV trace is pinned (SITE_FIXTURE_VARIANTS, a hand list,
+/// with the syn version it was read on).
+const SITE_ALL_FIXTURE: &str = "use crate::InlineEntry as E;\n\
+const C: u32 = f(1);\n\
+static S: u32 = 2;\n\
+#[derive(Debug)]\n\
+struct P { a: u32 }\n\
+trait T { const K: u32 = 3; fn d(&self) -> u32 { self.k() } fn n(&self); }\n\
+impl P { const Q: u32 = 4; pub(crate) fn m(&mut self, x: u32) -> u32 { self.a = x; self.a } }\n\
+mod inner { pub(crate) fn g() {} }\n\
+#[cfg(test)]\n\
+mod tests { fn t() { cut(); } }\n\
+async fn h(v: Vec<u32>, mut x: u32) -> Result<u32, ()> {\n\
+    let a = [1, 2];\n\
+    let b = (a[0] + 1) as u32;\n\
+    let c = |y: u32| y * 2;\n\
+    let p = P { a: b };\n\
+    let r = &p;\n\
+    let _ = &raw const b;\n\
+    let _ = -b;\n\
+    if let Some(z) = v.first() { let _ = z; }\n\
+    for i in 0..2 { if i == 1 { continue; } else { break; } }\n\
+    while b > 0 { break; }\n\
+    loop { break; }\n\
+    let m = match b { 0 => 1, n if f(n) == 2 => n, _ => 0 };\n\
+    let _ = matches!(b, 1 | 2 if f(b) > 0);\n\
+    let _ = vec![f(1); g(2)];\n\
+    let _ = format!(\"{} {}\", vec![1, 2].len(), m);\n\
+    zz!(f(3) => b);\n\
+    let _ = <P>::m;\n\
+    let _ = E::Text(String::new());\n\
+    let _ = async { 1 }.await;\n\
+    let _ = unsafe { 1 };\n\
+    let _ = const { 1 };\n\
+    let _ = { fn nested() -> u32 { k() } nested() };\n\
+    let _ = h2()?;\n\
+    let _ = (1, 2);;\n\
+    let _ = 1..=2;\n\
+    let _ = r.a + c(1);\n\
+    x = 1;\n\
+    return Ok(x);\n\
+}\n";
+
+/// The syn versions Cargo.lock holds (SITE-ALL's fixture is read against them).
+fn syn_versions() -> BTreeSet<String> {
+    let lock = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.lock");
+    let text = std::fs::read_to_string(&lock).expect("read Cargo.lock");
+    let lines: Vec<&str> = text.lines().collect();
+    lines
+        .windows(2)
+        .filter(|w| w[0] == "name = \"syn\"")
+        .filter_map(|w| w[1].strip_prefix("version = \""))
+        .map(|v| v.trim_end_matches('"').to_string())
+        .collect()
+}
+
+fn site_fixture_src() -> Src {
+    Src {
+        rel: "fixture.rs".to_string(),
+        text: SITE_ALL_FIXTURE.to_string(),
+        file: syn::parse_file(SITE_ALL_FIXTURE).expect("parse SITE-ALL's fixture"),
+    }
+}
+
+#[test]
+fn site_all_the_reader_is_syns_traversal() {
+    // §5.2 Q-RTNSCOPE RS1 u9 S11-H (DELTA21J J1.3, TW21J-1): on every file load_src loads and on
+    // the fixture, SiteV's pre-order TRACE equals RefV's (A), its events equal RefV's Path /
+    // MethodCall / Struct sub-trace (B), and every fn with a body SiteV enters is one of hf_fns'
+    // (NOFN). C is SITE_MAC's `split` rows (site_tables_are_pinned).
+    let srcs = load_src();
+    let (mut msgs, r) = site_all(&srcs);
+    let fx = site_fixture_src();
+    let (fm, fr) = site_all(std::slice::from_ref(&fx));
+    msgs.extend(fm.into_iter().map(|m| format!("FIXTURE {m}")));
+    for k in fr.mac.keys().filter(|k| k.starts_with("split")) {
+        msgs.push(format!("FIXTURE SITE-ALL C {}", k.replace('\t', " ")));
+    }
+    let variants: BTreeSet<String> = ref_trace(std::slice::from_ref(&fx))
+        .values()
+        .flatten()
+        .map(|t| t.split('@').next().unwrap_or("").to_string())
+        .collect();
+    let syn = syn_versions();
+    let got = format!(
+        "syn={} variants={}",
+        syn.iter().cloned().collect::<Vec<_>>().join(","),
+        variants.iter().cloned().collect::<Vec<_>>().join(",")
+    );
+    let lines = vec![
+        format!(
+            "files={} events={} trace={} fixture_trace={}",
+            srcs.len(),
+            r.events.len(),
+            r.trace.values().map(Vec::len).sum::<usize>(),
+            fr.trace.values().map(Vec::len).sum::<usize>()
+        ),
+        got.clone(),
+    ];
+    dump("SITE_ALL", "line", &lines);
+    let want = tables::get("SITE_FIXTURE_VARIANTS");
+    if got != want {
+        msgs.push(format!(
+            "SITE_FIXTURE_VARIANTS table [{want}] now [{got}] — a syn update or a fixture edit: re-run G1 G2 \
+             G3 (DELTA21J J1.0) on the new gen/visit.rs, then set the line"
+        ));
+    }
+    finish("SITE-ALL", &msgs);
+}
+
+#[test]
+fn site_tables_are_pinned() {
+    // §5.2 Q-RTNSCOPE RS1 u9 S11-H (DELTA21J J1.1 C3 C4 C5 C6 OPQ, J1.3): what SiteV does not read,
+    // by name and count — SITE_MAC (an unread macro by name, a `macro_rules!` body by its leaf
+    // tokens, a `split` row where site_mac's expressions are not the top-level segments: SITE-ALL C),
+    // SITE_CUT (every item not entered), SITE_OPAQUE (attribute arguments by name ; a non-empty
+    // Verbatim ; OPQ, a target name in any unread token stream).
+    let srcs = load_src();
+    let r = site_walk(&srcs);
+    let names = opq_names();
+    let mut opaque: BTreeMap<String, usize> = r.opaque.clone();
+    opaque.entry("verbatim\t-".to_string()).or_default();
+    let opq_hits = opq_hits_of(&r, &names);
+    opaque.insert(
+        "opq\ttarget names in unread tokens".to_string(),
+        opq_hits.len(),
+    );
+    let mut msgs = Vec::new();
+    for (name, rows, cols) in [
+        ("SITE_MAC", &r.mac, 5),
+        ("SITE_CUT", &r.cut, 5),
+        ("SITE_OPAQUE", &opaque, 3),
+    ] {
+        let dumped: Vec<String> = rows.iter().map(|(k, n)| format!("{k}\t{n}")).collect();
+        dump(name, "row\tn", &dumped);
+        let got: BTreeMap<String, String> = rows
+            .iter()
+            .map(|(k, n)| (k.clone(), n.to_string()))
+            .collect();
+        let mut want = BTreeMap::new();
+        for row in table(&tables::get(name)) {
+            assert_eq!(
+                row.len(),
+                cols,
+                "{name} row has {} columns, not {cols}: {row:?}",
+                row.len()
+            );
+            want.insert(row[..cols - 1].join("\t"), row[cols - 1].clone());
+        }
+        msgs.extend(diff_rows(
+            name,
+            &got,
+            &want,
+            "a site SiteV does not read: read its tokens — a watched name inside is a hidden site (name \
+             it in the engine's table or make the shape readable) ; else set the row with its reason",
+            "STALE: the unread site is gone — remove the row",
+        ));
+    }
+    dump("SITE_OPQ_HITS", "where\tident", &opq_hits);
+    finish("SITE", &msgs);
+}
+
+#[test]
+fn form_matrix_every_pair_is_pinned() {
+    // §5.2 Q-RTNSCOPE RS1 u9 S11-H (DELTA21I I2.5, DELTA21J J1.4, C8 C14): every (form, engine) pair
+    // is a row — READ (the planted site is exactly one row, count 1, the expected owner, and the
+    // negative twin gives none) or `n/a: <admit()'s reason>` ; an admitted cell that is not READ
+    // fails whatever the table says.
+    let cells = form_cells(&form_census);
+    dump("FORM_MATRIX", "form\tengine\tverdict", &cells);
+    let mut msgs = Vec::new();
+    for c in &cells {
+        let v = c.rsplit('\t').next().unwrap_or("");
+        if v != "READ" && !v.starts_with("n/a: ") {
+            msgs.push(format!(
+                "FORM_MATRIX CELL  {}  — an admitted cell is not READ (MISS: the engine does not read the \
+                 form ; EXTRA: another row or count ; TWIN-LOUD: the decoy name gives a row): the reader or \
+                 the filter is wrong",
+                c.replace('\t', " · ")
+            ));
+        }
+    }
+    let got: BTreeMap<String, String> = cells
+        .iter()
+        .map(|c| {
+            let (k, v) = c.rsplit_once('\t').expect("a cell line");
+            (k.to_string(), v.to_string())
+        })
+        .collect();
+    let mut want = BTreeMap::new();
+    for row in table(&tables::get("FORM_MATRIX")) {
+        assert_eq!(
+            row.len(),
+            3,
+            "FORM_MATRIX row has {} columns, not 3: {row:?}",
+            row.len()
+        );
+        want.insert(row[..2].join("\t"), row[2].clone());
+    }
+    msgs.extend(diff_rows(
+        "FORM_MATRIX",
+        &got,
+        &want,
+        "a new (form, engine) pair: write its row (READ, or n/a with admit()'s reason)",
+        "STALE: a pair no longer in FORMS x FORM_ENGINES — remove the row",
+    ));
+    // S11-I: the two n/a reasons that are measurements, measured here — K3 for a pair target is
+    // K1's template text ; P3 / P4 give HWRAP no row.
+    for e in FORM_ENGINES.iter().filter(|e| e.kind != "k1") {
+        let k1 = &form_plant("K1", e, false).0[0].1;
+        let k3 = format!("let _ = {}::{}(x);", e.qual, e.item);
+        if !k1.contains(&k3) {
+            msgs.push(format!(
+                "FORM_MATRIX NA-MEASURE K3 {}: K1's template [{k1}] does not hold [{k3}] — K3's n/a reason is false",
+                e.id
+            ));
+        }
+    }
+    for e in FORM_ENGINES.iter().filter(|e| e.id == "HWRAP") {
+        for f in ["P3", "P4"] {
+            let got = form_census(e, &form_srcs(&form_plant(f, e, false).0));
+            if !got.is_empty() {
+                msgs.push(format!(
+                    "FORM_MATRIX NA-MEASURE {f} HWRAP: the census gives {got:?} — the n/a reason is false"
+                ));
+            }
+        }
+    }
+    let counts = form_counts();
+    let want_counts = tables::get("FORM_MATRIX_COUNTS");
+    if counts != want_counts {
+        msgs.push(format!(
+            "FORM_MATRIX COUNTS table [{want_counts}] now [{counts}]"
+        ));
+    }
+    finish("FORM_MATRIX", &msgs);
+}
+
+/// u9's fixture of HWRAP's WHY check (DELTA21H judge N8): three bad rows fail by name — a
+/// `PINNED-BY:` whose fn is no watched name of that table, a `PINNED-BY:` of no table, a WHY of no
+/// form ; `PINNED-BY:` with a watched fn, `NP:<id>` and `BASE` pass.
+#[test]
+fn hwrap_why_fixture() {
+    let pin: Vec<(&str, Vec<String>)> = vec![("HK", vec!["with_scope".to_string()])];
+    let row = |f: &str, why: &str| -> Vec<String> {
+        ["HK", "lexscope/fx.rs", f, "with_scope", "1", why]
+            .iter()
+            .map(|s| s.to_string())
+            .collect()
+    };
+    let bad = [
+        row("w", "PINNED-BY:HK"),
+        row("with_scope", "PINNED-BY:NOPE"),
+        row("w", "because"),
+    ];
+    let msgs: Vec<String> = bad.iter().flat_map(|r| hwrap_why_check(r, &pin)).collect();
+    assert_eq!(msgs.len(), 3, "HWRAP WHY FIXTURE: {msgs:?}");
+    assert!(
+        msgs.iter().all(|m| m.starts_with("HWRAP WHY ")),
+        "HWRAP WHY FIXTURE: {msgs:?}"
+    );
+    for good in [
+        row("with_scope", "PINNED-BY:HK"),
+        row("w", "NP:NP21F-4"),
+        row("w", "BASE"),
+    ] {
+        let m = hwrap_why_check(&good, &pin);
+        assert!(m.is_empty(), "HWRAP WHY FIXTURE (good {good:?}): {m:?}");
+    }
+}
+
+/// u9's fixture of HRK_UNWALKED's check (DELTA21H judge): a row whose sites rose fails ROSE ; one
+/// that fell fails CHANGED ; equal passes.
+#[test]
+fn hrk_unwalked_rose_fixture() {
+    let entries: BTreeSet<String> = ["rtn_key_unwalked".to_string()].into_iter().collect();
+    let m = |code: usize, table: usize| {
+        let unw: BTreeMap<String, usize> = [("rtn_key_unwalked".to_string(), code)]
+            .into_iter()
+            .collect();
+        let pinned: BTreeMap<String, usize> = [("rtn_key_unwalked".to_string(), table)]
+            .into_iter()
+            .collect();
+        hrk_unwalked_check(&["rtn_key_unwalked"], &unw, &pinned, &entries)
+    };
+    let rose = m(4, 3);
+    assert!(
+        rose.len() == 1 && rose[0].starts_with("HRK_UNWALKED ROSE "),
+        "HRK_UNWALKED FIXTURE (rose): {rose:?}"
+    );
+    let fell = m(2, 3);
+    assert!(
+        fell.len() == 1 && fell[0].starts_with("HRK_UNWALKED CHANGED "),
+        "HRK_UNWALKED FIXTURE (fell): {fell:?}"
+    );
+    assert!(m(3, 3).is_empty(), "HRK_UNWALKED FIXTURE (equal)");
+}
+
+/// u9's fixture of OPQ (judge u9b N2): a target name of u9's engines sitting inside a NESTED group
+/// of an unread macro's tokens is one OPQ hit ; the same text with `<name>_zz` gives none
+/// (token_idents' Group arm is what reaches it).
+#[test]
+fn opq_nested_group_fixture() {
+    let names = opq_names();
+    assert!(
+        names.contains("rtn_show"),
+        "OPQ FIXTURE: rtn_show is not in opq_names()"
+    );
+    let hits = |name: &str| {
+        let text = format!("pub(crate) fn host() {{\n    zq!(a => {{ [({name}, 1)] }});\n}}\n");
+        opq_hits_of(
+            &site_walk(&form_srcs(&[("user.rs".to_string(), text)])),
+            &names,
+        )
+    };
+    let got = hits("rtn_show");
+    assert_eq!(
+        got,
+        vec!["zq! user.rs\trtn_show".to_string()],
+        "OPQ FIXTURE (a name in a nested group of an unread macro)"
+    );
+    let twin = hits("rtn_show_zz");
+    assert!(twin.is_empty(), "OPQ FIXTURE (negative twin): {twin:?}");
 }
