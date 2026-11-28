@@ -7381,7 +7381,7 @@ const HBR_END: &[(&str, &str, &str, &str, usize)] = &[
 /// Any other id (a new bridge, or L4 / L9 / L11 / L12 written back) fails `HBR END LEAVE ID`.
 const LEAVE_IDS_END: &[&str] = &["L0", "L13", "L14", "L15"];
 
-/// `HBR == R + the permanent class` (HBR_END, LEAVE_IDS_END) against the computed reads (`rows`,
+/// `HBR == the permanent classes` (HBR_END, LEAVE_IDS_END) against the computed reads (`rows`,
 /// keyed `file\tfn\tentry\tsink`) and SURF_LEAVE's rows ; each message names its row.
 fn hbr_end_check(rows: &BTreeMap<String, usize>, leave: &[Vec<String>]) -> Vec<String> {
     hbr_end_check_with(HBR_END, rows, leave)
@@ -7403,7 +7403,7 @@ fn hbr_end_check_with(
                 .or_default() += n;
         }
     }
-    // round 2 (R4): every id of an item (walk_rtn_scopes has two SURF_LEAVE rows), not the last
+    // every SURF_LEAVE id of an item, not only its last row's (a set per item)
     let mut ids: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for r in leave {
         if !LEAVE_IDS_END.contains(&r[0].as_str()) {
@@ -8699,10 +8699,7 @@ fn hkc_the_key_constructions_are_pinned() {
             "DeclKey:write=1"
         ]
     );
-    // DK1-6 (DELTA17 F6 (3)): `Self` inside a key type's own impl, inherent or trait, is that
-    // type (a call, a struct literal, a pattern, a value) ; `Self::new()` and `Self` of a non-key
-    // impl are not counted
-    // §5.2 Q-RTNSCOPE RS1 u9 S11-F (judge_g4b N8, agy_g4b NB-7): `RtnKey`, the type u9 adds to HKC_TYPES
+    // §5.2 Q-RTNSCOPE RS1: `RtnKey`, one of HKC_TYPES — a call of its tuple constructor counts as `ctor`
     let fx =
         syn::parse_file("fn r(s: String) -> RtnKey { RtnKey(s) }").expect("HKC fixture RtnKey");
     assert_eq!(
@@ -8710,6 +8707,9 @@ fn hkc_the_key_constructions_are_pinned() {
         ["RtnKey:ctor=1"],
         "HKC FIXTURE: RtnKey"
     );
+    // DK1-6 (DELTA17 F6 (3)): `Self` inside a key type's own impl, inherent or trait, is that
+    // type (a call, a struct literal, a pattern, a value) ; `Self::new()` and `Self` of a non-key
+    // impl are not counted
     let fx = syn::parse_file(
         "impl AtKey { fn a(s: String) -> Self { Self(s) } fn b(&self) -> bool { let Self(t) = self; t.is_empty() } \
          fn c() -> Self { Self::new() } } \

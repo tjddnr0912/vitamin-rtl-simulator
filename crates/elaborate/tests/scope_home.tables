@@ -2408,8 +2408,8 @@ verbatim	-	0
 # one rule of which pairs are cells. An n/a reason is a compiler fact — the error rustc prints for the form written on the
 # engine's REAL target at its real path, by the compile probes the reason names (S11-I B1: W/scopebind/plan21/s11/s11i/na/
 # SUMMARY.txt) — or a measurement the test makes on every run (`measured:` ; K3 for a pair target, P3 / P4 for HWRAP). The
-# k1 templates write HEAD's and HWRAP's targets as fns of crate::lexscope, or (K3 S1 S9 S11 P4) as associated fns of a type
-# `Host` ; the probes write them as the Elaborator methods they are.
+# k1 templates write HEAD's and HWRAP's targets as fns of crate::lexscope (P4 too, bare inside an `impl Host`), or (K3 S1 S9
+# S11) as associated fns of a type `Host` ; the probes write them as the Elaborator methods they are.
 # The forms are a REGRESSION PIN of the spellings and positions listed, not a claim that the
 # list is complete (THE PROMISE, HRK's head). An admitted cell that is not READ fails whatever this table says.
 form	engine	verdict

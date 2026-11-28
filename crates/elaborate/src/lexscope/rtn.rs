@@ -1,6 +1,6 @@
-//! The routine key (§5.2 Q-RTNSCOPE RS1, S11-A ROUND 0 on a copy): `RtnKey`, the text a routine is filed under in its module's
-//! routine tables, and its named entries — births (b1 b3 b5), compares, cuts and leaves (DELTA20B K2.6 as DELTA21B M3 R0-2 /
-//! DELTA21C C1a I-2 restate it) — with the two fns moved in whole (I-3: `resolve_rtn_key` with its ruled body, `rtn_key_bare`).
+//! The routine key (§5.2 Q-RTNSCOPE RS1): `RtnKey`, the text a routine is filed under in its module's routine tables, and its
+//! named entries — births (b1 b3 b5), compares, cuts, leaves, scope entries, message text and the spelling index `RtnSpelledMap`
+//! — with `resolve_rtn_key`, the key a bare callee name resolves to, and `rtn_key_bare`, the bare name inside a key's text.
 
 use std::collections::BTreeSet;
 
@@ -99,26 +99,26 @@ pub(crate) fn rtn_show(k: &RtnKey) -> Shown {
 }
 
 impl Elaborator<'_> {
-    /// Bind one import's FUNCTION/TASK symbols (local definitions win —
-    /// skip-if-present, called after the module's own (3.5) collection).
     /// The `func_table`/`task_table` key a BARE callee name resolves to.
     ///
-    /// Normally the name itself. Inside the body of a routine declared in package
-    /// `p`, `p::name` wins when it exists — that is the whole point of the scoped
-    /// injection in `apply_import_routines`: a package routine's body must see its
-    /// OWN siblings, not whatever the importing module gave the same name. Without
-    /// this, `import p::f2;` in a module that also declares its own `helper` made
-    /// `f2`'s body call the module's `helper` at exit 0 (measured: 1002 where
-    /// iverilog says 4 — an earlier note said 2002, which the design as written does
-    /// not produce).
+    /// Normally the name itself. Inside the body of a routine declared in
+    /// package `p`, `p::name` wins when it exists — that is the whole point
+    /// of the scoped injection in `apply_import_routines`: a package
+    /// routine's body must see its OWN siblings, not whatever the importing
+    /// module gave the same name. Without this, `import p::f2;` in a module
+    /// that also declares its own `helper` made `f2`'s body call the
+    /// module's `helper` at exit 0 (measured: 1002 where iverilog says 4 —
+    /// an earlier note said 2002, which the design as written does not
+    /// produce).
     ///
-    /// IEEE 1800-2017 §27.3: a routine declared inside a GENERATE block lives in that
-    /// block's scope, so a bare callee resolves innermost-first — the enclosing
-    /// generate scopes outward, then the module. That is what makes a generate `f`
-    /// shadow a module `f`, and what keeps the two branches of a generate-if (or two
-    /// iterations of a generate-for) from ever seeing each other's `f`. The walk sits
-    /// AFTER the package check (a package routine's body is not inside any generate
-    /// scope of the instantiating module) and BEFORE the bare fallback.
+    /// IEEE 1800-2017 §27.3: a routine declared inside a GENERATE block lives in
+    /// that block's scope, so a bare callee resolves innermost-first — the
+    /// enclosing generate scopes outward, then the module. That is what makes a
+    /// generate `f` shadow a module `f`, and what keeps the two branches of a
+    /// generate-if (or two iterations of a generate-for) from ever seeing each
+    /// other's `f`. The walk sits AFTER the package check (a package routine's body
+    /// is not inside any generate scope of the instantiating module) and BEFORE the
+    /// bare fallback.
     pub(crate) fn resolve_rtn_key(&self, bare: &str) -> RtnKey {
         if let Some(pkg) = self.cur_rtn_pkg.last().map(|s| s.pkg.as_str()) {
             let scoped = rtn_key_scoped(pkg, bare);
