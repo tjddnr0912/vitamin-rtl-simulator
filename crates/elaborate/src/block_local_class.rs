@@ -934,12 +934,12 @@ impl Elaborator<'_> {
     ///   plain block keeps the row's predecessor behaviour (ROADMAP §2).
     pub(crate) fn compute_timed_blocks(
         module: &ast::ModuleDecl,
-        scoped: &BTreeMap<u32, std::collections::BTreeSet<String>>,
+        scoped: &lexscope::BlockNames,
         pkg_funcs: &BTreeMap<String, BTreeMap<String, ast::FunctionDef>>,
         pkg_tasks: &BTreeMap<String, BTreeMap<String, ast::TaskDef>>,
     ) -> TimedBlocks {
         struct Acc<'s> {
-            scoped: &'s BTreeMap<u32, std::collections::BTreeSet<String>>,
+            scoped: &'s lexscope::BlockNames,
             out: TimedBlocks,
             /// name → (declared in a timed block, declared in a plain block), flat only.
             sharers: BTreeMap<String, (bool, bool)>,
@@ -965,7 +965,7 @@ impl Elaborator<'_> {
                 }
                 for n in decls.iter().flat_map(|d| d.names.iter()) {
                     let nm = &n.name.name;
-                    if acc.scoped.get(&span.lo).is_some_and(|set| set.contains(nm)) {
+                    if acc.scoped.fr_block_has(span.lo, nm) {
                         continue;
                     }
                     let e = acc.sharers.entry(nm.clone()).or_default();
@@ -1092,7 +1092,7 @@ impl Elaborator<'_> {
     pub(crate) fn compute_coalesced_block_locals(
         module: &ast::ModuleDecl,
         module_names: &std::collections::BTreeSet<String>,
-        scoped: &BTreeMap<u32, std::collections::BTreeSet<String>>,
+        scoped: &lexscope::BlockNames,
     ) -> std::collections::BTreeSet<String> {
         let mut per_name: BTreeMap<String, std::collections::BTreeSet<u32>> = BTreeMap::new();
         for_each_proc(&module.body, &mut |p, _branch| {
@@ -1102,7 +1102,7 @@ impl Elaborator<'_> {
                 for (nm, _) in names {
                     // A block that gives this name its own scope segment owns a
                     // distinct net; only the FLAT declarations share one.
-                    if scoped.get(&blk.lo).is_some_and(|s| s.contains(&nm)) {
+                    if scoped.fr_block_has(blk.lo, &nm) {
                         continue;
                     }
                     per_name.entry(nm).or_default().insert(blk.lo);
@@ -1137,8 +1137,10 @@ impl Elaborator<'_> {
         span: ast::Span,
         d: &ast::NetVarDecl,
     ) -> Option<String> {
-        let set = self.scoped_block_locals.get(&span.lo)?;
-        if d.names.iter().any(|n| set.contains(&n.name.name)) {
+        if d.names
+            .iter()
+            .any(|n| self.scoped_block_locals.fr_block_has(span.lo, &n.name.name))
+        {
             Some(format!("$blk${}", span.lo))
         } else {
             None
@@ -1171,7 +1173,7 @@ impl Elaborator<'_> {
                 if let Some(seg) = self.block_local_scope_seg(*sp, d) {
                     segs.push(seg);
                 }
-            } else if self.scoped_block_locals.contains_key(&sp.lo) {
+            } else if self.scoped_block_locals.fr_is_block(sp.lo) {
                 segs.push(format!("$blk${}", sp.lo));
             }
         }

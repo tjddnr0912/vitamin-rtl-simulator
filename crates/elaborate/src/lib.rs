@@ -462,7 +462,7 @@ struct Elaborator<'s> {
     /// is an element (`select_base_is_packed`); the second marks a declaration that is
     /// not integral (`real`, `realtime`, `event`, a class handle, a virtual
     /// interface), which `$signed` does not take and no select reads as bits.
-    bits_prescan: BTreeMap<String, (u64, Vec<u64>, bool, bool)>,
+    bits_prescan: lexscope::NameMap<(u64, Vec<u64>, bool, bool)>,
     /// The current module's census for `$bits` of a select (`select_scope.rs`): set
     /// with `bits_prescan` for a module body, `None` in an interface body, where the
     /// select and signing arms decline (and `bits_prescan` stays as it was).
@@ -477,7 +477,7 @@ struct Elaborator<'s> {
     /// a PORT — declaration forms a decl-order prescan would miss. A pure import
     /// is not a local declaration → absent → the intended fold proceeds.
     /// Saved/restored per module (like `bits_prescan`).
-    local_decl_names: std::collections::BTreeSet<String>,
+    local_decl_names: lexscope::NameSet,
     /// DUP (round-5): per-block-local scoping decision for `automatic` block-locals
     /// whose bare name COLLIDES across DISJOINT procedural blocks (two `always`
     /// blocks each declaring `automatic int idx;`). v1 flattens block-locals to the
@@ -492,7 +492,7 @@ struct Elaborator<'s> {
     /// uncovered edge falls through to the pre-existing loud E3009 (correct-or-loud).
     /// Empty for every design with no such collision → byte-identical. Saved/
     /// restored per module.
-    scoped_block_locals: BTreeMap<u32, std::collections::BTreeSet<String>>,
+    scoped_block_locals: lexscope::BlockNames,
     /// §2 Scoping queue row 1: the phase-(1) gather `scoped_block_locals` was
     /// classified from, kept so a package subroutine body bound to this instance
     /// AFTER the step-(3.6a) recompute can be added to the SAME joint gather and
@@ -520,7 +520,7 @@ struct Elaborator<'s> {
     /// ONCE per module as a pure function of the AST, so every declaring block gets the
     /// same answer regardless of hoist order. Empty for every design with no such
     /// collision ⇒ byte-identical. Saved/restored per module.
-    coalesced_block_locals: std::collections::BTreeSet<String>,
+    coalesced_block_locals: lexscope::NameSet,
     /// r18 (family D): module-process block-locals that are `automatic` WITH AN
     /// INITIALIZER and are safe to give per-entry (IEEE §6.21) semantics on the single
     /// flattened net — the initializer re-runs at BLOCK ENTRY instead of once at t0. Keyed
@@ -531,7 +531,7 @@ struct Elaborator<'s> {
     /// so ONLY a `fork` ancestor can spawn a concurrent copy — those blocks are EXCLUDED
     /// (kept loud), as are name/module-net collisions and dyn/string decls. Empty for every
     /// design without such a decl → byte-identical. Saved/restored per module.
-    per_entry_block_locals: BTreeMap<u32, std::collections::BTreeSet<String>>,
+    per_entry_block_locals: lexscope::BlockNames,
     /// §5.2 row 72: what `compute_timed_blocks` found in this module's processes — the
     /// declaring blocks under a timing control that can be live twice at once, and the
     /// names such blocks declare. Saved/restored per module with
@@ -793,7 +793,7 @@ struct Elaborator<'s> {
     // (`item` by default, or the named `find(x)` variable). When set, a matching
     // single-segment Ident lowers to `Expr::ArrayItem{index:false}` and `iter.index`
     // to `{index:true}`. `None` outside a with-expr.
-    array_iter: Option<String>,
+    array_iter: lexscope::IterName,
     // The (width, signed) of the iterated array's ELEMENT type, so a bare `item`
     // is sized correctly in the with-expr. `None` ⇒ default int (32, signed).
     array_iter_elem: Option<(u32, bool)>,
@@ -979,7 +979,7 @@ struct Elaborator<'s> {
     /// during the Nets-phase hoist walk, so a NESTED block's STATIC initializer can be
     /// checked against an OUTER block's automatic (see
     /// `deny_static_init_reading_per_entry`). Pushed/popped around each block's stmts.
-    per_entry_in_scope: BTreeSet<String>,
+    per_entry_in_scope: lexscope::NameSet,
     /// §4.5.250: the `$sfmt_tmp$<n>` scratch nets the `$sformatf` hoist creates. They
     /// are written and read back within ONE statement sequence with no timing control
     /// between, so no other process can observe or clobber one — which is why the
@@ -1191,7 +1191,7 @@ struct Elaborator<'s> {
     // is the only ordering information elaboration keeps; `resolve_net` is where it
     // is spent. Saved/restored per module, and swapped with the routine tables around
     // `wire_ports` (a port connection is a PARENT expression).
-    decl_pos: BTreeMap<String, u32>,
+    decl_pos: lexscope::NameMap<u32>,
     // Source range of the module `decl_pos` was gathered from. A use position is only
     // comparable against it if it came from the SAME text: `.*` expands to paths that
     // reuse the CHILD module's port identifiers, whose spans sit wherever that module
@@ -1202,7 +1202,7 @@ struct Elaborator<'s> {
     /// Names this module declares inside a PROCEDURAL block — see
     /// `gather_block_local_names`. Excluded from the use-before-declaration check
     /// because the flatten model puts them on the module key.
-    decl_block_locals: std::collections::BTreeSet<String>,
+    decl_block_locals: lexscope::NameSet,
     // Parameters WIDER than the i64 constant domain, held as their full bit pattern.
     // `const_eval_in_scope` is i64-only (`const_eval_i64_lit` refuses any literal with
     // a set bit above word 0), so `localparam logic [255:0] K = 256'h00112233…;` was

@@ -68,6 +68,7 @@ file	fn	name	count
 # A name here passes only where the file set DEFINES it as
 # the kind written.
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): the frame types NameStack<V> and FrDepth of lexscope/frames.rs
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): the frame types NameSet, FrEntered, NameMap<V>, BlockNames and IterName of lexscope/frames.rs
 name	kind
 Scopes	struct
 Saved	struct
@@ -90,6 +91,11 @@ RtnKey	struct
 RtnSpelledMap	struct
 NameStack	struct
 FrDepth	struct
+NameSet	struct
+FrEntered	struct
+NameMap	struct
+BlockNames	struct
+IterName	struct
 == SURF_KEY_DERIVES
 # KEY-DERIVE (§5.2 Q-RTNSCOPE RS1, R-M9): the comparison derives of RtnKey (lexscope/rtn.rs) ; ALLOWED_DERIVES is not widened
 type	derive
@@ -113,7 +119,7 @@ zn	d8f9c54aafb2a97e923fc75a6a47a199be52921f7246d60927f08b10862815cf
 == SURF_PRESENT
 present
 == SURF_COUNTS
-present=present files=9 rows=303 out_types=37 e_fns=75 text_flows=80
+present=present files=9 rows=346 out_types=42 e_fns=75 text_flows=82
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -123,6 +129,7 @@ present=present files=9 rows=303 out_types=37 e_fns=75 text_flows=80
 # §5.2 Q-DECLKEY DK1-5b (2026-11-25): names_with_pkg_var_aliases moves into lexscope/elab.rs (MOVE 1 ; pub(crate): IN:names ENTER lookup, RET LEAVE:L13) ; Scopes::keys_under_cur NEW (decl_keep_snapshot's one scope question: RET Vec<&NewKey> CARD) ; key_text pub(super) (its L7 row and mod.rs's pub(crate) USE gone) ; Scopes::cur_prefix_text private (its L1 row gone)
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): the stores are not `Clone` ; the whole-store copy is `snapshot` (Keyed, KeyedSet: RET Self, PASS)
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): lexscope/frames.rs's items NameStack and FrDepth (the types and NameStack's entries' FN positions) and mod.rs's USE rows of them
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): lexscope/frames.rs's other items (its types and its entries' FN positions) and mod.rs's USE rows of them ; names_with_pkg_var_aliases' `names` is Option<&BTreeSet<String>> (None: the frame's own)
 file	tier	kind	item	position	type	verdict	refs
 lexscope/disp.rs	E	FN	Elaborator::ctx_here	RET	ShownCtx	PASS	-
 lexscope/disp.rs	E	FN	Elaborator::disp_chain_abs	RET	Shown	PASS	-
@@ -147,7 +154,6 @@ lexscope/elab.rs	E	FN	Elaborator::cur_gen_rtn_key	RET	Option<RtnKey>	CARD:hit:th
 lexscope/elab.rs	E	FN	Elaborator::flush_block_local_inits	RET	()	PASS	-
 lexscope/elab.rs	E	FN	Elaborator::hoisted_at_decl_pos	IN:name	&str	ENTER:lookup	-
 lexscope/elab.rs	E	FN	Elaborator::hoisted_at_decl_pos	RET	bool	PASS	-
-lexscope/elab.rs	E	FN	Elaborator::names_with_pkg_var_aliases	IN:names	&std::collections::BTreeSet<String>	ENTER:lookup	-
 lexscope/elab.rs	E	FN	Elaborator::names_with_pkg_var_aliases	RET	std::collections::BTreeSet<String>	LEAVE:L13	-
 lexscope/elab.rs	E	FN	Elaborator::net_is_compiler_internal	IN:net_id	u32	ENTER:lookup	-
 lexscope/elab.rs	E	FN	Elaborator::net_is_compiler_internal	RET	bool	PASS	-
@@ -411,15 +417,59 @@ lexscope/walk.rs	E	FN	Elaborator::walk_shadowed_fixed_string_dyn	IN:name	&str	EN
 lexscope/walk.rs	E	FN	Elaborator::walk_shadowed_fixed_string_dyn	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
 lexscope/walk.rs	E	FN	Elaborator::walk_shadowed_string_array_elem	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_shadowed_string_array_elem	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
+lexscope/elab.rs	E	FN	Elaborator::names_with_pkg_var_aliases	IN:names	Option<&std::collections::BTreeSet<String>>	ENTER:lookup	-
+lexscope/frames.rs	K	FN	BlockNames::fr_block_has	RET	bool	PASS	-
+lexscope/frames.rs	K	FN	BlockNames::fr_feed	RET	()	PASS	-
+lexscope/frames.rs	K	FN	BlockNames::fr_is_block	RET	bool	PASS	-
+lexscope/frames.rs	K	FN	IterName::fr_is	RET	bool	PASS	-
+lexscope/frames.rs	K	FN	IterName::fr_is_set	RET	bool	PASS	-
+lexscope/frames.rs	K	FN	NameMap::fr_file	RET	()	PASS	-
+lexscope/frames.rs	K	FN	NameSet::fr_has	RET	bool	PASS	-
+lexscope/frames.rs	K	FN	NameSet::fr_is_idle	RET	bool	PASS	-
+lexscope/frames.rs	K	FN	NameSet::fr_leave_block	RET	()	PASS	-
 lexscope/frames.rs	K	FN	NameStack::fr_bind	RET	()	PASS	-
 lexscope/frames.rs	K	FN	NameStack::fr_bind_all	RET	()	PASS	-
 lexscope/frames.rs	K	FN	NameStack::fr_drop_last	RET	()	PASS	-
 lexscope/frames.rs	K	FN	NameStack::fr_is_idle	RET	bool	PASS	-
 lexscope/frames.rs	K	FN	NameStack::fr_unwind	RET	()	PASS	-
+lexscope/mod.rs	-	USE	frames::BlockNames	-	-	PASS	-
 lexscope/mod.rs	-	USE	frames::FrDepth	-	-	PASS	-
+lexscope/mod.rs	-	USE	frames::FrEntered	-	-	PASS	-
+lexscope/mod.rs	-	USE	frames::IterName	-	-	PASS	-
+lexscope/mod.rs	-	USE	frames::NameMap	-	-	PASS	-
+lexscope/mod.rs	-	USE	frames::NameSet	-	-	PASS	-
 lexscope/mod.rs	-	USE	frames::NameStack	-	-	PASS	-
+lexscope/frames.rs	-	TYPE	BlockNames	-	-	PASS	-
 lexscope/frames.rs	-	TYPE	FrDepth	-	-	PASS	-
+lexscope/frames.rs	-	TYPE	FrEntered	-	-	PASS	-
+lexscope/frames.rs	-	TYPE	IterName	-	-	PASS	-
+lexscope/frames.rs	-	TYPE	NameMap	-	-	PASS	-
+lexscope/frames.rs	-	TYPE	NameSet	-	-	PASS	-
 lexscope/frames.rs	-	TYPE	NameStack	-	-	PASS	-
+lexscope/frames.rs	K	FN	BlockNames::fr_block_has	IN:lo	u32	ENTER:lookup	-
+lexscope/frames.rs	K	FN	BlockNames::fr_block_has	IN:name	&str	ENTER:lookup	-
+lexscope/frames.rs	K	FN	BlockNames::fr_feed	IN:lo	u32	ENTER:carried	-
+lexscope/frames.rs	K	FN	BlockNames::fr_feed	IN:names	BTreeSet<String>	ENTER:carried	-
+lexscope/frames.rs	K	FN	BlockNames::fr_is_block	IN:lo	u32	ENTER:lookup	-
+lexscope/frames.rs	K	FN	BlockNames::fr_new	RET	BlockNames	PASS	-
+lexscope/frames.rs	K	FN	BlockNames::fr_of	IN:m	BTreeMap<u32, BTreeSet<String>>	ENTER:carried	-
+lexscope/frames.rs	K	FN	BlockNames::fr_of	RET	BlockNames	PASS	-
+lexscope/frames.rs	K	FN	IterName::fr_is	IN:name	&str	ENTER:lookup	-
+lexscope/frames.rs	K	FN	IterName::fr_none	RET	IterName	PASS	-
+lexscope/frames.rs	K	FN	IterName::fr_swap_in	IN:name	String	ENTER:carried	-
+lexscope/frames.rs	K	FN	IterName::fr_swap_in	RET	IterName	PASS	-
+lexscope/frames.rs	K	FN	NameMap::fr_file	IN:name	String	ENTER:carried	-
+lexscope/frames.rs	K	FN	NameMap::fr_get	IN:name	&str	ENTER:lookup	-
+lexscope/frames.rs	K	FN	NameMap::fr_get	RET	Option<&V>	CARD:hit:the value filed under the name	REF
+lexscope/frames.rs	K	FN	NameMap::fr_new	RET	NameMap<V>	PASS	-
+lexscope/frames.rs	K	FN	NameMap::fr_of	IN:m	BTreeMap<String, V>	ENTER:carried	-
+lexscope/frames.rs	K	FN	NameMap::fr_of	RET	NameMap<V>	PASS	-
+lexscope/frames.rs	K	FN	NameSet::fr_enter_block	IN:lo	u32	ENTER:lookup	-
+lexscope/frames.rs	K	FN	NameSet::fr_enter_block	RET	FrEntered	PASS	-
+lexscope/frames.rs	K	FN	NameSet::fr_has	IN:name	&str	ENTER:lookup	-
+lexscope/frames.rs	K	FN	NameSet::fr_new	RET	NameSet	PASS	-
+lexscope/frames.rs	K	FN	NameSet::fr_of	IN:names	BTreeSet<String>	ENTER:carried	-
+lexscope/frames.rs	K	FN	NameSet::fr_of	RET	NameSet	PASS	-
 lexscope/frames.rs	K	FN	NameStack::fr_bind	IN:name	String	ENTER:carried	-
 lexscope/frames.rs	K	FN	NameStack::fr_bind_all	IN:binds	Vec<(String, V)>	ENTER:carried	-
 lexscope/frames.rs	K	FN	NameStack::fr_depth	RET	FrDepth	PASS	-
@@ -430,6 +480,7 @@ lexscope/frames.rs	K	FN	NameStack::fr_new	RET	NameStack<V>	PASS	-
 == SURF_OUT_TYPES
 # SURF_OUT_TYPES, the closed list J1 asked for: the distinct normalised OUT types
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameStack<V> and FrDepth
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameSet, FrEntered, NameMap<V>, BlockNames and IterName
 type
 &V
 &mut V
@@ -466,7 +517,12 @@ Vec<&NewKey>
 Vec<Shown>
 bool
 std::collections::BTreeSet<String>
+BlockNames
 FrDepth
+FrEntered
+IterName
+NameMap<V>
+NameSet
 NameStack<V>
 == SURF_LEAVE
 # LEAVE: text out, counted, each with its closing unit (DELTA10 L1: L0 BOUNDARY, L1-L5 ; DELTA13 D2: L6) — empty
@@ -507,6 +563,7 @@ L0	Outgoing::plain	RET	Self::Plain	permanent
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): display_of_key_text's `key` row deleted (private, off the surface) ; + the three by-id entries' `net_id` (the id looked up among symbols' values, NUMBER) and alias_iface_port's `pname` (the port name the alias keys are formed under at the current scope) and `input_of` (the modport's member names, looked up) — lookup
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): hier_resolve `table` is `&Keyed<V>` (no text position) ; indexed_gen_singleton private (off the surface) — three rows deleted ; + key_spells_indexed_singleton `user_segs` (the count of the user's segments the scan starts after: index)
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): NameStack's entries' text and number IN positions: a name asked (`lookup`), a name filed into the frame (`carried`: the body hands it on unread), a count (`index`) (fr_unwind's `depth` is a frame type of SURF_VOCAB: no ENTER row)
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): the other frame entries' text and number IN positions: a name asked (`lookup`), a name or block filed into the frame (`carried`: the body hands it on unread) (fr_enter_block's `blocks` and fr_leave_block's `entered` are frame types of SURF_VOCAB: no ENTER row)
 item	param	role	holds
 Elaborator::names_with_pkg_var_aliases	names	lookup	TEXT String
 Elaborator::with_scope	seg	to-scope	TEXT str
@@ -580,6 +637,20 @@ rtn_spelled_in	set	lookup	TEXT String
 rtn_spells	s	lookup	TEXT str
 taskarg_net_name	local	lookup	NUMBER u32
 taskarg_net_name	port	lookup	TEXT str
+BlockNames::fr_block_has	lo	lookup	NUMBER u32
+BlockNames::fr_block_has	name	lookup	TEXT str
+BlockNames::fr_feed	lo	carried	NUMBER u32
+BlockNames::fr_feed	names	carried	TEXT String
+BlockNames::fr_is_block	lo	lookup	NUMBER u32
+BlockNames::fr_of	m	carried	TEXT String
+IterName::fr_is	name	lookup	TEXT str
+IterName::fr_swap_in	name	carried	TEXT String
+NameMap::fr_file	name	carried	TEXT String
+NameMap::fr_get	name	lookup	TEXT str
+NameMap::fr_of	m	carried	TEXT String
+NameSet::fr_enter_block	lo	lookup	NUMBER u32
+NameSet::fr_has	name	lookup	TEXT str
+NameSet::fr_of	names	carried	TEXT String
 NameStack::fr_bind	name	carried	TEXT String
 NameStack::fr_bind_all	binds	carried	TEXT String
 NameStack::fr_drop_last	n	index	NUMBER usize
@@ -614,6 +685,7 @@ ShownCtx	Vec<diag::Frame>
 # §5.2 Q-DECLKEY DK2 (2026-11-26, form (c)): the 23 named entries' FN / OUT-F / OUT-C rows, flow `in` (the walk's candidate AtKey, read by each store's `contains_at` or by a lane) ; the four walks' rows stand ; a site's closure rows leave with the closure
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): + net_key_shown, net_name_table (moved in), net_is_compiler_internal (moved in), bare_name_of_net, alias_iface_port: 5 fns, 51 rows, FLOW read off each body (text:Shown for what net_key_shown / net_name_table hand out, text:LEAVE-L13 for bare_name_of_net's name, in for the rest) ; display_of's four `text:Shown+LEAVE-L4` -> `text:Shown` (L4 closed: its one reader is net_name_table, inside)
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): the window's in-module calls are the text entries' (a renamed call keeps its old name's FLOW: 16 rows) ; key_spells_indexed_singleton moved in (6 rows, `in`: it answers a bool) ; indexed_gen_singleton private -> bool, its `text:LEAVE-L12` rows `in` (2, L12 closed) ; the stores' OUT-F rows stand: a field whose type names Keyed / KeyedSet is counted (STORE_TYPES, round 2 ; round 1's E1 had dropped the seven KeyedSet rows, four of them text reads no other row named)
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): names_with_pkg_var_aliases(None) reads the frame's own names (`.fr_inner` of local_decl_names, a NameSet, `.unwrap_or_else`): text:LEAVE-L13, the set it returns
 item	kind	name	count	flow
 Elaborator::alias_iface_port	FN	-	-	-
 Elaborator::alias_iface_port	OUT-C	.at_cur	1	in
@@ -1036,6 +1108,8 @@ Elaborator::with_scope	FN	-	-	-
 Elaborator::with_scope	OUT-C	.scope_enter	1	in
 Elaborator::with_scope	OUT-C	.scope_restore	1	in
 Elaborator::with_scope	OUT-C	f	1	payload
+Elaborator::names_with_pkg_var_aliases	OUT-C	.fr_inner	1	text:LEAVE-L13
+Elaborator::names_with_pkg_var_aliases	OUT-C	.unwrap_or_else	1	text:LEAVE-L13
 == SURF_OUTCALL
 # OUTCALL (§5.2 Q-DECLKEY DK1-6, 2026-11-25 ; DELTA18 G2.4 E1-E3, R-J3, as corrected by R-J7 (a)): every call from a fn of the module's
 # file set to a fn of the crate defined OUTSIDE it, by (item, callee) with a count ; a call with no row or a moved count FAILS OUTCALL,
@@ -1126,7 +1200,8 @@ Elaborator::error_at
 == SURF_OUTCALL_COUNTS
 # calls by style (SELF / RECV / FREE), (item, callee) rows, the blind list's names used and their calls
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): blind_calls 45 -> 46: NameStack::fr_is_idle's `self.0.is_empty()`
-self=20 recv=1 free=2 rows=21 blind_names=1 blind_calls=46
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): blind_calls 46 -> 47: NameSet::fr_is_idle's `self.0.is_empty()`
+self=20 recv=1 free=2 rows=21 blind_names=1 blind_calls=47
 == SURF_CARD
 # CARD (DELTA11 R2): an OUT position holding Option / Vec / a slice / an array / two or more
 # `bool`, with MEANS (hand): caller | hit:<question> | list:<what> ; a missing row FAILS CARD,
@@ -1137,6 +1212,7 @@ self=20 recv=1 free=2 rows=21 blind_names=1 blind_calls=46
 # §5.2 Q-DECLKEY DK2 (2026-11-26, form (c)): the four walks are private: their RET rows gone ; the 23 named entries' RET Option<DeclKey> rows added by the pass, means as the walks'
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): + net_key_shown (hit) and net_name_table (list) ; bare_name_of_net's Option is LEAVE L13's row
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): NameStack::fr_innermost RET Option<&V> (the value, or none)
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): NameMap::fr_get RET Option<&V> (the value, or none)
 item	position	type	means
 Keyed::get_found	RET	Option<&V>	hit:a value stored under the key
 ScopeKeyed::take_at	RET	Option<V>	hit:a value stored at the carried scope
@@ -1174,6 +1250,7 @@ Elaborator::net_key_shown	RET	Option<Shown>	hit:the first key in symbols' order 
 Elaborator::net_name_table	RET	Vec<Shown>	list:one display name per NetId, in NetId order
 Elaborator::cur_gen_rtn_key	RET	Option<RtnKey>	hit:the routine-table key this generate scope gives the name
 RtnSpelledMap::get_unwalked	RET	Option<&V>	hit:a value filed under the key the spelling names
+NameMap::fr_get	RET	Option<&V>	hit:the value filed under the name
 NameStack::fr_innermost	RET	Option<&V>	hit:the innermost value bound to the name
 == SURF_CB
 # CB (DELTA11 R2): a callback parameter of a surface item, kind Fn | FnMut | FnOnce | fn, its
@@ -1198,6 +1275,7 @@ Elaborator::with_itask_scope	f	FnOnce	&mut Self	once
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): the four Deref / DerefMut bodies gone (window deleted) ; the text / q8 entries, has_func_segment and key_spells_indexed_singleton new ; the bodies that call them re-pinned
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): the stores are not `Clone` ; the whole-store copy is `snapshot` (Keyed, KeyedSet: RET Self, PASS)
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): NameStack's bodies in lexscope/frames.rs
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): the other bodies of lexscope/frames.rs (NameSet's, NameMap's, BlockNames' and IterName's) ; names_with_pkg_var_aliases' body (the frame's names when None)
 file	fn	sha256
 lexscope/disp.rs	Elaborator::ctx_here	69e9d6c0bf32d6a9ce1037ddff1a4ca8c9de14874b6204b5e55e34f914f6cb9d
 lexscope/disp.rs	Elaborator::cur_context	5c5a9d16421bd37235f37aed01f89d7e4e82e43fa2f0dd65cde5a39e24f627f8
@@ -1228,7 +1306,7 @@ lexscope/elab.rs	Elaborator::drain_scoped_presize	00f2579cfe53586a10ef357797c63a
 lexscope/elab.rs	Elaborator::flush_block_local_inits	96c4c9ddde4eecdfa18217565a61f91ac3321e519e413d1c12eb404fd203d0d9
 lexscope/elab.rs	Elaborator::gen_rtn_key	ff63c35e7c39a63f01e74c7213dd7ea4eeddfe536a49d66c29b1d6ab42a6177b
 lexscope/elab.rs	Elaborator::hoisted_at_decl_pos	3609b499727fab31ab4a854b753a66f75e09c515e24d98b8758a01fffc0ff41c
-lexscope/elab.rs	Elaborator::names_with_pkg_var_aliases	72655639690ecb6b8f8dc848e14a24b42ab08c0c92acae62f928137d54b13126
+lexscope/elab.rs	Elaborator::names_with_pkg_var_aliases	d20712b8997b4a646a4b276eaa2f6f0400320b0164af88b9aa075fa2fce46f28
 lexscope/elab.rs	Elaborator::net_is_compiler_internal	04191785d6922cf895acb85590dc933d7cfece8e76e2b5c20be8cacea7e708dc
 lexscope/elab.rs	Elaborator::push_block_local_init	1e7349e2e3b8b72df1ad90ee701abf9bb7dfa53afd8107b2839f67a2558d4601
 lexscope/elab.rs	Elaborator::report_at	0a7914e184740a121f3ad5e2e54417d01cd3b8cab4d3b818ab91ea08640b7928
@@ -1430,6 +1508,26 @@ lexscope/walk.rs	Elaborator::walk_scopes_key_inner	3346cdbeeb0bc35eeba05e4b7dd02
 lexscope/walk.rs	Elaborator::walk_scopes_key_shadowed	129d6d3259a98a5ea739de7d649e6a60c0b338be69d0a2ce73eaff9f6651a199
 lexscope/walk.rs	Elaborator::walk_shadowed_fixed_string_dyn	27723cbfbfaf997818fe6e49e7f66f68665a9a1cc2e4b07c91729f0224f67302
 lexscope/walk.rs	Elaborator::walk_shadowed_string_array_elem	32feee643841f76d21afb44546b81d380399d2d104fcbadb4b43980a0d8cfd43
+lexscope/frames.rs	BlockNames::fr_block_has	ec40a41921db25adf4c8a319a0fd399020fc66ec786c55660cfa507f9cf34f29
+lexscope/frames.rs	BlockNames::fr_feed	400d1ddd62ee4c007a86b01f926000b394998afa7f0e91ba6933881d2428406d
+lexscope/frames.rs	BlockNames::fr_is_block	61b477c163a371217219d06e0aa54c28cc867a62134e6919c00c32057ea45e99
+lexscope/frames.rs	BlockNames::fr_new	1e6fa97fdea829a704959b1a222efd1811abce0c4453e8d86096371b0081eaac
+lexscope/frames.rs	BlockNames::fr_of	4b15062fc00bc4446a4e466a1e90a5d7c8ac47dd4532614660ce8c91a8e66fe7
+lexscope/frames.rs	IterName::fr_is	ba4a35f5ace2e1659e445a27b73880a1ec11bf6027ab99d3759afebeff56a5ef
+lexscope/frames.rs	IterName::fr_is_set	90da2caaaf86f29a988144c12ef1ace4813f67cac0ce8756557cbab1223d14c8
+lexscope/frames.rs	IterName::fr_none	6a27d0a2c5cfa066b568e052f9d9422f7a0bf52dc734ead30461f75cd75f1120
+lexscope/frames.rs	IterName::fr_swap_in	931d83b8f4fffef505f351264f0519de505cf242bbfbce0e6b8b0104f035d862
+lexscope/frames.rs	NameMap::fr_file	100cd1a87b15848c41b84c3cf94e1609b6cd7454d3f481b9235209f5e996523a
+lexscope/frames.rs	NameMap::fr_get	fb36050c7b7f93bddec02db35a4510ffed4c91ddb7f02d2839cb6be4cffd7e75
+lexscope/frames.rs	NameMap::fr_new	8d5519e47cf6c833293e2bbbfdc52e8644cccb4632c1831bc0b2fc42f61a6609
+lexscope/frames.rs	NameMap::fr_of	640b71c283a9e0b55edd4e24bfc527712ba5e39ae6b08f5a4c4cf140ebe0ed71
+lexscope/frames.rs	NameSet::fr_enter_block	cae30b79a3e1734ffdbac0a58fc26afcfeff66e5492acd9d7d8cdb2ba3715a17
+lexscope/frames.rs	NameSet::fr_has	be1aa0857fad3af833262fd3482e1ba0df873bb2535c14fb5ec8e8afbbffeb64
+lexscope/frames.rs	NameSet::fr_inner	67a37d5a07f02f49b89e03b15c8a0726551a5b9a3c2b0613d619976d731ec415
+lexscope/frames.rs	NameSet::fr_is_idle	c139e0be1697573c74b08d62e46df924d0dda7b0249e27de8895f8d6f79e34eb
+lexscope/frames.rs	NameSet::fr_leave_block	fd4c98c9c353bcb2ff1a3e39e7073ab3fb296bc34cbdc99806391820171d5319
+lexscope/frames.rs	NameSet::fr_new	3901dc3d107944930aa73b818ab7ea992071448d3c19708c4a2919de9bc18787
+lexscope/frames.rs	NameSet::fr_of	b3221c8ab674698170514a7dd15a2002b52d1963bfd5441a80f4f851e5e91ced
 lexscope/frames.rs	NameStack::fr_bind	94f227ad8b748f4e93b32fb33d196e8dccaccc5eac25f4b31d66a1b6bc99eef8
 lexscope/frames.rs	NameStack::fr_bind_all	dcdb1845a9f50026e545b9f4407a1330ec13578b4170138f55e439ca04ad3635
 lexscope/frames.rs	NameStack::fr_depth	8a1a58180338c949a6cc85c965839b375ddf554aab927d963b8d492c21f92fcb
@@ -1466,13 +1564,14 @@ Elaborator::with_itask_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn 
 # §5.2 Q-DECLKEY DK2 (2026-11-26, form (c)): the four generic walks are private (each site calls a named entry, 23, E-1c) — 4 rows re-judged off the surface (their CB:hit / CB:hit.0 / IN:name / RET verdicts leave with the visibility) ; walk_scopes (scope.rs) deleted, its row gone: 32 -> 31 fns ; the entries take `name: &str` (+ `prefix`) and return Option<DeclKey>, no callback (SURF_ROWS)
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): net_name_table moved to lexscope/disp.rs and returns Vec<Shown> — its row re-homed and re-judged (unit column DK4 kept: moved.tsv's label)
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): hier_resolve `table: &Keyed<V>` (step d) and indexed_gen_singleton private -> bool (L12) re-judged from today's signatures
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): names_with_pkg_var_aliases' `names` is Option<&BTreeSet<String>> (None: the frame's own) — re-judged: FAIL, RET as before, `names` the one text IN parameter
 unit	fn	file	vis	tier	signature	verdict	fails	in_enter
 DK1	decl_probe_key	lexscope/walk.rs	-	E	(&self, name: &str, key: &mut AtKey, hit: &impl Fn(&AtKey) -> bool) -> bool	FAIL	ARG:key=UNKNOWN(AtKey); CB:hit=CB(a callback Fn(&AtKey)); CB:hit.0=UNKNOWN(AtKey)	name
 DK1	hier_key_within	lexscope/hier.rs	-	E	(&self, base: &str, rest: &[String]) -> Option<String>	FAIL	RET=CARD(Option in Option<String>); RET=TEXT(String)	base,rest
 DK1	hier_resolve	lexscope/hier.rs	pub(crate)	E	(&self, prefix: &crate::ScopeRef, path: &[String], table: &Keyed<V>) -> Option<V>	FAIL	RET=CARD(Option in Option<V>)	prefix,path,table
 DK1	indexed_gen_singleton	lexscope/hier.rs	-	E	(&self, level: &str, seg: &str) -> bool	PASS	-	level,seg
 DK1	is_hier_scope	lexscope/hier.rs	-	E	(&self, base: &str) -> bool	PASS	-	base
-DK1	names_with_pkg_var_aliases	lexscope/elab.rs	pub(crate)	E	(&self, names: &std::collections::BTreeSet<String>) -> std::collections::BTreeSet<String>	FAIL	RET=TEXT(String); RET=UNKNOWN(std::collections::BTreeSet<String>)	names
+DK1	names_with_pkg_var_aliases	lexscope/elab.rs	pub(crate)	E	(&self, names: Option<&std::collections::BTreeSet<String>>) -> std::collections::BTreeSet<String>	FAIL	RET=TEXT(String); RET=UNKNOWN(std::collections::BTreeSet<String>)	names
 DK1	scoped_key_at_or_above	lexscope/walk.rs	-	E	(&self, prefix: &crate::ScopeRef, name: &str, hit: impl Fn(&AtKey) -> bool) -> Option<DeclKey>	FAIL	CB:hit=CB(a callback Fn(&AtKey)); CB:hit.0=UNKNOWN(AtKey); RET=CARD(Option in Option<DeclKey>); RET=UNKNOWN(DeclKey)	prefix,name
 DK1	singleton_scope_key	lexscope/hier.rs	-	E	(&self, level: &str, seg: &str) -> Option<String>	FAIL	RET=CARD(Option in Option<String>); RET=TEXT(String)	level,seg
 DK1	walk_scopes_key	lexscope/walk.rs	-	E	(&self, name: &str, hit: impl Fn(&AtKey) -> bool) -> Option<DeclKey>	FAIL	CB:hit=CB(a callback Fn(&AtKey)); CB:hit.0=UNKNOWN(AtKey); RET=CARD(Option in Option<DeclKey>); RET=UNKNOWN(DeclKey)	name

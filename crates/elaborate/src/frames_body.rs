@@ -809,12 +809,15 @@ impl Elaborator<'_> {
         body_decls: &[ast::NetVarDecl],
         block_lo: u32,
     ) {
-        let Some(names) = self.per_entry_block_locals.get(&block_lo).cloned() else {
+        if !self.per_entry_block_locals.fr_is_block(block_lo) {
             return;
-        };
+        }
         for d in body_decls {
             for decl in &d.names {
-                if !names.contains(&decl.name.name) {
+                if !self
+                    .per_entry_block_locals
+                    .fr_block_has(block_lo, &decl.name.name)
+                {
                     continue;
                 }
                 let Some(init) = &decl.init else { continue };

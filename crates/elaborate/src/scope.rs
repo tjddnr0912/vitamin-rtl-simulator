@@ -301,7 +301,7 @@ impl Elaborator<'_> {
         if use_lo < self.decl_pos_range.0 || use_lo > self.decl_pos_range.1 {
             return;
         }
-        let Some(&decl_lo) = self.decl_pos.get(name) else {
+        let Some(&decl_lo) = self.decl_pos.fr_get(name) else {
             return; // not a module-scope declaration of this module
         };
         if use_lo >= decl_lo {
@@ -324,7 +324,7 @@ impl Elaborator<'_> {
         // any body is lowered. Skipping under-detects a real use-before-declaration of
         // a name that is ALSO a block-local; that is the safe direction, since the
         // alternative rejects legal code.
-        if self.hoisted_at_decl_pos(name) || self.decl_block_locals.contains(name) {
+        if self.hoisted_at_decl_pos(name) || self.decl_block_locals.fr_has(name) {
             return;
         }
         self.error(

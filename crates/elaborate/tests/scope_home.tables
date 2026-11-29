@@ -245,6 +245,7 @@ entries 23 arm_texts 23 sets 20
 #  NP19-3 two entries of one KIND (the private walk an entry calls: COMP_WALK records the kind) on one argument in one fn are one H6C kind:
 #         n13cii (walk_key_net(name) added in edge_gate.rs binding_encloses beside walk_key_value) moves H6 and HM, no H6C row ; n13ci (an entry
 #         of another kind, walk_shadowed_string_array_elem) adds the H6C row.
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): hoist_block_local_nets D -> A/C (per_entry_block_locals is the argument of fr_enter_block, no second source on span.lo)
 file	fn	tier	class
 arrays.rs	expr_array_chain	D	SAME
 arrays.rs	lval_array_chain	D	SAME
@@ -253,7 +254,7 @@ arrays.rs	whole_name_net	D	OWN
 ast_query.rs	count_reads_runtime_net	D	OWN
 block_local/gate.rs	deny_static_init_reading_per_entry	A/C	PLACE
 block_local/hoist.rs	hoist_one_block_local	D	PLACE
-block_local/hoist.rs	hoist_block_local_nets	D	PLACE
+block_local/hoist.rs	hoist_block_local_nets	A/C	PLACE
 bound/frame.rs	is_empty	A/C	COPY
 bound/frame.rs	is_local	D	FRAME
 bound/frame.rs	is_local_w	D	FRAME
@@ -379,9 +380,9 @@ rows 102 {"COPY": 15, "FRAME": 3, "OWN": 36, "PLACE": 5, "R5": 1, "R5TAIL": 2, "
 #   NP21E-1 as it reads after HRK:  `let ks: BTreeSet<RtnKey> = self.func_table.keys().cloned().collect();` — a fn-local or
 #           returned collection of RtnKey is listed by no home table (H7 reads String collections). Its second half (a new caller
 #           of rtn_spells / rtn_spelled_in / is_pkg_scoped / is_gen_scoped / rtn_show over it) CLOSES at HRK and leaves the line.
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): deny_static_init_reading_per_entry's `seen` is the site's own set of the identifiers its initializer asks (BTreeSet<&str>, the walk's predicate records them): 1 -> 2 (hits, seen) ; hoist_block_local_nets' `pushed` is the FrEntered fr_enter_block returns: its typed row left (H7_READERS keeps `pushed`)
 file	fn	lets	bindings
-block_local/gate.rs	deny_static_init_reading_per_entry	1	hits
-block_local/hoist.rs	hoist_block_local_nets	1	pushed
+block_local/gate.rs	deny_static_init_reading_per_entry	2	hits,seen
 block_local/mod.rs	gather_decl_positions	1	pos
 block_local/mod.rs	gather_nested_block_locals	1	names
 block_local/timed_task.rs	refuse_timing_block_local_hazard	1	names
@@ -520,7 +521,7 @@ block_local_class.rs	compute_timed_blocks	let	path
 block_local_class.rs	compute_timed_blocks	field:Acc	sharers
 block_local_class.rs	compute_timed_blocks	field:Acc	scoped
 == H7_COUNTS
-lets 144 fns 81 untyped 27 readers 26
+lets 144 fns 80 untyped 27 readers 26
 == HM
 # HM: the mints of scope-qualified text, by (file, fn, mint kind, name) with a count — g3 mints.tsv's rule
 # (census_g3.rs + link.py): `call` a call of a mint fn (MINT_CALLS), `fmt` / `fmt-tempname` a `format!` /
@@ -1000,14 +1001,15 @@ tests 92 tags {"display": 9, "key": 18, "scope": 37, "spelling": 28} units {"-":
 # (held.rs:356, its one producer, was an `fq` read key: N11-3), so its row left (a retype to a key type) — KEYED-JUDGE5 5 -> 4, KEY 2 -> 3.
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): decl_pos is a `BTreeMap<String, u32>` again (q7: a decl-position table keyed by the text gather_decl_positions mints, not a store ; CLASS / CODE / STORE kept)
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): subst, out_subst, dyn_subst and formal_str are NameStack carriers of lexscope/frames.rs (H5 reads FRAME_SHAPED as name-typed: their rows keep CLASS / CODE / STORE, the type column is the carrier's) ; NameStack's own inner field enters (CODE V for the holder ; STORE `-`)
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): bits_prescan, local_decl_names, scoped_block_locals, coalesced_block_locals, per_entry_block_locals, per_entry_in_scope, decl_pos, decl_block_locals and array_iter are carriers of lexscope/frames.rs (NameSet, NameMap, BlockNames, IterName ; H5 reads FRAME_KEYED / FRAME_SHAPED as name-typed: their rows keep CLASS / CODE / STORE, the type column is the carrier's) ; NameSet's, NameMap's, BlockNames' and IterName's own inner fields enter (CODE V for the holder ; STORE `-` but NameMap.0's, which holds decl_pos' KEYED-OTHER bindings)
 struct	file	field	type	CLASS	CODE	STORE
 Elaborator	lib.rs	symbols	Keyed<u32>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	bind_targets	BTreeMap<String, Vec<ast::ModuleInstance>>	NOT	DEF	-
-Elaborator	lib.rs	bits_prescan	BTreeMap<String, (u64, Vec<u64>, bool, bool)>	BINDING	V	-
-Elaborator	lib.rs	local_decl_names	std::collections::BTreeSet<String>	BINDING	V	-
-Elaborator	lib.rs	scoped_block_locals	BTreeMap<u32, std::collections::BTreeSet<String>>	BINDING	V	-
-Elaborator	lib.rs	coalesced_block_locals	std::collections::BTreeSet<String>	BINDING	V	-
-Elaborator	lib.rs	per_entry_block_locals	BTreeMap<u32, std::collections::BTreeSet<String>>	BINDING	V	-
+Elaborator	lib.rs	bits_prescan	lexscope::NameMap<(u64, Vec<u64>, bool, bool)>	BINDING	V	-
+Elaborator	lib.rs	local_decl_names	lexscope::NameSet	BINDING	V	-
+Elaborator	lib.rs	scoped_block_locals	lexscope::BlockNames	BINDING	V	-
+Elaborator	lib.rs	coalesced_block_locals	lexscope::NameSet	BINDING	V	-
+Elaborator	lib.rs	per_entry_block_locals	lexscope::BlockNames	BINDING	V	-
 Elaborator	lib.rs	pkg_consts	BTreeMap<String, BTreeMap<String, i64>>	BINDING	V	-
 Elaborator	lib.rs	pkg_types	BTreeMap<String, std::collections::BTreeSet<String>>	BINDING	T	-
 Elaborator	lib.rs	pkg_enum_labels	BTreeMap<String, BTreeMap<String, String>>	NOT	D	-
@@ -1027,7 +1029,7 @@ Elaborator	lib.rs	frame_idx	BTreeMap<RtnKey, u32>	BINDING	R	ROUTINE
 Elaborator	lib.rs	task_frame_idx	BTreeMap<RtnKey, u32>	BINDING	R	ROUTINE
 Elaborator	lib.rs	frame_task_pending	Vec<(u32, RtnKey, u32, u32, bool)>	NOT	I	-
 Elaborator	lib.rs	task_arg_locals	std::collections::HashMap<RtnKey, Vec<u32>>	BINDING	V	ROUTINE
-Elaborator	lib.rs	array_iter	Option<String>	BINDING	V	-
+Elaborator	lib.rs	array_iter	lexscope::IterName	BINDING	V	-
 Elaborator	lib.rs	ifaces	BTreeMap<String, ast::ModuleDecl>	NOT	DEF	-
 Elaborator	lib.rs	iface_insts	Keyed<String>	BINDING	S	KEYED-PLAN26
 Elaborator	lib.rs	vif_handles	KeyedSet	BINDING	V	KEYED-PLAN26
@@ -1036,6 +1038,10 @@ InstanceRow	driver.rs	module	String	NOT	D	-
 Keyed	lexscope/key.rs	0	BTreeMap<String, V>	BINDING	V	KEYED-W9
 KeyedSet	lexscope/key.rs	0	BTreeSet<String>	BINDING	V	KEYED-W9
 NameStack	lexscope/frames.rs	0	Vec<(String, V)>	BINDING	V	-
+NameSet	lexscope/frames.rs	0	BTreeSet<String>	BINDING	V	-
+NameMap	lexscope/frames.rs	0	BTreeMap<String, V>	BINDING	V	KEYED-OTHER
+BlockNames	lexscope/frames.rs	0	BTreeMap<u32, BTreeSet<String>>	BINDING	V	-
+IterName	lexscope/frames.rs	0	Option<String>	BINDING	V	-
 NewKey	lexscope/key.rs	0	String	NOT	I	KEY
 AtKey	lexscope/key.rs	0	String	NOT	I	KEY
 ProcIdentRow	proc_ident.rs	file	String	NOT	D	-
@@ -1055,7 +1061,7 @@ Elaborator	lib.rs	hier_param_range	Bound<Keyed<DeclRange>>	BINDING	V	KEYED-PLAN2
 Elaborator	lib.rs	str_param_raw	Bound<Keyed<String>>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	real_param_val	Bound<Keyed<f64>>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	hoisted_block_local	Keyed<Vec<(u32, u32)>>	BINDING	V	KEYED-PLAN26
-Elaborator	lib.rs	per_entry_in_scope	BTreeSet<String>	BINDING	V	-
+Elaborator	lib.rs	per_entry_in_scope	lexscope::NameSet	BINDING	V	-
 Elaborator	lib.rs	string_array_elems	Keyed<(i64, i64, Vec<u32>)>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	fixed_string_dyn_key	Keyed<u32>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	hier_params	Bound<Keyed<i64>>	BINDING	V	KEYED-PLAN26
@@ -1076,8 +1082,8 @@ Elaborator	lib.rs	task_table	BTreeMap<RtnKey, ast::TaskDef>	BINDING	R	ROUTINE
 Elaborator	lib.rs	rtn_pkg	BTreeMap<RtnKey, String>	BINDING	R	ROUTINE
 Elaborator	lib.rs	rtn_decl_scope	BTreeMap<RtnKey, ScopeRef>	BINDING	R	ROUTINE
 Elaborator	lib.rs	rtn_decl_genvars	BTreeMap<RtnKey, Vec<(NewKey, i64)>>	BINDING	R	ROUTINE
-Elaborator	lib.rs	decl_pos	BTreeMap<String, u32>	BINDING	V	KEYED-OTHER
-Elaborator	lib.rs	decl_block_locals	std::collections::BTreeSet<String>	BINDING	V	-
+Elaborator	lib.rs	decl_pos	lexscope::NameMap<u32>	BINDING	V	KEYED-OTHER
+Elaborator	lib.rs	decl_block_locals	lexscope::NameSet	BINDING	V	-
 Elaborator	lib.rs	wide_param_bits	Bound<Keyed<ir::ConstVal>>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	inout_func_names	std::collections::BTreeSet<RtnKey>	BINDING	R	ROUTINE
 Elaborator	lib.rs	body_write_func_names	std::collections::BTreeSet<RtnKey>	BINDING	R	ROUTINE
@@ -1191,7 +1197,7 @@ ConstFrame	bound/frame.rs	env	BTreeMap<String, i64>	BINDING	V	-
 ConstFrame	bound/frame.rs	envw	ConstWidths	BINDING	V	-
 RtnKey	lexscope/rtn.rs	0	String	NOT	I	KEY
 == H5_COUNTS
-fields 189 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 66, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 11, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 128, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 4, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 4}
+fields 193 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 11, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 4}
 == H5_V
 # H5_V: one row per H5 row of CODE V, with the door and `by` the H5 test computes from src (h5_v_check, the definitions
 # below) ; `owner` (hand) is read on an `open` row only: the row that owns the field, or `none yet` (`-` on every other door).
@@ -1236,25 +1242,25 @@ fields 189 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V"
 #            RtnPkgScope.declared's Rc).
 #   BLIND-10 every door: a type of lexscope/frames.rs held only in locals is outside H5's reach (the structs reached from Elaborator and
 #            ConstFrame through field types): such a value has no H5 row, so no row here.
-#   NP-a  a frame saved and not put back on some path: an early exit between a save and its restore, or between fr_depth and
-#         fr_unwind (the token unused is a warning ; the token dropped by `let _ =` is not).
-#   NP-b  a frame replaced whole by another value of its carrier type (`self.f = NameStack::fr_new()`): it is the save form.
+#   NP-a  a frame saved and not put back on some path: an early exit between a save and its restore, between fr_depth and fr_unwind,
+#         or between fr_enter_block and fr_leave_block (the token unused is a warning ; the token dropped by `let _ =` is not).
+#   NP-b  a frame replaced whole by another value of its carrier type (`self.f = NameSet::fr_of(other)`): it is the save form.
 #   NP-c  the wrong frame asked: an entry called on another field of the same carrier type.
 #   NP-d  a delegate duplicated outside lexscope: a second fn beside subst_lookup calling `fr_innermost`.
-#   NP-e  a std question on names BEFORE they enter a frame or beside it: the std values a site hands to `fr_bind` / `fr_bind_all`,
-#         and a site's own set of identifiers (gate.rs).
-#   NP-f  a crate helper taking `&NameStack<_>` as a parameter: it asks through the same entries.
+#   NP-e  a std question on names BEFORE they enter a frame or beside it: the std values the gather_* / compute_* / build_* producers
+#         hand to `fr_of`, and a site's own set of identifiers (gate.rs).
+#   NP-f  a crate helper taking `&BlockNames` or `&NameSet` as a parameter: it asks through the same entries.
 #   NP-g  a field given a CODE other than V in H5 (the CODE column is a hand column): it has no row here.
 # FALSIFIED BY   a field whose door is `carrier` on which a method of Vec / BTreeMap / BTreeSet / Option compiles outside lexscope ;
 #                a field whose door is `private-closed` whose file has a non-private fn returning the field's own type ; a door
 #                cell that the test does not recompute.
 struct	file	field	door	by	owner
 Elaborator	lib.rs	symbols	keyed	Keyed	-
-Elaborator	lib.rs	bits_prescan	open	root-struct	RS2-b
-Elaborator	lib.rs	local_decl_names	open	root-struct	RS2-b
-Elaborator	lib.rs	scoped_block_locals	open	root-struct	RS2-b
-Elaborator	lib.rs	coalesced_block_locals	open	root-struct	RS2-b
-Elaborator	lib.rs	per_entry_block_locals	open	root-struct	RS2-b
+Elaborator	lib.rs	bits_prescan	carrier	NameMap	-
+Elaborator	lib.rs	local_decl_names	carrier-lent	fr_inner	-
+Elaborator	lib.rs	scoped_block_locals	carrier	BlockNames	-
+Elaborator	lib.rs	coalesced_block_locals	carrier-lent	fr_inner	-
+Elaborator	lib.rs	per_entry_block_locals	carrier	BlockNames	-
 Elaborator	lib.rs	pkg_consts	open	root-struct	none yet
 Elaborator	lib.rs	pkg_const_meta	open	root-struct	none yet
 Elaborator	lib.rs	pkg_const_range	open	root-struct	none yet
@@ -1262,12 +1268,16 @@ Elaborator	lib.rs	pkg_str_raw	open	root-struct	none yet
 Elaborator	lib.rs	pkg_wide_bits	open	root-struct	none yet
 Elaborator	lib.rs	pkg_real_val	open	root-struct	none yet
 Elaborator	lib.rs	task_arg_locals	routine-key	RtnKey	-
-Elaborator	lib.rs	array_iter	open	root-struct	RS2-b
+Elaborator	lib.rs	array_iter	carrier	IterName	-
 Elaborator	lib.rs	vif_handles	keyed	KeyedSet	-
 Elaborator	lib.rs	modport_readonly	keyed	KeyedSet	-
 Keyed	lexscope/key.rs	0	inside	-	-
 KeyedSet	lexscope/key.rs	0	inside	-	-
 NameStack	lexscope/frames.rs	0	inside	-	-
+NameSet	lexscope/frames.rs	0	inside	-	-
+NameMap	lexscope/frames.rs	0	inside	-	-
+BlockNames	lexscope/frames.rs	0	inside	-	-
+IterName	lexscope/frames.rs	0	inside	-	-
 Elaborator	lib.rs	module_facts	open	root-struct	RS2-c
 Elaborator	lib.rs	params	keyed	Keyed	-
 Elaborator	lib.rs	param_meta	keyed	Keyed	-
@@ -1276,14 +1286,14 @@ Elaborator	lib.rs	hier_param_range	keyed	Keyed	-
 Elaborator	lib.rs	str_param_raw	keyed	Keyed	-
 Elaborator	lib.rs	real_param_val	keyed	Keyed	-
 Elaborator	lib.rs	hoisted_block_local	keyed	Keyed	-
-Elaborator	lib.rs	per_entry_in_scope	open	root-struct	RS2-b
+Elaborator	lib.rs	per_entry_in_scope	carrier-lent	fr_inner	-
 Elaborator	lib.rs	string_array_elems	keyed	Keyed	-
 Elaborator	lib.rs	fixed_string_dyn_key	keyed	Keyed	-
 Elaborator	lib.rs	hier_params	keyed	Keyed	-
 Elaborator	lib.rs	cond_census	open	root-struct	RS2-c
 Elaborator	lib.rs	decl_wins	open	root-struct	RS2-c
-Elaborator	lib.rs	decl_pos	open	root-struct	RS2-b
-Elaborator	lib.rs	decl_block_locals	open	root-struct	RS2-b
+Elaborator	lib.rs	decl_pos	carrier	NameMap	-
+Elaborator	lib.rs	decl_block_locals	carrier-lent	fr_inner	-
 Elaborator	lib.rs	wide_param_bits	keyed	Keyed	-
 Elaborator	lib.rs	frame_nonhoistable	keyed	KeyedSet	-
 Elaborator	lib.rs	array_const_vals	keyed	Keyed	-
@@ -1316,7 +1326,7 @@ SelectScope	select_scope.rs	vector_ports	private-closed	-	-
 ConstFrame	bound/frame.rs	env	private-closed	-	-
 ConstFrame	bound/frame.rs	envw	open	out:widths	BIND-2's merged per-local record (not built)
 == H5_V_COUNTS
-rows 66 doors {"carrier": 4, "inside": 3, "keyed": 22, "open": 29, "private-closed": 7, "routine-key": 1}
+rows 70 doors {"carrier": 9, "carrier-lent": 4, "inside": 7, "keyed": 22, "open": 20, "private-closed": 7, "routine-key": 1}
 == HD
 # HD: the display-chain fields' accesses (DELTA6 F1) — every `.block_scope` / `.block_scope_root` /
 # `.cur_class_method` by (file, fn, field, access) with a count ; write = the place of `=` / `op=` / `&mut` or
@@ -2223,6 +2233,7 @@ entries=4 sites=11
 #  KT5 a trait a key type gains with no impl naming it: a blanket `impl<T: ?Sized> ZzTr for T {}` (kt5_blanket, ports.rs) passes HKT ;
 #      a key type as a trait's argument, `impl From<DeclKey> for String` (kt5_targ_key), meets the zn! line's `Into<String>` (E0283).
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the zn! lines of lexscope/frames.rs's NameStack<()> and FrDepth
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the zn! lines of lexscope/frames.rs's NameSet, FrEntered, NameMap<()>, BlockNames and IterName
 file	thing	value
 lexscope/key.rs	impl:Default for Keyed	1	impl<V> Default for Keyed<V>
 lexscope/key.rs	type:AtKey	pub(crate)	0:pub(super) String	must_use	-
@@ -2247,10 +2258,15 @@ lexscope/mod.rs	zn:Scopes	Clone,Copy,PartialEq,PartialOrd,core::hash::Hash,core:
 lexscope/mod.rs	zn:Shown	PartialEq,Eq,PartialOrd,Ord,core::hash::Hash,core::fmt::Display,Copy,AsRef<str>,core::borrow::Borrow<str>,core::ops::Deref<Target=str>,Into<String>
 lexscope/mod.rs	zn:ShownCtx	PartialEq,Eq,PartialOrd,Ord,core::hash::Hash,core::fmt::Display,Copy,Default,IntoIterator
 lexscope/mod.rs	zn:RtnKey	Copy,Default,core::fmt::Display,core::fmt::Debug,core::ops::Deref<Target=str>,core::borrow::Borrow<str>,core::borrow::Borrow<String>,AsRef<str>,From<String>,Into<String>,PartialEq<str>,PartialEq<String>,From<&'staticstr>,PartialEq<&'staticstr>,AsRef<String>,core::str::FromStr
+lexscope/mod.rs	zn:BlockNames	Clone,Copy,PartialEq,PartialOrd,core::hash::Hash,core::fmt::Debug,IntoIterator,core::ops::Deref<Target=BTreeMap<u32,std::collections::BTreeSet<String>>>,AsRef<BTreeMap<u32,std::collections::BTreeSet<String>>>,core::borrow::Borrow<BTreeMap<u32,std::collections::BTreeSet<String>>>,Extend<(u32,std::collections::BTreeSet<String>)>,FromIterator<(u32,std::collections::BTreeSet<String>)>,From<BTreeMap<u32,std::collections::BTreeSet<String>>>,Into<BTreeMap<u32,std::collections::BTreeSet<String>>>
 lexscope/mod.rs	zn:FrDepth	Clone,Copy,PartialEq,PartialOrd,core::hash::Hash,core::fmt::Debug,Default,From<usize>,Into<usize>
+lexscope/mod.rs	zn:FrEntered	Clone,Default,core::fmt::Debug,IntoIterator
+lexscope/mod.rs	zn:IterName	Clone,Copy,PartialEq,PartialOrd,core::hash::Hash,core::fmt::Debug,IntoIterator,core::ops::Deref<Target=Option<String>>,AsRef<Option<String>>,core::borrow::Borrow<Option<String>>,From<Option<String>>,Into<Option<String>>
+lexscope/mod.rs	zn:NameMap<()>	Clone,Copy,PartialEq,PartialOrd,core::hash::Hash,core::fmt::Debug,IntoIterator,core::ops::Deref<Target=BTreeMap<String,()>>,AsRef<BTreeMap<String,()>>,core::borrow::Borrow<BTreeMap<String,()>>,Extend<(String,())>,FromIterator<(String,())>,From<BTreeMap<String,()>>,Into<BTreeMap<String,()>>
+lexscope/mod.rs	zn:NameSet	Clone,Copy,PartialEq,PartialOrd,core::hash::Hash,core::fmt::Debug,IntoIterator,core::ops::Deref<Target=std::collections::BTreeSet<String>>,AsRef<std::collections::BTreeSet<String>>,core::borrow::Borrow<std::collections::BTreeSet<String>>,Extend<String>,FromIterator<String>,From<std::collections::BTreeSet<String>>,Into<std::collections::BTreeSet<String>>
 lexscope/mod.rs	zn:NameStack<()>	Clone,Copy,PartialEq,PartialOrd,core::hash::Hash,core::fmt::Debug,IntoIterator,core::ops::Deref<Target=Vec<(String,())>>,AsRef<Vec<(String,())>>,core::borrow::Borrow<Vec<(String,())>>,Extend<(String,())>,FromIterator<(String,())>,From<Vec<(String,())>>,Into<Vec<(String,())>>
 == HKT_COUNTS
-types=5 impls=1 zn=19
+types=5 impls=1 zn=24
 == HRK
 # HRK (§5.2 Q-RTNSCOPE RS1 u9, RS-13 ; PLAN20:273, DELTA20B:368-369, DELTA21F F2.2 R-C, DELTA21G G1.6): every call OUTSIDE
 # lexscope of a routine-key entry at an expression position syn parses, relative to X1-X3 and outside SITE_CUT (cfg(test)
@@ -2496,10 +2512,11 @@ syn=2.0.119 variants=Array,Assign,Async,Await,Binary,Block,Break,Call,Cast,Closu
 # What C cannot see (J1.5 (a), premise21j M-d): a parse with the right count and the wrong content — FORM_MATRIX M2 and M3n carry it.
 # (These rows bound THE PROMISE of u9's engines, HRK's head: what is outside it is listed here by name and count.)
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): zn! calls in lexscope/mod.rs 17 -> 19 (NameStack<()>'s and FrDepth's lines)
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): zn! calls in lexscope/mod.rs 19 -> 24 (NameSet's, FrEntered's, NameMap<()>'s, BlockNames' and IterName's lines)
 kind	macro	file	detail	n
 def	macro_rules	lexscope/mod.rs	leaves	85
 split	assert	bound/mod.rs	1/3	6
-unread	zn	lexscope/mod.rs	calls	19
+unread	zn	lexscope/mod.rs	calls	24
 == SITE_CUT
 # SITE_CUT (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21J J1.1 C3 C12): every item SiteV (and RefV) does not enter, by (file, kind, name,
 # attribute, n) — site_cut = has_cfg_test, the cut of load_src and hf_fns. The `mod x;` declarations are also load_src's file

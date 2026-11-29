@@ -73,8 +73,7 @@ impl Elaborator<'_> {
                 // loop-var-reading init reads X at t0). Skip the push here.
                 let per_entry = self
                     .per_entry_block_locals
-                    .get(&span.lo)
-                    .is_some_and(|s| s.contains(&name.name.name));
+                    .fr_block_has(span.lo, &name.name.name);
                 if push && !per_entry {
                     let path = ast::HierPath {
                         segments: vec![name.name.clone()],
@@ -232,7 +231,7 @@ impl Elaborator<'_> {
         // reason every other name lookup here uses it: a generate-scope body's ambient
         // prefix is not the scope the import bound at.
         let shadows_module = d.names.iter().any(|n| {
-            self.local_decl_names.contains(&n.name.name)
+            self.local_decl_names.fr_has(&n.name.name)
                 || self.walk_key_pkg_var_alias(&n.name.name).is_some()
         });
         // Decl-ANY, matching `gather_auto_block_locals` and `block_local_scope_seg`.
@@ -247,10 +246,7 @@ impl Elaborator<'_> {
                         .any(|nn| nn.init.as_ref().is_some_and(|e| !expr_no_ref(e, nm)));
                     // r18 (family D): a per-entry-safe local (its init re-runs at
                     // block entry) — supported even on a `$blk$`-scoped net.
-                    let per_entry = self
-                        .per_entry_block_locals
-                        .get(&span.lo)
-                        .is_some_and(|s| s.contains(nm));
+                    let per_entry = self.per_entry_block_locals.fr_block_has(span.lo, nm);
                     // BL1 (round-19): a const-folding, never-reassigned local is
                     // byte-identical to the static flatten — skip the loud (see the
                     // non-scoped gate below for the full rationale). §4.5.257 changed the
@@ -281,7 +277,7 @@ impl Elaborator<'_> {
                     // dynamic-storage local now earns a `$blk$` net too), and
                     // for it there is no per-entry reset to be unfaithful to.
                     if d.lifetime == Some(true) && !per_entry && !const_immune {
-                        let sole = !self.coalesced_block_locals.contains(nm);
+                        let sole = !self.coalesced_block_locals.fr_has(nm);
                         let bw = self.decl_bit_width(d, n);
                         let da =
                             self.block_local_definitely_assigned(stmts, nm, elem_bounds, sole, bw);
@@ -550,7 +546,7 @@ impl Elaborator<'_> {
                     // sibling block-local coalesce. Skip it: this guard targets
                     // block-vs-block (two disjoint blocks reusing one flattened
                     // net), where the colliding name is a pure block-local.
-                    if self.local_decl_names.contains(nm) {
+                    if self.local_decl_names.fr_has(nm) {
                         return;
                     }
                     let Some(ex) = self.symbols.get_at(&self.lex.at_cur(nm)).copied() else {
@@ -637,10 +633,7 @@ impl Elaborator<'_> {
                 // block_locals`) is now supported: its initializer re-runs at
                 // BLOCK ENTRY (emitted by the Logic-phase Block arm), so skip
                 // the loud reject here.
-                let per_entry = self
-                    .per_entry_block_locals
-                    .get(&span.lo)
-                    .is_some_and(|s| s.contains(nm));
+                let per_entry = self.per_entry_block_locals.fr_block_has(span.lo, nm);
                 // BL1 (round-19): an `automatic` block-local whose initializer
                 // FOLDS TO A CONSTANT and which is NEVER reassigned in the block is
                 // byte-identical to the static flatten — the constant is applied once by
@@ -663,7 +656,7 @@ impl Elaborator<'_> {
                     continue;
                 }
                 if !per_entry && !const_immune {
-                    let sole = !self.coalesced_block_locals.contains(nm);
+                    let sole = !self.coalesced_block_locals.fr_has(nm);
                     let bw = self.decl_bit_width(d, n);
                     let da = self.block_local_definitely_assigned(stmts, nm, elem_bounds, sole, bw);
                     if n.init.is_some() || read_in_sibling_init || da.is_err() {
@@ -684,7 +677,7 @@ impl Elaborator<'_> {
             // is order-independent, so both blocks now get the same question.
             for n in &d.names {
                 let nm = &n.name.name;
-                if !self.coalesced_block_locals.contains(nm) {
+                if !self.coalesced_block_locals.fr_has(nm) {
                     continue;
                 }
                 let elem_bounds = self.fixed_elem_bounds(n);
@@ -739,8 +732,8 @@ impl Elaborator<'_> {
         // OUTWARD, so it finds its module-flattened net exactly as before.
         let blk_scope = self
             .scoped_block_locals
-            .get(&span.lo)
-            .map(|_| format!("$blk${}", span.lo));
+            .fr_is_block(span.lo)
+            .then(|| format!("$blk${}", span.lo));
         self.collect_block_local_decl_inits(d, span, blk_scope.as_deref());
     }
 
@@ -787,16 +780,9 @@ impl Elaborator<'_> {
                 // static initializers too (`begin automatic int c = 5; begin int z =
                 // f(c); … end end`), so publish them for the recursion and take them
                 // back on the way out.
-                let pushed: Vec<String> = self
-                    .per_entry_block_locals
-                    .get(&span.lo)
-                    .map(|s| {
-                        s.iter()
-                            .filter(|n| self.per_entry_in_scope.insert((*n).clone()))
-                            .cloned()
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let pushed = self
+                    .per_entry_in_scope
+                    .fr_enter_block(&self.per_entry_block_locals, span.lo);
                 // R16 §3.4: recurse under THIS block's `$blk$` segment when it has one,
                 // mirroring the Logic phase (`stmt_main.rs`), which lowers a scoped
                 // block's body inside `with_scope("$blk$<lo>")` and therefore NESTS the
@@ -813,7 +799,7 @@ impl Elaborator<'_> {
                 // <inner locals> end end`) repeated in sibling blocks.
                 let seg = self
                     .scoped_block_locals
-                    .contains_key(&span.lo)
+                    .fr_is_block(span.lo)
                     .then(|| format!("$blk${}", span.lo));
                 match seg {
                     Some(seg) => self.with_scope(&seg, |me| {
@@ -825,9 +811,7 @@ impl Elaborator<'_> {
                         self.hoist_block_local_nets(st, ports, body)
                     }),
                 }
-                for n in pushed {
-                    self.per_entry_in_scope.remove(&n);
-                }
+                self.per_entry_in_scope.fr_leave_block(pushed);
             }
             _ => crate::block_local::for_each_nested_stmt(s, |st, _| {
                 self.hoist_block_local_nets(st, ports, body)

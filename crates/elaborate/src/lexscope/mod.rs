@@ -42,7 +42,7 @@ mod key;
 mod tests;
 mod walk;
 
-pub(crate) use frames::{FrDepth, NameStack};
+pub(crate) use frames::{BlockNames, FrDepth, FrEntered, IterName, NameMap, NameSet, NameStack};
 pub(crate) use key::{
     at_same, key_in, key_same, key_show, AtKey, DeclKey, Keyed, KeyedSet, NewKey,
 };
@@ -305,6 +305,24 @@ zn!(NameStack<()>: Clone, Copy, PartialEq, PartialOrd, core::hash::Hash, core::f
     From<Vec<(String, ())>>, Into<Vec<(String, ())>>);
 zn!(FrDepth: Clone, Copy, PartialEq, PartialOrd, core::hash::Hash, core::fmt::Debug, Default, From<usize>,
     Into<usize>);
+zn!(NameSet: Clone, Copy, PartialEq, PartialOrd, core::hash::Hash, core::fmt::Debug, IntoIterator,
+    core::ops::Deref<Target = std::collections::BTreeSet<String>>, AsRef<std::collections::BTreeSet<String>>,
+    core::borrow::Borrow<std::collections::BTreeSet<String>>, Extend<String>, FromIterator<String>,
+    From<std::collections::BTreeSet<String>>, Into<std::collections::BTreeSet<String>>);
+zn!(FrEntered: Clone, Default, core::fmt::Debug, IntoIterator);
+zn!(NameMap<()>: Clone, Copy, PartialEq, PartialOrd, core::hash::Hash, core::fmt::Debug, IntoIterator,
+    core::ops::Deref<Target = BTreeMap<String, ()>>, AsRef<BTreeMap<String, ()>>,
+    core::borrow::Borrow<BTreeMap<String, ()>>, Extend<(String, ())>, FromIterator<(String, ())>,
+    From<BTreeMap<String, ()>>, Into<BTreeMap<String, ()>>);
+zn!(BlockNames: Clone, Copy, PartialEq, PartialOrd, core::hash::Hash, core::fmt::Debug, IntoIterator,
+    core::ops::Deref<Target = BTreeMap<u32, std::collections::BTreeSet<String>>>,
+    AsRef<BTreeMap<u32, std::collections::BTreeSet<String>>>,
+    core::borrow::Borrow<BTreeMap<u32, std::collections::BTreeSet<String>>>,
+    Extend<(u32, std::collections::BTreeSet<String>)>, FromIterator<(u32, std::collections::BTreeSet<String>)>,
+    From<BTreeMap<u32, std::collections::BTreeSet<String>>>, Into<BTreeMap<u32, std::collections::BTreeSet<String>>>);
+zn!(IterName: Clone, Copy, PartialEq, PartialOrd, core::hash::Hash, core::fmt::Debug, IntoIterator,
+    core::ops::Deref<Target = Option<String>>, AsRef<Option<String>>, core::borrow::Borrow<Option<String>>,
+    From<Option<String>>, Into<Option<String>>);
 
 impl Scopes {
     /// The empty current scope (the Elaborator's initial value).

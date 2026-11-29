@@ -132,7 +132,7 @@ impl Elaborator<'_> {
             .as_ref()
             .map(|i| i.name.clone())
             .unwrap_or_else(|| "item".to_string());
-        let saved = self.array_iter.replace(name);
+        let saved = self.array_iter.fr_swap_in(name);
         let saved_elem = self.array_iter_elem.take();
         let saved_base = self.array_iter_index_base;
         self.array_iter_elem = elem;
@@ -814,7 +814,7 @@ impl Elaborator<'_> {
             {
                 return None;
             }
-            let (elem, dims, _, _) = me.bits_prescan.get(root)?;
+            let (elem, dims, _, _) = me.bits_prescan.fr_get(root)?;
             if depth > dims.len() {
                 return None; // indexing into packed space → lowering path
             }

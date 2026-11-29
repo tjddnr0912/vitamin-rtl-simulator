@@ -67,17 +67,14 @@ impl Elaborator<'_> {
         if !self.scoped_gather_fed.insert(sp) {
             return;
         }
-        let shadow_names = self.names_with_pkg_var_aliases(&self.local_decl_names.clone());
+        let shadow_names = self.names_with_pkg_var_aliases(None);
         let mut g = std::mem::take(&mut self.scoped_gather);
         Self::gather_scoped_one(body, &Vec::new(), true, &shadow_names, &mut g);
         let joint = Self::classify_scoped_block_locals(&g, &shadow_names);
         self.scoped_gather = g;
         for (lo, names) in joint {
             if lo >= sp.0 && lo <= sp.1 {
-                self.scoped_block_locals
-                    .entry(lo)
-                    .or_default()
-                    .extend(names);
+                self.scoped_block_locals.fr_feed(lo, names);
             }
         }
         // ⚠️ This feed deliberately does NOT run `check_block_local_scope_leaks`.

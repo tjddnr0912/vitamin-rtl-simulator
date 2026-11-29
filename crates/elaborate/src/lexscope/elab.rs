@@ -421,10 +421,14 @@ impl Elaborator<'_> {
     /// LEAVE L13, a PERMANENT class since §5.2 Q-DECLKEY DK3-a (ruling R-K3 q6): the bare declared names of
     /// the current scope leave the module as text — names a declaration was written with, not keys ; the
     /// scope test is done here.
+    ///
+    /// `names`: `Some` = the set a caller gathered ; `None` = the current scope's declared names
+    /// (`local_decl_names`), read here.
     pub(crate) fn names_with_pkg_var_aliases(
         &self,
-        names: &std::collections::BTreeSet<String>,
+        names: Option<&std::collections::BTreeSet<String>>,
     ) -> std::collections::BTreeSet<String> {
+        let names = names.unwrap_or_else(|| self.local_decl_names.fr_inner());
         if self.pkg_var_aliases.has_no_key() {
             return names.clone();
         }

@@ -20,7 +20,7 @@ impl Elaborator<'_> {
     /// unselected declarator's initializer came to be claimed by neither emitter.
     pub(crate) fn block_wrap_seg(&self, span_lo: u32) -> Option<String> {
         self.scoped_block_locals
-            .contains_key(&span_lo)
+            .fr_is_block(span_lo)
             .then(|| format!("$blk${span_lo}"))
     }
 

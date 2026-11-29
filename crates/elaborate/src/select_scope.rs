@@ -318,7 +318,7 @@ impl Elaborator<'_> {
                 if self.lookup_scoped(root).is_some() {
                     return depth == 0;
                 }
-                if let Some((_, dims, bit_selectable, _)) = self.bits_prescan.get(root) {
+                if let Some((_, dims, bit_selectable, _)) = self.bits_prescan.fr_get(root) {
                     return *bit_selectable && depth == dims.len();
                 }
                 // A header port is in no prescan; the census saw its declared shape.
@@ -381,7 +381,7 @@ impl Elaborator<'_> {
         if self.lookup_scoped(root).is_some() {
             return self.name_real(root).is_none();
         }
-        if let Some(p) = self.bits_prescan.get(root) {
+        if let Some(p) = self.bits_prescan.fr_get(root) {
             return !p.3;
         }
         if sc.vector_port(root) {

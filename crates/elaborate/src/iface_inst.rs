@@ -395,7 +395,8 @@ impl Elaborator<'_> {
                 // gate's own block-local exemption, is installed in the same breath.
                 // Nothing between the two lines below resolves a name.
                 let dpos = self.gather_decl_positions(&decl);
-                let saved_decl_pos = std::mem::replace(&mut self.decl_pos, dpos);
+                let saved_decl_pos =
+                    std::mem::replace(&mut self.decl_pos, lexscope::NameMap::fr_of(dpos));
                 let saved_dpos_scope = self.lex.mark_swap(Mark::DeclPos, &path);
                 let saved_dpos_range =
                     std::mem::replace(&mut self.decl_pos_range, (decl.span.lo, decl.span.hi));
@@ -404,12 +405,13 @@ impl Elaborator<'_> {
                 // `$bits` reads the tables exactly as before.
                 let saved_select_scope = self.select_scope.take();
                 let dbl = self.gather_block_local_names(&decl);
-                let saved_dbl = std::mem::replace(&mut self.decl_block_locals, dbl);
+                let saved_dbl =
+                    std::mem::replace(&mut self.decl_block_locals, lexscope::NameSet::fr_of(dbl));
                 // §2 Scoping row 3: same augmented SCOPING feed as `instance.rs` (see
                 // `names_with_pkg_var_aliases`). Only the scoped set gets it —
                 // `compute_per_entry_block_locals` below reads `module_names` with the
                 // opposite polarity, and `local_names` itself stays untouched.
-                let shadow_names = self.names_with_pkg_var_aliases(&local_names);
+                let shadow_names = self.names_with_pkg_var_aliases(Some(&local_names));
                 // §2 Scoping queue row 1: the gather is kept for the same reason the
                 // module lane keeps it — a `pk::g()` scoped call inside this interface
                 // body reserves its frame on demand and feeds this gather then
@@ -428,21 +430,25 @@ impl Elaborator<'_> {
                 let refs: Vec<&ast::Stmt> = extra.iter().collect();
                 let (scoped_blocks, scoped_gather) =
                     Self::compute_scoped_block_locals(&decl, &shadow_names, &refs);
-                let saved_scoped_blocks =
-                    std::mem::replace(&mut self.scoped_block_locals, scoped_blocks);
+                let saved_scoped_blocks = std::mem::replace(
+                    &mut self.scoped_block_locals,
+                    lexscope::BlockNames::fr_of(scoped_blocks),
+                );
                 let saved_scoped_gather = std::mem::replace(&mut self.scoped_gather, scoped_gather);
                 let saved_scoped_fed = std::mem::replace(
                     &mut self.scoped_gather_fed,
                     refs.iter().map(|b| Self::stmt_span_key(b)).collect(),
                 );
                 let per_entry_blocks = Self::compute_per_entry_block_locals(&decl, &local_names);
-                let saved_per_entry_blocks =
-                    std::mem::replace(&mut self.per_entry_block_locals, per_entry_blocks);
+                let saved_per_entry_blocks = std::mem::replace(
+                    &mut self.per_entry_block_locals,
+                    lexscope::BlockNames::fr_of(per_entry_blocks),
+                );
                 let saved_overlapping = std::mem::replace(
                     &mut self.timed_blocks,
                     Self::compute_timed_blocks(
                         &decl,
-                        &self.scoped_block_locals.clone(),
+                        &self.scoped_block_locals,
                         &self.pkg_funcs,
                         &self.pkg_tasks,
                     ),
@@ -450,12 +456,16 @@ impl Elaborator<'_> {
                 let coalesced = Self::compute_coalesced_block_locals(
                     &decl,
                     &local_names,
-                    &self.scoped_block_locals.clone(),
+                    &self.scoped_block_locals,
                 );
-                let saved_coalesced =
-                    std::mem::replace(&mut self.coalesced_block_locals, coalesced);
-                let saved_local_names =
-                    std::mem::replace(&mut self.local_decl_names, local_names.clone());
+                let saved_coalesced = std::mem::replace(
+                    &mut self.coalesced_block_locals,
+                    lexscope::NameSet::fr_of(coalesced),
+                );
+                let saved_local_names = std::mem::replace(
+                    &mut self.local_decl_names,
+                    lexscope::NameSet::fr_of(local_names.clone()),
+                );
                 // ⚠️ The maps are not the only thing the module path does before it
                 // hoists. `instance.rs:801` also runs the CONTAINMENT gate over every
                 // process body, and admitting the interface body to the hoist without it

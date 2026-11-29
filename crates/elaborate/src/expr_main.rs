@@ -269,10 +269,9 @@ impl Elaborator<'_> {
                 // ⓑ-breadth (v17): inside an array-method `with` clause, the
                 // iterator name (`item`/named) is the per-element value; `iter.index`
                 // is its 0-based position. Checked before all other name resolution.
-                if self.array_iter.is_some() {
-                    let iter = self.array_iter.clone().unwrap();
+                if self.array_iter.fr_is_set() {
                     match path.segments.as_slice() {
-                        [s] if s.name == iter => {
+                        [s] if self.array_iter.fr_is(&s.name) => {
                             let (width, signed) = self.array_iter_elem.unwrap_or((32, true));
                             return self.push_expr(ir::Expr::ArrayItem {
                                 index: false,
@@ -280,7 +279,7 @@ impl Elaborator<'_> {
                                 signed,
                             });
                         }
-                        [s, ix] if s.name == iter && ix.name == "index" => {
+                        [s, ix] if self.array_iter.fr_is(&s.name) && ix.name == "index" => {
                             let slot = self.push_expr(ir::Expr::ArrayItem {
                                 index: true,
                                 width: 32,

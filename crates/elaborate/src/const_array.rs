@@ -118,7 +118,7 @@ impl Elaborator<'_> {
                         return None;
                     }
                 }
-                if self.local_decl_names.contains(n) || self.lookup_scoped(n).is_some() {
+                if self.local_decl_names.fr_has(n) || self.lookup_scoped(n).is_some() {
                     return None;
                 }
                 let akey = self.walk_key_pkg_var_alias(n)?;

@@ -534,14 +534,12 @@ impl Elaborator<'_> {
         decls: &[ast::NetVarDecl],
         span: ast::Span,
     ) {
-        let mut per_entry = self.per_entry_in_scope.clone();
-        if let Some(here) = self.per_entry_block_locals.get(&span.lo) {
-            per_entry.extend(here.iter().cloned());
-        }
-        if per_entry.is_empty() {
+        // The per-entry names in scope here: the enclosing blocks' (`per_entry_in_scope`)
+        // and this block's own (`per_entry_block_locals` at `span.lo`).
+        if self.per_entry_in_scope.fr_is_idle() && !self.per_entry_block_locals.fr_is_block(span.lo)
+        {
             return;
         }
-        let per_entry = &per_entry;
         // POLARITY (review F4): this is a REJECT gate, so it uses the POSITIVE walker.
         // `expr_no_ref` answers "may reference" for anything it has not vetted, which is
         // right for an accept gate and turns every unvetted initializer into a rejection
@@ -554,11 +552,26 @@ impl Elaborator<'_> {
             .iter()
             .filter(|d| d.lifetime != Some(true))
             .flat_map(|d| d.names.iter().map(move |n| (n, d.span)))
-            .filter(|(n, _)| !per_entry.contains(&n.name.name))
+            .filter(|(n, _)| {
+                !(self.per_entry_in_scope.fr_has(&n.name.name)
+                    || self
+                        .per_entry_block_locals
+                        .fr_block_has(span.lo, &n.name.name))
+            })
             .filter_map(|(n, sp)| {
                 let init = n.init.as_ref()?;
-                let hit = per_entry.iter().find(|pn| expr_definitely_refs(init, pn))?;
-                Some((n.name.name.clone(), hit.clone(), sp))
+                // Every identifier the initializer definitely references, in name order ;
+                // the hit is the least of them that is a per-entry name in scope.
+                let mut seen: BTreeSet<&str> = BTreeSet::new();
+                expr_definitely_refs(init, &mut |c| {
+                    seen.insert(c);
+                    false
+                });
+                let hit = seen.into_iter().find(|c| {
+                    self.per_entry_in_scope.fr_has(c)
+                        || self.per_entry_block_locals.fr_block_has(span.lo, c)
+                })?;
+                Some((n.name.name.clone(), hit.to_string(), sp))
             })
             .collect();
         for (stat, auto, sp) in hits {
@@ -615,11 +628,7 @@ impl Elaborator<'_> {
                 // (`compute_scoped_block_locals` walks `for_each_proc`), so a
                 // function/task body — where the flat table is still the whole story —
                 // matches nothing here and keeps the diagnostic unchanged.
-                if self
-                    .scoped_block_locals
-                    .get(&bspan.lo)
-                    .is_some_and(|set| set.contains(n))
-                {
+                if self.scoped_block_locals.fr_block_has(bspan.lo, n) {
                     continue;
                 }
                 let Some(hit) = stmt_refs_ident_outside(body, *bspan, n) else {

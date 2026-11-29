@@ -458,8 +458,10 @@ fn expr_no_ref_with(e: &ast::Expr, name: &str, deep: bool) -> bool {
 }
 
 /// The POSITIVE twin of [`expr_no_ref`]: "expression `e` DEFINITELY references
-/// `name`". Same enumerated forms, opposite default — an unvetted node answers
-/// `false` ("no definite reference") instead of `true` ("may reference").
+/// a name `is` answers `true` for" — `is` is asked each identifier the walk reaches, in
+/// walk order, until one answers `true`. Same enumerated forms, opposite default — an
+/// unvetted node answers `false` ("no definite reference") instead of `true` ("may
+/// reference").
 ///
 /// The two exist because polarity is a property of the GATE, not of the walker.
 /// `expr_no_ref` feeds ACCEPT gates, where "unknown ⇒ may reference" is the safe
@@ -470,30 +472,33 @@ fn expr_no_ref_with(e: &ast::Expr, name: &str, deep: bool) -> bool {
 ///
 /// Under-detection here means a REJECT gate can miss a hazard and fall back to the
 /// behavior it would have had anyway; over-detection would break working designs.
-pub(crate) fn expr_definitely_refs(e: &ast::Expr, name: &str) -> bool {
+pub(crate) fn expr_definitely_refs<'e>(
+    e: &'e ast::Expr,
+    is: &mut dyn FnMut(&'e str) -> bool,
+) -> bool {
     use ast::ExprKind as K;
     match &e.kind {
-        K::Ident(p) => p.segments.first().is_some_and(|s| s.name == name),
-        K::Unary { operand, .. } => expr_definitely_refs(operand, name),
+        K::Ident(p) => p.segments.first().is_some_and(|s| is(&s.name)),
+        K::Unary { operand, .. } => expr_definitely_refs(operand, is),
         K::Binary { lhs, rhs, .. } => {
-            expr_definitely_refs(lhs, name) || expr_definitely_refs(rhs, name)
+            expr_definitely_refs(lhs, is) || expr_definitely_refs(rhs, is)
         }
         K::Ternary {
             cond,
             then_e,
             else_e,
         } => {
-            expr_definitely_refs(cond, name)
-                || expr_definitely_refs(then_e, name)
-                || expr_definitely_refs(else_e, name)
+            expr_definitely_refs(cond, is)
+                || expr_definitely_refs(then_e, is)
+                || expr_definitely_refs(else_e, is)
         }
         K::BitSelect { base, index } => {
-            expr_definitely_refs(base, name) || expr_definitely_refs(index, name)
+            expr_definitely_refs(base, is) || expr_definitely_refs(index, is)
         }
         K::PartSelect { base, msb, lsb } => {
-            expr_definitely_refs(base, name)
-                || expr_definitely_refs(msb, name)
-                || expr_definitely_refs(lsb, name)
+            expr_definitely_refs(base, is)
+                || expr_definitely_refs(msb, is)
+                || expr_definitely_refs(lsb, is)
         }
         K::IndexedPart {
             base,
@@ -501,44 +506,42 @@ pub(crate) fn expr_definitely_refs(e: &ast::Expr, name: &str) -> bool {
             width,
             ..
         } => {
-            expr_definitely_refs(base, name)
-                || expr_definitely_refs(offset, name)
-                || expr_definitely_refs(width, name)
+            expr_definitely_refs(base, is)
+                || expr_definitely_refs(offset, is)
+                || expr_definitely_refs(width, is)
         }
         K::Concat { parts } | K::AssignPattern(parts) => {
-            parts.iter().any(|x| expr_definitely_refs(x, name))
+            parts.iter().any(|x| expr_definitely_refs(x, is))
         }
         K::Replicate { count, value } => {
-            expr_definitely_refs(count, name) || value.iter().any(|x| expr_definitely_refs(x, name))
+            expr_definitely_refs(count, is) || value.iter().any(|x| expr_definitely_refs(x, is))
         }
         K::Call { name: cn, args } => {
-            cn.segments.first().is_some_and(|s| s.name == name)
-                || args.iter().any(|x| expr_definitely_refs(x, name))
+            cn.segments.first().is_some_and(|s| is(&s.name))
+                || args.iter().any(|x| expr_definitely_refs(x, is))
         }
-        K::SysCall { args, .. } => args.iter().any(|x| expr_definitely_refs(x, name)),
+        K::SysCall { args, .. } => args.iter().any(|x| expr_definitely_refs(x, is)),
         K::MethodCall { recv, args, .. } => {
-            expr_definitely_refs(recv, name) || args.iter().any(|x| expr_definitely_refs(x, name))
+            expr_definitely_refs(recv, is) || args.iter().any(|x| expr_definitely_refs(x, is))
         }
-        K::Paren { inner } => expr_definitely_refs(inner, name),
+        K::Paren { inner } => expr_definitely_refs(inner, is),
         K::MinTypMax { min, typ, max } => {
-            expr_definitely_refs(min, name)
-                || expr_definitely_refs(typ, name)
-                || expr_definitely_refs(max, name)
+            expr_definitely_refs(min, is)
+                || expr_definitely_refs(typ, is)
+                || expr_definitely_refs(max, is)
         }
         K::Cast { target, expr } => {
-            expr_definitely_refs(expr, name)
+            expr_definitely_refs(expr, is)
                 || match target {
-                    ast::CastTarget::Size(s) => expr_definitely_refs(s, name),
+                    ast::CastTarget::Size(s) => expr_definitely_refs(s, is),
                     _ => false,
                 }
         }
         K::New { size, src } => {
-            expr_definitely_refs(size, name)
-                || src.as_ref().is_some_and(|s| expr_definitely_refs(s, name))
+            expr_definitely_refs(size, is)
+                || src.as_ref().is_some_and(|s| expr_definitely_refs(s, is))
         }
-        K::NamedArg { value, .. } => value
-            .as_ref()
-            .is_some_and(|v| expr_definitely_refs(v, name)),
+        K::NamedArg { value, .. } => value.as_ref().is_some_and(|v| expr_definitely_refs(v, is)),
         _ => false,
     }
 }

@@ -626,12 +626,14 @@ impl Elaborator<'_> {
         // is known regardless of decl order (catches forward refs and ports).
         // IEEE §6.10 ordering — see the `decl_pos` field doc. Same walk as `names`.
         let dpos = self.gather_decl_positions(module);
-        let mut saved_decl_pos = std::mem::replace(&mut self.decl_pos, dpos);
+        let mut saved_decl_pos =
+            std::mem::replace(&mut self.decl_pos, lexscope::NameMap::fr_of(dpos));
         let mut saved_dpos_scope = self.lex.mark_swap_here(Mark::DeclPos);
         let mut saved_dpos_range =
             std::mem::replace(&mut self.decl_pos_range, (module.span.lo, module.span.hi));
         let dbl = self.gather_block_local_names(module);
-        let mut saved_dbl = std::mem::replace(&mut self.decl_block_locals, dbl);
+        let mut saved_dbl =
+            std::mem::replace(&mut self.decl_block_locals, lexscope::NameSet::fr_of(dbl));
         // DUP (round-5): decide which colliding `automatic` block-locals get their
         // own `$blk$<span>` scope (pure AST fn; excludes any name that also collides
         // with a module net via `names`). Computed here so both the hoist below and
@@ -648,22 +650,27 @@ impl Elaborator<'_> {
         // `compute_per_entry_block_locals` (trap 2: opposite polarity there). Both
         // import passes (the header one above and the body one above) have already
         // run at this point, so the aliases are bound.
-        let shadow_names = self.names_with_pkg_var_aliases(&names);
+        let shadow_names = self.names_with_pkg_var_aliases(Some(&names));
         let (scoped_blocks, scoped_gather) =
             Self::compute_scoped_block_locals(module, &shadow_names, &[]);
-        let saved_scoped_blocks = std::mem::replace(&mut self.scoped_block_locals, scoped_blocks);
+        let saved_scoped_blocks = std::mem::replace(
+            &mut self.scoped_block_locals,
+            lexscope::BlockNames::fr_of(scoped_blocks),
+        );
         let saved_scoped_gather = std::mem::replace(&mut self.scoped_gather, scoped_gather);
         let saved_scoped_fed = std::mem::take(&mut self.scoped_gather_fed);
         // r18 (family D): per-entry automatic-with-init block-locals (same shared-set
         // pattern as `scoped_block_locals` — computed once, read by both phases).
         let per_entry_blocks = Self::compute_per_entry_block_locals(module, &names);
-        let saved_per_entry_blocks =
-            std::mem::replace(&mut self.per_entry_block_locals, per_entry_blocks);
+        let saved_per_entry_blocks = std::mem::replace(
+            &mut self.per_entry_block_locals,
+            lexscope::BlockNames::fr_of(per_entry_blocks),
+        );
         let saved_overlapping = std::mem::replace(
             &mut self.timed_blocks,
             Self::compute_timed_blocks(
                 module,
-                &self.scoped_block_locals.clone(),
+                &self.scoped_block_locals,
                 &self.pkg_funcs,
                 &self.pkg_tasks,
             ),
@@ -674,10 +681,14 @@ impl Elaborator<'_> {
         // declaring block would otherwise be analysed as the sole writer of a net it
         // shares. Depends on `scoped_blocks`, so it is computed after it.
         let coalesced =
-            Self::compute_coalesced_block_locals(module, &names, &self.scoped_block_locals.clone());
-        let saved_coalesced = std::mem::replace(&mut self.coalesced_block_locals, coalesced);
-        let saved_local_names = std::mem::replace(&mut self.local_decl_names, names);
-        let saved_prescan = std::mem::take(&mut self.bits_prescan);
+            Self::compute_coalesced_block_locals(module, &names, &self.scoped_block_locals);
+        let saved_coalesced = std::mem::replace(
+            &mut self.coalesced_block_locals,
+            lexscope::NameSet::fr_of(coalesced),
+        );
+        let saved_local_names =
+            std::mem::replace(&mut self.local_decl_names, lexscope::NameSet::fr_of(names));
+        let saved_prescan = std::mem::replace(&mut self.bits_prescan, lexscope::NameMap::fr_new());
         self.select_scope = Some(crate::select_scope::SelectScope::of_module(module));
         for item in &module.body {
             match item {
@@ -929,9 +940,9 @@ impl Elaborator<'_> {
         let extra = self.imported_routine_bodies();
         if !extra.is_empty() {
             let refs: Vec<&ast::Stmt> = extra.iter().collect();
-            let shadow_names = self.names_with_pkg_var_aliases(&self.local_decl_names.clone());
+            let shadow_names = self.names_with_pkg_var_aliases(None);
             let (map, gather) = Self::compute_scoped_block_locals(module, &shadow_names, &refs);
-            self.scoped_block_locals = map;
+            self.scoped_block_locals = lexscope::BlockNames::fr_of(map);
             self.scoped_gather = gather;
             self.scoped_gather_fed = refs.iter().map(|b| Self::stmt_span_key(b)).collect();
             // The scope-leak gate a MODULE-declared routine gets in step (3.5)

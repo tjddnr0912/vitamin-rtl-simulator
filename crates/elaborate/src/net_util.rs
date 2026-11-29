@@ -795,7 +795,7 @@ impl Elaborator<'_> {
                     | ast::NetVarKind::VirtualIface
             );
             let bit_selectable = d.dtype.packed_dims().is_empty() && !non_integral;
-            self.bits_prescan.insert(
+            self.bits_prescan.fr_file(
                 n.name.name.clone(),
                 (elem, dims, bit_selectable, non_integral),
             );

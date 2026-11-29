@@ -72,7 +72,7 @@ impl Elaborator<'_> {
     ///    (`lookup_scoped`) — resolved before `resolve_net` so a param never
     ///    errors as an undeclared net.
     pub(crate) fn bare_ident_route(&self, seg: &str, at: ast::Span) -> BareIdentRoute {
-        if self.array_iter.as_deref() == Some(seg) {
+        if self.array_iter.fr_is(seg) {
             let (width, signed) = self.array_iter_elem.unwrap_or((32, true));
             return BareIdentRoute::ArrayItem { width, signed };
         }
