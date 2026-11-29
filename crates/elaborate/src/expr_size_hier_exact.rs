@@ -110,7 +110,7 @@ impl Elaborator<'_> {
         let Some((leaf, insts)) = path.split_last() else {
             return false;
         };
-        let Some(mut f) = self.module_facts.get(&self.cur_module) else {
+        let Some(mut f) = self.module_facts.fr_get(&self.cur_module) else {
             return false;
         };
         let mut exact: Option<BTreeSet<String>> = None;
@@ -119,7 +119,7 @@ impl Elaborator<'_> {
             let Some((module, overrides)) = f.insts.get(*seg) else {
                 return false;
             };
-            let Some(child) = self.module_facts.get(module) else {
+            let Some(child) = self.module_facts.fr_get(module) else {
                 return false;
             };
             exact = if live || exact.is_some() {

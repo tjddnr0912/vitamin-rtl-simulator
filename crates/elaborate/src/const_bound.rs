@@ -734,7 +734,7 @@ impl Elaborator<'_> {
                     let param = self.walk_key_any_const(n).is_some();
                     let carrier = self
                         .cond_census
-                        .get(&self.cur_module)
+                        .fr_get(&self.cur_module)
                         .is_some_and(|c| c.is_carrier(n));
                     return Some(match self.nonconst_bound_reason(e) {
                         Some(r) if !param => format!("{r} is not a constant"),

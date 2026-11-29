@@ -841,7 +841,7 @@ struct Elaborator<'s> {
     /// Per-module static facts for resolving a HIERARCHICAL leaf's declared sign
     /// and width before the child instance exists (`expr_size_hier`). Built once
     /// from the AST in `run`, never mutated afterwards.
-    module_facts: BTreeMap<String, ModuleFacts>,
+    module_facts: lexscope::NameMap<ModuleFacts>,
     // §11.4.12.1: a ZERO replication count is legal only as a direct operand of a
     // concatenation. The Concat arm sets this for a part whose AST kind IS
     // `Replicate` (nothing else), and the Replicate arm `mem::take`s it on entry —
@@ -1059,7 +1059,7 @@ struct Elaborator<'s> {
     // §3 ⑤ⓙ: per module / interface definition, the names a top-level generate condition
     // holding a string literal may read (`cond_names.rs`) — a question about the source,
     // filled per definition in `run` beside `gen_enum_carried`. NEVER restored.
-    cond_census: BTreeMap<String, cond_names::CondCensus>,
+    cond_census: lexscope::NameMap<cond_names::CondCensus>,
     // §4.5.201: per hier-callable frame-TASK FuncId, the declared port DIRECTIONS (parallel
     // to the formals). `resolve_deferred_hier_task_call` reads it to route each deferred arg
     // to an in-bind (input/inout copy-in) and/or an out-bind (output/inout copy-out) — the
@@ -1130,9 +1130,7 @@ struct Elaborator<'s> {
     decl_reentered: std::cell::Cell<bool>,
     /// §4.5.589: one window per owned routine `(package, name, kind)`, so its declared-name
     /// set is computed once.
-    decl_wins: std::cell::RefCell<
-        BTreeMap<(String, String, decl_scope::RtnKind), std::rc::Rc<decl_scope::DeclWin>>,
-    >,
+    decl_wins: decl_scope::DeclWins,
     task_table: BTreeMap<RtnKey, ast::TaskDef>,
     // The package a routine in `func_table`/`task_table` was DECLARED in, when it got
     // there through an import. A routine's body must resolve in its own declaring

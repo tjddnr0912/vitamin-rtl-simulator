@@ -246,6 +246,7 @@ entries 23 arm_texts 23 sets 20
 #         n13cii (walk_key_net(name) added in edge_gate.rs binding_encloses beside walk_key_value) moves H6 and HM, no H6C row ; n13ci (an entry
 #         of another kind, walk_shadowed_string_array_elem) adds the H6C row.
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): hoist_block_local_nets D -> A/C (per_entry_block_locals is the argument of fr_enter_block, no second source on span.lo)
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): facts_have_body_write_funcs asks its parameter (build_module_facts' map), not module_facts: its row left
 file	fn	tier	class
 arrays.rs	expr_array_chain	D	SAME
 arrays.rs	lval_array_chain	D	SAME
@@ -286,7 +287,6 @@ expr_main.rs	lower_expr_ungated	D	SAME
 expr_size_ctx.rs	ctx_signed_impl	D	OWN
 expr_size_ctx.rs	select_chain	D	SAME
 expr_size_ctx.rs	size_ctx_self_width	D	OWN
-expr_size_hier.rs	facts_have_body_write_funcs	A/C	COPY
 expr_special.rs	bits_of_view	D	OWN
 frames_body.rs	seed_subroutine_routes	A/C	COPY
 frames_body.rs	lower_frame_funcs	D	RNS
@@ -350,7 +350,7 @@ sva_prop.rs	prop_bool_operand	D	RNS
 sva_prop.rs	sva_prev_for	D	SAME
 lexscope/rtn.rs	resolve_rtn_key	D	RNS
 == H6C_COUNTS
-rows 102 {"COPY": 15, "FRAME": 3, "OWN": 36, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, "SAME": 13, "WBIND": 2, "XKIND": 7}
+rows 101 {"COPY": 14, "FRAME": 3, "OWN": 36, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, "SAME": 13, "WBIND": 2, "XKIND": 7}
 == H7
 # H7: (a) per fn, the typed `let`s of a String / str collection (170 in 89 fns = g2b
 # census.locals.tsv's rows with a `String` / `str` type token) ; (b) UNTYPED:
@@ -804,10 +804,10 @@ all_clocking_names array_const_meta array_const_vals  array_param_overrides bind
 #  cont_var_name, HS NEW ROW + HOUT GONE ROW ; K8: ports.rs bind_iface_port, HS NEW ROW + HF CHANGED) and, since §5.2 Q-DECLKEY DK3-b
 #  deleted the window, by the compiler first (DK3-b's control D2: E0599, no method `iter` on Keyed).
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): the 9 in-module scans read through the stores' text entries (SCAN_METHODS + iter_text / keys_text / range_text, s10eng E2): method column renamed, KIND / ENTRY kept, scans 27
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): facts_have_body_write_funcs scans its parameter (build_module_facts' own map) ; module_facts is a NameMap: its `values` row left ; the frame stores stay (string_keyed reads FRAME_KEYED)
 file	fn	store	method	count	KIND	ENTRY
 classes.rs	register_classes	class_table	iter	1	KEY-BLIND	Z2-values
 driver.rs	run	bind_targets	values	1	KEY-BLIND	Z2-values
-expr_size_hier.rs	facts_have_body_write_funcs	module_facts	values	1	KEY-BLIND	Z2-values
 frames_body.rs	seed_subroutine_routes	func_table	iter	1	KEY-BLIND	Z2-values
 frames_body.rs	seed_subroutine_routes	task_table	iter	1	KEY-BLIND	Z2-values
 frames_classify.rs	build_frame_set	func_table	for	2	KEY-BLIND	Z2-values
@@ -831,7 +831,7 @@ pkg_body_scope.rs	imported_routine_bodies	func_table	keys	1	TEXT-SCAN-ANSWERS	is
 pkg_body_scope.rs	imported_routine_bodies	rtn_pkg	keys	1	KEY-BLIND	Z2-values
 pkg_body_scope.rs	imported_routine_bodies	task_table	keys	1	TEXT-SCAN-ANSWERS	is_pkg_scoped
 == HS_COUNTS
-stores 81 scans 27 kinds {"KEY-BLIND": 13, "PRINT/DUMP": 2, "TEXT-SCAN-ANSWERS": 12}
+stores 81 scans 26 kinds {"KEY-BLIND": 12, "PRINT/DUMP": 2, "TEXT-SCAN-ANSWERS": 12}
 == HH
 # HH: the current-prefix reads (g3 k4_reads.tsv, 59) — a probe (get / contains_key / contains / range /
 # get_mut, or an index) of a field or a fn-local table whose key argument is an `fq` call or a `let` holding
@@ -1002,6 +1002,8 @@ tests 92 tags {"display": 9, "key": 18, "scope": 37, "spelling": 28} units {"-":
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): decl_pos is a `BTreeMap<String, u32>` again (q7: a decl-position table keyed by the text gather_decl_positions mints, not a store ; CLASS / CODE / STORE kept)
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): subst, out_subst, dyn_subst and formal_str are NameStack carriers of lexscope/frames.rs (H5 reads FRAME_SHAPED as name-typed: their rows keep CLASS / CODE / STORE, the type column is the carrier's) ; NameStack's own inner field enters (CODE V for the holder ; STORE `-`)
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): bits_prescan, local_decl_names, scoped_block_locals, coalesced_block_locals, per_entry_block_locals, per_entry_in_scope, decl_pos, decl_block_locals and array_iter are carriers of lexscope/frames.rs (NameSet, NameMap, BlockNames, IterName ; H5 reads FRAME_KEYED / FRAME_SHAPED as name-typed: their rows keep CLASS / CODE / STORE, the type column is the carrier's) ; NameSet's, NameMap's, BlockNames' and IterName's own inner fields enter (CODE V for the holder ; STORE `-` but NameMap.0's, which holds decl_pos' KEYED-OTHER bindings)
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): module_facts and cond_census are NameMap carriers of lexscope/frames.rs (H5 reads FRAME_KEYED as name-typed: their rows keep
+# CLASS / CODE / STORE, the type column is the carrier's) ; decl_wins is a `decl_scope::DeclWins` (its row left: the type names no text) and DeclWins.0 enters with decl_wins' cells
 struct	file	field	type	CLASS	CODE	STORE
 Elaborator	lib.rs	symbols	Keyed<u32>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	bind_targets	BTreeMap<String, Vec<ast::ModuleInstance>>	NOT	DEF	-
@@ -1051,7 +1053,7 @@ Scopes	lexscope/mod.rs	cur_prefix	String	NOT	CTX	SCOPE
 Scopes	lexscope/mod.rs	names	Vec<String>	NOT	CTX	SCOPE
 Scopes	lexscope/mod.rs	ids	HashMap<String, ScopeId, BuildHasherDefault<DefaultHasher>>	NOT	CTX	SCOPE
 Elaborator	lib.rs	cur_module	String	NOT	CTX	-
-Elaborator	lib.rs	module_facts	BTreeMap<String, ModuleFacts>	BINDING	V	-
+Elaborator	lib.rs	module_facts	lexscope::NameMap<ModuleFacts>	BINDING	V	-
 Elaborator	lib.rs	params	Bound<Keyed<i64>>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	enum_label_types	Keyed<String>	NOT	D	KEYED-JUDGE5
 Elaborator	lib.rs	enum_label_prepass	Keyed<(i64, Option<u32>, Option<DeclRange>)>	NOT	CHK	KEYED-OTHER
@@ -1070,14 +1072,13 @@ Elaborator	lib.rs	hier_tasks	Keyed<u32>	BINDING	R	KEYED-PLAN26
 Elaborator	lib.rs	hier_called_task_names	std::collections::BTreeSet<String>	BINDING	R	ROUTINE
 Elaborator	lib.rs	md_return_fns	std::collections::BTreeSet<String>	BINDING	R	-
 Elaborator	lib.rs	gen_enum_carried	BTreeMap<String, std::collections::BTreeSet<(u32, u32)>>	NOT	DEF	-
-Elaborator	lib.rs	cond_census	BTreeMap<String, cond_names::CondCensus>	BINDING	V	-
+Elaborator	lib.rs	cond_census	lexscope::NameMap<cond_names::CondCensus>	BINDING	V	-
 Elaborator	lib.rs	defparams	ScopeKeyed<Vec<DefparamOverride>>	NOT	INPUT	KEYED-OTHER
 Elaborator	lib.rs	inst_stack	Vec<String>	NOT	G	-
 Elaborator	lib.rs	func_table	BTreeMap<RtnKey, ast::FunctionDef>	BINDING	R	ROUTINE
 Elaborator	lib.rs	const_func_table	BTreeMap<String, ast::FunctionDef>	BINDING	R	ROUTINE
 Elaborator	lib.rs	const_fn_pkg	BTreeMap<String, String>	BINDING	R	-
 Elaborator	lib.rs	const_call_pkg	std::cell::RefCell<Option<String>>	NOT	CTX	-
-Elaborator	lib.rs	decl_wins	std::cell::RefCell<BTreeMap<(String, String, decl_scope::RtnKind), std::rc::Rc<decl_scope::DeclWin>>>	BINDING	V	-
 Elaborator	lib.rs	task_table	BTreeMap<RtnKey, ast::TaskDef>	BINDING	R	ROUTINE
 Elaborator	lib.rs	rtn_pkg	BTreeMap<RtnKey, String>	BINDING	R	ROUTINE
 Elaborator	lib.rs	rtn_decl_scope	BTreeMap<RtnKey, ScopeRef>	BINDING	R	ROUTINE
@@ -1169,6 +1170,7 @@ RtnPkgScope	pkg_body_scope.rs	rtn	String	NOT	CTX	-
 DeclWin	decl_scope.rs	pkg	String	NOT	CTX	-
 DeclWin	decl_scope.rs	rtn	String	NOT	CTX	-
 DeclWin	decl_scope.rs	declared	OnceCell<Option<Rc<BTreeSet<String>>>>	BINDING	V	-
+DeclWins	decl_scope.rs	0	RefCell<BTreeMap<(String, String, RtnKind), Rc<DeclWin>>>	BINDING	V	-
 CondCensus	cond_names.rs	safe	BTreeSet<String>	BINDING	V	-
 CondCensus	cond_names.rs	carrier_stems	BTreeSet<String>	BINDING	T	-
 ModuleFacts	expr_size_hier.rs	insts	BTreeMap<String, (String, Vec<ast::ParamConn>)>	BINDING	S	-
@@ -1278,7 +1280,7 @@ NameSet	lexscope/frames.rs	0	inside	-	-
 NameMap	lexscope/frames.rs	0	inside	-	-
 BlockNames	lexscope/frames.rs	0	inside	-	-
 IterName	lexscope/frames.rs	0	inside	-	-
-Elaborator	lib.rs	module_facts	open	root-struct	RS2-c
+Elaborator	lib.rs	module_facts	carrier	NameMap	-
 Elaborator	lib.rs	params	keyed	Keyed	-
 Elaborator	lib.rs	param_meta	keyed	Keyed	-
 Elaborator	lib.rs	param_range	keyed	Keyed	-
@@ -1290,8 +1292,7 @@ Elaborator	lib.rs	per_entry_in_scope	carrier-lent	fr_inner	-
 Elaborator	lib.rs	string_array_elems	keyed	Keyed	-
 Elaborator	lib.rs	fixed_string_dyn_key	keyed	Keyed	-
 Elaborator	lib.rs	hier_params	keyed	Keyed	-
-Elaborator	lib.rs	cond_census	open	root-struct	RS2-c
-Elaborator	lib.rs	decl_wins	open	root-struct	RS2-c
+Elaborator	lib.rs	cond_census	carrier	NameMap	-
 Elaborator	lib.rs	decl_pos	carrier	NameMap	-
 Elaborator	lib.rs	decl_block_locals	carrier-lent	fr_inner	-
 Elaborator	lib.rs	wide_param_bits	keyed	Keyed	-
@@ -1315,7 +1316,8 @@ ClassInfo	classes.rs	randc_fields	open	pub-field	none yet
 ClassField	classes.rs	name	open	pub-field	none yet
 RtnPkgScope	pkg_body_scope.rs	declared	open	pub-field	none yet
 DeclWin	decl_scope.rs	declared	private-closed	-	-
-CondCensus	cond_names.rs	safe	open	pub-field	RS2-c
+DeclWins	decl_scope.rs	0	private-closed	-	-
+CondCensus	cond_names.rs	safe	private-closed	-	-
 ModuleFacts	expr_size_hier.rs	nets	private-closed	-	-
 ModuleFacts	expr_size_hier.rs	real_nets	private-closed	-	-
 ParamSlot	expr_size_hier.rs	name	private-closed	-	-
@@ -1326,7 +1328,7 @@ SelectScope	select_scope.rs	vector_ports	private-closed	-	-
 ConstFrame	bound/frame.rs	env	private-closed	-	-
 ConstFrame	bound/frame.rs	envw	open	out:widths	BIND-2's merged per-local record (not built)
 == H5_V_COUNTS
-rows 70 doors {"carrier": 9, "carrier-lent": 4, "inside": 7, "keyed": 22, "open": 20, "private-closed": 7, "routine-key": 1}
+rows 70 doors {"carrier": 11, "carrier-lent": 4, "inside": 7, "keyed": 22, "open": 16, "private-closed": 9, "routine-key": 1}
 == HD
 # HD: the display-chain fields' accesses (DELTA6 F1) — every `.block_scope` / `.block_scope_root` /
 # `.cur_class_method` by (file, fn, field, access) with a count ; write = the place of `=` / `op=` / `&mut` or
@@ -1429,14 +1431,15 @@ lexscope/rtn.rs	with_itask_scope	with_scope	1	INLINE-TASK
 # diverging macros end a path), a write through a `&mut String` bound earlier, a macro that does not parse.
 # LS2a: FORM is the funnel entry's name (H3's note), `scope_restore(b)` / `scope_repoint(x)` read as `cur_prefix = b / x`.
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): bind_iface_port's body after the scope swap is shorter by the alias loop (alias_iface_port): restores e8 -> e5
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): driver.rs run's sites sit one statement later (run takes build_module_facts' answer and frame in three statements): s8 -> s9, s10 -> s11
 file	fn	site	form	bind	arg	block	opener	restores	repoints	same	exits	paths	nest	PLAN8	READ
 cont_array.rs	check_whole_array_sole_writer	1	scope_swap_empty	saved	-	body	s11	e0	&prefix@e1/for/s0	yes	-	end=r1	-	NOT-FIT	-
 cont_var.rs	check_var_cont_assign_sole_writer	1	scope_swap_empty	saved	-	body	s10	e0	&a.prefix@e3/for/s2,&a.prefix@e1/for/s1/then/s1	yes	continue(local)x1	end=r1	-	NOT-FIT	-
 cover_synth.rs	materialize_cover	1	scope_swap	saved_prefix	&cov.scope	s1/for	s0	e0	-	yes	-	end=r1	-	FIT	-
 dead_arm.rs	settle_dead_arm	1	scope_swap	prefix	&d.prefix	s4/for	s2	e0	-	yes	-	end=r1	-	FIT	-
 driver.rs	new	1	init	-	lexscope::Scopes::new()	-	-	-	-	-	-	-	-	CTOR	-
-driver.rs	run	1	scope_swap_text	saved	m.name.name.clone()	s8/for	s0	e0	-	yes	-	end=r1	-	FIT	-
-driver.rs	run	2	scope_swap_pkg	saved	&pm.name.name	s10/for/s1/then/s0/else	s0	e1	-	yes	-	end=r1	-	FIT	-
+driver.rs	run	1	scope_swap_text	saved	m.name.name.clone()	s9/for	s0	e0	-	yes	-	end=r1	-	FIT	-
+driver.rs	run	2	scope_swap_pkg	saved	&pm.name.name	s11/for/s1/then/s0/else	s0	e1	-	yes	-	end=r1	-	FIT	-
 edge_gate.rs	edge_backstop	1	scope_swap_empty	prefix	-	s3/then	s1	e0	-	yes	-	end=r1	-	FIT	-
 frames_reserve.rs	with_rtn_decl_scope	1	scope_swap	saved	&scope	body	s1	e1	-	yes	-	end=r1	dyn:f	FIT	dyn:f is the caller's closure: a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches ; the early `return f(self)` is before the opener
 lexscope/elab.rs	flush_block_local_inits	1	scope_swap_text	saved	key	s15/for	s0	e0	-	yes	-	end=r1	-	FIT	-

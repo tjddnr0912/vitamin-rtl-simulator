@@ -148,10 +148,13 @@ enum FoldScope<'a> {
 /// as a module instance does, and its parameters are bound by the same
 /// `bind_params`). First declaration wins on a duplicate name, matching
 /// [`crate::build_module_map`]; a module and an interface of one name is E2001.
+/// Returns first whether any module's facts hold a function whose body writes a
+/// module net: the question is asked here, where the map is still this fn's own
+/// local, and the map leaves as the frame.
 pub(crate) fn build_module_facts(
     modules: &[&ast::ModuleDecl],
     ifaces: &[&ast::ModuleDecl],
-) -> BTreeMap<String, ModuleFacts> {
+) -> (bool, lexscope::NameMap<ModuleFacts>) {
     // A `defparam` is collected while the module that CONTAINS it is lowered,
     // which can be after the region that asks — so it is a property of the
     // whole design here, read from the AST, not of the elaborator's state.
@@ -176,7 +179,10 @@ pub(crate) fn build_module_facts(
         }
         out.insert(m.name.name.clone(), f);
     }
-    out
+    (
+        Elaborator::facts_have_body_write_funcs(&out),
+        lexscope::NameMap::fr_of(out),
+    )
 }
 
 fn gen_has_defparam(items: &[ast::GenItem]) -> bool {
@@ -578,7 +584,7 @@ impl Elaborator<'_> {
         if !self.lex.cur_is_inst_top_or_synth_below() {
             return None;
         }
-        let mut f = self.module_facts.get(&self.cur_module)?;
+        let mut f = self.module_facts.fr_get(&self.cur_module)?;
         // The environment of the instance the path has reached so far: `None`
         // for the module being lowered (its parameters are the LIVE scope), then
         // one built per segment. Building one can fail without failing the walk —
@@ -587,7 +593,7 @@ impl Elaborator<'_> {
         let mut live = true;
         for seg in insts {
             let (module, overrides) = f.insts.get(seg)?;
-            let child = self.module_facts.get(module)?;
+            let child = self.module_facts.fr_get(module)?;
             env = if live || env.is_some() {
                 self.child_env(child, overrides, env.as_ref())
             } else {
@@ -922,10 +928,8 @@ impl Elaborator<'_> {
     /// Does any module in the design declare a function whose body writes a
     /// module net? The gate on the hoist pre-pass for a HIERARCHICAL call to
     /// one: a design without such a function never enters it (byte-identical).
-    pub(crate) fn facts_have_body_write_funcs(&self) -> bool {
-        self.module_facts
-            .values()
-            .any(|f| !f.body_write_funcs.is_empty())
+    pub(crate) fn facts_have_body_write_funcs(facts: &BTreeMap<String, ModuleFacts>) -> bool {
+        facts.values().any(|f| !f.body_write_funcs.is_empty())
     }
 
     /// The Table 11-21 self width of a PART-SELECT whose base is a hierarchical

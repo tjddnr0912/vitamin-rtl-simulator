@@ -41,7 +41,7 @@
 //! `eval_const_call` writes every resolved callee's tag there, as for `p::f`.
 
 use super::*;
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
 /// Which routine table a name is asked in. A package's functions and tasks are
@@ -76,6 +76,27 @@ impl DeclWin {
             })
             .as_ref()
             .is_none_or(|s| s.contains(name))
+    }
+}
+
+/// The windows of the owned routines, one per `(package, name, kind)`, so a routine's
+/// declared-name set is computed once. Its map is private: a window is asked for by its key.
+pub(crate) struct DeclWins(RefCell<BTreeMap<(String, String, RtnKind), Rc<DeclWin>>>);
+
+impl DeclWins {
+    /// No window yet.
+    pub(crate) fn new() -> DeclWins {
+        DeclWins(RefCell::new(BTreeMap::new()))
+    }
+
+    /// The window kept under `key`.
+    fn win_of(&self, key: &(String, String, RtnKind)) -> Option<Rc<DeclWin>> {
+        self.0.borrow().get(key).cloned()
+    }
+
+    /// Keeps `w` under `key`.
+    fn win_keep(&self, key: (String, String, RtnKind), w: Rc<DeclWin>) {
+        self.0.borrow_mut().insert(key, w);
     }
 }
 
@@ -150,8 +171,8 @@ impl Elaborator<'_> {
             return None;
         }
         let key = (p.to_string(), rtn.to_string(), kind);
-        if let Some(w) = self.decl_wins.borrow().get(&key) {
-            return Some(w.clone());
+        if let Some(w) = self.decl_wins.win_of(&key) {
+            return Some(w);
         }
         let w = Rc::new(DeclWin {
             pkg: key.0.clone(),
@@ -159,7 +180,7 @@ impl Elaborator<'_> {
             kind,
             declared: OnceCell::new(),
         });
-        self.decl_wins.borrow_mut().insert(key, w.clone());
+        self.decl_wins.win_keep(key, w.clone());
         Some(w)
     }
 

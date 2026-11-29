@@ -172,7 +172,7 @@ impl<'s> Elaborator<'s> {
             lex: lexscope::Scopes::new(),
             cur_module: String::new(),
             cur_module_span: None,
-            module_facts: BTreeMap::new(),
+            module_facts: lexscope::NameMap::fr_new(),
             repl_zero_ok: false,
             params: Bound::new_empty(),
             enum_label_types: Keyed::default(),
@@ -204,7 +204,7 @@ impl<'s> Elaborator<'s> {
             hier_called_task_names: std::collections::BTreeSet::new(),
             md_return_fns: std::collections::BTreeSet::new(),
             gen_enum_carried: BTreeMap::new(),
-            cond_census: BTreeMap::new(),
+            cond_census: lexscope::NameMap::fr_new(),
             hier_task_port_dirs: BTreeMap::new(),
             hier_body_write_callers: BTreeMap::new(),
             hier_body_write_refused: std::collections::BTreeSet::new(),
@@ -219,7 +219,7 @@ impl<'s> Elaborator<'s> {
             decl_phase: std::cell::Cell::new(decl_scope::DeclPhase::Idle),
             decl_hdr: std::cell::RefCell::new(Vec::new()),
             decl_reentered: std::cell::Cell::new(false),
-            decl_wins: std::cell::RefCell::new(BTreeMap::new()),
+            decl_wins: decl_scope::DeclWins::new(),
             task_table: BTreeMap::new(),
             rtn_pkg: BTreeMap::new(),
             rtn_decl_scope: BTreeMap::new(),
@@ -675,8 +675,9 @@ impl<'s> Elaborator<'s> {
                 _ => None,
             })
             .collect();
-        self.module_facts = build_module_facts(&order, &ifaces);
-        self.hier_body_write_present = self.facts_have_body_write_funcs();
+        let (body_writes, facts) = build_module_facts(&order, &ifaces);
+        self.hier_body_write_present = body_writes;
+        self.module_facts = facts;
         // §3.13 / §6.20.1: the two DECLARATION-name refusals, once per DEFINITION.
         //
         // Here, and not at a binder, because both are properties of the SOURCE and
@@ -702,7 +703,7 @@ impl<'s> Elaborator<'s> {
             self.gen_enum_carried
                 .insert(m.name.name.clone(), gen_enum::gen_carried_typedefs(m, kind));
             self.cond_census
-                .insert(m.name.name.clone(), cond_names::cond_census(m, kind));
+                .fr_file(m.name.name.clone(), cond_names::cond_census(m, kind));
             self.lex.scope_restore(saved);
         }
         // §4.5.200: pre-scan EVERY module's procedural blocks for hierarchical TASK enables

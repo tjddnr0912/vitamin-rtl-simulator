@@ -51,7 +51,7 @@ enum Site {
 pub(crate) struct CondCensus {
     /// The names it declares exactly once, anywhere, and that once as a top-level
     /// parameter with a written integral type.
-    pub(crate) safe: BTreeSet<String>,
+    safe: BTreeSet<String>,
     /// The stems of its `parameter type` carriers (`T$w`, `T$s`, …), which the parser
     /// writes for a type parameter — for the refusal's wording only.
     pub(crate) carrier_stems: BTreeSet<String>,
@@ -192,7 +192,7 @@ impl Elaborator<'_> {
     /// single-segment name in `e`? See the module doc; `false` when the current unit has
     /// no census.
     pub(crate) fn cond_names_ok(&self, e: &ast::Expr) -> bool {
-        let Some(census) = self.cond_census.get(&self.cur_module) else {
+        let Some(census) = self.cond_census.fr_get(&self.cur_module) else {
             return false;
         };
         !crate::param_query::ast_any(e, &|x| match &x.kind {
