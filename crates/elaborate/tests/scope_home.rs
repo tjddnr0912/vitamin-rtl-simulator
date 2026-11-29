@@ -763,6 +763,79 @@ struct FnRec {
     let_names: Vec<String>,
     /// H7: the fn's declared return type names a collection and `String` / `str`
     returns_str_coll: bool,
+    /// H6c (E-C) and H5_V: the fn's signature facts
+    sig: SigFacts,
+}
+
+/// A fn's signature facts (H6c's ask kind, H5_V's doors): its visibility token (`vis_str`: a trait
+/// impl's or a trait's fn has none, `priv`), the impl it sits in (the self type's and the trait's
+/// last names, empty for a free fn or an inherent impl), its receiver and its OUT positions — the
+/// return type and the type under `&mut` in each typed parameter.
+#[derive(Default)]
+struct SigFacts {
+    vis: String,
+    impl_ty: String,
+    impl_trait: String,
+    recv: &'static str,
+    outs: Vec<syn::Type>,
+}
+
+fn sig_facts(
+    vis: &syn::Visibility,
+    sig: &syn::Signature,
+    imp: Option<&(String, String)>,
+) -> SigFacts {
+    let mut outs = Vec::new();
+    if let syn::ReturnType::Type(_, t) = &sig.output {
+        outs.push((**t).clone());
+    }
+    let mut recv = "none";
+    for a in &sig.inputs {
+        match a {
+            syn::FnArg::Receiver(r) => {
+                recv = match (&r.reference, r.mutability) {
+                    (Some(_), Some(_)) => "&mut self",
+                    (Some(_), None) => "&self",
+                    _ => "self",
+                };
+            }
+            syn::FnArg::Typed(pt) => {
+                if let syn::Type::Reference(rf) = &*pt.ty {
+                    if rf.mutability.is_some() {
+                        outs.push((*rf.elem).clone());
+                    }
+                }
+            }
+        }
+    }
+    let (impl_ty, impl_trait) = imp.cloned().unwrap_or_default();
+    SigFacts {
+        vis: vis_str(vis),
+        impl_ty,
+        impl_trait,
+        recv,
+        outs,
+    }
+}
+
+/// An impl's self type and trait, each by its last name (`""` when absent).
+fn impl_names(i: &syn::ItemImpl) -> (String, String) {
+    let last = |p: &syn::Path| {
+        p.segments
+            .last()
+            .map(|s| s.ident.to_string())
+            .unwrap_or_default()
+    };
+    let ty = match &*i.self_ty {
+        syn::Type::Path(p) => last(&p.path),
+        _ => String::new(),
+    };
+    let tr = i
+        .trait_
+        .as_ref()
+        .map(|(_, p, _)| last(p))
+        .unwrap_or_default();
+    (ty, tr)
 }
 
 struct Pass<'a> {
@@ -774,6 +847,8 @@ struct Pass<'a> {
     next_block: usize,
     /// H7: struct fields per (struct name) seen in this file
     struct_fields: &'a mut Vec<(String, String, String)>,
+    /// the enclosing impls' (self type, trait)
+    impls: Vec<(String, String)>,
 }
 
 impl Pass<'_> {
@@ -884,7 +959,13 @@ impl Pass<'_> {
         }
     }
 
-    fn push_fn(&mut self, attrs: &[syn::Attribute], sig: &syn::Signature) -> bool {
+    fn push_fn(
+        &mut self,
+        attrs: &[syn::Attribute],
+        vis: &syn::Visibility,
+        sig: &syn::Signature,
+        in_impl: bool,
+    ) -> bool {
         if has_cfg_test(attrs) {
             return false;
         }
@@ -893,6 +974,7 @@ impl Pass<'_> {
             Some(&o) => format!("{}::{}", self.out[o].qual, simple),
             None => simple.clone(),
         };
+        let sig_f = sig_facts(vis, sig, self.impls.last().filter(|_| in_impl));
         let returns_str_coll = match &sig.output {
             syn::ReturnType::Type(_, t) => {
                 let ids = type_idents(t);
@@ -906,6 +988,7 @@ impl Pass<'_> {
             qual,
             simple,
             returns_str_coll,
+            sig: sig_f,
             ..Default::default()
         });
         self.stack.push(self.out.len() - 1);
@@ -1565,26 +1648,28 @@ fn probes_of(e: &Expr) -> Vec<String> {
 
 impl<'ast> Visit<'ast> for Pass<'_> {
     fn visit_item_fn(&mut self, f: &'ast syn::ItemFn) {
-        if self.push_fn(&f.attrs, &f.sig) {
+        if self.push_fn(&f.attrs, &f.vis, &f.sig, false) {
             visit::visit_item_fn(self, f);
             self.stack.pop();
         }
     }
     fn visit_impl_item_fn(&mut self, f: &'ast syn::ImplItemFn) {
-        if self.push_fn(&f.attrs, &f.sig) {
+        if self.push_fn(&f.attrs, &f.vis, &f.sig, true) {
             visit::visit_impl_item_fn(self, f);
             self.stack.pop();
         }
     }
     fn visit_trait_item_fn(&mut self, f: &'ast syn::TraitItemFn) {
-        if self.push_fn(&f.attrs, &f.sig) {
+        if self.push_fn(&f.attrs, &syn::Visibility::Inherited, &f.sig, false) {
             visit::visit_trait_item_fn(self, f);
             self.stack.pop();
         }
     }
     fn visit_item_impl(&mut self, i: &'ast syn::ItemImpl) {
         if !has_cfg_test(&i.attrs) {
+            self.impls.push(impl_names(i));
             visit::visit_item_impl(self, i);
+            self.impls.pop();
         }
     }
     fn visit_item_mod(&mut self, m: &'ast syn::ItemMod) {
@@ -1950,6 +2035,7 @@ fn run_census() -> Census {
                 blocks: Vec::new(),
                 next_block: 0,
                 struct_fields: &mut sf,
+                impls: Vec::new(),
             };
             v.visit_file(&s.file);
         }
@@ -1977,6 +2063,24 @@ fn run_census() -> Census {
         }
         fns.extend(recs);
         struct_fields.extend(sf.into_iter().map(|(o, st, f)| (s.rel.clone(), o, st, f)));
+    }
+    // H6c (E-C): a method call on a COMP_FIELDS field is a write (Fw) also when the method is a fn
+    // of lexscope/frames.rs taking `&mut self` — decided after the pass, over its own fn records
+    let frames_mut: BTreeSet<String> = fns
+        .iter()
+        .filter(|r| r.file == "lexscope/frames.rs" && r.sig.recv == "&mut self")
+        .map(|r| r.simple.clone())
+        .collect();
+    for r in &mut fns {
+        for a in &mut r.asks {
+            if a.0 == "F"
+                && a.1
+                    .split_once('.')
+                    .is_some_and(|(_, m)| frames_mut.contains(m))
+            {
+                a.0 = "Fw".to_string();
+            }
+        }
     }
     Census {
         fns,
@@ -2165,6 +2269,7 @@ fn h2_the_statement_walkers_are_pinned() {
         blocks: Vec::new(),
         next_block: 0,
         struct_fields: &mut sf,
+        impls: Vec::new(),
     }
     .visit_file(&probe);
     assert_eq!(recs.len(), 1);
@@ -3228,6 +3333,14 @@ const WINDOW_TYPES: &[&str] = &["Keyed", "KeyedSet"];
 /// HS / H5 (§5.2 Q-RTNSCOPE RS1, RS-8 ; q7): the key records, by their exact names: a store retyped to one is still a
 /// `String`-keyed store (HS_STORES / HS) and a name-typed field (H5) — a retype is no structure change in a store census.
 const KEY_RECORDS: &[&str] = &["RtnKey"];
+
+/// The frame carriers of `lexscope/frames.rs` whose inner set / map is keyed by a name: String-keyed
+/// stores for HS (`string_keyed`) and name-typed for H5.
+const FRAME_KEYED: &[&str] = &["NameSet", "NameMap"];
+
+/// The frame carriers of `lexscope/frames.rs` of another shape (a name stack, a per-block name map,
+/// one optional name): name-typed for H5 only.
+const FRAME_SHAPED: &[&str] = &["NameStack", "BlockNames", "IterName"];
 /// HH: a probe of a store (k4.py READ less the compiler-only ops).
 const HH_READ: &[&str] = &[
     "get",
@@ -3369,6 +3482,8 @@ struct Fn2 {
     disp: Vec<(String, String)>,
     /// HK: the scope-entry calls
     entries: Vec<String>,
+    /// H5_V: the fn's signature facts
+    sig: SigFacts,
 }
 
 struct Pass2<'a> {
@@ -3376,6 +3491,8 @@ struct Pass2<'a> {
     stack: Vec<usize>,
     out: &'a mut Vec<Fn2>,
     write_nodes: BTreeSet<usize>,
+    /// the enclosing impls' (self type, trait)
+    impls: Vec<(String, String)>,
 }
 
 /// Through `&`, `( )`, `.borrow()` / `.borrow_mut()`: the `(base, field)` of a field access.
@@ -3491,7 +3608,13 @@ impl Pass2<'_> {
         Some(&mut self.out[i])
     }
 
-    fn push_fn(&mut self, attrs: &[syn::Attribute], sig: &syn::Signature) -> bool {
+    fn push_fn(
+        &mut self,
+        attrs: &[syn::Attribute],
+        vis: &syn::Visibility,
+        sig: &syn::Signature,
+        in_impl: bool,
+    ) -> bool {
         if has_cfg_test(attrs) {
             return false;
         }
@@ -3500,10 +3623,12 @@ impl Pass2<'_> {
             Some(&o) => format!("{}::{}", self.out[o].qual, simple),
             None => simple.clone(),
         };
+        let sig = sig_facts(vis, sig, self.impls.last().filter(|_| in_impl));
         self.out.push(Fn2 {
             file: self.file.clone(),
             qual,
             simple,
+            sig,
             ..Default::default()
         });
         self.stack.push(self.out.len() - 1);
@@ -3626,26 +3751,28 @@ impl Pass2<'_> {
 
 impl<'ast> Visit<'ast> for Pass2<'_> {
     fn visit_item_fn(&mut self, f: &'ast syn::ItemFn) {
-        if self.push_fn(&f.attrs, &f.sig) {
+        if self.push_fn(&f.attrs, &f.vis, &f.sig, false) {
             visit::visit_item_fn(self, f);
             self.stack.pop();
         }
     }
     fn visit_impl_item_fn(&mut self, f: &'ast syn::ImplItemFn) {
-        if self.push_fn(&f.attrs, &f.sig) {
+        if self.push_fn(&f.attrs, &f.vis, &f.sig, true) {
             visit::visit_impl_item_fn(self, f);
             self.stack.pop();
         }
     }
     fn visit_trait_item_fn(&mut self, f: &'ast syn::TraitItemFn) {
-        if self.push_fn(&f.attrs, &f.sig) {
+        if self.push_fn(&f.attrs, &syn::Visibility::Inherited, &f.sig, false) {
             visit::visit_trait_item_fn(self, f);
             self.stack.pop();
         }
     }
     fn visit_item_impl(&mut self, i: &'ast syn::ItemImpl) {
         if !has_cfg_test(&i.attrs) {
+            self.impls.push(impl_names(i));
             visit::visit_item_impl(self, i);
+            self.impls.pop();
         }
     }
     fn visit_item_mod(&mut self, m: &'ast syn::ItemMod) {
@@ -3870,10 +3997,10 @@ impl<'ast> Visit<'ast> for Pass2<'_> {
     }
 }
 
-/// A struct the crate declares: its file and fields (name, type).
+/// A struct the crate declares: its file and fields (name, type, visibility as `vis_str`).
 struct StructInfo {
     file: String,
-    fields: Vec<(String, syn::Type)>,
+    fields: Vec<(String, syn::Type, String)>,
 }
 
 /// census_fields.rs's struct collector: every struct outside a `#[cfg(test)]` mod, and the
@@ -3907,7 +4034,7 @@ impl<'ast> Visit<'ast> for StructV<'_> {
                     .as_ref()
                     .map(|i| i.to_string())
                     .unwrap_or_else(|| i.to_string());
-                (n, f.ty.clone())
+                (n, f.ty.clone(), vis_str(&f.vis))
             })
             .collect();
         self.out
@@ -3969,17 +4096,22 @@ struct Census2 {
 }
 
 fn run_census2() -> Census2 {
-    let srcs = load_src();
+    census2_of(&load_src())
+}
+
+/// The second pass and the struct collector over a set of files (the crate's, or a fixture's).
+fn census2_of(srcs: &[Src]) -> Census2 {
     let mut fns = Vec::new();
     let mut structs = BTreeMap::new();
     let mut aliases = BTreeMap::new();
-    for s in &srcs {
+    for s in srcs {
         let mut recs = Vec::new();
         Pass2 {
             file: s.rel.clone(),
             stack: Vec::new(),
             out: &mut recs,
             write_nodes: BTreeSet::new(),
+            impls: Vec::new(),
         }
         .visit_file(&s.file);
         StructV {
@@ -4043,7 +4175,7 @@ impl Census2 {
             }
             order.push(sn.clone());
             for si in self.structs.get(&sn).map(Vec::as_slice).unwrap_or(&[]) {
-                for (_, ty) in &si.fields {
+                for (_, ty, _) in &si.fields {
                     for id in self.expand(ty) {
                         if self.structs.contains_key(&id) && !seen.contains(&id) {
                             queue.push(id);
@@ -4064,7 +4196,7 @@ impl Census2 {
             .map(Vec::as_slice)
             .unwrap_or(&[])
         {
-            for (n, ty) in &si.fields {
+            for (n, ty, _) in &si.fields {
                 if string_keyed(ty) {
                     out.insert(n.clone());
                 }
@@ -4078,16 +4210,235 @@ impl Census2 {
             .iter()
             .any(|r| r.file == file && r.simple == simple)
     }
+
+    /// H5_V's HEAD(T): from the outside of the type inwards, an alias expanded in place, the first
+    /// type name that is a struct of lexscope/frames.rs, a WINDOW_TYPES, COLL or NAME_TYPES name ;
+    /// with the last name of its first type argument (`""` none). Any other name is passed through.
+    fn door_head(
+        &self,
+        t: &syn::Type,
+        frames: &BTreeSet<&str>,
+        depth: usize,
+    ) -> Option<(String, String)> {
+        match t {
+            syn::Type::Path(p) => {
+                for seg in &p.path.segments {
+                    let id = seg.ident.to_string();
+                    let args = type_args(seg);
+                    if frames.contains(id.as_str())
+                        || [WINDOW_TYPES, COLL, NAME_TYPES]
+                            .iter()
+                            .any(|l| l.contains(&id.as_str()))
+                    {
+                        let first = match args.first() {
+                            Some(syn::Type::Path(fp)) => fp
+                                .path
+                                .segments
+                                .last()
+                                .map(|s| s.ident.to_string())
+                                .unwrap_or_default(),
+                            _ => String::new(),
+                        };
+                        return Some((id, first));
+                    }
+                    if let Some(at) = self.aliases.get(&id).filter(|_| depth < 8) {
+                        if let Some(h) = self.door_head(at, frames, depth + 1) {
+                            return Some(h);
+                        }
+                    }
+                    if let Some(h) = args.iter().find_map(|a| self.door_head(a, frames, depth)) {
+                        return Some(h);
+                    }
+                }
+                None
+            }
+            syn::Type::Reference(r) => self.door_head(&r.elem, frames, depth),
+            syn::Type::Slice(r) => self.door_head(&r.elem, frames, depth),
+            syn::Type::Array(r) => self.door_head(&r.elem, frames, depth),
+            syn::Type::Paren(r) => self.door_head(&r.elem, frames, depth),
+            syn::Type::Group(r) => self.door_head(&r.elem, frames, depth),
+            syn::Type::Tuple(tt) => tt
+                .elems
+                .iter()
+                .find_map(|e| self.door_head(e, frames, depth)),
+            _ => None,
+        }
+    }
+
+    /// private-closed's type text: aliases expanded, references and DOOR_WRAPPERS removed at every
+    /// depth, each path cut to its last name, `String` written `str` and `Vec<T>` `[T]`.
+    fn door_text(&self, t: &syn::Type, depth: usize) -> String {
+        match t {
+            syn::Type::Path(p) => {
+                let Some(seg) = p.path.segments.last() else {
+                    return "?".into();
+                };
+                let id = seg.ident.to_string();
+                let args = type_args(seg);
+                if let Some(at) = self
+                    .aliases
+                    .get(&id)
+                    .filter(|_| depth < 8 && args.is_empty())
+                {
+                    return self.door_text(at, depth + 1);
+                }
+                if args.len() == 1 && DOOR_WRAPPERS.contains(&id.as_str()) {
+                    return self.door_text(args[0], depth);
+                }
+                if args.len() == 1 && id == "Vec" {
+                    return format!("[{}]", self.door_text(args[0], depth));
+                }
+                if id == "String" {
+                    return "str".into();
+                }
+                if args.is_empty() {
+                    return id;
+                }
+                let inner: Vec<String> = args.iter().map(|a| self.door_text(a, depth)).collect();
+                format!("{id}<{}>", inner.join(", "))
+            }
+            syn::Type::Reference(r) => self.door_text(&r.elem, depth),
+            syn::Type::Slice(r) => format!("[{}]", self.door_text(&r.elem, depth)),
+            syn::Type::Array(r) => format!("[{}]", self.door_text(&r.elem, depth)),
+            syn::Type::Paren(r) => self.door_text(&r.elem, depth),
+            syn::Type::Group(r) => self.door_text(&r.elem, depth),
+            syn::Type::Tuple(tt) => {
+                let inner: Vec<String> =
+                    tt.elems.iter().map(|e| self.door_text(e, depth)).collect();
+                format!("({})", inner.join(", "))
+            }
+            _ => "?".into(),
+        }
+    }
+
+    /// H5_V: the door of field `f` (visibility `vis`, type `ty`) of a struct of `file`, and its
+    /// `by` — the definitions of H5_V's head, first match.
+    fn door(&self, file: &str, vis: &str, ty: &syn::Type) -> (String, String) {
+        let out = |d: &str, by: &str| (d.to_string(), by.to_string());
+        if file.starts_with("lexscope/") {
+            return out("inside", "-");
+        }
+        let frames: BTreeSet<&str> = self
+            .structs
+            .iter()
+            .filter(|(_, v)| v.iter().any(|s| s.file == FRAMES_FILE))
+            .map(|(k, _)| k.as_str())
+            .collect();
+        let names_text = |t: &syn::Type| {
+            self.expand(t)
+                .iter()
+                .any(|i| COLL.contains(&i.as_str()) || NAME_TYPES.contains(&i.as_str()))
+        };
+        let mut lent_open = None;
+        match self.door_head(ty, &frames, 0) {
+            Some((h, _)) if frames.contains(h.as_str()) => {
+                let lent: Vec<&Fn2> = self
+                    .fns
+                    .iter()
+                    .filter(|r| {
+                        r.file == FRAMES_FILE && r.sig.impl_ty == h && r.sig.impl_trait.is_empty()
+                    })
+                    .filter(|r| !is_private(&r.sig.vis) && r.sig.outs.iter().any(names_text))
+                    .collect();
+                match lent.iter().find(|r| !lexscope_only(&r.sig.vis, &r.file)) {
+                    None if lent.is_empty() => return out("carrier", &h),
+                    None => return out("carrier-lent", &lent[0].simple),
+                    Some(r) => lent_open = Some(format!("out:{}", r.simple)),
+                }
+            }
+            Some((h, _)) if WINDOW_TYPES.contains(&h.as_str()) => return out("keyed", &h),
+            Some((h, k)) if COLL.contains(&h.as_str()) && KEY_RECORDS.contains(&k.as_str()) => {
+                return out("routine-key", &k);
+            }
+            _ => {}
+        }
+        let want = self.door_text(ty, 0);
+        let opener = self.fns.iter().find(|r| {
+            r.file == file
+                && !is_private(&r.sig.vis)
+                && r.sig.outs.iter().any(|t| {
+                    let mut el = Vec::new();
+                    tuple_elems(t, &mut el);
+                    self.door_text(t, 0) == want || el.iter().any(|e| self.door_text(e, 0) == want)
+                })
+        });
+        let private = is_private(vis);
+        let root = file == "lib.rs";
+        if private && !root && lent_open.is_none() && opener.is_none() {
+            return out("private-closed", "-");
+        }
+        let by = if !private {
+            "pub-field".to_string()
+        } else if root {
+            "root-struct".to_string()
+        } else if let Some(r) = lent_open {
+            r
+        } else if let Some(r) = opener {
+            format!("out:{}", r.simple)
+        } else {
+            "std".to_string()
+        };
+        ("open".to_string(), by)
+    }
+}
+
+/// The file whose structs are the frame carriers (H5_V's `carrier`).
+const FRAMES_FILE: &str = "lexscope/frames.rs";
+
+/// The wrappers private-closed's compare removes from both sides.
+const DOOR_WRAPPERS: &[&str] = &[
+    "Option", "Rc", "Box", "RefCell", "OnceCell", "Cell", "Ref", "RefMut", "Arc", "Cow",
+];
+
+/// A path segment's type arguments.
+fn type_args(seg: &syn::PathSegment) -> Vec<&syn::Type> {
+    match &seg.arguments {
+        syn::PathArguments::AngleBracketed(a) => a
+            .args
+            .iter()
+            .filter_map(|g| match g {
+                syn::GenericArgument::Type(t) => Some(t),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// A type and, for a tuple, each of its elements (nested tuples flattened).
+fn tuple_elems<'t>(t: &'t syn::Type, out: &mut Vec<&'t syn::Type>) {
+    match t {
+        syn::Type::Tuple(tt) => tt.elems.iter().for_each(|e| tuple_elems(e, out)),
+        syn::Type::Paren(p) => tuple_elems(&p.elem, out),
+        _ => out.push(t),
+    }
+}
+
+/// No visibility token, or one that names the item's own module.
+fn is_private(vis: &str) -> bool {
+    matches!(vis, "priv" | "pub(self)" | "pub(in self)")
+}
+
+/// Visible inside lexscope only: `pub(super)` in a direct child file of lexscope, or a
+/// `pub(in crate::lexscope ..)` path.
+fn lexscope_only(vis: &str, file: &str) -> bool {
+    let child = file.starts_with("lexscope/")
+        && file.matches('/').count() == 1
+        && file != "lexscope/mod.rs";
+    (vis == "pub(super)" && child)
+        || vis == "pub(in crate::lexscope)"
+        || vis.starts_with("pub(in crate::lexscope::")
 }
 
 /// A map / set type (through `Option`, `RefCell`, `Rc`, `Box`, `Bound`) whose first type
-/// argument is `String`, or a type of WINDOW_TYPES.
+/// argument is `String`, or a type of WINDOW_TYPES or FRAME_KEYED.
 fn string_keyed(ty: &syn::Type) -> bool {
     let syn::Type::Path(p) = ty else { return false };
     let Some(last) = p.path.segments.last() else {
         return false;
     };
-    if WINDOW_TYPES.contains(&last.ident.to_string().as_str()) {
+    let id = last.ident.to_string();
+    if WINDOW_TYPES.contains(&id.as_str()) || FRAME_KEYED.contains(&id.as_str()) {
         return true;
     }
     let syn::PathArguments::AngleBracketed(a) = &last.arguments else {
@@ -4098,7 +4449,6 @@ fn string_keyed(ty: &syn::Type) -> bool {
         _ => None,
     });
     let Some(first) = first else { return false };
-    let id = last.ident.to_string();
     if KEYED_COLL.contains(&id.as_str()) {
         return matches!(first, syn::Type::Path(fp) if fp.path.is_ident("String")
             || KEY_RECORDS.iter().any(|k| fp.path.is_ident(k)));
@@ -4166,6 +4516,7 @@ fn hm_the_mints_of_scope_text_are_pinned() {
         stack: Vec::new(),
         out: &mut recs,
         write_nodes: BTreeSet::new(),
+        impls: Vec::new(),
     }
     .visit_file(&probe);
     assert_eq!(
@@ -4392,6 +4743,7 @@ fn hh_the_current_prefix_reads_are_pinned() {
         stack: Vec::new(),
         out: &mut recs,
         write_nodes: BTreeSet::new(),
+        impls: Vec::new(),
     }
     .visit_file(&probe);
     assert_eq!(
@@ -4569,19 +4921,23 @@ fn h5_the_name_typed_fields_are_classified() {
     let c = run_census2();
     let mut got: BTreeMap<String, String> = BTreeMap::new();
     let mut dumped = Vec::new();
+    let mut field_of: BTreeMap<String, (&str, &str, &syn::Type)> = BTreeMap::new();
     for sn in c.reached() {
         for si in c.structs.get(&sn).map(Vec::as_slice).unwrap_or(&[]) {
-            for (f, ty) in &si.fields {
+            for (f, ty, vis) in &si.fields {
                 let ids = c.expand(ty);
                 if ids.iter().any(|i| {
                     NAME_TYPES.contains(&i.as_str())
                         || WINDOW_TYPES.contains(&i.as_str())
                         || KEY_RECORDS.contains(&i.as_str())
+                        || FRAME_KEYED.contains(&i.as_str())
+                        || FRAME_SHAPED.contains(&i.as_str())
                 }) {
                     let k = format!("{sn}\t{}\t{f}", si.file);
                     let t = type_str(ty);
                     dumped.push(format!("{k}\t{t}"));
-                    got.insert(k, t);
+                    got.insert(k.clone(), t);
+                    field_of.insert(k, (si.file.as_str(), vis.as_str(), ty));
                 }
             }
         }
@@ -4591,6 +4947,7 @@ fn h5_the_name_typed_fields_are_classified() {
     let mut msgs = Vec::new();
     let mut by_class: BTreeMap<String, usize> = BTreeMap::new();
     let mut by_store: BTreeMap<String, usize> = BTreeMap::new();
+    let mut coded_v = Vec::new();
     for row in table(&tables::get("H5")) {
         assert_eq!(
             row.len(),
@@ -4609,6 +4966,9 @@ fn h5_the_name_typed_fields_are_classified() {
             .entry(format!("{}:{}", row[4], row[5]))
             .or_default() += 1;
         *by_store.entry(row[6].clone()).or_default() += 1;
+        if row[5] == "V" {
+            coded_v.push(k.clone());
+        }
         want.insert(k, row[3].clone());
     }
     msgs.extend(diff_rows(
@@ -4634,7 +4994,142 @@ fn h5_the_name_typed_fields_are_classified() {
             tables::get("H5_COUNTS")
         ));
     }
+    msgs.extend(h5_v_check(&c, &coded_v, &field_of));
     finish("H5", &msgs);
+}
+
+/// H5_V's door definitions, cell by cell: per door one text that computes to it and the nearest
+/// text that does not (round 2's `declared_names()` and `widths()` shapes among the second).
+#[test]
+fn h5_v_door_fixture() {
+    const FR: &str = "pub(crate) struct NameSet(BTreeSet<String>);
+        impl NameSet { pub(crate) fn fr_has(&self, n: &str) -> bool { self.0.contains(n) } }";
+    /// A fixture cell's files: (path under crates/elaborate/src, text).
+    type Files<'r> = Vec<(&'r str, String)>;
+    let door = |files: &[(&str, String)], sn: &str, f: &str| -> String {
+        let srcs: Vec<Src> = files
+            .iter()
+            .map(|(rel, text)| Src {
+                rel: rel.to_string(),
+                text: text.clone(),
+                file: syn::parse_file(text).expect("fixture parses"),
+            })
+            .collect();
+        let c = census2_of(&srcs);
+        let si = &c.structs[sn][0];
+        let (_, ty, vis) = si.fields.iter().find(|x| x.0 == f).expect("fixture field");
+        let (d, by) = c.door(&si.file, vis, ty);
+        format!("{d} {by}")
+    };
+    fn one<'r>(rel: &'r str, text: &str) -> Files<'r> {
+        vec![(rel, text.to_string())]
+    }
+    let fr = |extra: &str| (FRAMES_FILE, format!("{FR} impl NameSet {{ {extra} }}"));
+    let holder = ("holder.rs", "struct Holder { names: NameSet }".to_string());
+    let cells: Vec<(Files<'_>, &str, &str, &str)> = vec![
+        (one("lexscope/key.rs", "pub(crate) struct Keyed<V>(BTreeMap<String, V>);"), "Keyed", "0", "inside -"),
+        (one("key.rs", "pub(crate) struct Keyed<V>(BTreeMap<String, V>);"), "Keyed", "0", "private-closed -"),
+        (vec![fr(""), holder.clone()], "Holder", "names", "carrier NameSet"),
+        (vec![fr("pub(crate) fn fr_all(&self) -> &BTreeSet<String> { &self.0 }"), holder.clone()],
+            "Holder", "names", "open out:fr_all"),
+        (vec![fr("fn fr_all(&self) -> &BTreeSet<String> { &self.0 }"), holder.clone()],
+            "Holder", "names", "carrier NameSet"),
+        (vec![fr("pub(super) fn fr_inner(&self) -> &BTreeSet<String> { &self.0 }"), holder.clone()],
+            "Holder", "names", "carrier-lent fr_inner"),
+        (vec![fr("pub(in crate) fn fr_inner(&self) -> &BTreeSet<String> { &self.0 }"), holder.clone()],
+            "Holder", "names", "open out:fr_inner"),
+        (one("holder.rs", "struct Holder { m: Keyed<u32> }"), "Holder", "m", "keyed Keyed"),
+        (one("holder.rs", "struct Holder { m: BTreeMap<String, Keyed<u32>> }"), "Holder", "m", "private-closed -"),
+        (one("holder.rs", "struct Holder { m: HashMap<RtnKey, Vec<u32>> }"), "Holder", "m", "routine-key RtnKey"),
+        (one("holder.rs", "struct Holder { m: HashMap<(RtnKey, u32), u32> }"), "Holder", "m", "private-closed -"),
+        (one("s.rs", "struct S { names: BTreeSet<String> } impl S { pub(crate) fn n(&self) -> usize { 0 } \
+             fn all(&self) -> &BTreeSet<String> { &self.names } }"), "S", "names", "private-closed -"),
+        (one("pkg_body_scope.rs", "pub(crate) struct RtnPkgScope { declared: Rc<BTreeSet<String>> } impl RtnPkgScope \
+             { pub(crate) fn declared_names(&self) -> &BTreeSet<String> { &self.declared } }"),
+            "RtnPkgScope", "declared", "open out:declared_names"),
+        (one("bound/frame.rs", "pub(crate) struct ConstFrame { envw: BTreeMap<String, u32> } impl ConstFrame \
+             { pub(crate) fn widths(&self) -> &BTreeMap<String, u32> { &self.envw } }"),
+            "ConstFrame", "envw", "open out:widths"),
+        (one("p.rs", "struct P { name: String } impl P { pub(crate) fn name(&self) -> &str { &self.name } }"),
+            "P", "name", "open out:name"),
+        (one("p.rs", "struct P { names: BTreeSet<String> } pub(crate) fn split(p: P) -> (u32, BTreeSet<String>) { .. }"),
+            "P", "names", "open out:split"),
+        (one("p.rs", "struct P { names: BTreeSet<String> } pub(crate) fn fill(o: &mut BTreeSet<String>) {}"),
+            "P", "names", "open out:fill"),
+        (one("p.rs", "type Names = BTreeSet<String>; struct P { names: Names } \
+             impl P { pub(crate) fn get(&self) -> &BTreeSet<String> { &self.names } }"), "P", "names", "open out:get"),
+        (one("p.rs", "pub(crate) struct P { pub(crate) names: BTreeSet<String> }"), "P", "names", "open pub-field"),
+        (one("lib.rs", "struct Elaborator { names: BTreeSet<String> }"), "Elaborator", "names", "open root-struct"),
+    ];
+    let mut bad = Vec::new();
+    for (files, sn, f, want) in &cells {
+        let got = door(files, sn, f);
+        if got != *want {
+            bad.push(format!(
+                "{sn}.{f} in {:?}: computed [{got}] want [{want}]",
+                files[0].0
+            ));
+        }
+    }
+    assert!(bad.is_empty(), "H5_V door fixture:\n{}", bad.join("\n"));
+}
+
+/// H5_V: every field H5 codes V (and the census reaches) with the door its definitions compute,
+/// against the table ; `owner` is read on an `open` row only ; H5_V_COUNTS by door.
+fn h5_v_check(
+    c: &Census2,
+    coded_v: &[String],
+    field_of: &BTreeMap<String, (&str, &str, &syn::Type)>,
+) -> Vec<String> {
+    let mut got = BTreeMap::new();
+    let mut by_door: BTreeMap<String, usize> = BTreeMap::new();
+    let mut dumped = Vec::new();
+    for k in coded_v {
+        let Some(&(file, vis, ty)) = field_of.get(k) else {
+            continue;
+        };
+        let (door, by) = c.door(file, vis, ty);
+        *by_door.entry(door.clone()).or_default() += 1;
+        dumped.push(format!("{k}\t{door}\t{by}"));
+        got.insert(k.clone(), format!("{door}\t{by}"));
+    }
+    dump("H5_V", "struct\tfile\tfield\tdoor\tby", &dumped);
+    let mut want = BTreeMap::new();
+    let mut msgs = Vec::new();
+    for row in table(&tables::get("H5_V")) {
+        assert_eq!(
+            row.len(),
+            6,
+            "H5_V table row has {} columns, not 6: {row:?}",
+            row.len()
+        );
+        let k = row[..3].join("\t");
+        let open = row[3] == "open";
+        if open == (row[5].is_empty() || row[5] == "-") {
+            msgs.push(format!(
+                "H5_V OWNER {} [{}] — an `open` row names the row that owns the field, or `none yet` ; \
+                 any other door's owner is `-`",
+                k.replace('\t', " · "),
+                row[5]
+            ));
+        }
+        want.insert(k, format!("{}\t{}", row[3], row[4]));
+    }
+    msgs.extend(diff_rows(
+        "H5_V",
+        &got,
+        &want,
+        "a field coded V with no H5_V row: add it with the door and `by` the test computed, and its owner",
+        "an H5_V row whose field H5 does not code V (or does not have): remove the row",
+    ));
+    let counts = format!("rows {} doors {}", got.len(), dbg_counts(&by_door));
+    if counts != tables::get("H5_V_COUNTS") {
+        msgs.push(format!(
+            "H5_V COUNTS table [{}] now [{counts}]",
+            tables::get("H5_V_COUNTS")
+        ));
+    }
+    msgs
 }
 
 // =====================================================================================
@@ -4735,6 +5230,7 @@ fn hk_entry_arg_fixture() {
         stack: Vec::new(),
         out: &mut recs,
         write_nodes: BTreeSet::new(),
+        impls: Vec::new(),
     }
     .visit_file(&file);
     let hk: Vec<String> = recs.iter().flat_map(|r| r.entries.clone()).collect();

@@ -1615,7 +1615,7 @@ struct Elaborator<'s> {
     // Vec used as a stack so nested inlining + shadowing resolve innermost-wins via
     // reverse linear scan. Empty in steady state (one `is_empty`/scan on the hot
     // path costs nothing).
-    subst: Vec<(String, u32)>,
+    subst: lexscope::NameStack<u32>,
     // ExprIds `bind_formal_actual` (and the body-local binder) handed to `subst`
     // VERBATIM — an actual whose width was not trustworthy or which may be named
     // only once, or a real/string RHS. Such a node's sign/width MIRROR
@@ -1647,14 +1647,14 @@ struct Elaborator<'s> {
     // Output/inout task formal NAME → caller NetId. Consulted in BOTH `lower_expr`
     // (read) and `collect_lval_chunks` (write) so a formal resolves to the caller's
     // net in either position. Symmetric Vec stack with `subst`.
-    out_subst: Vec<(String, u32)>,
+    out_subst: lexscope::NameStack<u32>,
     // R2: a READ-ONLY `input` dynamic-array formal NAME → the caller's DynArray NetId
     // (an alias). Consulted ONLY on read paths (`.size()`/`b[i]`) so `b.size()` reads
     // the caller's `dyn_heap[a]` directly. WRITE paths (`b[i]=`/`b=new[]`/`push_back`)
     // never consult this — they miss `symbols` and stay loud, so a read-only input
     // aliases for free while writes/inout/output remain correct-or-loud. Vec stack
     // (pushed at the inline call, popped after the body), mirroring `out_subst`.
-    dyn_subst: Vec<(String, u32)>,
+    dyn_subst: lexscope::NameStack<u32>,
     // v7 P2-C: FORMAL name → declared `string`-ness, for the FUNCTION body being lowered
     // (inline OR frame). A `string` relational compare (`a < b`) routes through `StrCmp`
     // only if an operand is string-domain; a formal is not otherwise detectable (an
@@ -1664,7 +1664,7 @@ struct Elaborator<'s> {
     // non-string formal resolve to the correct declared type. (Not populated for TASKs:
     // an inline task copies its formals to `__taskarg_` locals whose string-compare is a
     // SEPARATE pre-existing gap; a frame task would be a clean mirror — a follow-on.)
-    formal_str: Vec<(String, bool)>,
+    formal_str: lexscope::NameStack<bool>,
     // Recursion guard: function/task names on the active inline-expansion stack. A
     // name found here when we try to inline it = direct or mutual recursion =
     // E-ELAB-UNSUPPORTED (SD2: recursive ⇒ frame-call, deferred). Mirrors

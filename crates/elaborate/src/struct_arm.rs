@@ -122,8 +122,8 @@ impl Elaborator<'_> {
         !self.in_frame_body
             && self.inline_stack.is_empty()
             && self.lex.class_method_is_none()
-            && self.subst.is_empty()
-            && self.out_subst.is_empty()
+            && self.subst.fr_is_idle()
+            && self.out_subst.fr_is_idle()
             && !self.lex.cur_under_func_or_itask()
     }
 }

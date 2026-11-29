@@ -382,7 +382,7 @@ impl Elaborator<'_> {
         // v7 P2-C: record `string`-declared formals so a `string` relational compare in
         // the body routes through `StrCmp` (a frame formal is a scoped net, not in
         // `subst`, so `expr_is_string_ast` cannot otherwise see it).
-        let fs_base = self.formal_str.len();
+        let fs_base = self.formal_str.fr_depth();
         for p in &func.ports {
             let is_str = matches!(
                 self.shape_kind(
@@ -391,7 +391,7 @@ impl Elaborator<'_> {
                 ),
                 ast::NetVarKind::String
             );
-            self.formal_str.push((p.name.name.clone(), is_str));
+            self.formal_str.fr_bind(p.name.name.clone(), is_str);
         }
         // A FUNCTION cannot be self-disabled (IEEE / iverilog "cannot disable
         // functions") — pass `false` so `disable <funcname>` falls to the loud
@@ -454,7 +454,7 @@ impl Elaborator<'_> {
         self.frame_hoisted_decls = saved_hoist;
         self.frame_nonhoistable = saved_nonh;
         self.cur_frame_owner = saved_owner;
-        self.formal_str.truncate(fs_base);
+        self.formal_str.fr_unwind(fs_base);
         // Capture the block base AFTER the body closure: lowering the body may itself
         // have appended blocks to `func_blocks` (round-7: a package-scoped call inside
         // this body reserves + lowers ITS frame on demand, pushing the callee's blocks
@@ -550,7 +550,7 @@ impl Elaborator<'_> {
         // formals so a `string` relational compare in the body routes through
         // `StrCmp` (a frame formal is a scoped net, not in `subst`, so
         // `expr_is_string_ast` cannot otherwise see it).
-        let fs_base = self.formal_str.len();
+        let fs_base = self.formal_str.fr_depth();
         for p in &task.ports {
             let is_str = matches!(
                 self.shape_kind(
@@ -559,7 +559,7 @@ impl Elaborator<'_> {
                 ),
                 ast::NetVarKind::String
             );
-            self.formal_str.push((p.name.name.clone(), is_str));
+            self.formal_str.fr_bind(p.name.name.clone(), is_str);
         }
         let self_disable = stmt_disables_name(&task.body, name);
         // return-kw (void): a `return;` in a frame task jumps to a single exit block.
@@ -623,7 +623,7 @@ impl Elaborator<'_> {
         self.frame_hoisted_decls = saved_hoist;
         self.frame_nonhoistable = saved_nonh;
         self.cur_frame_owner = saved_owner;
-        self.formal_str.truncate(fs_base);
+        self.formal_str.fr_unwind(fs_base);
         let pending = std::mem::replace(&mut self.pending_task_calls, saved_pending);
         let rs_calls = std::mem::replace(&mut self.rs.pending_calls, saved_rs_calls);
         let fork_modes_pending = std::mem::replace(&mut self.pending_fork_modes, saved_fork_modes);

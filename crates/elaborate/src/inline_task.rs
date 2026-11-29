@@ -404,8 +404,8 @@ impl Elaborator<'_> {
         // SINGLE copy-out at exit resizes the final value (sign/zero-extended per the
         // formal's signedness) onto the caller net. INPUTs keep the caller-scope
         // substitution. No output/inout formals ⇒ byte-identical to before.
-        let subst_base = self.subst.len();
-        let out_base = self.out_subst.len();
+        let subst_base = self.subst.fr_depth();
+        let out_base = self.out_subst.fr_depth();
         // §13.4.1: a non-automatic task's formals are a SINGLE static instance. The
         // inline path only ever handles static tasks (automatic/recursive diverted to
         // the frame path above), so allocate ONE formal-local net per formal at the
@@ -536,7 +536,7 @@ impl Elaborator<'_> {
                         net: local,
                         word: None,
                     });
-                    self.subst.push((p.name.name.clone(), rd));
+                    self.subst.fr_bind(p.name.name.clone(), rd);
                 }
                 ast::PortDir::Output | ast::PortDir::Inout => {
                     // Resolve the copy-OUT target lvalue in CALLER scope, BEFORE the
@@ -588,7 +588,7 @@ impl Elaborator<'_> {
                                 // formal raises a second, misleading E3010 "undeclared
                                 // net" (measured — the packed-formal/string-actual cell
                                 // printed exactly that cascade before this slice).
-                                self.out_subst.push((p.name.name.clone(), local));
+                                self.out_subst.fr_bind(p.name.name.clone(), local);
                                 continue;
                             }
                             // A whole unpacked array can't bind to a scalar formal —
@@ -614,7 +614,7 @@ impl Elaborator<'_> {
                                         tname = scope_out(lexscope::rtn_show(&tname))
                                     ),
                                 );
-                                self.out_subst.push((p.name.name.clone(), local));
+                                self.out_subst.fr_bind(p.name.name.clone(), local);
                                 continue;
                             }
                             // A2a: the copy-out WRITES the actual.
@@ -671,7 +671,7 @@ impl Elaborator<'_> {
                                         tname = scope_out(lexscope::rtn_show(&tname))
                                     ),
                                 );
-                                self.out_subst.push((p.name.name.clone(), local));
+                                self.out_subst.fr_bind(p.name.name.clone(), local);
                                 continue;
                             }
                             // A select of a FRAME-LOCAL (automatic local) cannot be a
@@ -721,11 +721,11 @@ impl Elaborator<'_> {
                             );
                             // R6: bind the formal so the body's own mentions of it do not
                             // raise a second, misleading E3010 on top of this one.
-                            self.out_subst.push((p.name.name.clone(), local));
+                            self.out_subst.fr_bind(p.name.name.clone(), local);
                             continue;
                         }
                     };
-                    self.out_subst.push((p.name.name.clone(), local));
+                    self.out_subst.fr_bind(p.name.name.clone(), local);
                     copy_out.push((out_lval, local, p.dir_spelling));
                 }
             }
@@ -750,7 +750,7 @@ impl Elaborator<'_> {
         // popped after the body below. Empty for a task with no dyn-array formal
         // (byte-identical).
         let n_dyn = dyn_binds.len();
-        self.dyn_subst.extend(dyn_binds);
+        self.dyn_subst.fr_bind_all(dyn_binds);
         // §2 Scoping (subroutine block-locals): each local carries the CHAIN of blocks
         // that declare it (empty for a body-top local), so the reserver can reproduce
         // the `$blk$<lo>` segments the body lowering wraps the block in.
@@ -857,9 +857,9 @@ impl Elaborator<'_> {
         }
 
         // pop our frames so sibling/outer code is unaffected.
-        self.subst.truncate(subst_base);
-        self.out_subst.truncate(out_base);
-        self.dyn_subst.truncate(self.dyn_subst.len() - n_dyn); // V2A: pop dyn-array aliases
+        self.subst.fr_unwind(subst_base);
+        self.out_subst.fr_unwind(out_base);
+        self.dyn_subst.fr_drop_last(n_dyn); // V2A: pop dyn-array aliases
     }
 
     /// Lower an inline-task body with the `return`-exit-block gating (a `return;`

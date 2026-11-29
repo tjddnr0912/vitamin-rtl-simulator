@@ -35,12 +35,14 @@ use crate::edge_gate::span_holds;
 
 mod disp;
 mod elab;
+mod frames;
 mod hier;
 mod key;
 #[cfg(test)]
 mod tests;
 mod walk;
 
+pub(crate) use frames::{FrDepth, NameStack};
 pub(crate) use key::{
     at_same, key_in, key_same, key_show, AtKey, DeclKey, Keyed, KeyedSet, NewKey,
 };
@@ -296,6 +298,13 @@ zn!(AtKey: Clone, Copy, PartialEq, Eq, PartialOrd, Ord, core::hash::Hash, core::
 zn!(DeclKey: Clone, Copy, PartialEq, Eq, PartialOrd, Ord, core::hash::Hash, core::fmt::Display, core::fmt::Debug,
     Default, AsRef<str>, core::borrow::Borrow<str>, core::borrow::Borrow<String>, core::ops::Deref<Target = str>,
     Into<String>, From<String>);
+
+zn!(NameStack<()>: Clone, Copy, PartialEq, PartialOrd, core::hash::Hash, core::fmt::Debug, IntoIterator,
+    core::ops::Deref<Target = Vec<(String, ())>>, AsRef<Vec<(String, ())>>,
+    core::borrow::Borrow<Vec<(String, ())>>, Extend<(String, ())>, FromIterator<(String, ())>,
+    From<Vec<(String, ())>>, Into<Vec<(String, ())>>);
+zn!(FrDepth: Clone, Copy, PartialEq, PartialOrd, core::hash::Hash, core::fmt::Debug, Default, From<usize>,
+    Into<usize>);
 
 impl Scopes {
     /// The empty current scope (the Elaborator's initial value).

@@ -32,12 +32,7 @@ impl Elaborator<'_> {
     /// Innermost-wins (a shadowing inner non-string formal returns `false`, so an
     /// outer string formal of the same name never leaks in). `false` if not a formal.
     pub(crate) fn formal_is_string(&self, name: &str) -> bool {
-        self.formal_str
-            .iter()
-            .rev()
-            .find(|(n, _)| n == name)
-            .map(|(_, s)| *s)
-            .unwrap_or(false)
+        self.formal_str.fr_innermost(name).copied().unwrap_or(false)
     }
 
     /// Inline a user-function call at an expression site → the ExprId of its return

@@ -196,7 +196,7 @@ impl Elaborator<'_> {
         // Identical scope, no formal substitution in flight ⇒ the two lowerings are the
         // same lowering. Covers every call that is not inside another subroutine, a
         // generate block, or a scoped block — i.e. almost all of them, byte-identically.
-        if self.lex.cur_is_tf_decl() && self.subst.is_empty() && self.out_subst.is_empty() {
+        if self.lex.cur_is_tf_decl() && self.subst.fr_is_idle() && self.out_subst.fr_is_idle() {
             return true;
         }
         if Self::default_is_scope_safe(def) {
@@ -442,19 +442,11 @@ impl Elaborator<'_> {
     /// Innermost-wins lookup in the input-formal substitution stack. Empty in
     /// steady state.
     pub(crate) fn subst_lookup(&self, name: &str) -> Option<u32> {
-        self.subst
-            .iter()
-            .rev()
-            .find(|(n, _)| n == name)
-            .map(|(_, e)| *e)
+        self.subst.fr_innermost(name).copied()
     }
     /// Innermost-wins lookup in the output/inout-formal → caller-net stack.
     pub(crate) fn out_subst_lookup(&self, name: &str) -> Option<u32> {
-        self.out_subst
-            .iter()
-            .rev()
-            .find(|(n, _)| n == name)
-            .map(|(_, e)| *e)
+        self.out_subst.fr_innermost(name).copied()
     }
     /// Resolve the net targeted by an introspection query: a (parenthesized)
     /// single-segment net ident. Indexed/typed/expression args return `None`

@@ -8,7 +8,7 @@
 //! | `a.expr_kind_matchers.<crate>` | functions that pattern-match 3 or more distinct `ExprKind` variants, per crate, outside `hdl_ast::walk` (the one sanctioned child enumeration) |
 //! | `b.const_option_fns` | `pub(crate) fn` in `elaborate/src/const_*.rs` returning `Option` |
 //! | `c.calls.<name>` | call sites of `const_eval_in_scope`, `const_eval_u32`, `const_self_width` in `elaborate/src` |
-//! | `d.elaborator_string_keyed` | `Elaborator` fields typed `BTreeMap`/`HashMap`/`BTreeSet`/`HashSet` keyed by `String` (or a key store type, `Keyed` / `KeyedSet`: a private `String`-keyed map / set) |
+//! | `d.elaborator_string_keyed` | `Elaborator` fields typed `BTreeMap`/`HashMap`/`BTreeSet`/`HashSet` keyed by `String` (or a key store type, `Keyed` / `KeyedSet`, or a keyed frame carrier, `NameSet` / `NameMap`: a private `String`-keyed map / set) |
 //! | `e.sim_engine_elaborate_reexports` | items `sim-engine` re-exports with `pub use elaborate::…` |
 //!
 //! The scanner parses every file with `syn` (full syntax), so a comment or a string
@@ -517,6 +517,12 @@ fn string_keyed(t: &syn::Type) -> bool {
     if last.ident == "Keyed" || last.ident == "KeyedSet" {
         return true;
     }
+    // §5.2 Q-RTNSCOPE RS2: a keyed frame carrier (`NameSet` / `NameMap<_>`, `lexscope/frames.rs`) holds a
+    // `BTreeSet<String>` / `BTreeMap<String, _>` privately and takes the name as text at every entry: still
+    // string-keyed, by its exact name.
+    if last.ident == "NameSet" || last.ident == "NameMap" {
+        return true;
+    }
     if !["BTreeMap", "HashMap", "BTreeSet", "HashSet"].contains(&last.ident.to_string().as_str()) {
         return false;
     }
@@ -879,6 +885,11 @@ fn self_test_other_counters() {
             j: Bound<Vec<BTreeMap<String, u32>>>,
             k: BTreeMap<RtnKey, u32>,
             l: BTreeSet<RtnKey>,
+            m: NameSet,
+            n: NameMap<u32>,
+            o: NameStack<u32>,
+            p: BlockNames,
+            q: IterName,
         }
     "#;
     assert_eq!(
@@ -890,7 +901,9 @@ fn self_test_other_counters() {
             "f".into(),
             "g".into(),
             "k".into(),
-            "l".into()
+            "l".into(),
+            "m".into(),
+            "n".into()
         ])
     );
 

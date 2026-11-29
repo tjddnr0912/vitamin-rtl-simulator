@@ -214,11 +214,7 @@ impl Elaborator<'_> {
 
     /// R2: a read-only `input` dyn-array formal aliased to a caller DynArray net.
     pub(crate) fn dyn_subst_lookup(&self, name: &str) -> Option<u32> {
-        self.dyn_subst
-            .iter()
-            .rev()
-            .find(|(n, _)| n == name)
-            .map(|(_, e)| *e)
+        self.dyn_subst.fr_innermost(name).copied()
     }
     // ── v5 ⑥: dynamic-storage front-end (decl/index/method lowering) ─────────
 

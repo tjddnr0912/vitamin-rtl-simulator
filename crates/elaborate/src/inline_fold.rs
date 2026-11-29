@@ -147,7 +147,7 @@ impl Elaborator<'_> {
                 if target == fname {
                     *ret = Some(rhs_id); // return assignment
                 } else {
-                    self.subst.push((target, rhs_id)); // local: innermost-wins binding
+                    self.subst.fr_bind(target, rhs_id); // local: innermost-wins binding
                 }
                 true
             }

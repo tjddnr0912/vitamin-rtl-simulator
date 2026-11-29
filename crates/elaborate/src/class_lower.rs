@@ -268,7 +268,7 @@ impl Elaborator<'_> {
             (_, Some(t)) => &t.ports,
             _ => &[],
         };
-        let fs_base = self.formal_str.len();
+        let fs_base = self.formal_str.fr_depth();
         for p in m_ports {
             let is_str = matches!(
                 self.shape_kind(
@@ -277,7 +277,7 @@ impl Elaborator<'_> {
                 ),
                 ast::NetVarKind::String
             );
-            self.formal_str.push((p.name.name.clone(), is_str));
+            self.formal_str.fr_bind(p.name.name.clone(), is_str);
         }
         let scope_seg = format!("$class${cname}${}", method.name);
         let saved_this = self.cur_this.take();
@@ -354,7 +354,7 @@ impl Elaborator<'_> {
         // A class method body sets `in_frame_body` but reserves no span nets, so
         // it must not inherit an enclosing frame's owner and hit that frame's net.
         self.cur_frame_owner = saved_cfo;
-        self.formal_str.truncate(fs_base);
+        self.formal_str.fr_unwind(fs_base);
         // Capture the block base AFTER the body closure (round-7): lowering the body may
         // append blocks (a `pkg::f()` inside a method reserves+lowers its frame on
         // demand). For an ordinary method nothing is appended during the closure, so

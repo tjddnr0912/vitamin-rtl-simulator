@@ -67,6 +67,7 @@ file	fn	name	count
 # NewKey, AtKey, DeclKey, Keyed<V> ; DK1-1 (§5.2 Q-DECLKEY) adds Keyed's set twin KeyedSet (lexscope/key.rs).
 # A name here passes only where the file set DEFINES it as
 # the kind written.
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): the frame types NameStack<V> and FrDepth of lexscope/frames.rs
 name	kind
 Scopes	struct
 Saved	struct
@@ -87,6 +88,8 @@ Keyed	struct
 KeyedSet	struct
 RtnKey	struct
 RtnSpelledMap	struct
+NameStack	struct
+FrDepth	struct
 == SURF_KEY_DERIVES
 # KEY-DERIVE (§5.2 Q-RTNSCOPE RS1, R-M9): the comparison derives of RtnKey (lexscope/rtn.rs) ; ALLOWED_DERIVES is not widened
 type	derive
@@ -110,7 +113,7 @@ zn	d8f9c54aafb2a97e923fc75a6a47a199be52921f7246d60927f08b10862815cf
 == SURF_PRESENT
 present
 == SURF_COUNTS
-present=present files=8 rows=287 out_types=35 e_fns=75 text_flows=80
+present=present files=9 rows=303 out_types=37 e_fns=75 text_flows=80
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -119,6 +122,7 @@ present=present files=8 rows=287 out_types=35 e_fns=75 text_flows=80
 # §5.2 Q-DECLKEY DK1-5a (2026-11-25): the hierarchical resolver moves into lexscope/hier.rs (MOVE 5, R-J2): hier_resolve (pub(crate): IN:path / IN:table ENTER lookup, RET Option<V> CARD), indexed_gen_singleton (pub(crate): IN:level / IN:seg ENTER lookup, RET LEAVE:L12) ; hier_key_within, singleton_scope_key, is_hier_scope private (no row) ; Scopes::key_under RET AtKey (PASS, L5 closed) ; Scopes::scope_text private (its L6 row gone) ; key_in (key.rs: IN:member ENTER lookup, RET AtKey PASS) and its mod.rs USE
 # §5.2 Q-DECLKEY DK1-5b (2026-11-25): names_with_pkg_var_aliases moves into lexscope/elab.rs (MOVE 1 ; pub(crate): IN:names ENTER lookup, RET LEAVE:L13) ; Scopes::keys_under_cur NEW (decl_keep_snapshot's one scope question: RET Vec<&NewKey> CARD) ; key_text pub(super) (its L7 row and mod.rs's pub(crate) USE gone) ; Scopes::cur_prefix_text private (its L1 row gone)
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): the stores are not `Clone` ; the whole-store copy is `snapshot` (Keyed, KeyedSet: RET Self, PASS)
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): lexscope/frames.rs's items NameStack and FrDepth (the types and NameStack's entries' FN positions) and mod.rs's USE rows of them
 file	tier	kind	item	position	type	verdict	refs
 lexscope/disp.rs	E	FN	Elaborator::ctx_here	RET	ShownCtx	PASS	-
 lexscope/disp.rs	E	FN	Elaborator::disp_chain_abs	RET	Shown	PASS	-
@@ -407,8 +411,25 @@ lexscope/walk.rs	E	FN	Elaborator::walk_shadowed_fixed_string_dyn	IN:name	&str	EN
 lexscope/walk.rs	E	FN	Elaborator::walk_shadowed_fixed_string_dyn	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
 lexscope/walk.rs	E	FN	Elaborator::walk_shadowed_string_array_elem	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_shadowed_string_array_elem	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
+lexscope/frames.rs	K	FN	NameStack::fr_bind	RET	()	PASS	-
+lexscope/frames.rs	K	FN	NameStack::fr_bind_all	RET	()	PASS	-
+lexscope/frames.rs	K	FN	NameStack::fr_drop_last	RET	()	PASS	-
+lexscope/frames.rs	K	FN	NameStack::fr_is_idle	RET	bool	PASS	-
+lexscope/frames.rs	K	FN	NameStack::fr_unwind	RET	()	PASS	-
+lexscope/mod.rs	-	USE	frames::FrDepth	-	-	PASS	-
+lexscope/mod.rs	-	USE	frames::NameStack	-	-	PASS	-
+lexscope/frames.rs	-	TYPE	FrDepth	-	-	PASS	-
+lexscope/frames.rs	-	TYPE	NameStack	-	-	PASS	-
+lexscope/frames.rs	K	FN	NameStack::fr_bind	IN:name	String	ENTER:carried	-
+lexscope/frames.rs	K	FN	NameStack::fr_bind_all	IN:binds	Vec<(String, V)>	ENTER:carried	-
+lexscope/frames.rs	K	FN	NameStack::fr_depth	RET	FrDepth	PASS	-
+lexscope/frames.rs	K	FN	NameStack::fr_drop_last	IN:n	usize	ENTER:index	-
+lexscope/frames.rs	K	FN	NameStack::fr_innermost	IN:name	&str	ENTER:lookup	-
+lexscope/frames.rs	K	FN	NameStack::fr_innermost	RET	Option<&V>	CARD:hit:the innermost value bound to the name	REF
+lexscope/frames.rs	K	FN	NameStack::fr_new	RET	NameStack<V>	PASS	-
 == SURF_OUT_TYPES
 # SURF_OUT_TYPES, the closed list J1 asked for: the distinct normalised OUT types
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameStack<V> and FrDepth
 type
 &V
 &mut V
@@ -445,6 +466,8 @@ Vec<&NewKey>
 Vec<Shown>
 bool
 std::collections::BTreeSet<String>
+FrDepth
+NameStack<V>
 == SURF_LEAVE
 # LEAVE: text out, counted, each with its closing unit (DELTA10 L1: L0 BOUNDARY, L1-L5 ; DELTA13 D2: L6) — empty
 # until the module exists ; a row matching no failing position fails STALE
@@ -483,6 +506,7 @@ L0	Outgoing::plain	RET	Self::Plain	permanent
 # §5.2 Q-DECLKEY DK2 (2026-11-26, form (c)): the four walks are private: their `name` rows gone ; the 23 named entries' `name` (lookup, TEXT str) rows added by the pass
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): display_of_key_text's `key` row deleted (private, off the surface) ; + the three by-id entries' `net_id` (the id looked up among symbols' values, NUMBER) and alias_iface_port's `pname` (the port name the alias keys are formed under at the current scope) and `input_of` (the modport's member names, looked up) — lookup
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): hier_resolve `table` is `&Keyed<V>` (no text position) ; indexed_gen_singleton private (off the surface) — three rows deleted ; + key_spells_indexed_singleton `user_segs` (the count of the user's segments the scan starts after: index)
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): NameStack's entries' text and number IN positions: a name asked (`lookup`), a name filed into the frame (`carried`: the body hands it on unread), a count (`index`) (fr_unwind's `depth` is a frame type of SURF_VOCAB: no ENTER row)
 item	param	role	holds
 Elaborator::names_with_pkg_var_aliases	names	lookup	TEXT String
 Elaborator::with_scope	seg	to-scope	TEXT str
@@ -556,6 +580,10 @@ rtn_spelled_in	set	lookup	TEXT String
 rtn_spells	s	lookup	TEXT str
 taskarg_net_name	local	lookup	NUMBER u32
 taskarg_net_name	port	lookup	TEXT str
+NameStack::fr_bind	name	carried	TEXT String
+NameStack::fr_bind_all	binds	carried	TEXT String
+NameStack::fr_drop_last	n	index	NUMBER usize
+NameStack::fr_innermost	name	lookup	TEXT str
 == SURF_ENUMS
 # crate-visible enums allowed (payload-free): the mark selector at LS3
 name
@@ -1097,7 +1125,8 @@ Elaborator::error
 Elaborator::error_at
 == SURF_OUTCALL_COUNTS
 # calls by style (SELF / RECV / FREE), (item, callee) rows, the blind list's names used and their calls
-self=20 recv=1 free=2 rows=21 blind_names=1 blind_calls=45
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): blind_calls 45 -> 46: NameStack::fr_is_idle's `self.0.is_empty()`
+self=20 recv=1 free=2 rows=21 blind_names=1 blind_calls=46
 == SURF_CARD
 # CARD (DELTA11 R2): an OUT position holding Option / Vec / a slice / an array / two or more
 # `bool`, with MEANS (hand): caller | hit:<question> | list:<what> ; a missing row FAILS CARD,
@@ -1107,6 +1136,7 @@ self=20 recv=1 free=2 rows=21 blind_names=1 blind_calls=45
 # §5.2 Q-DECLKEY DK1-5b (2026-11-25): keys_under_cur RET Vec<&NewKey> (the package fold's saved keys under the current scope, each once, in key-text order: the order decl_keep_snapshot records and decl_keep_restore replays)
 # §5.2 Q-DECLKEY DK2 (2026-11-26, form (c)): the four walks are private: their RET rows gone ; the 23 named entries' RET Option<DeclKey> rows added by the pass, means as the walks'
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): + net_key_shown (hit) and net_name_table (list) ; bare_name_of_net's Option is LEAVE L13's row
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): NameStack::fr_innermost RET Option<&V> (the value, or none)
 item	position	type	means
 Keyed::get_found	RET	Option<&V>	hit:a value stored under the key
 ScopeKeyed::take_at	RET	Option<V>	hit:a value stored at the carried scope
@@ -1144,6 +1174,7 @@ Elaborator::net_key_shown	RET	Option<Shown>	hit:the first key in symbols' order 
 Elaborator::net_name_table	RET	Vec<Shown>	list:one display name per NetId, in NetId order
 Elaborator::cur_gen_rtn_key	RET	Option<RtnKey>	hit:the routine-table key this generate scope gives the name
 RtnSpelledMap::get_unwalked	RET	Option<&V>	hit:a value filed under the key the spelling names
+NameStack::fr_innermost	RET	Option<&V>	hit:the innermost value bound to the name
 == SURF_CB
 # CB (DELTA11 R2): a callback parameter of a surface item, kind Fn | FnMut | FnOnce | fn, its
 # argument types, CALLS (hand): once (FnOnce) | per:<what> | probe:<what>. First rows at LS2a.
@@ -1166,6 +1197,7 @@ Elaborator::with_itask_scope	f	FnOnce	&mut Self	once
 # §5.2 Q-DECLKEY DK2 (2026-11-26): the 23 named entries' bodies re-pinned for form k6, the best measured inline form, left on T at the cost STOP (W/scopebind/dk2/REPORT.txt): each closure `#[inline(always)] |k|` ; the four walks `#[inline(always)]`, walk_scopes_key_inner / walk_out_from / decl_probe_key `#[inline(always)]`)
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): the four Deref / DerefMut bodies gone (window deleted) ; the text / q8 entries, has_func_segment and key_spells_indexed_singleton new ; the bodies that call them re-pinned
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): the stores are not `Clone` ; the whole-store copy is `snapshot` (Keyed, KeyedSet: RET Self, PASS)
+# §5.2 Q-RTNSCOPE RS2 (2026-11-29): NameStack's bodies in lexscope/frames.rs
 file	fn	sha256
 lexscope/disp.rs	Elaborator::ctx_here	69e9d6c0bf32d6a9ce1037ddff1a4ca8c9de14874b6204b5e55e34f914f6cb9d
 lexscope/disp.rs	Elaborator::cur_context	5c5a9d16421bd37235f37aed01f89d7e4e82e43fa2f0dd65cde5a39e24f627f8
@@ -1398,6 +1430,14 @@ lexscope/walk.rs	Elaborator::walk_scopes_key_inner	3346cdbeeb0bc35eeba05e4b7dd02
 lexscope/walk.rs	Elaborator::walk_scopes_key_shadowed	129d6d3259a98a5ea739de7d649e6a60c0b338be69d0a2ce73eaff9f6651a199
 lexscope/walk.rs	Elaborator::walk_shadowed_fixed_string_dyn	27723cbfbfaf997818fe6e49e7f66f68665a9a1cc2e4b07c91729f0224f67302
 lexscope/walk.rs	Elaborator::walk_shadowed_string_array_elem	32feee643841f76d21afb44546b81d380399d2d104fcbadb4b43980a0d8cfd43
+lexscope/frames.rs	NameStack::fr_bind	94f227ad8b748f4e93b32fb33d196e8dccaccc5eac25f4b31d66a1b6bc99eef8
+lexscope/frames.rs	NameStack::fr_bind_all	dcdb1845a9f50026e545b9f4407a1330ec13578b4170138f55e439ca04ad3635
+lexscope/frames.rs	NameStack::fr_depth	8a1a58180338c949a6cc85c965839b375ddf554aab927d963b8d492c21f92fcb
+lexscope/frames.rs	NameStack::fr_drop_last	05b92041caf4988ee2676f8f4a2fffabaef9e87a5d2a21aaf53509299fdda8d6
+lexscope/frames.rs	NameStack::fr_innermost	ae61c1209ee5b11ccf34a8b7f241098508b8cc831848989edfea8efc224b54eb
+lexscope/frames.rs	NameStack::fr_is_idle	c139e0be1697573c74b08d62e46df924d0dda7b0249e27de8895f8d6f79e34eb
+lexscope/frames.rs	NameStack::fr_new	1d72e92e440c2f3f0d86787fff5e6f7b9c63ba7f4057f912ada768847a234230
+lexscope/frames.rs	NameStack::fr_unwind	26ce30e096ad6cf2707f5ef995e5993cd56360fb13a337eb3f398d60534409d2
 == SURF_INTERIOR
 # INTERIOR (LS1 part 6): the exemptions, each a counted, named row (as LEAVE / ENTER are):
 # item, position, the path of names INTERIOR follows to the carrier, why (hand). A row whose

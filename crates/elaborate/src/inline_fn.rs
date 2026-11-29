@@ -508,7 +508,7 @@ impl Elaborator<'_> {
         //     R2 dyn aliases are pushed for the body's read paths and popped after.
         let n_dyn = dyn_binds.len();
         let dyn_nets: Vec<u32> = dyn_binds.iter().map(|&(_, n)| n).collect();
-        self.dyn_subst.extend(dyn_binds);
+        self.dyn_subst.fr_bind_all(dyn_binds);
         self.inline_stack.push(InlineEntry::Text(fname));
         let in_pkg = pkg.is_some();
         if let Some(p) = pkg {
@@ -546,7 +546,7 @@ impl Elaborator<'_> {
             self.pop_rtn_pkg_scope();
         }
         self.inline_stack.pop();
-        self.dyn_subst.truncate(self.dyn_subst.len() - n_dyn);
+        self.dyn_subst.fr_drop_last(n_dyn);
         // R2 / §6.11.3: a 2-state return (`int`/`byte`/`bit`/…) must coerce X/Z→0. The
         // frame RETURN SLOT does this, but the R2 carve-out forced this (`ret_two_state`)
         // function onto the INLINE path, which has no slot — so a 4-state-element read
@@ -726,8 +726,8 @@ impl Elaborator<'_> {
             actual_ids.len(),
             "inline bind: AST actuals must be index-parallel with lowered actuals"
         );
-        let frame_base = self.subst.len();
-        let fs_base = self.formal_str.len();
+        let frame_base = self.subst.fr_depth();
+        let fs_base = self.formal_str.fr_depth();
         // (a) bind each input formal NAME → actual ExprId, as the ASSIGNMENT it is
         // (§13.5.3/§11.6.2) — see `bind_formal_actual`.
         for (i, (p, &eid)) in inputs.iter().zip(actual_ids).enumerate() {
@@ -750,9 +750,9 @@ impl Elaborator<'_> {
             self.decl_exit(armed);
             let bound =
                 self.bind_formal_actual(eid, ast_actuals.get(i).copied(), kind, w, formal_signed);
-            self.subst.push((p.name.name.clone(), bound));
+            self.subst.fr_bind(p.name.name.clone(), bound);
             self.formal_str
-                .push((p.name.name.clone(), matches!(kind, ast::NetVarKind::String)));
+                .fr_bind(p.name.name.clone(), matches!(kind, ast::NetVarKind::String));
         }
         // §11.6 + §10.7: width/sign context for each body assignment — the return
         // var (return-type width/sign) and each declared body/block local. Used to
@@ -867,10 +867,10 @@ impl Elaborator<'_> {
                 // Record each local's declared `string`-ness (innermost-wins, so a local
                 // shadowing a formal resolves to the local) so a `string` relational
                 // compare (`s < t`) on two string LOCALS routes to `StrCmp` (§4.5.81).
-                self.formal_str.push((
+                self.formal_str.fr_bind(
                     n.name.name.clone(),
                     matches!(d.dtype.net(), ast::NetVarKind::String),
-                ));
+                );
             }
         }
         // ⭐ EVERY name this body may assign: its own formals, its own locals (block
@@ -941,8 +941,8 @@ impl Elaborator<'_> {
         self.restore_params(saved_labels);
         self.restore_param_meta(saved_meta);
         // restore the substitution stack to its pre-call depth.
-        self.subst.truncate(frame_base);
-        self.formal_str.truncate(fs_base);
+        self.subst.fr_unwind(frame_base);
+        self.formal_str.fr_unwind(fs_base);
 
         if !ok {
             if !scope.named_a_reason.get() {
