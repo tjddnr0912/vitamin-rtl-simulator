@@ -239,6 +239,8 @@ const E5: &[(&str, &str, usize, &str)] = &[
     ("crates/elaborate/src/driver.rs", "new", 1, "write: false at construction"),
     ("crates/elaborate/src/edge_gate.rs", "edge_backstop", 1, "read: any error so far"),
     ("crates/elaborate/src/edge_gate.rs", "zero_width_claim_is_sound", 1, "read: any error so far"),
+    ("crates/elaborate/src/iface_inst.rs", "elaborate_iface_instances", 1, "read: any error so far (debug_assertions only ; §5.2 Q-LEXWALK's certify guard)"),
+    ("crates/elaborate/src/instance.rs", "elaborate_instance", 1, "read: any error so far (debug_assertions only ; §5.2 Q-LEXWALK's certify guard)"),
     ("crates/elaborate/src/lexscope/elab.rs", "assert_block_local_inits_drained", 1, "read: any error so far"),
     ("crates/elaborate/src/lib.rs", "-", 1, "the field"),
     ("crates/elaborate/src/read_set.rs", "census_sys_func", 1, "read: any error so far (debug_assertions only)"),

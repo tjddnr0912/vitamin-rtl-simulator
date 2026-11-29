@@ -6,6 +6,7 @@
 # reaches every nested block through `gather_nested_block_locals` and `actions`, the
 # calls the row pins ; T2 counted it). KIND g2b catchalls.tsv, MODEL g2b readers.tsv,
 # ROLE g3 askers.tsv (29) / DELTA D1 (9 LEXICAL) / BINDER (2).
+# §5.2 Q-LEXWALK (2026-11-29): lexscope/body.rs descend, the record's own descent (one match, every variant and field named, E-W1') ; hand columns `-` (KIND: no catch-all ; it reads no name ; it asks nothing) — WALKER-OWN 47 -> 48 (N3).
 file	fn	class	arms	catch_all	calls_FENS	carriers_to_catch_all	KIND	MODEL	ROLE
 ast_query.rs	collect_callee_stmt	WALKER-OWN	Block,Blocking,Case,DelayCtrl,EventCtrl,For,Forever,Fork,If,NonBlocking,Repeat,Return,SysTaskCall,UserTaskCall,Wait,While	_1 bind0 guarded0	n	DeferredAssert,ConcurrentAssert	COLLECTOR-SKIP	Flat	COLLECTOR
 block_local/hoist.rs	hoist_block_local_nets	WALKER-FENS	Block,Fork	_1 bind0 guarded0	y	If,Case,For,While,Repeat,Forever,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	-	LEXICAL	LEX-PRODUCER
@@ -56,6 +57,7 @@ hoist/mod.rs	stmt_has_observable_effect	WALKER-OWN	Block,Case,DelayCtrl,EventCtr
 inline_fold.rs	fold_straight_line	WALKER-OWN	Block,Blocking,Null,Return	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	PREDICATE-DECLINE	Flat	BINDER
 inline_ret_select.rs	body_writes_ret_select	WALKER-OWN	Block,Blocking	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	GATED	Flat	ONE-DECL
 inline_ret_select.rs	stmt	WALKER-OWN	Block,Blocking,Null	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	PREDICATE-DECLINE	LEXICAL	LEX-COMPARER
+lexscope/body.rs	descend	WALKER-OWN	ALL	n	n	-	-	-	-
 multidriver.rs	declares_local_named	WALKER-FENS	Block,ConcurrentAssert,DeferredAssert,Fork	_2 bind0 guarded0	y	If,Case,For,While,Repeat,Forever,DelayCtrl,EventCtrl,Wait	-	Flat	ONE-DECL
 multidriver.rs	stmt_writes_whole_ident	WALKER-OWN	ALL	n	n	-	-	Flat	ONE-DECL
 multidriver.rs	top_level_call_writes_whole	WALKER-OWN	Block,Blocking,UserTaskCall	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	INTENDED	Flat	ONE-DECL
@@ -71,7 +73,7 @@ select_scope.rs	blocks	HAND	gather_nested_block_locals,actions	-	-	-	-	Flat	COLL
 stmt_main.rs	lower_stmt_inner	WALKER-OWN	ALL	n	n	-	-	LEXICAL	LEX-PRODUCER
 sva_decl.rs	rewrite_sampled_stmt	WALKER-OWN	Block,Blocking,Case,If,NonBlocking,SysTaskCall,UserTaskCall	_0 bind1 guarded0	n	For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	COLLECTOR-SKIP	-	-
 == H2_COUNTS
-{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 13, "WALKER-OWN": 47, "WALKER-VIA-HELPER": 1} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 10, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 9} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 4, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
+{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 13, "WALKER-OWN": 48, "WALKER-VIA-HELPER": 1} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 10, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 9} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 4, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
 == H3
 # H3: the 25 sites of u0 T2.txt:281-315 (kinds in source order of the sites ;
 # DEFINITION = driver.rs run's per-definition census pass, T2 "definition context" ;
@@ -381,7 +383,10 @@ rows 101 {"COPY": 14, "FRAME": 3, "OWN": 36, "PLACE": 5, "R5": 1, "R5TAIL": 2, "
 #           returned collection of RtnKey is listed by no home table (H7 reads String collections). Its second half (a new caller
 #           of rtn_spells / rtn_spelled_in / is_pkg_scoped / is_gen_scoped / rtn_show over it) CLOSES at HRK and leaves the line.
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): deny_static_init_reading_per_entry's `seen` is the site's own set of the identifiers its initializer asks (BTreeSet<&str>, the walk's predicate records them): 1 -> 2 (hits, seen) ; hoist_block_local_nets' `pushed` is the FrEntered fr_enter_block returns: its typed row left (H7_READERS keeps `pushed`)
+# §5.2 Q-LEXWALK (2026-11-29, N5 ruling: a typed String / str collection `let` in debug-only certify code is a table edit): certify_body's `empty` (gather_auto's total argument), `auto_rows` (its view) and `rows=count_decls` (the counter's rows) ; body.rs agrees_auto / agrees_nested / agrees_total's views.
 file	fn	lets	bindings
+block_local/certify.rs	certify_body	2	empty,auto_rows
+block_local/certify.rs	certify_body	UNTYPED	rows=count_decls
 block_local/gate.rs	deny_static_init_reading_per_entry	2	hits,seen
 block_local/mod.rs	gather_decl_positions	1	pos
 block_local/mod.rs	gather_nested_block_locals	1	names
@@ -450,6 +455,9 @@ inline_task_locals.rs	hoist_inline_task_locals	1	hoisted_here
 instance.rs	elaborate_instance	6	conflict_names,local_const_funcs,wc_const_fn,explicit_const_fn,wc_rtn,explicit_rtn
 instance.rs	elaborate_instance	UNTYPED	names=gather_local_decl_names,dpos=gather_decl_positions,dbl=gather_block_local_names,shadow_names=names_with_pkg_var_aliases,scoped_blocks=compute_scoped_block_locals,per_entry_blocks=compute_per_entry_block_locals,coalesced=compute_coalesced_block_locals,shadow_names=names_with_pkg_var_aliases,map=compute_scoped_block_locals
 instance_array.rs	elaborate_instance_array	1	port_widths
+lexscope/body.rs	agrees_auto	1	view
+lexscope/body.rs	agrees_nested	2	view,names
+lexscope/body.rs	agrees_total	2	mine,theirs
 lexscope/disp.rs	display_of	1	out
 lexscope/elab.rs	alias_iface_port	1	aliases
 lexscope/elab.rs	assert_block_local_inits_drained	1	keys
@@ -521,7 +529,7 @@ block_local_class.rs	compute_timed_blocks	let	path
 block_local_class.rs	compute_timed_blocks	field:Acc	sharers
 block_local_class.rs	compute_timed_blocks	field:Acc	scoped
 == H7_COUNTS
-lets 144 fns 80 untyped 27 readers 26
+lets 151 fns 84 untyped 28 readers 26
 == HM
 # HM: the mints of scope-qualified text, by (file, fn, mint kind, name) with a count — g3 mints.tsv's rule
 # (census_g3.rs + link.py): `call` a call of a mint fn (MINT_CALLS), `fmt` / `fmt-tempname` a `format!` /
@@ -2543,9 +2551,10 @@ wext.rs	mod	tests	cfg(test)	1
 # opq_nested_group_fixture: a target name inside a NESTED group of an unread macro's tokens is one hit, its `_zz` twin none
 # (S11-I, judge u9b N2: token_idents' Group arm is what reaches it).
 # (These rows bound THE PROMISE of u9's engines, HRK's head: what is outside it is listed here by name and count.)
+# §5.2 Q-LEXWALK (2026-11-29): allow 22 -> 23 (decl_count.rs count_decls' type_complexity) ; derive 122 -> 126 (body.rs CarrierIx Clone ; decl_count.rs SerFrame, Counter, CountErr).
 kind	name	n
-attr	allow	22
-attr	derive	122
+attr	allow	23
+attr	derive	126
 attr	inline	34
 attr	repr	1
 attr	serde	3

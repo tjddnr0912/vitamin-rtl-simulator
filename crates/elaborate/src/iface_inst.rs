@@ -430,6 +430,9 @@ impl Elaborator<'_> {
                 let refs: Vec<&ast::Stmt> = extra.iter().collect();
                 let (scoped_blocks, scoped_gather) =
                     Self::compute_scoped_block_locals(&decl, &shadow_names, &refs);
+                if cfg!(debug_assertions) && !self.had_error {
+                    Self::certify_body_decls(&decl);
+                }
                 let saved_scoped_blocks = std::mem::replace(
                     &mut self.scoped_block_locals,
                     lexscope::BlockNames::fr_of(scoped_blocks),

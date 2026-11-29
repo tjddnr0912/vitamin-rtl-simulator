@@ -765,6 +765,8 @@ struct FnRec {
     returns_str_coll: bool,
     /// H6c (E-C) and H5_V: the fn's signature facts
     sig: SigFacts,
+    /// E-W1' (§5.2 Q-LEXWALK): the silent forms in the fn, `(clause) form` (read for lexscope/body.rs)
+    ew1: Vec<String>,
 }
 
 /// A fn's signature facts (H6c's ask kind, H5_V's doors): its visibility token (`vis_str`: a trait
@@ -956,6 +958,128 @@ impl Pass<'_> {
             Pat::Tuple(t) => t.elems.iter().fold(false, |h, e| self.scan_pat(e) | h),
             Pat::Slice(t) => t.elems.iter().fold(false, |h, e| self.scan_pat(e) | h),
             _ => false,
+        }
+    }
+
+    /// E-W1' (§5.2 Q-LEXWALK): does `path` name an hdl-ast item — a `Stmt` variant, a path through
+    /// `ast` / `hdl_ast`, a name a `use` of one brought in, or a capitalised name under a glob of one?
+    fn ast_path(&self, path: &syn::Path) -> bool {
+        if self.stmt_variant(path).is_some() {
+            return true;
+        }
+        let segs: Vec<String> = path.segments.iter().map(|s| s.ident.to_string()).collect();
+        if segs.iter().any(|s| is_ast_seg(s)) {
+            return true;
+        }
+        let Some(first) = segs.first() else {
+            return false;
+        };
+        if self
+            .lookup_name(first)
+            .is_some_and(|full| full.iter().any(|s| is_ast_seg(s)))
+        {
+            return true;
+        }
+        first.chars().next().is_some_and(char::is_uppercase)
+            && self
+                .uses
+                .iter()
+                .any(|u| u.globs.iter().any(|g| g.iter().any(|s| is_ast_seg(s))))
+    }
+
+    /// E-W1': does the pattern name an hdl-ast path anywhere in it?
+    fn pat_names_ast(&self, p: &Pat) -> bool {
+        match p {
+            Pat::Struct(ps) => {
+                self.ast_path(&ps.path) || ps.fields.iter().any(|f| self.pat_names_ast(&f.pat))
+            }
+            Pat::TupleStruct(pt) => {
+                self.ast_path(&pt.path) || pt.elems.iter().any(|e| self.pat_names_ast(e))
+            }
+            Pat::Path(pp) => self.ast_path(&pp.path),
+            Pat::Or(po) => po.cases.iter().any(|c| self.pat_names_ast(c)),
+            Pat::Reference(r) => self.pat_names_ast(&r.pat),
+            Pat::Paren(r) => self.pat_names_ast(&r.pat),
+            Pat::Type(t) => self.pat_names_ast(&t.pat),
+            Pat::Ident(i) => i
+                .subpat
+                .as_ref()
+                .is_some_and(|(_, s)| self.pat_names_ast(s)),
+            Pat::Tuple(t) => t.elems.iter().any(|e| self.pat_names_ast(e)),
+            Pat::Slice(t) => t.elems.iter().any(|e| self.pat_names_ast(e)),
+            _ => false,
+        }
+    }
+
+    /// E-W1' (ii): the positions in `p` that name an hdl-ast path, and those that hold a catch-all
+    /// (`(position, is _, guarded)`) ; a position is the chain of (constructor, element index), a
+    /// tuple's element `()#i` and a slice's element `[]#i` included.
+    fn ew1_positions(
+        &self,
+        p: &Pat,
+        at: &mut Vec<String>,
+        guarded: bool,
+        ast_at: &mut Vec<Vec<String>>,
+        wild_at: &mut Vec<(Vec<String>, bool, bool)>,
+    ) {
+        if let Some(w) = catch_all(p) {
+            wild_at.push((at.clone(), w, guarded));
+            return;
+        }
+        match p {
+            Pat::Or(po) => {
+                for c in &po.cases {
+                    self.ew1_positions(c, at, guarded, ast_at, wild_at);
+                }
+            }
+            Pat::Type(t) => self.ew1_positions(&t.pat, at, guarded, ast_at, wild_at),
+            Pat::Reference(r) => self.ew1_positions(&r.pat, at, guarded, ast_at, wild_at),
+            Pat::Paren(r) => self.ew1_positions(&r.pat, at, guarded, ast_at, wild_at),
+            Pat::Ident(i) => {
+                if let Some((_, sp)) = &i.subpat {
+                    self.ew1_positions(sp, at, guarded, ast_at, wild_at);
+                }
+            }
+            Pat::Path(pp) if self.ast_path(&pp.path) => ast_at.push(at.clone()),
+            Pat::Struct(ps) if self.ast_path(&ps.path) => ast_at.push(at.clone()),
+            Pat::TupleStruct(pt) => {
+                if self.ast_path(&pt.path) {
+                    ast_at.push(at.clone());
+                }
+                let ctor = pt
+                    .path
+                    .segments
+                    .iter()
+                    .map(|s| s.ident.to_string())
+                    .collect::<Vec<_>>()
+                    .join("::");
+                for (i, e) in pt.elems.iter().enumerate() {
+                    at.push(format!("{ctor}#{i}"));
+                    self.ew1_positions(e, at, guarded, ast_at, wild_at);
+                    at.pop();
+                }
+            }
+            Pat::Tuple(t) => {
+                for (i, e) in t.elems.iter().enumerate() {
+                    at.push(format!("()#{i}"));
+                    self.ew1_positions(e, at, guarded, ast_at, wild_at);
+                    at.pop();
+                }
+            }
+            Pat::Slice(t) => {
+                for (i, e) in t.elems.iter().enumerate() {
+                    at.push(format!("[]#{i}"));
+                    self.ew1_positions(e, at, guarded, ast_at, wild_at);
+                    at.pop();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn ew1(&mut self, clause: &str, form: &str) {
+        if let Some(c) = self.cur() {
+            c.ew1.push(format!("({clause}) {form}"));
         }
     }
 
@@ -1730,14 +1854,54 @@ impl<'ast> Visit<'ast> for Pass<'_> {
                 c.binding_arm += b;
             }
         }
+        // E-W1' (ii): a catch-all (`_`, a bare binding, guarded or not) at a pattern position where,
+        // or above which, an arm of the same match names an hdl-ast path — the same position, such
+        // as `Some(_)` beside `Some(ast::Stmt::Null(_))`, or an ancestor, such as a whole-arm `_`
+        // beside `Some(ast::Stmt::Null(_))` ; a struct field `name: _` is not a position
+        let mut ast_at: Vec<Vec<String>> = Vec::new();
+        let mut wild_at: Vec<(Vec<String>, bool, bool)> = Vec::new();
+        for arm in &m.arms {
+            self.ew1_positions(
+                &arm.pat,
+                &mut Vec::new(),
+                arm.guard.is_some(),
+                &mut ast_at,
+                &mut wild_at,
+            );
+        }
+        for (pos, wild, guarded) in wild_at {
+            if ast_at.iter().any(|a| a.starts_with(&pos)) {
+                self.ew1(
+                    "ii",
+                    match (guarded, wild) {
+                        (true, _) => "a guarded catch-all arm",
+                        (false, true) => "a `_` arm",
+                        (false, false) => "a binding arm",
+                    },
+                );
+            }
+        }
         visit::visit_expr_match(self, m);
     }
     fn visit_expr_let(&mut self, l: &'ast syn::ExprLet) {
         self.scan_pat(&l.pat);
+        // E-W1' (iii): `if let` / `while let` on an hdl-ast path
+        if self.pat_names_ast(&l.pat) {
+            self.ew1("iii", "`if let` / `while let`");
+        }
         visit::visit_expr_let(self, l);
+    }
+    fn visit_pat_rest(&mut self, r: &'ast syn::PatRest) {
+        // E-W1' (i): a rest pattern `..`, in any pattern
+        self.ew1("i", "a rest pattern `..`");
+        visit::visit_pat_rest(self, r);
     }
     fn visit_local(&mut self, l: &'ast syn::Local) {
         self.scan_pat(&l.pat);
+        // E-W1' (iii): `let … else` on an hdl-ast path
+        if l.init.as_ref().is_some_and(|i| i.diverge.is_some()) && self.pat_names_ast(&l.pat) {
+            self.ew1("iii", "`let … else`");
+        }
         let mut names = Vec::new();
         pat_names(&l.pat, &mut names);
         let first = names.first().cloned().unwrap_or_else(|| "<pat>".into());
@@ -1806,7 +1970,19 @@ impl<'ast> Visit<'ast> for Pass<'_> {
                 let _ = input.parse::<Option<Token![,]>>()?;
                 Ok((e, p, g))
             };
-            if let Ok((e, p, g)) = parser.parse2(mac.tokens.clone()) {
+            let parsed = parser.parse2(mac.tokens.clone());
+            if parsed.is_err() {
+                // E-W1' (iii): a `matches!` the pass cannot read is refused, not trusted
+                self.ew1("iii", "a `matches!` the pass cannot parse");
+            }
+            if let Ok((e, p, g)) = parsed {
+                // E-W1' (iii) by pattern, and (i) inside it (its pattern is not visited)
+                if self.pat_names_ast(&p) {
+                    self.ew1("iii", "`matches!`");
+                }
+                if pat_has_rest(&p) {
+                    self.ew1("i", "a rest pattern `..`");
+                }
                 self.scan_pat(&p);
                 self.visit_expr(&e);
                 if let Some(g) = g {
@@ -2009,6 +2185,23 @@ fn catch_all(p: &Pat) -> Option<bool> {
         Pat::Reference(r) => catch_all(&r.pat),
         Pat::Paren(r) => catch_all(&r.pat),
         _ => None,
+    }
+}
+
+/// E-W1' (i): does the pattern hold a rest pattern `..` anywhere (for a pattern no visit reaches)?
+fn pat_has_rest(p: &Pat) -> bool {
+    match p {
+        Pat::Rest(_) => true,
+        Pat::Struct(ps) => ps.rest.is_some() || ps.fields.iter().any(|f| pat_has_rest(&f.pat)),
+        Pat::TupleStruct(pt) => pt.elems.iter().any(pat_has_rest),
+        Pat::Or(po) => po.cases.iter().any(pat_has_rest),
+        Pat::Reference(r) => pat_has_rest(&r.pat),
+        Pat::Paren(r) => pat_has_rest(&r.pat),
+        Pat::Type(t) => pat_has_rest(&t.pat),
+        Pat::Ident(i) => i.subpat.as_ref().is_some_and(|(_, s)| pat_has_rest(s)),
+        Pat::Tuple(t) => t.elems.iter().any(pat_has_rest),
+        Pat::Slice(t) => t.elems.iter().any(pat_has_rest),
+        _ => false,
     }
 }
 
@@ -2392,6 +2585,107 @@ fn h2_the_statement_walkers_are_pinned() {
         ));
     }
     finish("H2", &msgs);
+}
+
+/// E-W1' (§5.2 Q-LEXWALK): the silent forms the pass finds in one source text, per fn, read as
+/// file `file` — `(fn, "(clause) form")`.
+fn ew1_hits_of(src: &str, file: &str) -> Vec<(String, String)> {
+    let f = syn::parse_file(src).expect("fixture parses");
+    let mut recs = Vec::new();
+    let mut sf = Vec::new();
+    Pass {
+        file: file.into(),
+        uses: vec![item_uses(&f.items)],
+        stack: Vec::new(),
+        out: &mut recs,
+        blocks: Vec::new(),
+        next_block: 0,
+        struct_fields: &mut sf,
+        impls: Vec::new(),
+    }
+    .visit_file(&f);
+    recs.iter()
+        .flat_map(|r| r.ew1.iter().map(move |h| (r.qual.clone(), h.clone())))
+        .collect()
+}
+
+/// E-W1' (§5.2 Q-LEXWALK): `lexscope/body.rs` holds no silent match over an hdl-ast enum — (i) no
+/// rest pattern `..` in any pattern ; (ii) no catch-all (`_`, a bare binding, guarded or not) in a
+/// `match` at a pattern position where, or above which, an arm names an hdl-ast path (compared by
+/// position: tuple-struct, tuple and slice elements) ; (iii) no `if let` / `while let` / `let …
+/// else` / `matches!` whose pattern names an hdl-ast path. A field sub-pattern `name: _` is allowed
+/// (it is how a field the descent does not enter is named). So a new `Stmt` / `CaseItem` variant or
+/// field must be NAMED in the record's descent (E0004 / E0005 / E0027) ; that it is ENTERED is
+/// measured (C-DECLS and SLOT_CARRIERS on a design that holds it), not pinned here: a field bound
+/// `name: _` passes this rule.
+#[test]
+fn ew1_body_rs_holds_no_silent_match() {
+    let c = run_census();
+    let fns: Vec<&FnRec> = c
+        .fns
+        .iter()
+        .filter(|r| r.file == "lexscope/body.rs")
+        .collect();
+    assert!(
+        fns.iter().any(|r| r.variants.len() == VARIANTS.len()),
+        "E-W1': the census saw no fn of lexscope/body.rs naming every `Stmt` variant"
+    );
+    let hits: Vec<String> = fns
+        .iter()
+        .flat_map(|r| r.ew1.iter().map(move |h| format!("{} · {h}", r.qual)))
+        .collect();
+    assert!(
+        hits.is_empty(),
+        "E-W1': lexscope/body.rs holds a silent form over an hdl-ast enum (name each field, every \
+         variant, no `..`, no catch-all): {hits:?}"
+    );
+}
+
+/// E-W1''s fixtures: each form is red, and red by its own clause only (dropping that clause's hits
+/// leaves it green) ; the two allowed forms the record's descent uses are green.
+#[test]
+fn ew1_fixtures() {
+    let head = "use hdl_ast as ast; use hdl_ast::CaseItem;";
+    let red: &[(&str, &str, &str)] = &[
+        ("rest", "i", "fn f(s: &ast::Stmt) { match s { ast::Stmt::Block { .. } => {} ast::Stmt::Null(_) => {} } }"),
+        ("wild", "ii", "fn f(s: &ast::Stmt) { match s { ast::Stmt::Null(_) => {} _ => {} } }"),
+        ("binding", "ii", "fn f(s: &ast::Stmt) { match s { ast::Stmt::Null(_) => {} other => { let _ = other; } } }"),
+        ("guarded", "ii", "fn f(s: &ast::Stmt, c: bool) { match s { ast::Stmt::Null(_) => {} _ if c => {} ast::Stmt::Error(_) => {} } }"),
+        ("if_let", "iii", "fn f(s: &ast::Stmt) { if let ast::Stmt::Null(_) = s {} }"),
+        ("matches", "iii", "fn f(s: &ast::Stmt) -> bool { matches!(s, ast::Stmt::Null(_)) }"),
+        ("while_let", "iii", "fn f(mut s: &ast::Stmt) { while let ast::Stmt::Null(_) = s { s = s; } }"),
+        ("let_else", "iii", "fn f(s: &ast::Stmt) { let ast::Stmt::Null(_) = s else { return; }; }"),
+        ("caseitem", "ii", "fn f(it: &CaseItem) { match it { CaseItem::Default { body: _, span: _ } => {} _ => {} } }"),
+        ("nested", "ii", "fn f(e: Option<&ast::Stmt>) { match e { Some(ast::Stmt::Null(_)) => {} Some(_) => {} None => {} } }"),
+        ("tuple", "ii", "fn f(a: &ast::Stmt, b: &ast::Stmt) { match (a, b) { (ast::Stmt::Null(_), _) => {} (x, _) => { let _ = x; } } }"),
+        ("ancestor_some", "ii", "fn f(e: Option<&ast::Stmt>) { match e { Some(ast::Stmt::Null(_)) => {} _ => {} } }"),
+        ("ancestor_tuple", "ii", "fn f(a: &ast::Stmt, b: &ast::Stmt) { match (a, b) { (ast::Stmt::Null(_), _) => {} _ => {} } }"),
+        ("slice", "ii", "fn f(s: &[ast::Stmt]) { match s { [ast::Stmt::Null(_)] => {} [_] => {} } }"),
+    ];
+    for (name, clause, body) in red {
+        let hits = ew1_hits_of(&format!("{head} {body}"), "lexscope/body.rs");
+        assert!(
+            !hits.is_empty(),
+            "E-W1' fixture {name}: green — the rule does not see it"
+        );
+        let tag = format!("({clause}) ");
+        let other: Vec<&(String, String)> =
+            hits.iter().filter(|(_, h)| !h.starts_with(&tag)).collect();
+        assert!(
+            other.is_empty(),
+            "E-W1' fixture {name}: red by another clause than ({clause}): {other:?}"
+        );
+    }
+    let green = "fn f(it: &CaseItem, e: Option<&ast::Stmt>, s: &ast::Stmt) { \
+                 let (ast::CaseItem::Match { labels: _, body, span: _ } | ast::CaseItem::Default { body, span: _ }) = it; \
+                 let _ = body; if let Some(x) = e { let _ = x; } \
+                 match s { ast::Stmt::Null(_) => {} ast::Stmt::If { cond: _, then_s, else_s: _, span: _ } => { let _ = then_s; } } }";
+    let hits = ew1_hits_of(&format!("{head} {green}"), "lexscope/body.rs");
+    assert!(
+        hits.is_empty(),
+        "E-W1' control: the irrefutable CaseItem `let`, an `if let Some(x)`, a variant's own `_` element \
+         and a field `name: _` are allowed: {hits:?}"
+    );
 }
 
 // =====================================================================================

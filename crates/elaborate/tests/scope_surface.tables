@@ -69,6 +69,7 @@ file	fn	name	count
 # the kind written.
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): the frame types NameStack<V> and FrDepth of lexscope/frames.rs
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): the frame types NameSet, FrEntered, NameMap<V>, BlockNames and IterName of lexscope/frames.rs
+# §5.2 Q-LEXWALK (2026-11-29): BodyDecls of lexscope/body.rs, the record of a body's block declarations and their declaring blocks (debug certifies only)
 name	kind
 Scopes	struct
 Saved	struct
@@ -96,6 +97,7 @@ FrEntered	struct
 NameMap	struct
 BlockNames	struct
 IterName	struct
+BodyDecls	struct
 == SURF_KEY_DERIVES
 # KEY-DERIVE (§5.2 Q-RTNSCOPE RS1, R-M9): the comparison derives of RtnKey (lexscope/rtn.rs) ; ALLOWED_DERIVES is not widened
 type	derive
@@ -119,7 +121,7 @@ zn	d8f9c54aafb2a97e923fc75a6a47a199be52921f7246d60927f08b10862815cf
 == SURF_PRESENT
 present
 == SURF_COUNTS
-present=present files=9 rows=346 out_types=42 e_fns=75 text_flows=82
+present=present files=10 rows=361 out_types=43 e_fns=75 text_flows=82
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -130,7 +132,22 @@ present=present files=9 rows=346 out_types=42 e_fns=75 text_flows=82
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): the stores are not `Clone` ; the whole-store copy is `snapshot` (Keyed, KeyedSet: RET Self, PASS)
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): lexscope/frames.rs's items NameStack and FrDepth (the types and NameStack's entries' FN positions) and mod.rs's USE rows of them
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): lexscope/frames.rs's other items (its types and its entries' FN positions) and mod.rs's USE rows of them ; names_with_pkg_var_aliases' `names` is Option<&BTreeSet<String>> (None: the frame's own)
+# §5.2 Q-LEXWALK (2026-11-29): lexscope/body.rs's BodyDecls (TYPE), of and the five agrees_* (IN / RET) ; lexscope/mod.rs's `use body::BodyDecls` — copied from the engine's dump
 file	tier	kind	item	position	type	verdict	refs
+lexscope/body.rs	-	TYPE	BodyDecls	-	-	PASS	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_auto	IN:out	&[(&str, u32, u32)]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_auto	RET	bool	PASS	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_nested	IN:out	&[(ast::Span, Vec<(String, ast::Span)>)]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_nested	RET	bool	PASS	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_scopes	IN:out	&[(&[ast::NetVarDecl], &[ast::Stmt])]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_scopes	RET	bool	PASS	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_spanned	IN:out	&[(Vec<ast::Span>, ast::NetVarDecl)]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_spanned	RET	bool	PASS	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_total	IN:carriers	&[ChainKey]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_total	IN:rows	&[(String, u32, u32, ChainKey)]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_total	RET	bool	PASS	-
+lexscope/body.rs	K	FN	BodyDecls::of	IN:body	&ast::Stmt	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::of	RET	BodyDecls<'_>	PASS	-
 lexscope/disp.rs	E	FN	Elaborator::ctx_here	RET	ShownCtx	PASS	-
 lexscope/disp.rs	E	FN	Elaborator::disp_chain_abs	RET	Shown	PASS	-
 lexscope/disp.rs	E	FN	Elaborator::disp_enter_frame_root	RET	SavedRoot	PASS	-
@@ -241,6 +258,7 @@ lexscope/mod.rs	-	TYPE	ScopeWitness	-	-	PASS	-
 lexscope/mod.rs	-	TYPE	Scopes	-	-	PASS	-
 lexscope/mod.rs	-	TYPE	Shown	-	-	PASS	-
 lexscope/mod.rs	-	TYPE	ShownCtx	-	-	PASS	-
+lexscope/mod.rs	-	USE	body::BodyDecls	-	-	PASS	-
 lexscope/mod.rs	-	USE	key::AtKey	-	-	PASS	-
 lexscope/mod.rs	-	USE	key::DeclKey	-	-	PASS	-
 lexscope/mod.rs	-	USE	key::Keyed	-	-	PASS	-
@@ -481,6 +499,7 @@ lexscope/frames.rs	K	FN	NameStack::fr_new	RET	NameStack<V>	PASS	-
 # SURF_OUT_TYPES, the closed list J1 asked for: the distinct normalised OUT types
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameStack<V> and FrDepth
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameSet, FrEntered, NameMap<V>, BlockNames and IterName
+# §5.2 Q-LEXWALK (2026-11-29): + BodyDecls<'_> (BodyDecls::of)
 type
 &V
 &mut V
@@ -524,6 +543,7 @@ IterName
 NameMap<V>
 NameSet
 NameStack<V>
+BodyDecls<'_>
 == SURF_LEAVE
 # LEAVE: text out, counted, each with its closing unit (DELTA10 L1: L0 BOUNDARY, L1-L5 ; DELTA13 D2: L6) — empty
 # until the module exists ; a row matching no failing position fails STALE
@@ -564,6 +584,7 @@ L0	Outgoing::plain	RET	Self::Plain	permanent
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): hier_resolve `table` is `&Keyed<V>` (no text position) ; indexed_gen_singleton private (off the surface) — three rows deleted ; + key_spells_indexed_singleton `user_segs` (the count of the user's segments the scan starts after: index)
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): NameStack's entries' text and number IN positions: a name asked (`lookup`), a name filed into the frame (`carried`: the body hands it on unread), a count (`index`) (fr_unwind's `depth` is a frame type of SURF_VOCAB: no ENTER row)
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): the other frame entries' text and number IN positions: a name asked (`lookup`), a name or block filed into the frame (`carried`: the body hands it on unread) (fr_enter_block's `blocks` and fr_leave_block's `entered` are frame types of SURF_VOCAB: no ENTER row)
+# §5.2 Q-LEXWALK (2026-11-29): BodyDecls::of `body` (the body the record borrows and descends) and the five agrees_* views (a collector's output, compared by value with the record) — lookup: read and compared, never composed into a scope or display key
 item	param	role	holds
 Elaborator::names_with_pkg_var_aliases	names	lookup	TEXT String
 Elaborator::with_scope	seg	to-scope	TEXT str
@@ -655,6 +676,13 @@ NameStack::fr_bind	name	carried	TEXT String
 NameStack::fr_bind_all	binds	carried	TEXT String
 NameStack::fr_drop_last	n	index	NUMBER usize
 NameStack::fr_innermost	name	lookup	TEXT str
+BodyDecls::of	body	lookup	TEXT hdl_ast::Stmt::Block.label -> hdl_ast::Ident.name -> String
+BodyDecls::agrees_spanned	out	lookup	TEXT hdl_ast::NetVarDecl.class_type -> hdl_ast::Ident.name -> String
+BodyDecls::agrees_nested	out	lookup	TEXT String
+BodyDecls::agrees_auto	out	lookup	TEXT str
+BodyDecls::agrees_scopes	out	lookup	TEXT hdl_ast::NetVarDecl.class_type -> hdl_ast::Ident.name -> String, hdl_ast::Stmt::Block.label -> hdl_ast::Ident.name -> String
+BodyDecls::agrees_total	rows	lookup	TEXT String
+BodyDecls::agrees_total	carriers	lookup	NUMBER type ChainKey -> u32
 == SURF_ENUMS
 # crate-visible enums allowed (payload-free): the mark selector at LS3
 name
@@ -1201,7 +1229,8 @@ Elaborator::error_at
 # calls by style (SELF / RECV / FREE), (item, callee) rows, the blind list's names used and their calls
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): blind_calls 45 -> 46: NameStack::fr_is_idle's `self.0.is_empty()`
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): blind_calls 46 -> 47: NameSet::fr_is_idle's `self.0.is_empty()`
-self=20 recv=1 free=2 rows=21 blind_names=1 blind_calls=47
+# §5.2 Q-LEXWALK (2026-11-29): blind_calls 47 -> 48: BodyDecls::agrees_nested's `names.is_empty()`
+self=20 recv=1 free=2 rows=21 blind_names=1 blind_calls=48
 == SURF_CARD
 # CARD (DELTA11 R2): an OUT position holding Option / Vec / a slice / an array / two or more
 # `bool`, with MEANS (hand): caller | hit:<question> | list:<what> ; a missing row FAILS CARD,
@@ -1276,7 +1305,19 @@ Elaborator::with_itask_scope	f	FnOnce	&mut Self	once
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): the stores are not `Clone` ; the whole-store copy is `snapshot` (Keyed, KeyedSet: RET Self, PASS)
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): NameStack's bodies in lexscope/frames.rs
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): the other bodies of lexscope/frames.rs (NameSet's, NameMap's, BlockNames' and IterName's) ; names_with_pkg_var_aliases' body (the frame's names when None)
+# §5.2 Q-LEXWALK (2026-11-29): the eleven fns of lexscope/body.rs (new rows ; no existing fn's hash moved)
 file	fn	sha256
+lexscope/body.rs	BodyDecls::agrees_auto	23c60d1bdb21421955d95b96b20030a3053ae2d7aa77e0e76cb8419eedaa6a51
+lexscope/body.rs	BodyDecls::agrees_nested	1a8ba304321666e737fb36b21aa9fee70cc4ab781f3ab9712024c6a27b413481
+lexscope/body.rs	BodyDecls::agrees_scopes	3a906fac5c9b05de6a598e0de92edc5b969d1e7de7e938fa36ed31ce57735d1d
+lexscope/body.rs	BodyDecls::agrees_spanned	18b27ab2da5a0160d0902cd858e6c07890b6d7ff3b2102a1afdcd76f0b036507
+lexscope/body.rs	BodyDecls::agrees_total	17a006080b42023c875379a953e3b5f66752572a7ae445636f1b13bbe369dc10
+lexscope/body.rs	BodyDecls::carrier	59a65e81046f5c617ff510960cbeac914e99d83bf7d828f0a20eb85d08077ea2
+lexscope/body.rs	BodyDecls::carrier_at	07e81260280bac2828f45a680ad65dc15e79edf6839fcce40918366bcaad1637
+lexscope/body.rs	BodyDecls::chain	c3e15e4f59cd9c52c715b87f64774cb54727686208d6a79e41ba2cfb1855572b
+lexscope/body.rs	BodyDecls::chain_key	141354d0c3c73d76695625ca3a05b05fad4cb288a66d808a77a3a79d6b82bf42
+lexscope/body.rs	BodyDecls::descend	999d6b2d8b2c9ab88a9a97d2b074ad782955eb95e0cf696d18b8ec664c42dff5
+lexscope/body.rs	BodyDecls::of	8516882821d55b378744243be35e4471a78da353700bec5700cd260891730803
 lexscope/disp.rs	Elaborator::ctx_here	69e9d6c0bf32d6a9ce1037ddff1a4ca8c9de14874b6204b5e55e34f914f6cb9d
 lexscope/disp.rs	Elaborator::cur_context	5c5a9d16421bd37235f37aed01f89d7e4e82e43fa2f0dd65cde5a39e24f627f8
 lexscope/disp.rs	Elaborator::disp_chain_abs	78096cf7518eceb55d353eabf6655279895d966df1511044d5ffec028609cbf9

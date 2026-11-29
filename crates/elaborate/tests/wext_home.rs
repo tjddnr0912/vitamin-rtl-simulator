@@ -1797,7 +1797,7 @@ fn r1_r3_the_rule_of_entry() {
     st.dedup();
     assert_eq!(
         st,
-        vec!["PendingSva", "RoutineView", "SvaRegs"],
+        vec!["Carrier", "PendingSva", "RoutineView", "SvaRegs"],
         "L2: the structs with a statement field"
     );
 }
@@ -1853,8 +1853,8 @@ fn h15f_the_statement_fields() {
     let n = |c: &str| H15F.iter().filter(|r| r.4 == c).map(|r| r.3).sum::<usize>();
     assert_eq!(
         (n("OWNED"), n("REF")),
-        (17, 7),
-        "L3: 17 owned, 7 references"
+        (17, 9),
+        "L3: 17 owned, 9 references"
     );
 }
 
@@ -3197,6 +3197,8 @@ const H15F: &[(&str, &str, &str, usize, &str, &str)] = &[
     ("H15f:Elaborator.pkg_tasks:TaskDef", "lib.rs", "-", 1, "OWNED", "the routine / interface tables: parsed definitions inserted (generate.rs, rtn_decl.rs, package.rs: parsed clones)"),
     ("H15f:Elaborator.task_table:TaskDef", "lib.rs", "-", 1, "OWNED", "the routine / interface tables: parsed definitions inserted (generate.rs, rtn_decl.rs, package.rs: parsed clones)"),
     ("H15f:GenScope.items:GenItem", "gen_enum.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
+    ("H15f:Carrier.node:Stmt", "lexscope/body.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader): §5.2 Q-LEXWALK's record borrows the parsed body (debug certifies only)"),
+    ("H15f:Carrier.stmts:Stmt", "lexscope/body.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader): §5.2 Q-LEXWALK's record borrows the parsed body (debug certifies only)"),
     ("H15f:HierBodyWriteCallee.def:FunctionDef", "expr_size_hier.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
     ("H15f:LoopRunsOnce:Stmt", "da/mod.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
     ("H15f:ModuleFacts.body_write_funcs:FunctionDef", "expr_size_hier.rs", "-", 1, "OWNED", "a module's body-writing functions: parsed definitions"),

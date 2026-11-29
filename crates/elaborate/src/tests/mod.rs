@@ -12,6 +12,7 @@ mod core_t;
 mod functask_ft;
 mod gen_ge;
 mod inst_v3;
+mod lexwalk;
 mod lit_origin;
 mod proc_v2;
 

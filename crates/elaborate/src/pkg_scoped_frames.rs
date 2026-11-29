@@ -342,7 +342,10 @@ impl Elaborator<'_> {
 /// ([`crate::block_local::for_each_nested_stmt`]), so the two agree on which
 /// declarations exist; this one keeps the association with the scope, which the
 /// name-keyed definite-assignment question needs.
-fn decl_scopes<'a>(s: &'a ast::Stmt, out: &mut Vec<(&'a [ast::NetVarDecl], &'a [ast::Stmt])>) {
+pub(crate) fn decl_scopes<'a>(
+    s: &'a ast::Stmt,
+    out: &mut Vec<(&'a [ast::NetVarDecl], &'a [ast::Stmt])>,
+) {
     if let ast::Stmt::Block { decls, stmts, .. } | ast::Stmt::Fork { decls, stmts, .. } = s {
         out.push((decls.as_slice(), stmts.as_slice()));
     }

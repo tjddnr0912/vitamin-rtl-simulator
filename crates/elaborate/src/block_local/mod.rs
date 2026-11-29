@@ -11,6 +11,8 @@
 
 use super::*;
 
+mod certify;
+mod decl_count;
 mod gate;
 mod hoist;
 mod proofs;
