@@ -387,6 +387,7 @@ rows 101 {"COPY": 14, "FRAME": 3, "OWN": 36, "PLACE": 5, "R5": 1, "R5TAIL": 2, "
 file	fn	lets	bindings
 block_local/certify.rs	certify_body	2	empty,auto_rows
 block_local/certify.rs	certify_body	UNTYPED	rows=count_decls
+block_local/certify.rs	certify_scoped_set	1	need
 block_local/gate.rs	deny_static_init_reading_per_entry	2	hits,seen
 block_local/mod.rs	gather_decl_positions	1	pos
 block_local/mod.rs	gather_nested_block_locals	1	names
@@ -529,7 +530,7 @@ block_local_class.rs	compute_timed_blocks	let	path
 block_local_class.rs	compute_timed_blocks	field:Acc	sharers
 block_local_class.rs	compute_timed_blocks	field:Acc	scoped
 == H7_COUNTS
-lets 151 fns 84 untyped 28 readers 26
+lets 152 fns 85 untyped 28 readers 26
 == HM
 # HM: the mints of scope-qualified text, by (file, fn, mint kind, name) with a count — g3 mints.tsv's rule
 # (census_g3.rs + link.py): `call` a call of a mint fn (MINT_CALLS), `fmt` / `fmt-tempname` a `format!` /
@@ -2750,3 +2751,104 @@ P7	HEAD	READ
 P7	HWRAP	READ
 == FORM_MATRIX_COUNTS
 forms=35 engines=5 pairs=175 cells=158 na=17
+
+== SB_GATHER
+# §5.2 Q-SCOPEBIND B1-0 HT-GATHER g1: the rows COPIED from the grounding T6_compute_gather.tsv, its cut [T6.y] (`at` without its
+# line, `loops` without its ` @N`) ; kind name file in_fn access loops ; a multiset (a row may repeat).
+kind	name	file	in_fn	access	loops
+call	classify_scoped_block_locals	elaborate/src/block_local_class.rs	Elaborator<'_>::compute_scoped_block_locals	call	[
+call	classify_scoped_block_locals	elaborate/src/block_local_feed.rs	Elaborator<'_>::feed_scoped_block_locals	call	[
+call	compute_scoped_block_locals	elaborate/src/iface_inst.rs	Elaborator<'_>::elaborate_iface_instances	call	[for item in & mi . instances
+call	compute_scoped_block_locals	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	call	[
+call	compute_scoped_block_locals	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	call	[
+call	feed_scoped_block_locals	elaborate/src/pkg_scoped_frames.rs	Elaborator<'_>::frame_scoped_pkg_routines	method	[for (n , f) in & late
+call	feed_scoped_block_locals	elaborate/src/pkg_scoped_frames.rs	Elaborator<'_>::frame_scoped_pkg_routines	method	[
+call	gather	elaborate/src/block_local_class.rs	Elaborator<'_>::gather_scoped_block_locals	call	[closure-arg:for_each_proc
+call	gather	elaborate/src/block_local_class.rs	Elaborator<'_>::gather_scoped_block_locals	call	[closure-arg:for_each_subroutine_body
+call	gather	elaborate/src/block_local_class.rs	Elaborator<'_>::gather_scoped_block_locals	call	[for body in extra_bodies
+call	gather_scoped_block_locals	elaborate/src/block_local_class.rs	Elaborator<'_>::compute_scoped_block_locals	call	[
+call	gather_scoped_one	elaborate/src/block_local_class.rs	Elaborator<'_>::gather_scoped_block_locals	call	[closure-let:gather
+call	gather_scoped_one	elaborate/src/block_local_feed.rs	Elaborator<'_>::feed_scoped_block_locals	call	[
+name	ScopedGather	elaborate/src/block_local_class.rs	Elaborator<'_>::compute_scoped_block_locals	type	-
+name	ScopedGather	elaborate/src/block_local_class.rs	Elaborator<'_>::gather_scoped_block_locals	type	-
+name	ScopedGather	elaborate/src/block_local_class.rs	Elaborator<'_>::gather_scoped_block_locals	expr-path	-
+name	ScopedGather	elaborate/src/block_local_class.rs	Elaborator<'_>::gather_scoped_block_locals	type	-
+name	ScopedGather	elaborate/src/block_local_class.rs	Elaborator<'_>::gather_scoped_one	type	-
+name	ScopedGather	elaborate/src/block_local_class.rs	Elaborator<'_>::classify_scoped_block_locals	type	-
+name	ScopedGather	elaborate/src/lib.rs		struct-field	-
+name	per_name	elaborate/src/block_local_class.rs	Elaborator<'_>::gather_scoped_one	receiver-of .iter()	-
+name	per_name	elaborate/src/block_local_class.rs	Elaborator<'_>::gather_scoped_one	&mut	-
+name	per_name	elaborate/src/block_local_class.rs	Elaborator<'_>::gather_scoped_one	receiver-of .iter()	-
+name	per_name	elaborate/src/block_local_class.rs	Elaborator<'_>::classify_scoped_block_locals	alias-def per_name	-
+name	per_name	elaborate/src/block_local_class.rs	Elaborator<'_>::classify_scoped_block_locals	alias-use per_name	-
+name	scoped_gather	elaborate/src/block_local_feed.rs	Elaborator<'_>::feed_scoped_block_locals	alias-def g	-
+name	scoped_gather	elaborate/src/block_local_feed.rs	Elaborator<'_>::feed_scoped_block_locals	assign	-
+name	scoped_gather	elaborate/src/driver.rs	Elaborator<'s>::new	struct-init	-
+name	scoped_gather	elaborate/src/iface_inst.rs	Elaborator<'_>::elaborate_iface_instances	alias-def saved_scoped_gather	-
+name	scoped_gather	elaborate/src/iface_inst.rs	Elaborator<'_>::elaborate_iface_instances	assign	-
+name	scoped_gather	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	assign	-
+name	scoped_gather	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	alias-def saved_scoped_gather	-
+name	scoped_gather	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	assign	-
+name	scoped_gather	elaborate/src/lib.rs		struct-field	-
+
+== SB_GATHER_U0
+# the rows B1-0 u0 adds to g1 (its new certify fn in certify.rs ; the tokens handed to it at a compute site), written by the census.
+kind	name	file	in_fn	access	loops
+name	ScopedGather	elaborate/src/block_local/certify.rs	Elaborator<'_>::certify_scoped_set	type	-
+name	per_name	elaborate/src/block_local/certify.rs	Elaborator<'_>::certify_scoped_set	receiver-of .get()	-
+
+== SB_GATHER_TOKENS
+# HT-GATHER g2 (i): the identifier tokens of the name-row names, (name, file, token before, token after), written by the census.
+kind	name	file	prev	next	-
+token	ScopedGather	elaborate/src/block_local/certify.rs	&	,	-
+token	ScopedGather	elaborate/src/block_local_class.rs	&	,	-
+token	ScopedGather	elaborate/src/block_local_class.rs	,	,	-
+token	ScopedGather	elaborate/src/block_local_class.rs	=	:	-
+token	ScopedGather	elaborate/src/block_local_class.rs	>	G{	-
+token	ScopedGather	elaborate/src/block_local_class.rs	mut	,	-
+token	ScopedGather	elaborate/src/block_local_class.rs	mut	|	-
+token	ScopedGather	elaborate/src/block_local_feed.rs	struct	G{	-
+token	ScopedGather	elaborate/src/lib.rs	:	,	-
+token	ScopedGather	elaborate/src/lib.rs	:	;	-
+token	per_name	elaborate/src/block_local/certify.rs	.	.	-
+token	per_name	elaborate/src/block_local_class.rs	.	$	-
+token	per_name	elaborate/src/block_local_class.rs	.	.	-
+token	per_name	elaborate/src/block_local_class.rs	.	.	-
+token	per_name	elaborate/src/block_local_class.rs	.	;	-
+token	per_name	elaborate/src/block_local_class.rs	;	.	-
+token	per_name	elaborate/src/block_local_class.rs	G{	.	-
+token	per_name	elaborate/src/block_local_class.rs	in	G{	-
+token	per_name	elaborate/src/block_local_class.rs	let	=	-
+token	per_name	elaborate/src/block_local_class.rs	mut	:	-
+token	per_name	elaborate/src/block_local_feed.rs	G(	:	-
+token	scoped_gather	elaborate/src/block_local_feed.rs	.	$	-
+token	scoped_gather	elaborate/src/block_local_feed.rs	.	=	-
+token	scoped_gather	elaborate/src/driver.rs	,	:	-
+token	scoped_gather	elaborate/src/iface_inst.rs	&	$	-
+token	scoped_gather	elaborate/src/iface_inst.rs	,	$	-
+token	scoped_gather	elaborate/src/iface_inst.rs	,	$	-
+token	scoped_gather	elaborate/src/iface_inst.rs	.	,	-
+token	scoped_gather	elaborate/src/iface_inst.rs	.	=	-
+token	scoped_gather	elaborate/src/instance.rs	&	$	-
+token	scoped_gather	elaborate/src/instance.rs	,	$	-
+token	scoped_gather	elaborate/src/instance.rs	,	$	-
+token	scoped_gather	elaborate/src/instance.rs	.	,	-
+token	scoped_gather	elaborate/src/instance.rs	.	=	-
+token	scoped_gather	elaborate/src/instance.rs	.	=	-
+token	scoped_gather	elaborate/src/lib.rs	G[	:	-
+
+== SB_HANDED
+# HT-HAND c8: the calls of the certify.rs fns outside certify.rs, (callee, file, enclosing fn, handed tokens), each read.
+kind	callee	file	in_fn	handed	-
+call	certify_body	elaborate/src/block_local_feed.rs	Elaborator<'_>::feed_scoped_block_locals	body , "fed" , 0	-
+call	certify_body	elaborate/src/iface_inst.rs	Elaborator<'_>::elaborate_iface_instances	body , "extra" , ordinal	-
+call	certify_body	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	body , "extra" , ordinal	-
+call	certify_body_decls	elaborate/src/iface_inst.rs	Elaborator<'_>::elaborate_iface_instances	& decl	-
+call	certify_body_decls	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	module	-
+call	certify_scoped_set	elaborate/src/iface_inst.rs	Elaborator<'_>::elaborate_iface_instances	& decl , & refs , & scoped_blocks , & scoped_gather	-
+call	certify_scoped_set	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	module , & [] , & scoped_blocks , & scoped_gather	-
+call	certify_scoped_set	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	module , & refs , & map , & gather	-
+
+== SB_STATICS
+# HT-HAND c5': the static items and thread_local! calls of non-test src of elaborate and its path dependencies ; empty.
+kind	crate	file	item	-	-

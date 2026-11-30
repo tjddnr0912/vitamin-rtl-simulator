@@ -398,4 +398,13 @@ impl<'a> BodyDecls<'a> {
         their_c.sort();
         mine == theirs && my_c == their_c
     }
+
+    /// Whether a declaration row of the record declares `name` on a carrier whose span is
+    /// (`lo`, `hi`) — PA-R of `block_local/certify.rs` (§5.2 Q-SCOPEBIND).
+    pub(crate) fn declares_on(&self, name: &str, lo: u32, hi: u32) -> bool {
+        self.decls.iter().any(|d| {
+            let sp = self.carrier_at(&d.carrier).node.span();
+            sp.lo == lo && sp.hi == hi && d.decl.names.iter().any(|n| n.name.name == name)
+        })
+    }
 }

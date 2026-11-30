@@ -655,6 +655,7 @@ impl Elaborator<'_> {
             Self::compute_scoped_block_locals(module, &shadow_names, &[]);
         if cfg!(debug_assertions) && !self.had_error {
             Self::certify_body_decls(module);
+            Self::certify_scoped_set(module, &[], &scoped_blocks, &scoped_gather);
         }
         let saved_scoped_blocks = std::mem::replace(
             &mut self.scoped_block_locals,
@@ -945,6 +946,12 @@ impl Elaborator<'_> {
             let refs: Vec<&ast::Stmt> = extra.iter().collect();
             let shadow_names = self.names_with_pkg_var_aliases(None);
             let (map, gather) = Self::compute_scoped_block_locals(module, &shadow_names, &refs);
+            if cfg!(debug_assertions) && !self.had_error {
+                for (ordinal, body) in refs.iter().enumerate() {
+                    Self::certify_body(body, "extra", ordinal);
+                }
+                Self::certify_scoped_set(module, &refs, &map, &gather);
+            }
             self.scoped_block_locals = lexscope::BlockNames::fr_of(map);
             self.scoped_gather = gather;
             self.scoped_gather_fed = refs.iter().map(|b| Self::stmt_span_key(b)).collect();

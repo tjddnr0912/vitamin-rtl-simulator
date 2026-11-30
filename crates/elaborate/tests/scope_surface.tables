@@ -121,7 +121,7 @@ zn	d8f9c54aafb2a97e923fc75a6a47a199be52921f7246d60927f08b10862815cf
 == SURF_PRESENT
 present
 == SURF_COUNTS
-present=present files=10 rows=361 out_types=43 e_fns=75 text_flows=82
+present=present files=10 rows=365 out_types=43 e_fns=75 text_flows=82
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -146,6 +146,10 @@ lexscope/body.rs	K	FN	BodyDecls::agrees_spanned	RET	bool	PASS	-
 lexscope/body.rs	K	FN	BodyDecls::agrees_total	IN:carriers	&[ChainKey]	ENTER:lookup	-
 lexscope/body.rs	K	FN	BodyDecls::agrees_total	IN:rows	&[(String, u32, u32, ChainKey)]	ENTER:lookup	-
 lexscope/body.rs	K	FN	BodyDecls::agrees_total	RET	bool	PASS	-
+lexscope/body.rs	K	FN	BodyDecls::declares_on	IN:hi	u32	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::declares_on	IN:lo	u32	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::declares_on	IN:name	&str	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::declares_on	RET	bool	PASS	-
 lexscope/body.rs	K	FN	BodyDecls::of	IN:body	&ast::Stmt	ENTER:lookup	-
 lexscope/body.rs	K	FN	BodyDecls::of	RET	BodyDecls<'_>	PASS	-
 lexscope/disp.rs	E	FN	Elaborator::ctx_here	RET	ShownCtx	PASS	-
@@ -683,6 +687,9 @@ BodyDecls::agrees_auto	out	lookup	TEXT str
 BodyDecls::agrees_scopes	out	lookup	TEXT hdl_ast::NetVarDecl.class_type -> hdl_ast::Ident.name -> String, hdl_ast::Stmt::Block.label -> hdl_ast::Ident.name -> String
 BodyDecls::agrees_total	rows	lookup	TEXT String
 BodyDecls::agrees_total	carriers	lookup	NUMBER type ChainKey -> u32
+BodyDecls::declares_on	name	lookup	TEXT str
+BodyDecls::declares_on	lo	lookup	NUMBER u32
+BodyDecls::declares_on	hi	lookup	NUMBER u32
 == SURF_ENUMS
 # crate-visible enums allowed (payload-free): the mark selector at LS3
 name
@@ -1312,6 +1319,7 @@ lexscope/body.rs	BodyDecls::agrees_nested	1a8ba304321666e737fb36b21aa9fee70cc4ab
 lexscope/body.rs	BodyDecls::agrees_scopes	3a906fac5c9b05de6a598e0de92edc5b969d1e7de7e938fa36ed31ce57735d1d
 lexscope/body.rs	BodyDecls::agrees_spanned	18b27ab2da5a0160d0902cd858e6c07890b6d7ff3b2102a1afdcd76f0b036507
 lexscope/body.rs	BodyDecls::agrees_total	17a006080b42023c875379a953e3b5f66752572a7ae445636f1b13bbe369dc10
+lexscope/body.rs	BodyDecls::declares_on	e0856f6d8dd53feed7ac716f3517e8b1f0f3fd00e89197bfa9cb66d89064a697
 lexscope/body.rs	BodyDecls::carrier	59a65e81046f5c617ff510960cbeac914e99d83bf7d828f0a20eb85d08077ea2
 lexscope/body.rs	BodyDecls::carrier_at	07e81260280bac2828f45a680ad65dc15e79edf6839fcce40918366bcaad1637
 lexscope/body.rs	BodyDecls::chain	c3e15e4f59cd9c52c715b87f64774cb54727686208d6a79e41ba2cfb1855572b

@@ -432,6 +432,10 @@ impl Elaborator<'_> {
                     Self::compute_scoped_block_locals(&decl, &shadow_names, &refs);
                 if cfg!(debug_assertions) && !self.had_error {
                     Self::certify_body_decls(&decl);
+                    for (ordinal, body) in refs.iter().enumerate() {
+                        Self::certify_body(body, "extra", ordinal);
+                    }
+                    Self::certify_scoped_set(&decl, &refs, &scoped_blocks, &scoped_gather);
                 }
                 let saved_scoped_blocks = std::mem::replace(
                     &mut self.scoped_block_locals,

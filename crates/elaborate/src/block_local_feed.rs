@@ -67,6 +67,9 @@ impl Elaborator<'_> {
         if !self.scoped_gather_fed.insert(sp) {
             return;
         }
+        if cfg!(debug_assertions) && !self.had_error {
+            Self::certify_body(body, "fed", 0);
+        }
         let shadow_names = self.names_with_pkg_var_aliases(None);
         let mut g = std::mem::take(&mut self.scoped_gather);
         Self::gather_scoped_one(body, &Vec::new(), true, &shadow_names, &mut g);

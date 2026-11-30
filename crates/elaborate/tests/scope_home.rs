@@ -224,9 +224,13 @@ fn has_cfg_test(attrs: &[syn::Attribute]) -> bool {
 
 /// The crate's source files, `#[cfg(test)] mod x;` files left out ; every file must parse.
 fn load_src() -> Vec<Src> {
-    let dir = src_dir();
+    load_dir(&src_dir())
+}
+
+/// A crate's source files under `dir`, as `load_src`.
+fn load_dir(dir: &Path) -> Vec<Src> {
     let mut paths = Vec::new();
-    rs_files(&dir, &mut paths);
+    rs_files(dir, &mut paths);
     let mut parsed = Vec::new();
     for p in &paths {
         let text =
@@ -259,7 +263,7 @@ fn load_src() -> Vec<Src> {
         .filter(|(p, _, _)| !excluded.iter().any(|x| p.starts_with(x)))
         .map(|(p, text, file)| Src {
             rel: p
-                .strip_prefix(&dir)
+                .strip_prefix(dir)
                 .expect("under src")
                 .to_string_lossy()
                 .replace('\\', "/"),
@@ -12585,4 +12589,2159 @@ fn opq_nested_group_fixture() {
     );
     let twin = hits("rtn_show_zz");
     assert!(twin.is_empty(), "OPQ FIXTURE (negative twin): {twin:?}");
+}
+
+// =====================================================================================
+// §5.2 Q-SCOPEBIND B1-0: HT-GATHER (g1, g2) and HT-HAND (c1-c9, c5')
+// =====================================================================================
+
+/// §5.2 Q-SCOPEBIND B1-0's two home tests of the gathered bodies and of the certifies' hands.
+///
+/// HT-GATHER — what feeds the scoped set. g1: a syn census of non-test `src` for the calls of
+/// the callees its pinned section names (less the fns defined in `block_local/certify.rs`, whose
+/// calls are HT-HAND's) and for the uses of the names its name rows name, one row per use keyed
+/// (kind, name, file, enclosing fn, access or enclosing loop), compared as a MULTISET with the
+/// sections `SB_GATHER` (the rows copied from the grounding's T6 table, its cut) and
+/// `SB_GATHER_U0` (the rows the unit's own first commit writes: its new certify fn, and the tokens
+/// handed to it at a compute site). A use is one row per outermost node: an access nested inside a
+/// row of the same name (a `let` whose initializer reads the field, a struct field whose type is
+/// the type) is that row. g2, a token census of the same files (macro bodies included): (i) the
+/// identifier tokens of the name-row names keyed (name, file, token before, token after) ==
+/// `SB_GATHER_TOKENS` ; (ii) every token of a callee defined by a `fn` outside certify.rs is its
+/// definition, a call row of g1 or a `use` ; (iii) inside the fn holding the calls of a callee
+/// with no `fn` (a closure local), every token of it is its `let` or a call row of g1.
+///
+/// HT-HAND — a certify reads no Elaborator state. Over certify.rs: c1 no fn with a receiver ; c2
+/// no `self` token ; c3 no `Elaborator` token but an `impl` header's self type and no `Self`
+/// token but the head of a call path `Self::name(` ; c4 no fn with a type or const generic, an
+/// `impl` / `dyn` / fn-pointer type or an Fn bound (a lifetime is allowed) ; c5 no
+/// `thread_local` / `unsafe` token and no `static` token but a lifetime's. c5' the static items
+/// and `thread_local!` calls of non-test src of elaborate and of the crates its `[dependencies]`
+/// name by path == `SB_STATICS` (empty). c6 no `Elaborator` token in lexscope/body.rs and
+/// block_local/decl_count.rs. c7 over non-test src, for the fns defined in certify.rs: no `self`
+/// token and no closure in what a call hands one, no mention that is not a call or the
+/// definition. c8 the calls outside certify.rs, (callee, file, enclosing fn, handed tokens) ==
+/// `SB_HANDED`. c9 the enclosing fn of each of them is, exactly, a fn holding a compute call of
+/// `SB_GATHER` or the fn its feed rows call.
+///
+/// NOT SEEN (REVIEW-ONLY): ambient state through std or an external crate ; an Elaborator-holding
+/// alias, struct or closure built on purpose ; a local re-bound from `self` under a pinned name.
+mod sb_b10 {
+    use super::{dump, finish, load_src, src_dir, tables, Src};
+    use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::path::{Path, PathBuf};
+    use syn::visit::{self, Visit};
+    use syn::{Expr, Pat};
+
+    pub(super) const CERTIFY_RS: &str = "block_local/certify.rs";
+    /// The compute fn whose call sites hold the gathered bodies, and the fn feeding one more.
+    const COMPUTE: &str = "compute_scoped_block_locals";
+    const FEED: &str = "feed_scoped_block_locals";
+
+    // ---------------------------------------------------------------- token text
+    /// A token for display, as proc_macro2 prints a stream (a space between tokens but after a
+    /// joint punct).
+    #[derive(Clone)]
+    pub(super) enum Pt {
+        W(String),
+        P(char, bool),
+        G(char, Vec<Pt>),
+    }
+    use Pt::{G, P, W};
+
+    pub(super) fn show(v: &[Pt]) -> String {
+        let mut s = String::new();
+        let mut joint = false;
+        for (i, t) in v.iter().enumerate() {
+            if i != 0 && !joint {
+                s.push(' ');
+            }
+            joint = false;
+            match t {
+                W(w) => s.push_str(w),
+                P(c, j) => {
+                    s.push(*c);
+                    joint = *j;
+                }
+                G(d, inner) => {
+                    let (o, c) = match d {
+                        '(' => ("(", ")"),
+                        '[' => ("[", "]"),
+                        '{' => ("{ ", "}"),
+                        _ => ("", ""),
+                    };
+                    s.push_str(o);
+                    s.push_str(&show(inner));
+                    if *d == '{' && !inner.is_empty() {
+                        s.push(' ');
+                    }
+                    s.push_str(c);
+                }
+            }
+        }
+        s
+    }
+
+    fn short(s: String, n: usize) -> String {
+        let s = s.replace(['\n', '\t'], " ");
+        if s.chars().count() > n {
+            format!("{}…", s.chars().take(n).collect::<String>())
+        } else {
+            s
+        }
+    }
+
+    fn punct(o: &mut Vec<Pt>, s: &str) {
+        let n = s.chars().count();
+        for (i, c) in s.chars().enumerate() {
+            o.push(P(c, i + 1 < n));
+        }
+    }
+
+    fn comma_list<T>(
+        items: impl Iterator<Item = T>,
+        mut f: impl FnMut(T, &mut Vec<Pt>),
+    ) -> Vec<Pt> {
+        let mut o = Vec::new();
+        for (i, it) in items.enumerate() {
+            if i > 0 {
+                o.push(P(',', false));
+            }
+            f(it, &mut o);
+        }
+        o
+    }
+
+    fn ts_pt(ts: &TokenStream) -> Vec<Pt> {
+        ts.clone()
+            .into_iter()
+            .map(|tt| match tt {
+                TokenTree::Ident(i) => W(i.to_string()),
+                TokenTree::Punct(p) => P(p.as_char(), p.spacing() == Spacing::Joint),
+                TokenTree::Literal(l) => W(l.to_string()),
+                TokenTree::Group(g) => G(
+                    match g.delimiter() {
+                        Delimiter::Parenthesis => '(',
+                        Delimiter::Bracket => '[',
+                        Delimiter::Brace => '{',
+                        Delimiter::None => ' ',
+                    },
+                    ts_pt(&g.stream()),
+                ),
+            })
+            .collect()
+    }
+
+    fn path_pt(p: &syn::Path, o: &mut Vec<Pt>) {
+        if p.leading_colon.is_some() {
+            punct(o, "::");
+        }
+        for (i, s) in p.segments.iter().enumerate() {
+            if i > 0 {
+                punct(o, "::");
+            }
+            o.push(W(s.ident.to_string()));
+            if let syn::PathArguments::AngleBracketed(a) = &s.arguments {
+                if a.colon2_token.is_some() {
+                    punct(o, "::");
+                }
+                generic_args_pt(a, o);
+            }
+        }
+    }
+
+    fn generic_args_pt(a: &syn::AngleBracketedGenericArguments, o: &mut Vec<Pt>) {
+        o.push(P('<', false));
+        for (i, g) in a.args.iter().enumerate() {
+            if i > 0 {
+                o.push(P(',', false));
+            }
+            match g {
+                syn::GenericArgument::Lifetime(l) => {
+                    o.push(P('\'', true));
+                    o.push(W(l.ident.to_string()));
+                }
+                syn::GenericArgument::Type(t) => ty_pt(t, o),
+                _ => o.push(W("<arg>".into())),
+            }
+        }
+        o.push(P('>', false));
+    }
+
+    pub(super) fn ty_pt(t: &syn::Type, o: &mut Vec<Pt>) {
+        match t {
+            syn::Type::Path(p) => path_pt(&p.path, o),
+            syn::Type::Reference(r) => {
+                o.push(P('&', false));
+                if let Some(l) = &r.lifetime {
+                    o.push(P('\'', true));
+                    o.push(W(l.ident.to_string()));
+                }
+                if r.mutability.is_some() {
+                    o.push(W("mut".into()));
+                }
+                ty_pt(&r.elem, o);
+            }
+            syn::Type::Tuple(t) => o.push(G('(', comma_list(t.elems.iter(), ty_pt))),
+            syn::Type::Slice(s) => {
+                let mut i = Vec::new();
+                ty_pt(&s.elem, &mut i);
+                o.push(G('[', i));
+            }
+            syn::Type::Paren(p) => {
+                let mut i = Vec::new();
+                ty_pt(&p.elem, &mut i);
+                o.push(G('(', i));
+            }
+            _ => o.push(W("<type>".into())),
+        }
+    }
+
+    /// A type's token text with the spaces taken out (the grounding's `in_fn` form).
+    pub(super) fn ty_ns(t: &syn::Type) -> String {
+        let mut o = Vec::new();
+        ty_pt(t, &mut o);
+        show(&o).replace(' ', "")
+    }
+
+    fn bin_op(op: &syn::BinOp) -> &'static str {
+        use syn::BinOp as B;
+        match op {
+            B::Add(_) => "+",
+            B::Sub(_) => "-",
+            B::Mul(_) => "*",
+            B::Div(_) => "/",
+            B::Rem(_) => "%",
+            B::And(_) => "&&",
+            B::Or(_) => "||",
+            B::BitXor(_) => "^",
+            B::BitAnd(_) => "&",
+            B::BitOr(_) => "|",
+            B::Shl(_) => "<<",
+            B::Shr(_) => ">>",
+            B::Eq(_) => "==",
+            B::Lt(_) => "<",
+            B::Le(_) => "<=",
+            B::Ne(_) => "!=",
+            B::Ge(_) => ">=",
+            B::Gt(_) => ">",
+            B::AddAssign(_) => "+=",
+            B::SubAssign(_) => "-=",
+            B::MulAssign(_) => "*=",
+            B::DivAssign(_) => "/=",
+            B::RemAssign(_) => "%=",
+            B::BitXorAssign(_) => "^=",
+            B::BitAndAssign(_) => "&=",
+            B::BitOrAssign(_) => "|=",
+            B::ShlAssign(_) => "<<=",
+            B::ShrAssign(_) => ">>=",
+            _ => "<op>",
+        }
+    }
+
+    pub(super) fn expr_pt(e: &Expr, o: &mut Vec<Pt>) {
+        match e {
+            Expr::Path(p) => path_pt(&p.path, o),
+            Expr::Lit(l) => o.push(W(match &l.lit {
+                syn::Lit::Str(x) => x.token().to_string(),
+                syn::Lit::Int(x) => x.token().to_string(),
+                syn::Lit::Bool(x) => x.value.to_string(),
+                syn::Lit::Char(x) => x.token().to_string(),
+                syn::Lit::Float(x) => x.token().to_string(),
+                syn::Lit::ByteStr(x) => x.token().to_string(),
+                syn::Lit::Byte(x) => x.token().to_string(),
+                _ => "<lit>".into(),
+            })),
+            Expr::Reference(r) => {
+                o.push(P('&', false));
+                if r.mutability.is_some() {
+                    o.push(W("mut".into()));
+                }
+                expr_pt(&r.expr, o);
+            }
+            Expr::Field(f) => {
+                expr_pt(&f.base, o);
+                o.push(P('.', false));
+                match &f.member {
+                    syn::Member::Named(i) => o.push(W(i.to_string())),
+                    syn::Member::Unnamed(i) => o.push(W(i.index.to_string())),
+                }
+            }
+            Expr::MethodCall(m) => {
+                expr_pt(&m.receiver, o);
+                o.push(P('.', false));
+                o.push(W(m.method.to_string()));
+                if let Some(t) = &m.turbofish {
+                    punct(o, "::");
+                    generic_args_pt(t, o);
+                }
+                o.push(G('(', comma_list(m.args.iter(), expr_pt)));
+            }
+            Expr::Call(c) => {
+                expr_pt(&c.func, o);
+                o.push(G('(', comma_list(c.args.iter(), expr_pt)));
+            }
+            Expr::Paren(p) => {
+                let mut i = Vec::new();
+                expr_pt(&p.expr, &mut i);
+                o.push(G('(', i));
+            }
+            Expr::Tuple(t) => {
+                let mut i = comma_list(t.elems.iter(), expr_pt);
+                if t.elems.len() == 1 {
+                    i.push(P(',', false));
+                }
+                o.push(G('(', i));
+            }
+            Expr::Array(a) => o.push(G('[', comma_list(a.elems.iter(), expr_pt))),
+            Expr::Index(x) => {
+                expr_pt(&x.expr, o);
+                let mut i = Vec::new();
+                expr_pt(&x.index, &mut i);
+                o.push(G('[', i));
+            }
+            Expr::Unary(u) => {
+                o.push(P(
+                    match u.op {
+                        syn::UnOp::Deref(_) => '*',
+                        syn::UnOp::Not(_) => '!',
+                        _ => '-',
+                    },
+                    false,
+                ));
+                expr_pt(&u.expr, o);
+            }
+            Expr::Binary(b) => {
+                expr_pt(&b.left, o);
+                punct(o, bin_op(&b.op));
+                expr_pt(&b.right, o);
+            }
+            Expr::Range(r) => {
+                if let Some(s) = &r.start {
+                    expr_pt(s, o);
+                }
+                punct(
+                    o,
+                    match r.limits {
+                        syn::RangeLimits::HalfOpen(_) => "..",
+                        syn::RangeLimits::Closed(_) => "..=",
+                    },
+                );
+                if let Some(s) = &r.end {
+                    expr_pt(s, o);
+                }
+            }
+            Expr::Cast(c) => {
+                expr_pt(&c.expr, o);
+                o.push(W("as".into()));
+                ty_pt(&c.ty, o);
+            }
+            Expr::Try(t) => {
+                expr_pt(&t.expr, o);
+                o.push(P('?', false));
+            }
+            Expr::Macro(m) => {
+                path_pt(&m.mac.path, o);
+                o.push(P('!', false));
+                let d = match m.mac.delimiter {
+                    syn::MacroDelimiter::Paren(_) => '(',
+                    syn::MacroDelimiter::Bracket(_) => '[',
+                    syn::MacroDelimiter::Brace(_) => '{',
+                };
+                o.push(G(d, ts_pt(&m.mac.tokens)));
+            }
+            Expr::Closure(c) => {
+                if c.capture.is_some() {
+                    o.push(W("move".into()));
+                }
+                o.push(P('|', false));
+                let ps = comma_list(c.inputs.iter(), pat_pt);
+                o.extend(ps);
+                o.push(P('|', false));
+                expr_pt(&c.body, o);
+            }
+            _ => o.push(W("<expr>".into())),
+        }
+    }
+
+    pub(super) fn pat_pt(p: &Pat, o: &mut Vec<Pt>) {
+        match p {
+            Pat::Ident(i) => {
+                if i.by_ref.is_some() {
+                    o.push(W("ref".into()));
+                }
+                if i.mutability.is_some() {
+                    o.push(W("mut".into()));
+                }
+                o.push(W(i.ident.to_string()));
+            }
+            Pat::Wild(_) => o.push(W("_".into())),
+            Pat::Tuple(t) => o.push(G('(', comma_list(t.elems.iter(), pat_pt))),
+            Pat::Reference(r) => {
+                o.push(P('&', false));
+                if r.mutability.is_some() {
+                    o.push(W("mut".into()));
+                }
+                pat_pt(&r.pat, o);
+            }
+            Pat::TupleStruct(t) => {
+                path_pt(&t.path, o);
+                o.push(G('(', comma_list(t.elems.iter(), pat_pt)));
+            }
+            Pat::Path(x) => path_pt(&x.path, o),
+            Pat::Type(t) => {
+                pat_pt(&t.pat, o);
+                o.push(P(':', false));
+                ty_pt(&t.ty, o);
+            }
+            Pat::Rest(_) => punct(o, ".."),
+            _ => o.push(W("<pat>".into())),
+        }
+    }
+
+    /// The identifier and literal words of a token list, at every depth.
+    fn pt_words(v: &[Pt]) -> Vec<String> {
+        let mut out = Vec::new();
+        for t in v {
+            match t {
+                W(w) => out.push(w.clone()),
+                G(_, i) => out.extend(pt_words(i)),
+                P(..) => {}
+            }
+        }
+        out
+    }
+
+    fn ex(e: &Expr) -> String {
+        let mut o = Vec::new();
+        expr_pt(e, &mut o);
+        show(&o)
+    }
+
+    fn pt_of_pat(p: &Pat) -> String {
+        let mut o = Vec::new();
+        pat_pt(p, &mut o);
+        show(&o)
+    }
+
+    fn is_test_attr(attrs: &[syn::Attribute]) -> bool {
+        super::has_cfg_test(attrs) || attrs.iter().any(|a| a.path().is_ident("test"))
+    }
+
+    fn unref(e: &Expr) -> &Expr {
+        match e {
+            Expr::Reference(r) => unref(&r.expr),
+            Expr::Paren(p) => unref(&p.expr),
+            _ => e,
+        }
+    }
+
+    fn has_word(text: &str, w: &str) -> bool {
+        let b = text.as_bytes();
+        let wc = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+        let mut from = 0;
+        while let Some(i) = text[from..].find(w) {
+            let s = from + i;
+            let e = s + w.len();
+            if (s == 0 || !wc(b[s - 1])) && (e >= b.len() || !wc(b[e])) {
+                return true;
+            }
+            from = s + 1;
+        }
+        false
+    }
+
+    fn tokens_have(t: &TokenStream, id: &str) -> usize {
+        t.clone()
+            .into_iter()
+            .map(|tt| match tt {
+                TokenTree::Ident(i) if i == id => 1,
+                TokenTree::Group(g) => tokens_have(&g.stream(), id),
+                _ => 0,
+            })
+            .sum()
+    }
+
+    fn parse_list(m: &syn::Macro) -> Option<syn::punctuated::Punctuated<Expr, syn::Token![,]>> {
+        m.parse_body_with(syn::punctuated::Punctuated::<Expr, syn::Token![,]>::parse_terminated)
+            .ok()
+    }
+
+    // ---------------------------------------------------------------- the fn stack
+    #[derive(Default)]
+    struct Stack {
+        fns: Vec<String>,
+        imp: Vec<String>,
+        test: usize,
+    }
+    impl Stack {
+        fn at(&self) -> String {
+            self.fns.join("::")
+        }
+        fn item_fn(&mut self, f: &syn::ItemFn) -> bool {
+            let t = is_test_attr(&f.attrs);
+            self.test += usize::from(t);
+            self.fns.push(f.sig.ident.to_string());
+            t
+        }
+        fn impl_fn(&mut self, f: &syn::ImplItemFn) -> bool {
+            let t = is_test_attr(&f.attrs);
+            self.test += usize::from(t);
+            self.fns.push(format!(
+                "{}::{}",
+                self.imp.last().cloned().unwrap_or_default(),
+                f.sig.ident
+            ));
+            t
+        }
+        fn pop_fn(&mut self, t: bool) {
+            self.fns.pop();
+            self.test -= usize::from(t);
+        }
+    }
+
+    // ---------------------------------------------------------------- g1: calls
+    /// One g1 row: (kind, name, file, enclosing fn, access, loops) — the grounding's T6 key with
+    /// its line numbers cut.
+    pub(super) type Row = [String; 6];
+
+    struct CallV<'n> {
+        file: String,
+        names: &'n BTreeSet<String>,
+        st: Stack,
+        ctx: Vec<String>,
+        out: Vec<Row>,
+    }
+    impl CallV<'_> {
+        fn hit(&mut self, kind: &str, name: &str) {
+            if self.st.test > 0 || kind == "closure-def" || kind == "path-mention" {
+                return;
+            }
+            let loops: Vec<String> = self.ctx.iter().rev().cloned().collect();
+            self.out.push([
+                "call".into(),
+                name.into(),
+                self.file.clone(),
+                self.st.at(),
+                kind.into(),
+                format!("[{}", loops.join(" < ")),
+            ]);
+        }
+    }
+    impl<'a> Visit<'a> for CallV<'_> {
+        fn visit_item_mod(&mut self, m: &'a syn::ItemMod) {
+            let t = is_test_attr(&m.attrs);
+            self.st.test += usize::from(t);
+            visit::visit_item_mod(self, m);
+            self.st.test -= usize::from(t);
+        }
+        fn visit_item_impl(&mut self, i: &'a syn::ItemImpl) {
+            self.st.imp.push(ty_ns(&i.self_ty));
+            visit::visit_item_impl(self, i);
+            self.st.imp.pop();
+        }
+        fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+            let t = self.st.item_fn(f);
+            let saved = std::mem::take(&mut self.ctx);
+            visit::visit_item_fn(self, f);
+            self.ctx = saved;
+            self.st.pop_fn(t);
+        }
+        fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
+            let t = self.st.impl_fn(f);
+            let saved = std::mem::take(&mut self.ctx);
+            visit::visit_impl_item_fn(self, f);
+            self.ctx = saved;
+            self.st.pop_fn(t);
+        }
+        fn visit_expr_for_loop(&mut self, f: &'a syn::ExprForLoop) {
+            self.visit_expr(&f.expr);
+            self.ctx.push(format!(
+                "for {} in {}",
+                short(pt_of_pat(&f.pat), 30),
+                short(ex(&f.expr), 50)
+            ));
+            self.visit_block(&f.body);
+            self.ctx.pop();
+        }
+        fn visit_expr_while(&mut self, w: &'a syn::ExprWhile) {
+            self.ctx.push("while".into());
+            visit::visit_expr_while(self, w);
+            self.ctx.pop();
+        }
+        fn visit_expr_loop(&mut self, w: &'a syn::ExprLoop) {
+            self.ctx.push("loop".into());
+            visit::visit_expr_loop(self, w);
+            self.ctx.pop();
+        }
+        fn visit_local(&mut self, l: &'a syn::Local) {
+            if let (Pat::Ident(pi), Some(init)) = (&l.pat, &l.init) {
+                if let Expr::Closure(c) = unref(&init.expr) {
+                    let n = pi.ident.to_string();
+                    if self.names.contains(&n) {
+                        self.hit("closure-def", &n);
+                    }
+                    self.ctx.push(format!("closure-let:{n}"));
+                    self.visit_expr(&c.body);
+                    self.ctx.pop();
+                    return;
+                }
+            }
+            visit::visit_local(self, l);
+        }
+        fn visit_expr_call(&mut self, c: &'a syn::ExprCall) {
+            let callee = if let Expr::Path(p) = &*c.func {
+                p.path
+                    .segments
+                    .last()
+                    .map(|s| s.ident.to_string())
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            };
+            if self.names.contains(&callee) {
+                self.hit("call", &callee);
+            } else {
+                self.visit_expr(&c.func);
+            }
+            for a in &c.args {
+                if let Expr::Closure(cl) = unref(a) {
+                    self.ctx.push(format!("closure-arg:{callee}"));
+                    self.visit_expr(&cl.body);
+                    self.ctx.pop();
+                } else {
+                    self.visit_expr(a);
+                }
+            }
+        }
+        fn visit_expr_method_call(&mut self, m: &'a syn::ExprMethodCall) {
+            let n = m.method.to_string();
+            self.visit_expr(&m.receiver);
+            if self.names.contains(&n) {
+                self.hit("method", &n);
+            }
+            for a in &m.args {
+                if let Expr::Closure(cl) = unref(a) {
+                    self.ctx.push(format!(
+                        "closure-arg:.{n} on {}",
+                        short(ex(&m.receiver), 40)
+                    ));
+                    self.visit_expr(&cl.body);
+                    self.ctx.pop();
+                } else {
+                    self.visit_expr(a);
+                }
+            }
+        }
+        fn visit_expr_path(&mut self, p: &'a syn::ExprPath) {
+            if let Some(s) = p.path.segments.last() {
+                let n = s.ident.to_string();
+                if self.names.contains(&n) {
+                    self.hit("path-mention", &n);
+                }
+            }
+            visit::visit_expr_path(self, p);
+        }
+        fn visit_macro(&mut self, m: &'a syn::Macro) {
+            if let Some(list) = parse_list(m) {
+                for e in &list {
+                    self.visit_expr(e);
+                }
+            } else {
+                for n in self.names.clone() {
+                    if tokens_have(&m.tokens, &n) > 0 {
+                        self.hit("macro-unread", &n);
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- g1: names
+    /// The grounding's typeuse census for one (type, field) pair ; each use is a (node, access,
+    /// text) hit, the node the outermost syntax node of the row.
+    struct TypeV<'s> {
+        file: String,
+        ty: &'s str,
+        field: &'s str,
+        names: &'s [String],
+        st: Stack,
+        mutctx: usize,
+        aliases: Vec<String>,
+        /// names a row of an enclosing node already holds (a nested access is that row)
+        held: Vec<BTreeSet<String>>,
+        out: &'s mut Vec<(usize, String, Row)>,
+    }
+    impl TypeV<'_> {
+        /// The names the row's text holds, less those an enclosing row holds ; returns them.
+        fn row(
+            &mut self,
+            node: usize,
+            access: &str,
+            text: &str,
+            in_fn: Option<String>,
+        ) -> BTreeSet<String> {
+            let mut got = BTreeSet::new();
+            if self.st.test > 0 {
+                return got;
+            }
+            let held: BTreeSet<String> = self.held.iter().flatten().cloned().collect();
+            for n in self.names {
+                if has_word(text, n) && !held.contains(n) {
+                    got.insert(n.clone());
+                    self.out.push((
+                        node,
+                        n.clone(),
+                        [
+                            "name".into(),
+                            n.clone(),
+                            self.file.clone(),
+                            in_fn.clone().unwrap_or_else(|| self.st.at()),
+                            access.into(),
+                            "-".into(),
+                        ],
+                    ));
+                }
+            }
+            got
+        }
+        fn nested(&mut self, held: BTreeSet<String>, f: impl FnOnce(&mut Self)) {
+            self.held.push(held);
+            f(self);
+            self.held.pop();
+        }
+    }
+    fn addr<T>(t: &T) -> usize {
+        t as *const T as usize
+    }
+    impl<'a> Visit<'a> for TypeV<'_> {
+        fn visit_item_mod(&mut self, m: &'a syn::ItemMod) {
+            let t = is_test_attr(&m.attrs);
+            self.st.test += usize::from(t);
+            visit::visit_item_mod(self, m);
+            self.st.test -= usize::from(t);
+        }
+        fn visit_item_impl(&mut self, i: &'a syn::ItemImpl) {
+            self.st.imp.push(ty_ns(&i.self_ty));
+            visit::visit_item_impl(self, i);
+            self.st.imp.pop();
+        }
+        fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+            let t = self.st.item_fn(f);
+            let sa = std::mem::take(&mut self.aliases);
+            visit::visit_item_fn(self, f);
+            self.aliases = sa;
+            self.st.pop_fn(t);
+        }
+        fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
+            let t = self.st.impl_fn(f);
+            let sa = std::mem::take(&mut self.aliases);
+            visit::visit_impl_item_fn(self, f);
+            self.aliases = sa;
+            self.st.pop_fn(t);
+        }
+        fn visit_local(&mut self, l: &'a syn::Local) {
+            if let (Pat::Ident(pi), Some(init)) = (&l.pat, &l.init) {
+                let mut o = Vec::new();
+                expr_pt(&init.expr, &mut o);
+                if pt_words(&o).iter().any(|w| w == self.field) {
+                    let n = pi.ident.to_string();
+                    let txt = short(show(&o), 60);
+                    let held = self.row(addr(l), &format!("alias-def {n}"), &txt, None);
+                    self.aliases.push(n);
+                    self.nested(held, |s| visit::visit_local(s, l));
+                    return;
+                }
+            }
+            visit::visit_local(self, l);
+        }
+        fn visit_field(&mut self, f: &'a syn::Field) {
+            let mut o = Vec::new();
+            ty_pt(&f.ty, &mut o);
+            if pt_words(&o).iter().any(|i| i == self.ty) {
+                let txt = format!(
+                    "{}: {}",
+                    f.ident.as_ref().map(|i| i.to_string()).unwrap_or_default(),
+                    ty_ns(&f.ty)
+                );
+                let held = self.row(addr(f), "struct-field", &txt, Some(String::new()));
+                self.nested(held, |s| visit::visit_field(s, f));
+                return;
+            }
+            visit::visit_field(self, f);
+        }
+        fn visit_type_path(&mut self, p: &'a syn::TypePath) {
+            if p.path.segments.iter().any(|s| s.ident == self.ty) {
+                let mut o = Vec::new();
+                path_pt(&p.path, &mut o);
+                let txt = show(&o).replace(' ', "");
+                self.row(addr(p), "type", &txt, None);
+            }
+            visit::visit_type_path(self, p);
+        }
+        fn visit_expr_path(&mut self, p: &'a syn::ExprPath) {
+            if p.path.segments.len() == 1
+                && self.aliases.iter().any(|a| p.path.segments[0].ident == a)
+            {
+                let a = p.path.segments[0].ident.to_string();
+                self.row(addr(p), &format!("alias-use {a}"), &a, None);
+            }
+            if p.path.segments.iter().any(|s| s.ident == self.ty) {
+                let mut o = Vec::new();
+                path_pt(&p.path, &mut o);
+                let txt = show(&o).replace(' ', "");
+                self.row(addr(p) + 1, "expr-path", &txt, None);
+            }
+            visit::visit_expr_path(self, p);
+        }
+        fn visit_expr_assign(&mut self, a: &'a syn::ExprAssign) {
+            if let Expr::Field(f) = &*a.left {
+                if matches!(&f.member, syn::Member::Named(i) if *i == self.field) {
+                    let txt = short(ex(&a.left), 60);
+                    let held = self.row(addr(a), "assign", &txt, None);
+                    self.nested(held, |s| {
+                        s.visit_expr(&f.base);
+                        s.visit_expr(&a.right);
+                    });
+                    return;
+                }
+            }
+            visit::visit_expr_assign(self, a);
+        }
+        fn visit_expr_struct(&mut self, s: &'a syn::ExprStruct) {
+            let mut held = BTreeSet::new();
+            for fv in &s.fields {
+                if matches!(&fv.member, syn::Member::Named(i) if *i == self.field) {
+                    let mut o = Vec::new();
+                    path_pt(&s.path, &mut o);
+                    let txt = format!("{} {{ {}: .. }}", show(&o).replace(' ', ""), self.field);
+                    held.extend(self.row(addr(fv), "struct-init", &txt, None));
+                }
+            }
+            if s.path.segments.iter().any(|x| x.ident == self.ty) {
+                let mut o = Vec::new();
+                path_pt(&s.path, &mut o);
+                let txt = show(&o);
+                held.extend(self.row(addr(s), "struct-literal", &txt, None));
+            }
+            self.nested(held, |v| visit::visit_expr_struct(v, s));
+        }
+        fn visit_expr_reference(&mut self, r: &'a syn::ExprReference) {
+            let m = r.mutability.is_some();
+            self.mutctx += usize::from(m);
+            visit::visit_expr_reference(self, r);
+            self.mutctx -= usize::from(m);
+        }
+        fn visit_expr_method_call(&mut self, m: &'a syn::ExprMethodCall) {
+            if let Expr::Field(f) = &*m.receiver {
+                if matches!(&f.member, syn::Member::Named(i) if *i == self.field) {
+                    let txt = short(ex(&m.receiver), 60);
+                    let held =
+                        self.row(addr(f), &format!("receiver-of .{}()", m.method), &txt, None);
+                    self.nested(held, |s| {
+                        s.visit_expr(&f.base);
+                        for a in &m.args {
+                            s.visit_expr(a);
+                        }
+                    });
+                    return;
+                }
+            }
+            visit::visit_expr_method_call(self, m);
+        }
+        fn visit_expr_field(&mut self, f: &'a syn::ExprField) {
+            if matches!(&f.member, syn::Member::Named(i) if *i == self.field) {
+                let txt = short(ex(&Expr::Field(f.clone())), 60);
+                let acc = if self.mutctx > 0 { "&mut" } else { "read" };
+                let held = self.row(addr(f), acc, &txt, None);
+                self.nested(held, |s| visit::visit_expr_field(s, f));
+                return;
+            }
+            visit::visit_expr_field(self, f);
+        }
+        fn visit_macro(&mut self, m: &'a syn::Macro) {
+            if let Some(list) = parse_list(m) {
+                for e in &list {
+                    self.visit_expr(e);
+                }
+            }
+            // an unread macro's row text is its path: it holds no name, so it makes no row
+        }
+    }
+
+    // ---------------------------------------------------------------- the census
+    /// The section rows: `kind name file in_fn access loops`, tab-separated.
+    pub(super) fn section_rows(name: &str) -> Vec<Row> {
+        super::table(&tables::get(name))
+            .into_iter()
+            .map(|r| {
+                let mut a: [String; 6] = Default::default();
+                for (i, c) in r.into_iter().take(6).enumerate() {
+                    a[i] = c;
+                }
+                a
+            })
+            .collect()
+    }
+
+    /// The fns defined in certify.rs (non-test).
+    pub(super) fn certify_fns(srcs: &[Src]) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        for s in srcs.iter().filter(|s| s.rel == CERTIFY_RS) {
+            struct D<'o>(&'o mut BTreeSet<String>, usize);
+            impl<'a> Visit<'a> for D<'_> {
+                fn visit_item_mod(&mut self, m: &'a syn::ItemMod) {
+                    let t = is_test_attr(&m.attrs);
+                    self.1 += usize::from(t);
+                    visit::visit_item_mod(self, m);
+                    self.1 -= usize::from(t);
+                }
+                fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+                    if self.1 == 0 && !is_test_attr(&f.attrs) {
+                        self.0.insert(f.sig.ident.to_string());
+                    }
+                    visit::visit_item_fn(self, f);
+                }
+                fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
+                    if self.1 == 0 && !is_test_attr(&f.attrs) {
+                        self.0.insert(f.sig.ident.to_string());
+                    }
+                    visit::visit_impl_item_fn(self, f);
+                }
+            }
+            D(&mut out, 0).visit_file(&s.file);
+        }
+        out
+    }
+
+    /// Struct names defined in non-test src (which of the name-row names is a type).
+    fn struct_names(srcs: &[Src]) -> BTreeSet<String> {
+        struct D<'o>(&'o mut BTreeSet<String>);
+        impl<'a> Visit<'a> for D<'_> {
+            fn visit_item_struct(&mut self, s: &'a syn::ItemStruct) {
+                self.0.insert(s.ident.to_string());
+            }
+        }
+        let mut out = BTreeSet::new();
+        for s in srcs {
+            D(&mut out).visit_file(&s.file);
+        }
+        out
+    }
+
+    /// g1's census over `srcs` for the callees and names its sections name.
+    pub(super) fn g1_census(
+        srcs: &[Src],
+        callees: &BTreeSet<String>,
+        names: &[String],
+    ) -> Vec<Row> {
+        let mut rows = Vec::new();
+        let structs = struct_names(srcs);
+        let tys: Vec<&String> = names.iter().filter(|n| structs.contains(*n)).collect();
+        let fields: Vec<&String> = names.iter().filter(|n| !structs.contains(*n)).collect();
+        for s in srcs {
+            let file = format!("elaborate/src/{}", s.rel);
+            let mut v = CallV {
+                file: file.clone(),
+                names: callees,
+                st: Stack::default(),
+                ctx: Vec::new(),
+                out: Vec::new(),
+            };
+            v.visit_file(&s.file);
+            rows.extend(v.out);
+            // one (type, field) run per field name and per type, as the grounding's two runs ;
+            // a row the same node made in an earlier run is that row (first access kept)
+            let mut seen: BTreeSet<(usize, String)> = BTreeSet::new();
+            for ty in &tys {
+                for field in &fields {
+                    let mut out = Vec::new();
+                    let mut tv = TypeV {
+                        file: file.clone(),
+                        ty,
+                        field,
+                        names,
+                        st: Stack::default(),
+                        mutctx: 0,
+                        aliases: Vec::new(),
+                        held: Vec::new(),
+                        out: &mut out,
+                    };
+                    tv.visit_file(&s.file);
+                    for (node, n, r) in out {
+                        if seen.insert((node, n)) {
+                            rows.push(r);
+                        }
+                    }
+                }
+            }
+        }
+        rows.sort();
+        rows
+    }
+
+    fn multiset_msgs(test: &str, got: &[Row], want: &[Row], what: &str) -> Vec<String> {
+        let mut g: BTreeMap<&Row, i64> = BTreeMap::new();
+        for r in got {
+            *g.entry(r).or_default() += 1;
+        }
+        for r in want {
+            *g.entry(r).or_default() -= 1;
+        }
+        g.into_iter()
+            .filter(|(_, n)| *n != 0)
+            .map(|(r, n)| {
+                format!(
+                    "{test} {} x{}  {}  — {what}",
+                    if n > 0 { "NEW ROW" } else { "GONE ROW" },
+                    n.abs(),
+                    r.join(" · ")
+                )
+            })
+            .collect()
+    }
+
+    fn row_line(r: &Row) -> String {
+        r.join("\t")
+    }
+
+    pub(super) fn g1_sections() -> (Vec<Row>, Vec<Row>) {
+        (section_rows("SB_GATHER"), section_rows("SB_GATHER_U0"))
+    }
+
+    pub(super) fn g1_keys(
+        want: &[Row],
+        certify: &BTreeSet<String>,
+    ) -> (BTreeSet<String>, Vec<String>) {
+        let callees: BTreeSet<String> = want
+            .iter()
+            .filter(|r| r[0] == "call" && !certify.contains(&r[1]))
+            .map(|r| r[1].clone())
+            .collect();
+        let names: BTreeSet<String> = want
+            .iter()
+            .filter(|r| r[0] == "name")
+            .map(|r| r[1].clone())
+            .collect();
+        (callees, names.into_iter().collect())
+    }
+
+    #[test]
+    fn sb_g1_the_gathered_bodies_calls_and_names_are_pinned() {
+        let srcs = load_src();
+        let certify = certify_fns(&srcs);
+        let (base, delta) = g1_sections();
+        let want: Vec<Row> = base.iter().chain(&delta).cloned().collect();
+        let (callees, names) = g1_keys(&want, &certify);
+        let got = g1_census(&srcs, &callees, &names);
+        dump(
+            "SB_GATHER",
+            "kind\tname\tfile\tin_fn\taccess\tloops",
+            &got.iter().map(row_line).collect::<Vec<_>>(),
+        );
+        let mut msgs = Vec::new();
+        for r in &want {
+            if r[0] == "call" && certify.contains(&r[1]) {
+                msgs.push(format!(
+                    "SB_GATHER a call row of a certify.rs fn `{}`: its calls are HT-HAND's (c7-c9)",
+                    r[1]
+                ));
+            }
+        }
+        assert!(
+            !callees.is_empty() && !names.is_empty(),
+            "SB_GATHER: no callee or no name row (no population)"
+        );
+        msgs.extend(multiset_msgs(
+            "SB_GATHER",
+            &got,
+            &want,
+            "one more (or one less) call of a pinned callee, or use of a pinned name, in non-test src: \
+             a feed of the scoped set moved — name the unit, read the site, set the row in the same commit",
+        ));
+        finish("SB_GATHER", &msgs);
+    }
+
+    // ---------------------------------------------------------------- tokens
+    /// A file's token stream with every `#[cfg(test)]` / `#[test]` item left out.
+    pub(super) fn live_tokens(text: &str) -> Vec<TokenTree> {
+        let ts: TokenStream = text.parse().expect("the file lexes");
+        strip_tests(ts)
+    }
+
+    fn attr_is_test(g: &proc_macro2::Group) -> bool {
+        let toks: Vec<TokenTree> = g.stream().into_iter().collect();
+        match toks.first() {
+            Some(TokenTree::Ident(i)) if i == "test" && toks.len() == 1 => true,
+            Some(TokenTree::Ident(i)) if i == "cfg" => {
+                let s = g.stream().to_string();
+                s.contains("test") && !s.contains("not")
+            }
+            _ => false,
+        }
+    }
+
+    fn strip_tests(ts: TokenStream) -> Vec<TokenTree> {
+        let toks: Vec<TokenTree> = ts.into_iter().collect();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < toks.len() {
+            if let (TokenTree::Punct(p), Some(TokenTree::Group(g))) = (&toks[i], toks.get(i + 1)) {
+                if p.as_char() == '#' && g.delimiter() == Delimiter::Bracket && attr_is_test(g) {
+                    // skip the attributes that follow, then the item to its body or `;`
+                    let mut j = i + 2;
+                    while j < toks.len() {
+                        match &toks[j] {
+                            TokenTree::Group(b) if b.delimiter() == Delimiter::Brace => {
+                                j += 1;
+                                break;
+                            }
+                            TokenTree::Punct(q) if q.as_char() == ';' => {
+                                j += 1;
+                                break;
+                            }
+                            _ => j += 1,
+                        }
+                    }
+                    i = j;
+                    continue;
+                }
+            }
+            out.push(match &toks[i] {
+                TokenTree::Group(g) => {
+                    let inner: TokenStream = strip_tests(g.stream()).into_iter().collect();
+                    let mut ng = proc_macro2::Group::new(g.delimiter(), inner);
+                    ng.set_span(g.span());
+                    TokenTree::Group(ng)
+                }
+                t => t.clone(),
+            });
+            i += 1;
+        }
+        out
+    }
+
+    fn tok_repr(t: Option<&TokenTree>, edge: &str) -> String {
+        match t {
+            None => edge.into(),
+            Some(TokenTree::Ident(i)) => i.to_string(),
+            Some(TokenTree::Punct(p)) => p.as_char().to_string(),
+            Some(TokenTree::Literal(_)) => "L".into(),
+            Some(TokenTree::Group(g)) => format!(
+                "G{}",
+                match g.delimiter() {
+                    Delimiter::Parenthesis => '(',
+                    Delimiter::Bracket => '[',
+                    Delimiter::Brace => '{',
+                    Delimiter::None => ' ',
+                }
+            ),
+        }
+    }
+
+    /// Every identifier token of `names`, as (name, prev, next), at every depth.
+    pub(super) fn ident_tokens(
+        toks: &[TokenTree],
+        names: &BTreeSet<String>,
+        out: &mut Vec<(String, String, String)>,
+    ) {
+        for (k, t) in toks.iter().enumerate() {
+            match t {
+                TokenTree::Ident(i) if names.contains(&i.to_string()) => out.push((
+                    i.to_string(),
+                    tok_repr(k.checked_sub(1).and_then(|p| toks.get(p)), "^"),
+                    tok_repr(toks.get(k + 1), "$"),
+                )),
+                TokenTree::Group(g) => {
+                    let inner: Vec<TokenTree> = g.stream().into_iter().collect();
+                    ident_tokens(&inner, names, out);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// g2 (i)'s rows over `srcs`: (name, file, prev, next).
+    pub(super) fn g2_name_tokens(srcs: &[Src], names: &BTreeSet<String>) -> Vec<Row> {
+        let mut rows = Vec::new();
+        for s in srcs {
+            let mut out = Vec::new();
+            ident_tokens(&live_tokens(&s.text), names, &mut out);
+            for (n, p, q) in out {
+                rows.push([
+                    "token".into(),
+                    n,
+                    format!("elaborate/src/{}", s.rel),
+                    p,
+                    q,
+                    "-".into(),
+                ]);
+            }
+        }
+        rows.sort();
+        rows
+    }
+
+    /// The `use` trees' identifiers of a file.
+    fn use_idents(toks: &[TokenTree], out: &mut BTreeMap<String, usize>) {
+        let mut i = 0;
+        while i < toks.len() {
+            if matches!(&toks[i], TokenTree::Ident(u) if u == "use") {
+                let mut j = i + 1;
+                while j < toks.len()
+                    && !matches!(&toks[j], TokenTree::Punct(p) if p.as_char() == ';')
+                {
+                    count_idents(&toks[j], out);
+                    j += 1;
+                }
+                i = j;
+            } else {
+                if let TokenTree::Group(g) = &toks[i] {
+                    let inner: Vec<TokenTree> = g.stream().into_iter().collect();
+                    use_idents(&inner, out);
+                }
+                i += 1;
+            }
+        }
+    }
+    fn count_idents(t: &TokenTree, out: &mut BTreeMap<String, usize>) {
+        match t {
+            TokenTree::Ident(i) => *out.entry(i.to_string()).or_default() += 1,
+            TokenTree::Group(g) => {
+                for x in g.stream() {
+                    count_idents(&x, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// `fn <name>` definitions (token `fn` then the name), counted per name.
+    fn fn_defs(toks: &[TokenTree], out: &mut BTreeMap<String, usize>) {
+        for (k, t) in toks.iter().enumerate() {
+            if let (TokenTree::Ident(f), Some(TokenTree::Ident(n))) = (t, toks.get(k + 1)) {
+                if f == "fn" {
+                    *out.entry(n.to_string()).or_default() += 1;
+                }
+            }
+            if let TokenTree::Group(g) = t {
+                let inner: Vec<TokenTree> = g.stream().into_iter().collect();
+                fn_defs(&inner, out);
+            }
+        }
+    }
+
+    /// The body group of `fn <name>` (the first brace group after it at its level), if one.
+    fn fn_body(toks: &[TokenTree], name: &str, out: &mut Vec<Vec<TokenTree>>) {
+        for (k, t) in toks.iter().enumerate() {
+            if let (TokenTree::Ident(f), Some(TokenTree::Ident(n))) = (t, toks.get(k + 1)) {
+                if f == "fn" && n == name {
+                    if let Some(TokenTree::Group(b)) = toks[k + 2..].iter().find(
+                        |x| matches!(x, TokenTree::Group(g) if g.delimiter() == Delimiter::Brace),
+                    ) {
+                        out.push(b.stream().into_iter().collect());
+                    }
+                }
+            }
+            if let TokenTree::Group(g) = t {
+                let inner: Vec<TokenTree> = g.stream().into_iter().collect();
+                fn_body(&inner, name, out);
+            }
+        }
+    }
+
+    /// `let [mut] <name>` bindings of `name` in a token list.
+    fn let_bindings(toks: &[TokenTree], name: &str) -> usize {
+        let mut n = 0;
+        for (k, t) in toks.iter().enumerate() {
+            if let TokenTree::Ident(i) = t {
+                if i == name {
+                    let p1 = k.checked_sub(1).and_then(|p| toks.get(p));
+                    let p2 = k.checked_sub(2).and_then(|p| toks.get(p));
+                    let is_let = |x: Option<&TokenTree>| matches!(x, Some(TokenTree::Ident(l)) if l == "let");
+                    let is_mut = |x: Option<&TokenTree>| matches!(x, Some(TokenTree::Ident(l)) if l == "mut");
+                    if is_let(p1) || (is_mut(p1) && is_let(p2)) {
+                        n += 1;
+                    }
+                }
+            }
+            if let TokenTree::Group(g) = t {
+                let inner: Vec<TokenTree> = g.stream().into_iter().collect();
+                n += let_bindings(&inner, name);
+            }
+        }
+        n
+    }
+
+    pub(super) struct G2 {
+        pub(super) unclassed_ii: Vec<String>,
+        pub(super) unclassed_iii: Vec<String>,
+        pub(super) lines: Vec<String>,
+    }
+
+    /// g2 (ii) and (iii) over `srcs`, given g1's call rows.
+    pub(super) fn g2_mentions(srcs: &[Src], callees: &BTreeSet<String>, calls: &[Row]) -> G2 {
+        let mut toks_of: BTreeMap<String, Vec<TokenTree>> = BTreeMap::new();
+        for s in srcs {
+            toks_of.insert(format!("elaborate/src/{}", s.rel), live_tokens(&s.text));
+        }
+        let mut defs: BTreeMap<String, usize> = BTreeMap::new();
+        let mut defs_out: BTreeMap<String, usize> = BTreeMap::new();
+        let mut uses: BTreeMap<String, usize> = BTreeMap::new();
+        let mut all: BTreeMap<String, usize> = BTreeMap::new();
+        for (f, t) in &toks_of {
+            let mut d = BTreeMap::new();
+            fn_defs(t, &mut d);
+            for (k, v) in d {
+                *defs.entry(k.clone()).or_default() += v;
+                if f != &format!("elaborate/src/{CERTIFY_RS}") {
+                    *defs_out.entry(k).or_default() += v;
+                }
+            }
+            use_idents(t, &mut uses);
+            for x in t {
+                count_idents(x, &mut all);
+            }
+        }
+        let mut g = G2 {
+            unclassed_ii: Vec::new(),
+            unclassed_iii: Vec::new(),
+            lines: Vec::new(),
+        };
+        for c in callees {
+            let n_calls = calls
+                .iter()
+                .filter(|r| r[0] == "call" && &r[1] == c)
+                .count();
+            if defs_out.get(c).copied().unwrap_or(0) > 0 {
+                let tok = all.get(c).copied().unwrap_or(0);
+                let d = defs.get(c).copied().unwrap_or(0);
+                let u = uses.get(c).copied().unwrap_or(0);
+                let unc = tok as i64 - (d + n_calls + u) as i64;
+                g.lines.push(format!(
+                    "SB_G2II {c} tokens={tok} def={d} call={n_calls} use={u} unclassed={unc}"
+                ));
+                if unc != 0 {
+                    g.unclassed_ii.push(format!("{c}: {unc}"));
+                }
+            } else if defs.get(c).copied().unwrap_or(0) == 0 {
+                // a closure local: inside each fn holding its call rows
+                let holders: BTreeSet<(String, String)> = calls
+                    .iter()
+                    .filter(|r| r[0] == "call" && &r[1] == c)
+                    .map(|r| (r[2].clone(), r[3].clone()))
+                    .collect();
+                for (file, in_fn) in holders {
+                    let simple = in_fn.rsplit("::").next().unwrap_or("").to_string();
+                    let mut bodies = Vec::new();
+                    if let Some(t) = toks_of.get(&file) {
+                        fn_body(t, &simple, &mut bodies);
+                    }
+                    let n_in = calls
+                        .iter()
+                        .filter(|r| r[0] == "call" && &r[1] == c && r[2] == file && r[3] == in_fn)
+                        .count();
+                    let mut tok = 0;
+                    let mut lets = 0;
+                    for b in &bodies {
+                        let mut m = BTreeMap::new();
+                        for x in b {
+                            count_idents(x, &mut m);
+                        }
+                        tok += m.get(c).copied().unwrap_or(0);
+                        lets += let_bindings(b, c);
+                    }
+                    let unc = tok as i64 - (lets + n_in) as i64;
+                    g.lines.push(format!(
+                        "SB_G2III {c} in {file} {in_fn} bodies={} tokens={tok} let={lets} call={n_in} unclassed={unc}",
+                        bodies.len()
+                    ));
+                    if unc != 0 || bodies.len() != 1 {
+                        g.unclassed_iii
+                            .push(format!("{c} in {in_fn}: {unc} (bodies {})", bodies.len()));
+                    }
+                }
+            }
+        }
+        g
+    }
+
+    #[test]
+    fn sb_g2_the_gathered_names_and_callees_are_mentioned_only_as_pinned() {
+        let srcs = load_src();
+        let certify = certify_fns(&srcs);
+        let (base, delta) = g1_sections();
+        let want: Vec<Row> = base.iter().chain(&delta).cloned().collect();
+        let (callees, names) = g1_keys(&want, &certify);
+        let names: BTreeSet<String> = names.into_iter().collect();
+        // (i)
+        let got = g2_name_tokens(&srcs, &names);
+        dump(
+            "SB_GATHER_TOKENS",
+            "kind\tname\tfile\tprev\tnext\t-",
+            &got.iter().map(row_line).collect::<Vec<_>>(),
+        );
+        let pinned = section_rows("SB_GATHER_TOKENS");
+        let mut msgs = multiset_msgs(
+            "SB_GATHER_TOKENS",
+            &got,
+            &pinned,
+            "one more (or one less) token of a gathered name: a feed may reach the map by a way g1 \
+             does not row — read it, set the row in the same commit",
+        );
+        // (ii) (iii)
+        let calls = g1_census(&srcs, &callees, &[]);
+        let g = g2_mentions(&srcs, &callees, &calls);
+        dump("SB_G2", "line", &g.lines);
+        for u in &g.unclassed_ii {
+            msgs.push(format!(
+                "SB_G2 (ii) UNCLASSED {u} — a fn-defined callee used as a value or inside an unread macro"
+            ));
+        }
+        for u in &g.unclassed_iii {
+            msgs.push(format!(
+                "SB_G2 (iii) UNCLASSED {u} — the closure handed on, aliased or named in a macro inside its fn"
+            ));
+        }
+        assert!(
+            !pinned.is_empty(),
+            "SB_GATHER_TOKENS is empty (no population)"
+        );
+        finish("SB_G2", &msgs);
+    }
+
+    // ---------------------------------------------------------------- HT-HAND
+    #[derive(Default)]
+    pub(super) struct Hand {
+        pub(super) c1: Vec<String>,
+        pub(super) c2: usize,
+        pub(super) c3: Vec<String>,
+        pub(super) c4: Vec<String>,
+        pub(super) c5: Vec<String>,
+        pub(super) c6: Vec<String>,
+        pub(super) c7: Vec<String>,
+        pub(super) calls_inside: usize,
+        pub(super) c8: Vec<Row>,
+        pub(super) lines: Vec<String>,
+    }
+
+    fn flat(toks: &[TokenTree], out: &mut Vec<TokenTree>) {
+        for t in toks {
+            match t {
+                TokenTree::Group(g) => {
+                    out.push(t.clone());
+                    let inner: Vec<TokenTree> = g.stream().into_iter().collect();
+                    flat(&inner, out);
+                }
+                _ => out.push(t.clone()),
+            }
+        }
+    }
+
+    /// `Self` tokens that are not the head of `Self::name(`, at every depth.
+    fn self_not_call_head(toks: &[TokenTree]) -> usize {
+        let mut n = 0;
+        for (k, t) in toks.iter().enumerate() {
+            match t {
+                TokenTree::Ident(i) if i == "Self" => {
+                    let head = matches!(toks.get(k + 1), Some(TokenTree::Punct(p)) if p.as_char() == ':' && p.spacing() == Spacing::Joint)
+                        && matches!(toks.get(k + 2), Some(TokenTree::Punct(p)) if p.as_char() == ':')
+                        && matches!(toks.get(k + 3), Some(TokenTree::Ident(_)))
+                        && matches!(toks.get(k + 4), Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Parenthesis);
+                    if !head {
+                        n += 1;
+                    }
+                }
+                TokenTree::Group(g) => {
+                    let inner: Vec<TokenTree> = g.stream().into_iter().collect();
+                    n += self_not_call_head(&inner);
+                }
+                _ => {}
+            }
+        }
+        n
+    }
+
+    fn sig_door(sig: &syn::Signature) -> Option<String> {
+        for g in &sig.generics.params {
+            match g {
+                syn::GenericParam::Lifetime(_) => {}
+                syn::GenericParam::Type(t) => return Some(format!("type parameter {}", t.ident)),
+                syn::GenericParam::Const(c) => return Some(format!("const parameter {}", c.ident)),
+            }
+        }
+        if sig.generics.where_clause.is_some() {
+            return Some("a where clause".into());
+        }
+        struct T(Option<String>);
+        impl<'a> Visit<'a> for T {
+            fn visit_type_impl_trait(&mut self, _: &'a syn::TypeImplTrait) {
+                self.0 = Some("an `impl` type".into());
+            }
+            fn visit_type_trait_object(&mut self, _: &'a syn::TypeTraitObject) {
+                self.0 = Some("a `dyn` type".into());
+            }
+            fn visit_type_bare_fn(&mut self, _: &'a syn::TypeBareFn) {
+                self.0 = Some("a fn pointer".into());
+            }
+            fn visit_path_segment(&mut self, s: &'a syn::PathSegment) {
+                if s.ident == "Fn" || s.ident == "FnMut" || s.ident == "FnOnce" {
+                    self.0 = Some(format!("an {} bound", s.ident));
+                }
+                visit::visit_path_segment(self, s);
+            }
+        }
+        let mut t = T(None);
+        for i in &sig.inputs {
+            t.visit_fn_arg(i);
+        }
+        t.visit_return_type(&sig.output);
+        t.0
+    }
+
+    /// The calls (and other mentions) of the certify fns, with their enclosing fn and what they
+    /// are handed.
+    struct CertV<'n> {
+        file: String,
+        names: &'n BTreeSet<String>,
+        st: Stack,
+        calls: Vec<(String, String, String, usize, usize)>,
+        defs: usize,
+    }
+    fn count_self_and_closures(args: &[&Expr]) -> (usize, usize) {
+        struct C(usize, usize);
+        impl<'a> Visit<'a> for C {
+            fn visit_expr_closure(&mut self, c: &'a syn::ExprClosure) {
+                self.1 += 1;
+                visit::visit_expr_closure(self, c);
+            }
+            fn visit_path(&mut self, p: &'a syn::Path) {
+                for s in &p.segments {
+                    if s.ident == "self" {
+                        self.0 += 1;
+                    }
+                }
+                visit::visit_path(self, p);
+            }
+            fn visit_macro(&mut self, m: &'a syn::Macro) {
+                self.0 += tokens_have(&m.tokens, "self");
+            }
+        }
+        let mut c = C(0, 0);
+        for a in args {
+            c.visit_expr(a);
+        }
+        (c.0, c.1)
+    }
+    impl CertV<'_> {
+        fn call(&mut self, callee: &str, args: &[&Expr]) {
+            if self.st.test > 0 {
+                return;
+            }
+            let text = show(&comma_list(args.iter(), |a, o| expr_pt(a, o)));
+            let (s, c) = count_self_and_closures(args);
+            self.calls.push((callee.into(), self.st.at(), text, s, c));
+        }
+    }
+    impl<'a> Visit<'a> for CertV<'_> {
+        fn visit_item_mod(&mut self, m: &'a syn::ItemMod) {
+            let t = is_test_attr(&m.attrs);
+            self.st.test += usize::from(t);
+            visit::visit_item_mod(self, m);
+            self.st.test -= usize::from(t);
+        }
+        fn visit_item_impl(&mut self, i: &'a syn::ItemImpl) {
+            self.st.imp.push(ty_ns(&i.self_ty));
+            visit::visit_item_impl(self, i);
+            self.st.imp.pop();
+        }
+        fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+            let t = self.st.item_fn(f);
+            if self.st.test == 0 && self.names.contains(&f.sig.ident.to_string()) {
+                self.defs += 1;
+            }
+            visit::visit_item_fn(self, f);
+            self.st.pop_fn(t);
+        }
+        fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
+            let t = self.st.impl_fn(f);
+            if self.st.test == 0 && self.names.contains(&f.sig.ident.to_string()) {
+                self.defs += 1;
+            }
+            visit::visit_impl_item_fn(self, f);
+            self.st.pop_fn(t);
+        }
+        fn visit_expr_call(&mut self, c: &'a syn::ExprCall) {
+            if let Expr::Path(p) = &*c.func {
+                if let Some(s) = p.path.segments.last() {
+                    if self.names.contains(&s.ident.to_string()) {
+                        let args: Vec<&Expr> = c.args.iter().collect();
+                        self.call(&s.ident.to_string(), &args);
+                        for a in &c.args {
+                            self.visit_expr(a);
+                        }
+                        return;
+                    }
+                }
+            }
+            visit::visit_expr_call(self, c);
+        }
+        fn visit_expr_method_call(&mut self, m: &'a syn::ExprMethodCall) {
+            if self.names.contains(&m.method.to_string()) {
+                let mut args: Vec<&Expr> = vec![&m.receiver];
+                args.extend(m.args.iter());
+                self.call(&m.method.to_string(), &args);
+            }
+            visit::visit_expr_method_call(self, m);
+        }
+        fn visit_macro(&mut self, m: &'a syn::Macro) {
+            if let Some(list) = parse_list(m) {
+                for e in &list {
+                    self.visit_expr(e);
+                }
+            }
+        }
+    }
+
+    /// The `[dependencies]` of elaborate's Cargo.toml that are workspace crates (`path = "../x"`).
+    pub(super) fn dep_crates() -> Vec<String> {
+        let toml =
+            std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"))
+                .expect("Cargo.toml");
+        let mut out = Vec::new();
+        let mut in_deps = false;
+        for l in toml.lines() {
+            let t = l.trim();
+            if t.starts_with('[') {
+                in_deps = t == "[dependencies]";
+                continue;
+            }
+            if in_deps {
+                if let Some(i) = t.find("path = \"../") {
+                    let rest = &t[i + "path = \"../".len()..];
+                    if let Some(e) = rest.find('"') {
+                        out.push(rest[..e].to_string());
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The `.rs` files of a crate's `src`, `#[cfg(test)] mod x;` files left out.
+    pub(super) fn crate_srcs(dir: &Path) -> Vec<Src> {
+        super::load_dir(dir)
+    }
+
+    /// c5' over (crate, files): static items (module level, in a fn, a nested block, an extern
+    /// block) and `thread_local!` calls of non-test code.
+    pub(super) fn statics(crates: &[(String, Vec<Src>)]) -> Vec<Row> {
+        struct S<'o> {
+            krate: String,
+            file: String,
+            test: usize,
+            out: &'o mut Vec<Row>,
+        }
+        impl S<'_> {
+            fn row(&mut self, n: String) {
+                if self.test == 0 {
+                    self.out.push([
+                        "static".into(),
+                        self.krate.clone(),
+                        self.file.clone(),
+                        n,
+                        "-".into(),
+                        "-".into(),
+                    ]);
+                }
+            }
+        }
+        impl<'a> Visit<'a> for S<'_> {
+            fn visit_item_mod(&mut self, m: &'a syn::ItemMod) {
+                let t = is_test_attr(&m.attrs);
+                self.test += usize::from(t);
+                visit::visit_item_mod(self, m);
+                self.test -= usize::from(t);
+            }
+            fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+                let t = is_test_attr(&f.attrs);
+                self.test += usize::from(t);
+                visit::visit_item_fn(self, f);
+                self.test -= usize::from(t);
+            }
+            fn visit_item_static(&mut self, s: &'a syn::ItemStatic) {
+                self.row(s.ident.to_string());
+                visit::visit_item_static(self, s);
+            }
+            fn visit_foreign_item_static(&mut self, s: &'a syn::ForeignItemStatic) {
+                self.row(format!("extern {}", s.ident));
+                visit::visit_foreign_item_static(self, s);
+            }
+            fn visit_macro(&mut self, m: &'a syn::Macro) {
+                if m.path
+                    .segments
+                    .last()
+                    .is_some_and(|s| s.ident == "thread_local")
+                {
+                    self.row("thread_local!".into());
+                }
+                if let Some(list) = parse_list(m) {
+                    for e in &list {
+                        self.visit_expr(e);
+                    }
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for (k, srcs) in crates {
+            for s in srcs {
+                S {
+                    krate: k.clone(),
+                    file: s.rel.clone(),
+                    test: 0,
+                    out: &mut out,
+                }
+                .visit_file(&s.file);
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// HT-HAND's census of the certifies over `srcs` (elaborate's src).
+    pub(super) fn hand_census(srcs: &[Src]) -> Hand {
+        let mut h = Hand::default();
+        let certify = certify_fns(srcs);
+        for s in srcs {
+            let toks = live_tokens(&s.text);
+            let mut fl = Vec::new();
+            flat(&toks, &mut fl);
+            let count = |id: &str| {
+                fl.iter()
+                    .filter(|t| matches!(t, TokenTree::Ident(i) if i == id))
+                    .count()
+            };
+            if s.rel == CERTIFY_RS {
+                // c1 c4
+                struct F<'o>(&'o mut Hand, usize);
+                impl<'a> Visit<'a> for F<'_> {
+                    fn visit_item_mod(&mut self, m: &'a syn::ItemMod) {
+                        let t = is_test_attr(&m.attrs);
+                        self.1 += usize::from(t);
+                        visit::visit_item_mod(self, m);
+                        self.1 -= usize::from(t);
+                    }
+                    fn visit_signature(&mut self, sig: &'a syn::Signature) {
+                        if self.1 == 0 {
+                            if sig.receiver().is_some() {
+                                self.0.c1.push(sig.ident.to_string());
+                            }
+                            if let Some(d) = sig_door(sig) {
+                                self.0.c4.push(format!("{}: {d}", sig.ident));
+                            }
+                        }
+                        visit::visit_signature(self, sig);
+                    }
+                }
+                F(&mut h, 0).visit_file(&s.file);
+                // c2
+                h.c2 = count("self");
+                // c3: Elaborator tokens less the impl headers' self types ; Self not a call head
+                let impl_heads = s
+                    .file
+                    .items
+                    .iter()
+                    .filter(|i| matches!(i, syn::Item::Impl(im) if ty_ns(&im.self_ty).starts_with("Elaborator")))
+                    .count();
+                let el = count("Elaborator");
+                if el != impl_heads {
+                    h.c3.push(format!("Elaborator tokens={el} impl headers={impl_heads}"));
+                }
+                let sn = self_not_call_head(&toks);
+                if sn != 0 {
+                    h.c3.push(format!("Self tokens not a call head={sn}"));
+                }
+                // c5
+                for id in ["thread_local", "unsafe"] {
+                    let n = count(id);
+                    if n != 0 {
+                        h.c5.push(format!("{id}={n}"));
+                    }
+                }
+                let mut st = 0;
+                for (k, t) in fl.iter().enumerate() {
+                    if matches!(t, TokenTree::Ident(i) if i == "static")
+                        && !matches!(k.checked_sub(1).and_then(|p| fl.get(p)), Some(TokenTree::Punct(p)) if p.as_char() == '\'')
+                    {
+                        st += 1;
+                    }
+                }
+                if st != 0 {
+                    h.c5.push(format!("static={st}"));
+                }
+                h.lines.push(format!(
+                    "SB_HAND certify.rs fns={} receivers={} self={} Elaborator={el} impl_heads={impl_heads} \
+                     Self={} Self_not_call_head={sn} c4={} c5={}",
+                    certify.len(),
+                    h.c1.len(),
+                    h.c2,
+                    count("Self"),
+                    h.c4.len(),
+                    h.c5.len()
+                ));
+            }
+            // c6
+            if s.rel == "lexscope/body.rs" || s.rel == "block_local/decl_count.rs" {
+                let n = count("Elaborator");
+                h.lines.push(format!("SB_HAND c6 {} Elaborator={n}", s.rel));
+                if n != 0 {
+                    h.c6.push(format!("{}: {n}", s.rel));
+                }
+            }
+            // c7 c8
+            let mut v = CertV {
+                file: s.rel.clone(),
+                names: &certify,
+                st: Stack::default(),
+                calls: Vec::new(),
+                defs: 0,
+            };
+            v.visit_file(&s.file);
+            let mut tok = 0;
+            for n in &certify {
+                tok += count(n);
+            }
+            let mentions = tok as i64 - (v.defs + v.calls.len()) as i64;
+            if mentions != 0 {
+                h.c7.push(format!(
+                    "{}: {mentions} mention(s) of a certify fn that are no call and no definition",
+                    s.rel
+                ));
+            }
+            for (callee, in_fn, text, selfs, closures) in v.calls {
+                if selfs != 0 || closures != 0 {
+                    h.c7.push(format!(
+                        "{} {in_fn}: `{callee}({text})` hands self x{selfs}, closure x{closures}",
+                        s.rel
+                    ));
+                }
+                if s.rel == CERTIFY_RS {
+                    h.calls_inside += 1;
+                } else {
+                    h.c8.push([
+                        "call".into(),
+                        callee,
+                        format!("elaborate/src/{}", v.file),
+                        in_fn,
+                        text,
+                        "-".into(),
+                    ]);
+                }
+            }
+        }
+        h.c8.sort();
+        h.lines.push(format!(
+            "SB_HAND c7 calls_inside={} calls_outside={} findings={}",
+            h.calls_inside,
+            h.c8.len(),
+            h.c7.len()
+        ));
+        h
+    }
+
+    /// c9's allowed enclosing fns: the fns holding a compute call of g1's pinned rows, and the
+    /// fn(s) the pinned feed rows call (found by their definition in `srcs`).
+    pub(super) fn c9_allowed(srcs: &[Src], g1: &[Row]) -> BTreeSet<String> {
+        let mut ok: BTreeSet<String> = g1
+            .iter()
+            .filter(|r| r[0] == "call" && r[1] == COMPUTE)
+            .map(|r| r[3].clone())
+            .collect();
+        let feed: BTreeSet<String> = g1
+            .iter()
+            .filter(|r| r[0] == "call" && r[1] == FEED)
+            .map(|r| r[1].clone())
+            .collect();
+        struct D<'o> {
+            st: Stack,
+            want: &'o BTreeSet<String>,
+            out: &'o mut BTreeSet<String>,
+        }
+        impl<'a> Visit<'a> for D<'_> {
+            fn visit_item_impl(&mut self, i: &'a syn::ItemImpl) {
+                self.st.imp.push(ty_ns(&i.self_ty));
+                visit::visit_item_impl(self, i);
+                self.st.imp.pop();
+            }
+            fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+                let t = self.st.item_fn(f);
+                if self.want.contains(&f.sig.ident.to_string()) {
+                    self.out.insert(self.st.at());
+                }
+                visit::visit_item_fn(self, f);
+                self.st.pop_fn(t);
+            }
+            fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
+                let t = self.st.impl_fn(f);
+                if self.want.contains(&f.sig.ident.to_string()) {
+                    self.out.insert(self.st.at());
+                }
+                visit::visit_impl_item_fn(self, f);
+                self.st.pop_fn(t);
+            }
+        }
+        for s in srcs {
+            D {
+                st: Stack::default(),
+                want: &feed,
+                out: &mut ok,
+            }
+            .visit_file(&s.file);
+        }
+        ok
+    }
+
+    pub(super) fn hand_msgs(h: &Hand, allowed: &BTreeSet<String>) -> Vec<String> {
+        let mut m = Vec::new();
+        for f in &h.c1 {
+            m.push(format!("SB_HAND c1 `{f}` in certify.rs takes a receiver"));
+        }
+        if h.c2 != 0 {
+            m.push(format!(
+                "SB_HAND c2 certify.rs holds {} `self` token(s)",
+                h.c2
+            ));
+        }
+        for f in &h.c3 {
+            m.push(format!("SB_HAND c3 certify.rs: {f}"));
+        }
+        for f in &h.c4 {
+            m.push(format!(
+                "SB_HAND c4 certify.rs fn {f}: a caller can hand a closure or a type in"
+            ));
+        }
+        for f in &h.c5 {
+            m.push(format!("SB_HAND c5 certify.rs: {f}"));
+        }
+        for f in &h.c6 {
+            m.push(format!(
+                "SB_HAND c6 the record or the counter names Elaborator: {f}"
+            ));
+        }
+        for f in &h.c7 {
+            m.push(format!("SB_HAND c7 {f}"));
+        }
+        for r in &h.c8 {
+            if !allowed.contains(&r[3]) {
+                m.push(format!(
+                    "SB_HAND c9 `{}` is called in `{}` ({}), not in a fn holding a compute call nor the feed fn",
+                    r[1], r[3], r[2]
+                ));
+            }
+        }
+        m
+    }
+
+    #[test]
+    fn sb_hand_the_certifies_read_no_elaborator_state() {
+        let srcs = load_src();
+        let h = hand_census(&srcs);
+        let (base, delta) = g1_sections();
+        let g1: Vec<Row> = base.iter().chain(&delta).cloned().collect();
+        let allowed = c9_allowed(&srcs, &g1);
+        let mut lines = h.lines.clone();
+        lines.push(format!(
+            "SB_HAND c9 allowed={}",
+            allowed.iter().cloned().collect::<Vec<_>>().join(" | ")
+        ));
+        dump("SB_HAND", "line", &lines);
+        dump(
+            "SB_HANDED",
+            "kind\tcallee\tfile\tin_fn\thanded\t-",
+            &h.c8.iter().map(row_line).collect::<Vec<_>>(),
+        );
+        let mut msgs = hand_msgs(&h, &allowed);
+        // c8
+        msgs.extend(multiset_msgs(
+            "SB_HANDED",
+            &h.c8,
+            &section_rows("SB_HANDED"),
+            "a certify call added, removed or handed other tokens outside certify.rs: read what it is \
+             handed (no `self`, no local made from `self`), then set the row in the same commit",
+        ));
+        assert!(
+            !h.c8.is_empty(),
+            "SB_HANDED: no certify call outside certify.rs (no population)"
+        );
+        finish("SB_HAND", &msgs);
+    }
+
+    #[test]
+    fn sb_hand_no_static_item_in_elaborate_or_its_crates() {
+        let mut crates = vec![("elaborate".to_string(), load_src())];
+        for c in dep_crates() {
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join(&c)
+                .join("src");
+            crates.push((c, crate_srcs(&dir)));
+        }
+        let got = statics(&crates);
+        dump(
+            "SB_STATICS",
+            "kind\tcrate\tfile\titem\t-\t-",
+            &got.iter().map(row_line).collect::<Vec<_>>(),
+        );
+        let want = section_rows("SB_STATICS");
+        assert!(
+            crates.len() >= 2 && crates.iter().all(|(_, s)| !s.is_empty()),
+            "SB_STATICS: a crate with no source (no population)"
+        );
+        let msgs = multiset_msgs(
+            "SB_STATICS",
+            &got,
+            &want,
+            "a static item or thread_local: ambient state a certify could read — a row that needs one \
+             adds it with a diff read",
+        );
+        finish("SB_STATICS", &msgs);
+    }
+
+    fn fixture(rel: &str, text: &str) -> Src {
+        Src {
+            rel: rel.into(),
+            text: text.into(),
+            file: syn::parse_file(text).expect("fixture parses"),
+        }
+    }
+
+    /// The planted controls of HT-HAND, in fixture text: each MUST be counted, and the three
+    /// lines after them MUST NOT.
+    #[test]
+    fn sb_hand_fixtures() {
+        let cert = |body: &str| {
+            fixture(
+                CERTIFY_RS,
+                &format!(
+                    "impl Elaborator<'_> {{\n    pub(crate) fn certify_body(body: &ast::Stmt, e: &str, n: usize) {{ let _ = (body, e, n); }}\n    pub(crate) fn certify_scoped_set(m: &ast::ModuleDecl, r: &[&ast::Stmt], map: &M, g: &G) {{ let _ = (m, r, map, g); }}\n{body}\n}}\n"
+                ),
+            )
+        };
+        let site = |body: &str| {
+            fixture(
+                "instance.rs",
+                &format!(
+                    "impl Elaborator<'_> {{\n    fn elaborate_instance(&mut self, module: &ast::ModuleDecl) {{\n        let (m, g) = Self::compute_scoped_block_locals(module, &x, &[]);\n{body}\n    }}\n}}\n"
+                ),
+            )
+        };
+        let g1 = vec![[
+            "call".to_string(),
+            COMPUTE.to_string(),
+            "elaborate/src/instance.rs".to_string(),
+            "Elaborator<'_>::elaborate_instance".to_string(),
+            "call".to_string(),
+            "[".to_string(),
+        ]];
+        let run = |srcs: Vec<Src>| {
+            let h = hand_census(&srcs);
+            let allowed = c9_allowed(&srcs, &g1);
+            (hand_msgs(&h, &allowed), h)
+        };
+        // MU-H1 a Self-typed parameter (c3)
+        let (m, _) = run(vec![cert("    fn certify_x(el: &Self) { let _ = el; }")]);
+        assert!(
+            m.iter().any(|x| x.contains(" c3 ")),
+            "MU-H1 not counted: {m:?}"
+        );
+        // MU-H2 self handed to a certify (c7)
+        let (m, _) = run(vec![
+            cert(""),
+            site("        Self::certify_scoped_set(self, module, &refs, &m, &g);"),
+        ]);
+        assert!(
+            m.iter()
+                .any(|x| x.contains(" c7 ") && x.contains("hands self x1")),
+            "MU-H2 not counted: {m:?}"
+        );
+        // MU-H3 a Self-typed binding of self in certify.rs (c2, c3)
+        let (m, _) = run(vec![cert(
+            "    fn certify_y() { let me: &Self = &*self; let _ = me; }",
+        )]);
+        assert!(
+            m.iter().any(|x| x.contains(" c2 ")) && m.iter().any(|x| x.contains(" c3 ")),
+            "MU-H3 not counted: {m:?}"
+        );
+        // MU-H4 a helper outside certify.rs that calls a certify fn (c9 ; c8 a new row)
+        let (m, h) = run(vec![
+            cert(""),
+            site("        Self::helper(&m);"),
+            fixture(
+                "instance2.rs",
+                "impl Elaborator<'_> { fn helper(m: &u32) { Self::certify_body(b, \"h\", 0); } }",
+            ),
+        ]);
+        assert!(
+            m.iter().any(|x| x.contains(" c9 ") && x.contains("helper")),
+            "MU-H4 not counted: {m:?}"
+        );
+        assert!(
+            h.c8.iter().any(|r| r[3].ends_with("::helper")),
+            "MU-H4: c8 has no new row"
+        );
+        // MU-H6 a certify call in a nested fn item of a compute-site fn (c9)
+        let (m, _) = run(vec![
+            cert(""),
+            site("        fn nested(b: &ast::Stmt) { Elaborator::certify_body(b, \"n\", 0); }\n        nested(b);"),
+        ]);
+        assert!(
+            m.iter()
+                .any(|x| x.contains(" c9 ") && x.contains("::nested")),
+            "MU-H6 not counted: {m:?}"
+        );
+        // c4: a closure parameter
+        let (m, _) = run(vec![cert(
+            "    fn certify_z(f: &mut impl FnMut(u32)) { f(0); }",
+        )]);
+        assert!(
+            m.iter().any(|x| x.contains(" c4 ")),
+            "c4 (impl FnMut) not counted: {m:?}"
+        );
+        // MU-H5 / MU-H5b / MU-H5c (c5')
+        for (name, text) in [
+            (
+                "MU-H5",
+                "static A: u32 = 0;\nfn f() -> &'static str { \"x\" }\n",
+            ),
+            ("MU-H5b", "extern \"C\" { static D: u32; }\n"),
+            ("MU-H5c", "thread_local! { static G: u32 = 0; }\n"),
+            (
+                "MU-H5 (in a fn)",
+                "fn f() { static E: u32 = 0; let _ = E; }\n",
+            ),
+        ] {
+            let got = statics(&[("elaborate".into(), vec![fixture("x.rs", text)])]);
+            assert!(!got.is_empty(), "{name} not counted");
+        }
+        // MUST NOT: a doc line saying self, a `&'static str`, a fn with a lifetime parameter only
+        let (m, _) = run(vec![cert(
+            "    /// reads no self\n    fn certify_ok<'a>(b: &'a ast::Stmt) -> &'static str { let _ = b; \"\" }",
+        )]);
+        assert!(m.is_empty(), "a MUST-NOT line was counted: {m:?}");
+        let got = statics(&[(
+            "elaborate".into(),
+            vec![fixture("x.rs", "fn f() -> &'static str { \"\" }\n")],
+        )]);
+        assert!(
+            got.is_empty(),
+            "a `&'static str` was counted as a static item: {got:?}"
+        );
+    }
+
+    /// The source dir this census reads (for a planted copy: `SCOPE_HOME_SRC`).
+    #[allow(dead_code)]
+    pub(super) fn src_root() -> PathBuf {
+        src_dir()
+    }
 }

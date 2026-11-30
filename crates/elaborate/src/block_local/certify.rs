@@ -9,6 +9,10 @@
 //! A `false` is a panic with a constant message and the label (certify, enumerator, body ordinal,
 //! body span). The driver takes no `self`: it reads no Elaborator state and writes none. Called
 //! only under `cfg!(debug_assertions) && !self.had_error` (instance.rs, iface_inst.rs).
+//!
+//! §5.2 Q-SCOPEBIND B1-0 adds the same certifies on the package bodies a compute call is given
+//! (`extra`) and on the body the on-demand feed adds (`fed`), and PA on the scoped set each compute
+//! call returns (`certify_scoped_set`).
 
 use super::*;
 use crate::block_local_class::{for_each_proc, for_each_subroutine_body};
@@ -27,6 +31,51 @@ impl Elaborator<'_> {
             Self::certify_body(body, "subroutine", ordinal);
             ordinal += 1;
         });
+    }
+
+    /// PA: every name the scoped set `map` gives a carrier (keyed by the carrier's span lo) has a
+    /// row of that lo in the gather the same compute call returned (PA-C), and for each such row
+    /// (lo, hi) a body the call was given declares the name on a carrier of that span (PA-R). The
+    /// bodies are enumerated as the gather's feed enumerates them: the module's processes, its
+    /// subroutines, then `refs`.
+    pub(crate) fn certify_scoped_set(
+        module: &ast::ModuleDecl,
+        refs: &[&ast::Stmt],
+        map: &BTreeMap<u32, std::collections::BTreeSet<String>>,
+        gather: &ScopedGather,
+    ) {
+        let mut need: Vec<(&str, u32, u32, bool)> = Vec::new();
+        for (lo, names) in map {
+            for name in names {
+                let before = need.len();
+                for row in gather.per_name.get(name).into_iter().flatten() {
+                    if row.0 == *lo {
+                        need.push((name.as_str(), row.0, row.1, false));
+                    }
+                }
+                assert!(
+                    need.len() > before,
+                    "Q-SCOPEBIND certify failed: PA-C (scoped carrier at {lo}: a name with no gather row)"
+                );
+            }
+        }
+        let mut mark = |body: &ast::Stmt| {
+            let rec = BodyDecls::of(body);
+            for n in need.iter_mut().filter(|n| !n.3) {
+                n.3 = rec.declares_on(n.0, n.1, n.2);
+            }
+        };
+        for_each_proc(&module.body, &mut |p, _| mark(&p.body));
+        for_each_subroutine_body(&module.body, &mut |body, _| mark(body));
+        for body in refs {
+            mark(body);
+        }
+        for (_, lo, hi, met) in &need {
+            assert!(
+                *met,
+                "Q-SCOPEBIND certify failed: PA-R (scoped carrier {lo}..{hi}: no body declares the name there)"
+            );
+        }
     }
 
     /// The five certifies on one body.
