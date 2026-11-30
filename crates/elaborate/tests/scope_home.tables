@@ -384,10 +384,14 @@ rows 101 {"COPY": 14, "FRAME": 3, "OWN": 36, "PLACE": 5, "R5": 1, "R5TAIL": 2, "
 #           of rtn_spells / rtn_spelled_in / is_pkg_scoped / is_gen_scoped / rtn_show over it) CLOSES at HRK and leaves the line.
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): deny_static_init_reading_per_entry's `seen` is the site's own set of the identifiers its initializer asks (BTreeSet<&str>, the walk's predicate records them): 1 -> 2 (hits, seen) ; hoist_block_local_nets' `pushed` is the FrEntered fr_enter_block returns: its typed row left (H7_READERS keeps `pushed`)
 # §5.2 Q-LEXWALK (2026-11-29, N5 ruling: a typed String / str collection `let` in debug-only certify code is a table edit): certify_body's `empty` (gather_auto's total argument), `auto_rows` (its view) and `rows=count_decls` (the counter's rows) ; body.rs agrees_auto / agrees_nested / agrees_total's views.
+# §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S2 run (i)): the use side's certifies (N5 ruling: a String / str collection in debug-only certify code is a table edit): certify_body / certify_proc / certify_function / certify_task's `uses=count_names` (the counter's use and kind rows) and `want=rtn_declared_names` (C-RTN's set) ; body.rs agrees_uses / agrees_kinds' `mine,theirs` and agrees_rtn's `mine` (the record's side of each compare).
 file	fn	lets	bindings
 block_local/certify.rs	certify_body	2	empty,auto_rows
-block_local/certify.rs	certify_body	UNTYPED	rows=count_decls
+block_local/certify.rs	certify_body	UNTYPED	rows=count_decls,uses=count_names
+block_local/certify.rs	certify_function	UNTYPED	uses=count_names,want=rtn_declared_names
+block_local/certify.rs	certify_proc	UNTYPED	uses=count_names
 block_local/certify.rs	certify_scoped_set	1	need
+block_local/certify.rs	certify_task	UNTYPED	uses=count_names,want=rtn_declared_names
 block_local/gate.rs	deny_static_init_reading_per_entry	2	hits,seen
 block_local/mod.rs	gather_decl_positions	1	pos
 block_local/mod.rs	gather_nested_block_locals	1	names
@@ -457,8 +461,11 @@ instance.rs	elaborate_instance	6	conflict_names,local_const_funcs,wc_const_fn,ex
 instance.rs	elaborate_instance	UNTYPED	names=gather_local_decl_names,dpos=gather_decl_positions,dbl=gather_block_local_names,shadow_names=names_with_pkg_var_aliases,scoped_blocks=compute_scoped_block_locals,per_entry_blocks=compute_per_entry_block_locals,coalesced=compute_coalesced_block_locals,shadow_names=names_with_pkg_var_aliases,map=compute_scoped_block_locals
 instance_array.rs	elaborate_instance_array	1	port_widths
 lexscope/body.rs	agrees_auto	1	view
+lexscope/body.rs	agrees_kinds	2	mine,theirs
 lexscope/body.rs	agrees_nested	2	view,names
+lexscope/body.rs	agrees_rtn	1	mine
 lexscope/body.rs	agrees_total	2	mine,theirs
+lexscope/body.rs	agrees_uses	2	mine,theirs
 lexscope/disp.rs	display_of	1	out
 lexscope/elab.rs	alias_iface_port	1	aliases
 lexscope/elab.rs	assert_block_local_inits_drained	1	keys
@@ -530,7 +537,7 @@ block_local_class.rs	compute_timed_blocks	let	path
 block_local_class.rs	compute_timed_blocks	field:Acc	sharers
 block_local_class.rs	compute_timed_blocks	field:Acc	scoped
 == H7_COUNTS
-lets 152 fns 85 untyped 28 readers 26
+lets 157 fns 88 untyped 31 readers 26
 == HM
 # HM: the mints of scope-qualified text, by (file, fn, mint kind, name) with a count — g3 mints.tsv's rule
 # (census_g3.rs + link.py): `call` a call of a mint fn (MINT_CALLS), `fmt` / `fmt-tempname` a `format!` /
@@ -559,7 +566,9 @@ lets 152 fns 85 untyped 28 readers 26
 # §5.2 Q-DECLKEY DK2 (2026-11-26, form (c)): the 51 walk calls call their NAMED ENTRY (MINT_CALLS knows the 23 by E-1c ; TAG key as the walk rows) — 46 site rows re-keyed (the five two-walk fns split 2 -> 1+1), walk_scopes' `call walk_scopes_key` row gone, + 23 rows `lexscope/walk.rs <entry> call <its walk> 1 key`
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): bind_iface_port's two prefix formats move to lexscope/elab.rs alias_iface_port (TAG scope kept)
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): key_spells_indexed_singleton's two mints move into lexscope/hier.rs (TAG key kept) ; its derived-fn HAND row goes with gen_scope_name.rs's fn
+# §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S2 run (i)): decl_count.rs route (debug-only, HT-ROUTE's computed route): the AST type / field names joined by `.` and `>` — compiler names, TAG spelling (no scope or key text).
 file	fn	kind	name	count	TAG
+block_local/decl_count.rs	route	push	push	1	spelling
 array_geom.rs	shape_bits	call	walk_key_value	1	key
 arrays.rs	expr_array_chain	join	join	1	spelling
 arrays.rs	lval_array_chain	join	join	1	spelling
@@ -792,7 +801,7 @@ lexscope/rtn.rs	resolve_rtn_key	call	walk_rtn_scopes	1	key
 lexscope/rtn.rs	with_func_scope	fmt	format	1	segment
 lexscope/rtn.rs	with_itask_scope	fmt	format	1	segment
 == HM_COUNTS
-mints 277 kinds {"call": 101, "curp": 5, "derived-fn": 9, "fmt": 43, "fmt-tempname": 25, "join": 87, "push": 7} tags {"display": 21, "key": 120, "scope": 17, "segment": 14, "spelling": 105}
+mints 278 kinds {"call": 101, "curp": 5, "derived-fn": 9, "fmt": 43, "fmt-tempname": 25, "join": 87, "push": 8} tags {"display": 21, "key": 120, "scope": 17, "segment": 14, "spelling": 106}
 == HS_STORES
 # HS: the store set — every `Elaborator` field whose type is a map / set keyed by `String`
 # (through Option / RefCell / Rc / Box / Bound) ; g3 name_keyed_fields.txt's 86 less its
@@ -896,7 +905,10 @@ reads 39 roles {"composite": 4, "whole": 35} stores {"array_param_overrides": 1,
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): frame_init_name_is_local_or_const's `$func$` segment test is DeclKey::has_func_segment (lexscope/key.rs, L11 closed) ; key_spells_indexed_singleton's split re-homed (lexscope/hier.rs) — TAG / UNIT kept
 # NOT-PROMISED (§5.2 Q-RTNSCOPE RS1 u9, DELTA21F F5.3 verbatim ; one shape a line):
 #   NP20-5  the routine name read back out of a scope segment:  `seg.strip_prefix("$func$") == Some(f.name.name.as_str())`
+# §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S2 run (i)): body.rs agrees_kinds cuts NameKind::key()'s RULE KEY text `type[::variant].field@class` into the counter's columns — TAG key (the record's own kind key, not a scope key), UNIT - .
 file	fn	method	arg	count	TAG	UNIT
+lexscope/body.rs	agrees_kinds	split_once	"::"	1	key	-
+lexscope/body.rs	agrees_kinds	split_once	'.'	1	key	-
 block_local/gate.rs	actual_is_record_of	starts_with	'$'	1	spelling	-
 block_local/gate.rs	actual_is_record_of	strip_prefix	"$unp$"	1	spelling	-
 block_local/gate.rs	actual_is_record_of	strip_prefix	<p.segments[..].name>	1	spelling	-
@@ -988,7 +1000,7 @@ lexscope/rtn.rs	rtn_key_bare	rfind	'$'	1	key	-
 lexscope/rtn.rs	is_gen_scoped	contains	'$'	1	key	-
 lexscope/rtn.rs	rtn_scoped_pkg	split_once	"::"	1	key	-
 == HSEG_COUNTS
-tests 92 tags {"display": 9, "key": 18, "scope": 37, "spelling": 28} units {"-": 34, "B3a": 2, "B3k": 33, "DK1": 4, "DK3": 10, "walk": 9}
+tests 94 tags {"display": 9, "key": 20, "scope": 37, "spelling": 28} units {"-": 36, "B3a": 2, "B3k": 33, "DK1": 4, "DK3": 10, "walk": 9}
 == H5
 # H5: the name-typed fields — census_fields.rs's rule: the structs reached from Elaborator and ConstFrame
 # through field types (aliases expanded), each field whose type names String / str / Symbol / Ident ; 215 =
@@ -2534,7 +2546,18 @@ unread	zn	lexscope/mod.rs	calls	24
 # attribute, n) — site_cut = has_cfg_test, the cut of load_src and hf_fns. The `mod x;` declarations are also load_src's file
 # cut (C12). A new cut, or one whose attribute is not `cfg(test)`, fails NEW ROW.
 # (These rows bound THE PROMISE of u9's engines, HRK's head: what is outside it is listed here by name and count.)
+# §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S2 run (i)): HAND-CELL rows (R-SB6 B-1): the ten test entries of block_local/certify.rs (holds, seen_of, sb_seen_* and sb_holds_*: HT-COVER's and HT-ROUTE's reads of the counter and of agrees_rtn), each `#[cfg(test)]`, not entered by SiteV.
 file	kind	name	attribute	n
+block_local/certify.rs	fn	holds	cfg(test)	1
+block_local/certify.rs	fn	sb_holds_body	cfg(test)	1
+block_local/certify.rs	fn	sb_holds_function	cfg(test)	1
+block_local/certify.rs	fn	sb_holds_proc	cfg(test)	1
+block_local/certify.rs	fn	sb_holds_task	cfg(test)	1
+block_local/certify.rs	fn	sb_seen_body	cfg(test)	1
+block_local/certify.rs	fn	sb_seen_function	cfg(test)	1
+block_local/certify.rs	fn	sb_seen_proc	cfg(test)	1
+block_local/certify.rs	fn	sb_seen_task	cfg(test)	1
+block_local/certify.rs	fn	seen_of	cfg(test)	1
 const_eval.rs	mod	value_rules_call_site_tests	cfg(test)	1
 edge_gate.rs	mod	tests	cfg(test)	1
 lexscope/mod.rs	mod	tests	cfg(test)	1
@@ -2553,9 +2576,10 @@ wext.rs	mod	tests	cfg(test)	1
 # (S11-I, judge u9b N2: token_idents' Group arm is what reaches it).
 # (These rows bound THE PROMISE of u9's engines, HRK's head: what is outside it is listed here by name and count.)
 # §5.2 Q-LEXWALK (2026-11-29): allow 22 -> 23 (decl_count.rs count_decls' type_complexity) ; derive 122 -> 126 (body.rs CarrierIx Clone ; decl_count.rs SerFrame, Counter, CountErr).
+# §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S2 run (i)): allow 23 -> 27 (decl_count.rs count_names' type_complexity ; body.rs agrees_uses / agrees_kinds' type_complexity, open_use_carrier's too_many_arguments) ; derive 126 -> 130 (body.rs Cx ; decl_count.rs CarrierKind, Form ; certify.rs RtnClass).
 kind	name	n
-attr	allow	23
-attr	derive	126
+attr	allow	27
+attr	derive	130
 attr	inline	34
 attr	repr	1
 attr	serde	3
@@ -2799,6 +2823,7 @@ name	per_name	elaborate/src/block_local/certify.rs	Elaborator<'_>::certify_scope
 
 == SB_GATHER_TOKENS
 # HT-GATHER g2 (i): the identifier tokens of the name-row names, (name, file, token before, token after), written by the census.
+# §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S3, R-SB7 (S2-1)): the site label I24 appends after `&scoped_gather` at the head and iface calls moves that token's after-token `$` -> `,` (2 rows, u1's itemised delta for g2 (i)).
 kind	name	file	prev	next	-
 token	ScopedGather	elaborate/src/block_local/certify.rs	&	,	-
 token	ScopedGather	elaborate/src/block_local_class.rs	&	,	-
@@ -2824,12 +2849,12 @@ token	per_name	elaborate/src/block_local_feed.rs	G(	:	-
 token	scoped_gather	elaborate/src/block_local_feed.rs	.	$	-
 token	scoped_gather	elaborate/src/block_local_feed.rs	.	=	-
 token	scoped_gather	elaborate/src/driver.rs	,	:	-
-token	scoped_gather	elaborate/src/iface_inst.rs	&	$	-
+token	scoped_gather	elaborate/src/iface_inst.rs	&	,	-
 token	scoped_gather	elaborate/src/iface_inst.rs	,	$	-
 token	scoped_gather	elaborate/src/iface_inst.rs	,	$	-
 token	scoped_gather	elaborate/src/iface_inst.rs	.	,	-
 token	scoped_gather	elaborate/src/iface_inst.rs	.	=	-
-token	scoped_gather	elaborate/src/instance.rs	&	$	-
+token	scoped_gather	elaborate/src/instance.rs	&	,	-
 token	scoped_gather	elaborate/src/instance.rs	,	$	-
 token	scoped_gather	elaborate/src/instance.rs	,	$	-
 token	scoped_gather	elaborate/src/instance.rs	.	,	-
@@ -2839,15 +2864,16 @@ token	scoped_gather	elaborate/src/lib.rs	G[	:	-
 
 == SB_HANDED
 # HT-HAND c8: the calls of the certify.rs fns outside certify.rs, (callee, file, enclosing fn, handed tokens), each read.
+# §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S2 run (i)): certify_scoped_set's three calls each hand one string literal last, the site label of PA's message (I24).
 kind	callee	file	in_fn	handed	-
 call	certify_body	elaborate/src/block_local_feed.rs	Elaborator<'_>::feed_scoped_block_locals	body , "fed" , 0	-
 call	certify_body	elaborate/src/iface_inst.rs	Elaborator<'_>::elaborate_iface_instances	body , "extra" , ordinal	-
 call	certify_body	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	body , "extra" , ordinal	-
 call	certify_body_decls	elaborate/src/iface_inst.rs	Elaborator<'_>::elaborate_iface_instances	& decl	-
 call	certify_body_decls	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	module	-
-call	certify_scoped_set	elaborate/src/iface_inst.rs	Elaborator<'_>::elaborate_iface_instances	& decl , & refs , & scoped_blocks , & scoped_gather	-
-call	certify_scoped_set	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	module , & [] , & scoped_blocks , & scoped_gather	-
-call	certify_scoped_set	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	module , & refs , & map , & gather	-
+call	certify_scoped_set	elaborate/src/iface_inst.rs	Elaborator<'_>::elaborate_iface_instances	& decl , & refs , & scoped_blocks , & scoped_gather , "iface"	-
+call	certify_scoped_set	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	module , & [] , & scoped_blocks , & scoped_gather , "head"	-
+call	certify_scoped_set	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	module , & refs , & map , & gather , "extra"	-
 
 == SB_STATICS
 # HT-HAND c5': the static items and thread_local! calls of non-test src of elaborate and its path dependencies ; empty.

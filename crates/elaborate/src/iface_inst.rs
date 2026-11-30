@@ -435,7 +435,7 @@ impl Elaborator<'_> {
                     for (ordinal, body) in refs.iter().enumerate() {
                         Self::certify_body(body, "extra", ordinal);
                     }
-                    Self::certify_scoped_set(&decl, &refs, &scoped_blocks, &scoped_gather);
+                    Self::certify_scoped_set(&decl, &refs, &scoped_blocks, &scoped_gather, "iface");
                 }
                 let saved_scoped_blocks = std::mem::replace(
                     &mut self.scoped_block_locals,

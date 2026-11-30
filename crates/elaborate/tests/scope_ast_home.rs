@@ -655,3 +655,276 @@ fn ht_ast_hygiene_and_serde() {
     }
     assert!(msgs.is_empty(), "HT-AST a1 / a2:\n{}", msgs.join("\n"));
 }
+
+// ---------------------------------------------------------------------------------------------
+// a3 (u1): the opaque descent types and their ONE destructuring fn ; v5: the projection's signature.
+// ---------------------------------------------------------------------------------------------
+
+fn src_path(var: &str, rel: &str) -> PathBuf {
+    match std::env::var(var) {
+        Ok(p) if !p.is_empty() => PathBuf::from(p),
+        _ => Path::new(env!("CARGO_MANIFEST_DIR")).join(rel),
+    }
+}
+
+fn parse_at(p: &Path) -> syn::File {
+    let text = std::fs::read_to_string(p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
+    syn::parse_file(&text).unwrap_or_else(|e| panic!("syn cannot parse {}: {e}", p.display()))
+}
+
+fn walk_rs() -> syn::File {
+    parse_at(&src_path("SCOPE_AST_WALK", "../hdl-ast/src/walk.rs"))
+}
+
+fn body_rs() -> syn::File {
+    parse_at(&src_path("SCOPE_AST_BODY", "src/lexscope/body.rs"))
+}
+
+fn last_seg(t: &syn::Type) -> Option<String> {
+    match t {
+        syn::Type::Path(p) => p.path.segments.last().map(|s| s.ident.to_string()),
+        syn::Type::Reference(r) => last_seg(&r.elem),
+        _ => None,
+    }
+}
+
+/// a3: an OPAQUE descent type (a field with no `pub`, or `#[non_exhaustive]`) — computed from
+/// lib.rs — is destructured in walk.rs by exactly one fn whose FIRST statement is an irrefutable
+/// `let` struct pattern of the type, with no rest and every field named ; body.rs calls no method
+/// of an `impl <opaque>` of lib.rs that returns a descent type, and reads no `pub` field of an
+/// opaque type whose type holds a descent type.
+#[test]
+fn ht_ast_a3_opaque_types_have_one_destructuring_fn() {
+    let descent: BTreeSet<String> = section("AST_DESCENT")
+        .into_iter()
+        .map(|r| r[0].clone())
+        .collect();
+    let lib = lib();
+    // the opaque types, their field counts, their descent-holding pub fields
+    let mut opaque: BTreeMap<String, usize> = BTreeMap::new();
+    let mut pub_fields: BTreeSet<String> = BTreeSet::new();
+    for item in &lib.items {
+        let (name, attrs, fields): (String, &[syn::Attribute], Vec<&syn::Field>) = match item {
+            syn::Item::Struct(s) => (s.ident.to_string(), &s.attrs, s.fields.iter().collect()),
+            syn::Item::Enum(e) => (e.ident.to_string(), &e.attrs, Vec::new()),
+            _ => continue,
+        };
+        if !descent.contains(&name) {
+            continue;
+        }
+        let ne = attrs.iter().any(|a| a.path().is_ident("non_exhaustive"));
+        let private = fields
+            .iter()
+            .any(|f| !matches!(f.vis, syn::Visibility::Public(_)));
+        if ne || private {
+            opaque.insert(name, fields.len());
+            for f in &fields {
+                let holds = type_words(&f.ty).iter().any(|w| descent.contains(w));
+                if matches!(f.vis, syn::Visibility::Public(_)) && holds {
+                    if let Some(id) = &f.ident {
+                        pub_fields.insert(id.to_string());
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        !opaque.is_empty(),
+        "a3: no opaque descent type (no population)"
+    );
+    // methods of `impl <opaque>` in lib.rs returning a descent type
+    let mut methods: BTreeSet<String> = BTreeSet::new();
+    for item in &lib.items {
+        if let syn::Item::Impl(i) = item {
+            if i.trait_.is_some() || !last_seg(&i.self_ty).is_some_and(|n| opaque.contains_key(&n))
+            {
+                continue;
+            }
+            for ii in &i.items {
+                if let syn::ImplItem::Fn(f) = ii {
+                    if let syn::ReturnType::Type(_, t) = &f.sig.output {
+                        if type_words(t).iter().any(|w| descent.contains(w)) {
+                            methods.insert(f.sig.ident.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // (i) walk.rs: the fns whose first statement is a `let` struct pattern
+    struct Fns(Vec<(String, String, bool, usize)>);
+    impl Fns {
+        fn take(&mut self, name: String, block: &syn::Block) {
+            if let Some(syn::Stmt::Local(l)) = block.stmts.first() {
+                if let syn::Pat::Struct(ps) = &l.pat {
+                    let ty = ps
+                        .path
+                        .segments
+                        .last()
+                        .map(|s| s.ident.to_string())
+                        .unwrap_or_default();
+                    self.0.push((name, ty, ps.rest.is_some(), ps.fields.len()));
+                }
+            }
+        }
+    }
+    impl<'a> Visit<'a> for Fns {
+        fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+            self.take(f.sig.ident.to_string(), &f.block);
+            visit::visit_item_fn(self, f);
+        }
+        fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
+            self.take(f.sig.ident.to_string(), &f.block);
+            visit::visit_impl_item_fn(self, f);
+        }
+    }
+    let mut fns = Fns(Vec::new());
+    fns.visit_file(&walk_rs());
+    let mut msgs = Vec::new();
+    for (ty, n) in &opaque {
+        let mine: Vec<_> = fns.0.iter().filter(|f| &f.1 == ty).collect();
+        if mine.len() != 1 {
+            msgs.push(format!(
+                "a3 (i) {ty}: {} destructuring fn(s) in walk.rs, not 1",
+                mine.len()
+            ));
+        }
+        for (f, _, rest, k) in mine {
+            if *rest {
+                msgs.push(format!("a3 (i) {ty}: fn {f} has a rest pattern"));
+            }
+            if k != n {
+                msgs.push(format!(
+                    "a3 (i) {ty}: fn {f} names {k} field(s), lib.rs declares {n}"
+                ));
+            }
+        }
+    }
+    for (f, ty, _, _) in &fns.0 {
+        if descent.contains(ty) && !opaque.contains_key(ty) {
+            msgs.push(format!(
+                "a3 (i) {ty}: fn {f} destructures a type that is not opaque"
+            ));
+        }
+    }
+    // (ii) body.rs: no way round the fn
+    struct Round<'s>(&'s BTreeSet<String>, &'s BTreeSet<String>, Vec<String>);
+    impl<'a> Visit<'a> for Round<'_> {
+        fn visit_expr_method_call(&mut self, m: &'a syn::ExprMethodCall) {
+            if self.0.contains(&m.method.to_string()) {
+                self.2.push(format!("call .{}(", m.method));
+            }
+            visit::visit_expr_method_call(self, m);
+        }
+        fn visit_expr_field(&mut self, e: &'a syn::ExprField) {
+            if let syn::Member::Named(id) = &e.member {
+                if self.1.contains(&id.to_string()) {
+                    self.2.push(format!("read .{id}"));
+                }
+            }
+            visit::visit_expr_field(self, e);
+        }
+    }
+    let mut round = Round(&methods, &pub_fields, Vec::new());
+    round.visit_file(&body_rs());
+    for r in &round.2 {
+        msgs.push(format!(
+            "a3 (ii) lexscope/body.rs: {r} reaches an opaque type's part outside its walk.rs fn"
+        ));
+    }
+    println!(
+        "A3 opaque={:?} methods={} pub_fields={:?} walk_fns={}",
+        opaque,
+        methods.len(),
+        pub_fields,
+        fns.0.len()
+    );
+    assert!(msgs.is_empty(), "HT-AST a3:\n{}", msgs.join("\n"));
+}
+
+/// v5: the kind enum (the self type of the impl in walk.rs that defines `key`) has unit variants
+/// only ; every fn of block_local/certify.rs with a parameter of that enum's type (by value, by
+/// reference or inside a tuple) has no other parameter than `bool`s, and one such fn exists.
+#[test]
+fn ht_cover_v5_the_projection_reads_its_cell_alone() {
+    let walk = walk_rs();
+    let mut kind: Option<String> = None;
+    for item in &walk.items {
+        if let syn::Item::Impl(i) = item {
+            let defines_key = i
+                .items
+                .iter()
+                .any(|ii| matches!(ii, syn::ImplItem::Fn(f) if f.sig.ident == "key"));
+            if i.trait_.is_none() && defines_key {
+                kind = last_seg(&i.self_ty);
+            }
+        }
+    }
+    let kind = kind.expect("v5: walk.rs defines no `key` (no kind enum)");
+    let mut msgs = Vec::new();
+    let mut variants = 0usize;
+    for item in &walk.items {
+        if let syn::Item::Enum(e) = item {
+            if e.ident == kind {
+                for v in &e.variants {
+                    variants += 1;
+                    if !matches!(v.fields, syn::Fields::Unit) {
+                        msgs.push(format!("v5 (a) {kind}::{} is not a unit variant", v.ident));
+                    }
+                }
+            }
+        }
+    }
+    assert!(variants > 0, "v5: no enum {kind} in walk.rs");
+    let certify = parse_at(&src_path("SCOPE_AST_CERTIFY", "src/block_local/certify.rs"));
+    fn holds_kind(t: &syn::Type, kind: &str) -> bool {
+        match t {
+            syn::Type::Tuple(tt) => tt.elems.iter().any(|e| holds_kind(e, kind)),
+            syn::Type::Reference(r) => holds_kind(&r.elem, kind),
+            _ => last_seg(t).as_deref() == Some(kind),
+        }
+    }
+    struct Sigs(Vec<syn::Signature>);
+    impl<'a> Visit<'a> for Sigs {
+        fn visit_signature(&mut self, s: &'a syn::Signature) {
+            self.0.push(s.clone());
+            visit::visit_signature(self, s);
+        }
+    }
+    let mut sigs = Sigs(Vec::new());
+    sigs.visit_file(&certify);
+    let mut projections = 0usize;
+    for s in &sigs.0 {
+        let tys: Vec<&syn::Type> = s
+            .inputs
+            .iter()
+            .filter_map(|a| match a {
+                syn::FnArg::Typed(t) => Some(&*t.ty),
+                syn::FnArg::Receiver(_) => None,
+            })
+            .collect();
+        if !tys.iter().any(|t| holds_kind(t, &kind)) {
+            continue;
+        }
+        projections += 1;
+        let receiver = s
+            .inputs
+            .iter()
+            .any(|a| matches!(a, syn::FnArg::Receiver(_)));
+        let others: Vec<String> = tys
+            .iter()
+            .filter(|t| !holds_kind(t, &kind) && last_seg(t).as_deref() != Some("bool"))
+            .map(|t| ty_text(t))
+            .collect();
+        if receiver || !others.is_empty() {
+            msgs.push(format!(
+                "v5 (b) fn {}: a parameter beside the kind that is no bool: {others:?}",
+                s.ident
+            ));
+        }
+    }
+    if projections == 0 {
+        msgs.push(format!("v5 (b) no fn of certify.rs takes a {kind}"));
+    }
+    assert!(msgs.is_empty(), "HT-COVER v5:\n{}", msgs.join("\n"));
+}

@@ -121,7 +121,7 @@ zn	d8f9c54aafb2a97e923fc75a6a47a199be52921f7246d60927f08b10862815cf
 == SURF_PRESENT
 present
 == SURF_COUNTS
-present=present files=10 rows=365 out_types=43 e_fns=75 text_flows=82
+present=present files=10 rows=378 out_types=43 e_fns=75 text_flows=82
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -499,6 +499,21 @@ lexscope/frames.rs	K	FN	NameStack::fr_drop_last	IN:n	usize	ENTER:index	-
 lexscope/frames.rs	K	FN	NameStack::fr_innermost	IN:name	&str	ENTER:lookup	-
 lexscope/frames.rs	K	FN	NameStack::fr_innermost	RET	Option<&V>	CARD:hit:the innermost value bound to the name	REF
 lexscope/frames.rs	K	FN	NameStack::fr_new	RET	NameStack<V>	PASS	-
+# §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S2 run (i)): the record's new entries and compares: data IN (ENTER:lookup), bool or BodyDecls<'_> OUT
+lexscope/body.rs	K	FN	BodyDecls::agrees_kinds	RET	bool	PASS	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_rtn	RET	bool	PASS	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_uses	RET	bool	PASS	-
+lexscope/body.rs	K	FN	BodyDecls::of_function	RET	BodyDecls<'_>	PASS	-
+lexscope/body.rs	K	FN	BodyDecls::of_proc	RET	BodyDecls<'_>	PASS	-
+lexscope/body.rs	K	FN	BodyDecls::of_task	RET	BodyDecls<'_>	PASS	-
+# §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S2 run (i)): the record's new entries and compares: data IN (ENTER:lookup), bool or BodyDecls<'_> OUT
+lexscope/body.rs	K	FN	BodyDecls::agrees_kinds	IN:implicit	usize	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_kinds	IN:rows	&[(&str, &str, &str, &str, String, u32, u32)]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_rtn	IN:want	&std::collections::BTreeSet<String>	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::agrees_uses	IN:rows	&[(String, u32, u32, Vec<(&str, u32, u32)>, (&str, &str, String), Option<(u32, u32)>)]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::of_function	IN:d	&ast::FunctionDef	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::of_proc	IN:p	&ast::ProceduralBlock	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::of_task	IN:d	&ast::TaskDef	ENTER:lookup	-
 == SURF_OUT_TYPES
 # SURF_OUT_TYPES, the closed list J1 asked for: the distinct normalised OUT types
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameStack<V> and FrDepth
@@ -690,6 +705,14 @@ BodyDecls::agrees_total	carriers	lookup	NUMBER type ChainKey -> u32
 BodyDecls::declares_on	name	lookup	TEXT str
 BodyDecls::declares_on	lo	lookup	NUMBER u32
 BodyDecls::declares_on	hi	lookup	NUMBER u32
+# §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S2 run (i)): the use-side entries of the record (of_proc / of_function / of_task, the root the record borrows) and agrees_uses / agrees_kinds / agrees_rtn (the counter's rows and C-RTN's table and set, compared by value) — lookup: read and compared, never composed into a scope or display key
+BodyDecls::agrees_kinds	implicit	lookup	NUMBER usize
+BodyDecls::agrees_kinds	rows	lookup	TEXT str, String
+BodyDecls::agrees_rtn	want	lookup	TEXT String
+BodyDecls::agrees_uses	rows	lookup	TEXT String, str
+BodyDecls::of_function	d	lookup	TEXT hdl_ast::FunctionDef.name -> hdl_ast::Ident.name -> String
+BodyDecls::of_proc	p	lookup	TEXT hdl_ast::ProceduralBlock.body -> hdl_ast::Stmt::Block.label -> hdl_ast::Ident.name -> String
+BodyDecls::of_task	d	lookup	TEXT hdl_ast::TaskDef.name -> hdl_ast::Ident.name -> String
 == SURF_ENUMS
 # crate-visible enums allowed (payload-free): the mark selector at LS3
 name
@@ -1319,13 +1342,13 @@ lexscope/body.rs	BodyDecls::agrees_nested	1a8ba304321666e737fb36b21aa9fee70cc4ab
 lexscope/body.rs	BodyDecls::agrees_scopes	3a906fac5c9b05de6a598e0de92edc5b969d1e7de7e938fa36ed31ce57735d1d
 lexscope/body.rs	BodyDecls::agrees_spanned	18b27ab2da5a0160d0902cd858e6c07890b6d7ff3b2102a1afdcd76f0b036507
 lexscope/body.rs	BodyDecls::agrees_total	17a006080b42023c875379a953e3b5f66752572a7ae445636f1b13bbe369dc10
-lexscope/body.rs	BodyDecls::declares_on	e0856f6d8dd53feed7ac716f3517e8b1f0f3fd00e89197bfa9cb66d89064a697
-lexscope/body.rs	BodyDecls::carrier	59a65e81046f5c617ff510960cbeac914e99d83bf7d828f0a20eb85d08077ea2
+lexscope/body.rs	BodyDecls::declares_on	9752979330b5d959e2cb18968f37885d2bfd507f67eecc5e50a94b0d56b4bf6c
+lexscope/body.rs	BodyDecls::carrier	1a3e570a10d192a47f14a8c59e752243242c9b27ec494701986186d9abff1fe1
 lexscope/body.rs	BodyDecls::carrier_at	07e81260280bac2828f45a680ad65dc15e79edf6839fcce40918366bcaad1637
 lexscope/body.rs	BodyDecls::chain	c3e15e4f59cd9c52c715b87f64774cb54727686208d6a79e41ba2cfb1855572b
 lexscope/body.rs	BodyDecls::chain_key	141354d0c3c73d76695625ca3a05b05fad4cb288a66d808a77a3a79d6b82bf42
-lexscope/body.rs	BodyDecls::descend	999d6b2d8b2c9ab88a9a97d2b074ad782955eb95e0cf696d18b8ec664c42dff5
-lexscope/body.rs	BodyDecls::of	8516882821d55b378744243be35e4471a78da353700bec5700cd260891730803
+lexscope/body.rs	BodyDecls::descend	c9d5e7fc0e21a98ad37a9800dbb492d4669830bb8001981e7e9c42976bf39af3
+lexscope/body.rs	BodyDecls::of	6696f87cf221cea86926cbeb7261150ef0654415ac90af04337a6423526863d6
 lexscope/disp.rs	Elaborator::ctx_here	69e9d6c0bf32d6a9ce1037ddff1a4ca8c9de14874b6204b5e55e34f914f6cb9d
 lexscope/disp.rs	Elaborator::cur_context	5c5a9d16421bd37235f37aed01f89d7e4e82e43fa2f0dd65cde5a39e24f627f8
 lexscope/disp.rs	Elaborator::disp_chain_abs	78096cf7518eceb55d353eabf6655279895d966df1511044d5ffec028609cbf9
@@ -1585,6 +1608,34 @@ lexscope/frames.rs	NameStack::fr_innermost	ae61c1209ee5b11ccf34a8b7f241098508b8c
 lexscope/frames.rs	NameStack::fr_is_idle	c139e0be1697573c74b08d62e46df924d0dda7b0249e27de8895f8d6f79e34eb
 lexscope/frames.rs	NameStack::fr_new	1d72e92e440c2f3f0d86787fff5e6f7b9c63ba7f4057f912ada768847a234230
 lexscope/frames.rs	NameStack::fr_unwind	26ce30e096ad6cf2707f5ef995e5993cd56360fb13a337eb3f398d60534409d2
+# §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S2 run (i)): the use side's descent, entries and compares
+lexscope/body.rs	BodyDecls::agrees_kinds	f047e2c53a7470e7bfcba9f506b00f256802916cc3f4eecc68c1e1781a6958c4
+lexscope/body.rs	BodyDecls::agrees_rtn	5baddd953849d132eca8bbbdb9d6b56bc4d7024fe487f557534f6d957455e442
+lexscope/body.rs	BodyDecls::agrees_uses	866ced2e5e61534b06b09d77f14f12865bcab856e013996f24d8281b078caf4a
+lexscope/body.rs	BodyDecls::data_type	0be93a97a9afc8870d0b7c7f7271bc4df7cb8f9ce8dfb95d6c443ffc2f53d5aa
+lexscope/body.rs	BodyDecls::delay	ff2a771ea5e35bb86f5b657300cb280e08e3041bb338c610fb0c8fe435b1219b
+lexscope/body.rs	BodyDecls::dim	7116084695e76ddd9330a94e9b92f347db9799afe30fe13b94e137c5ee969d52
+lexscope/body.rs	BodyDecls::empty	649303a8a1bc6e7a61e043a7e525787ba0b56bb83407ad72d416b901f712d973
+lexscope/body.rs	BodyDecls::expr	b3b96d79a8b7a200baaf05062c9a2ae7e210b182e0f0e8e12bec304a3a74ad0a
+lexscope/body.rs	BodyDecls::lvalue_leaves	8ee9d6f041e2fad59249e0b0d886c26863380626a6909c3c5efe7fa9ddb9920b
+lexscope/body.rs	BodyDecls::name_row	0ef67549e3cdb6beb71f27abfa73120e0666e20cdb27994b2042b69da1c89810
+lexscope/body.rs	BodyDecls::net_var_decl	6ca6cf718234158a851c94074f00c31431126f1cc3b1c3e9c8c0e58117d9fd07
+lexscope/body.rs	BodyDecls::of_function	50a0808a563e79f0a0e392c1496726e974327003093d8510f26f0d1ab149a2b9
+lexscope/body.rs	BodyDecls::of_proc	617eda461a86ee06c976c6ed64c96c84db32b897ba8b2e43689513fb5233f764
+lexscope/body.rs	BodyDecls::of_task	d220a2899125191c7734c1a2a2736d297332fb5c2e49c1a875bd774639da923b
+lexscope/body.rs	BodyDecls::open_body	b8120ebff12bc7b63f1fc1e64222169ec9789b88ff751fc9db9431243aa88626
+lexscope/body.rs	BodyDecls::open_use_carrier	aea46718359d9b299b438c666bc0229f7c82e294cab549b953b1500f7f34721c
+lexscope/body.rs	BodyDecls::prop	9243306bc9b11ce9970b96b239498c5e8557461d391925477ae9c23cdf7b5341
+lexscope/body.rs	BodyDecls::range	0897ecbb34daf343931558c06f2aae4528ac34bb21f26345d71266afb98866d6
+lexscope/body.rs	BodyDecls::routine_parts	47b0f5788b2efa711c1b746971dfcde7e83f2b19e86043c4282f8eaf25d25ba2
+lexscope/body.rs	BodyDecls::row_key	ace3fa16dafaa78395d24326fc9b6427803899f3a911fa27df708e3bb3359f23
+lexscope/body.rs	BodyDecls::sensitivity	7daefe2f05775d617d81fcd1ef411f5b00ea13d3b712947fb3c2f6a712e91e86
+lexscope/body.rs	BodyDecls::sequence	5f34ecc466d4d677f273ebba70ef4f83a48997da6f7aaaff9c4c45e77c2f7564
+lexscope/body.rs	BodyDecls::top	8d39f59ac8e6e4023ca20e6ed18b70d1d0fd1ee4d907ee189bdb7b3fb0f3b8a3
+lexscope/body.rs	BodyDecls::uchain	7ff96188f281f551c5cfebfd18f0c2ddaa2a1266c4c48379cb41c0950895eb18
+lexscope/body.rs	BodyDecls::use_ident	e6af517d5cd43cde4f07ae3f4006821aabc9b9d105c5469b600e6129ba3e40c1
+lexscope/body.rs	BodyDecls::use_path	6947f797350484a4834ec0f1fd1e3eb89b3cdcedd324ff8c9e0fedb6da2d27e8
+lexscope/body.rs	Form::as_word	02e579bae0acd3a0edd7a2fb06389a589382d72569bdae57fcfe42386479a9b8
 == SURF_INTERIOR
 # INTERIOR (LS1 part 6): the exemptions, each a counted, named row (as LEAVE / ENTER are):
 # item, position, the path of names INTERIOR follows to the carrier, why (hand). A row whose

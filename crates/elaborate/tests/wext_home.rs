@@ -1853,8 +1853,8 @@ fn h15f_the_statement_fields() {
     let n = |c: &str| H15F.iter().filter(|r| r.4 == c).map(|r| r.3).sum::<usize>();
     assert_eq!(
         (n("OWNED"), n("REF")),
-        (17, 9),
-        "L3: 17 owned, 9 references"
+        (17, 11),
+        "L3: 17 owned, 11 references (§5.2 Q-SCOPEBIND B1-0: + RoutineRef's two)"
     );
 }
 
@@ -3206,6 +3206,8 @@ const H15F: &[(&str, &str, &str, usize, &str, &str)] = &[
     ("H15f:PendingSva.fail:Stmt", "sva_prop.rs", "-", 1, "OWNED", "an assertion's parsed action statement, lowered in a synthesized body (masked)"),
     ("H15f:PendingSva.pass:Stmt", "sva_prop.rs", "-", 1, "OWNED", "an assertion's parsed action statement, lowered in a synthesized body (masked)"),
     ("H15f:RoutineScope.const_func_table:FunctionDef", "iface_rtn_scope.rs", "-", 1, "OWNED", "a routine scope's tables: parsed definitions"),
+    ("H15f:RoutineRef::Function.0:FunctionDef", "block_local/certify.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader): §5.2 Q-SCOPEBIND's C-ENUM list borrows the parsed definitions (debug certifies only)"),
+    ("H15f:RoutineRef::Task.0:TaskDef", "block_local/certify.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader): §5.2 Q-SCOPEBIND's C-ENUM list borrows the parsed definitions (debug certifies only)"),
     ("H15f:RoutineScope.func_table:FunctionDef", "iface_rtn_scope.rs", "-", 1, "OWNED", "a routine scope's tables: parsed definitions"),
     ("H15f:RoutineScope.task_table:TaskDef", "iface_rtn_scope.rs", "-", 1, "OWNED", "a routine scope's tables: parsed definitions"),
     ("H15f:RoutineView.body:Stmt", "block_local/timed_task.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),

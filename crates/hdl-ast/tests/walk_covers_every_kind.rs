@@ -11,7 +11,7 @@
 //!
 //! A new variant fails to compile `variant_name` below until it gets a row.
 
-use hdl_ast::walk::{ChildPos, Regime};
+use hdl_ast::walk::{data_type_parts, ChildPos, NameLeaf, Regime};
 use hdl_ast::*;
 use std::collections::BTreeSet;
 
@@ -472,4 +472,320 @@ fn enumeration_is_one_level_deep() {
         assert!(matches!(c.kind, ExprKind::Binary { .. }));
     });
     assert_eq!(n, 1);
+}
+
+// ── §5.2 Q-SCOPEBIND B1-0, E-W3 for `Expr::for_each_name_leaf` and `data_type_parts` ──────────────
+// The second producer is serde: a counting serializer over the derive-generated `Serialize` impl,
+// which enters every field. Per row: the `Ident` structs of the instance less those of its children
+// (`for_each_child`) == the leaves the leaf fn yields (an `Ident` 1, a path its segments, `Absent` 0).
+
+/// Counts the `Ident` structs serde meets.
+struct IdentCount(usize);
+#[derive(Debug)]
+struct CountErr;
+impl std::fmt::Display for CountErr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("count error")
+    }
+}
+impl std::error::Error for CountErr {}
+impl serde::ser::Error for CountErr {
+    fn custom<T: std::fmt::Display>(_: T) -> Self {
+        CountErr
+    }
+}
+impl serde::Serializer for &mut IdentCount {
+    type Ok = ();
+    type Error = CountErr;
+    type SerializeSeq = Self;
+    type SerializeTuple = Self;
+    type SerializeTupleStruct = Self;
+    type SerializeTupleVariant = Self;
+    type SerializeMap = Self;
+    type SerializeStruct = Self;
+    type SerializeStructVariant = Self;
+    fn serialize_bool(self, _: bool) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_i8(self, _: i8) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_i16(self, _: i16) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_i32(self, _: i32) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_i64(self, _: i64) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_u8(self, _: u8) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_u16(self, _: u16) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_u32(self, _: u32) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_u64(self, _: u64) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_f32(self, _: f32) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_f64(self, _: f64) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_char(self, _: char) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_str(self, _: &str) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_bytes(self, _: &[u8]) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_none(self) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_some<T: ?Sized + serde::Serialize>(self, v: &T) -> Result<(), CountErr> {
+        v.serialize(self)
+    }
+    fn serialize_unit(self) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_unit_struct(self, _: &'static str) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_unit_variant(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+    ) -> Result<(), CountErr> {
+        Ok(())
+    }
+    fn serialize_newtype_struct<T: ?Sized + serde::Serialize>(
+        self,
+        _: &'static str,
+        v: &T,
+    ) -> Result<(), CountErr> {
+        v.serialize(self)
+    }
+    fn serialize_newtype_variant<T: ?Sized + serde::Serialize>(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        v: &T,
+    ) -> Result<(), CountErr> {
+        v.serialize(self)
+    }
+    fn serialize_seq(self, _: Option<usize>) -> Result<Self, CountErr> {
+        Ok(self)
+    }
+    fn serialize_tuple(self, _: usize) -> Result<Self, CountErr> {
+        Ok(self)
+    }
+    fn serialize_tuple_struct(self, _: &'static str, _: usize) -> Result<Self, CountErr> {
+        Ok(self)
+    }
+    fn serialize_tuple_variant(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: usize,
+    ) -> Result<Self, CountErr> {
+        Ok(self)
+    }
+    fn serialize_map(self, _: Option<usize>) -> Result<Self, CountErr> {
+        Ok(self)
+    }
+    fn serialize_struct(self, name: &'static str, _: usize) -> Result<Self, CountErr> {
+        self.0 += usize::from(name == "Ident");
+        Ok(self)
+    }
+    fn serialize_struct_variant(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: usize,
+    ) -> Result<Self, CountErr> {
+        Ok(self)
+    }
+}
+impl serde::ser::SerializeSeq for &mut IdentCount {
+    type Ok = ();
+    type Error = CountErr;
+    fn serialize_element<T: ?Sized + serde::Serialize>(&mut self, v: &T) -> Result<(), CountErr> {
+        v.serialize(&mut **self)
+    }
+    fn end(self) -> Result<(), CountErr> {
+        Ok(())
+    }
+}
+impl serde::ser::SerializeTuple for &mut IdentCount {
+    type Ok = ();
+    type Error = CountErr;
+    fn serialize_element<T: ?Sized + serde::Serialize>(&mut self, v: &T) -> Result<(), CountErr> {
+        v.serialize(&mut **self)
+    }
+    fn end(self) -> Result<(), CountErr> {
+        Ok(())
+    }
+}
+impl serde::ser::SerializeTupleStruct for &mut IdentCount {
+    type Ok = ();
+    type Error = CountErr;
+    fn serialize_field<T: ?Sized + serde::Serialize>(&mut self, v: &T) -> Result<(), CountErr> {
+        v.serialize(&mut **self)
+    }
+    fn end(self) -> Result<(), CountErr> {
+        Ok(())
+    }
+}
+impl serde::ser::SerializeTupleVariant for &mut IdentCount {
+    type Ok = ();
+    type Error = CountErr;
+    fn serialize_field<T: ?Sized + serde::Serialize>(&mut self, v: &T) -> Result<(), CountErr> {
+        v.serialize(&mut **self)
+    }
+    fn end(self) -> Result<(), CountErr> {
+        Ok(())
+    }
+}
+impl serde::ser::SerializeMap for &mut IdentCount {
+    type Ok = ();
+    type Error = CountErr;
+    fn serialize_key<T: ?Sized + serde::Serialize>(&mut self, k: &T) -> Result<(), CountErr> {
+        k.serialize(&mut **self)
+    }
+    fn serialize_value<T: ?Sized + serde::Serialize>(&mut self, v: &T) -> Result<(), CountErr> {
+        v.serialize(&mut **self)
+    }
+    fn end(self) -> Result<(), CountErr> {
+        Ok(())
+    }
+}
+impl serde::ser::SerializeStruct for &mut IdentCount {
+    type Ok = ();
+    type Error = CountErr;
+    fn serialize_field<T: ?Sized + serde::Serialize>(
+        &mut self,
+        _: &'static str,
+        v: &T,
+    ) -> Result<(), CountErr> {
+        v.serialize(&mut **self)
+    }
+    fn end(self) -> Result<(), CountErr> {
+        Ok(())
+    }
+}
+impl serde::ser::SerializeStructVariant for &mut IdentCount {
+    type Ok = ();
+    type Error = CountErr;
+    fn serialize_field<T: ?Sized + serde::Serialize>(
+        &mut self,
+        _: &'static str,
+        v: &T,
+    ) -> Result<(), CountErr> {
+        v.serialize(&mut **self)
+    }
+    fn end(self) -> Result<(), CountErr> {
+        Ok(())
+    }
+}
+
+fn idents_of<T: serde::Serialize>(v: &T) -> usize {
+    let mut c = IdentCount(0);
+    v.serialize(&mut c).expect("the counter does not fail");
+    c.0
+}
+
+/// The rows of `table()` plus the name shapes it does not hold: a named cast, an array method
+/// with the implicit `item`, a call, a named argument, a method call, a package-scoped name.
+fn ew3_rows() -> Vec<Expr> {
+    let mut v: Vec<Expr> = table().into_iter().map(|r| r.e).collect();
+    use ExprKind as K;
+    v.push(ex(K::Cast {
+        target: CastTarget::Named(path(&["pkg", "t"])),
+        expr: b("x"),
+    }));
+    v.push(ex(K::ArrayMethodWith(Box::new(ArrayMethodWithExpr {
+        recv: path(&["u", "q"]),
+        method: id("sum"),
+        iter_var: None,
+        with_expr: l("w"),
+    }))));
+    v.push(ex(K::NamedArg {
+        formal: id("f"),
+        value: Some(b("v")),
+    }));
+    v.push(ex(K::NamedArg {
+        formal: id("f"),
+        value: None,
+    }));
+    v.push(ex(K::MethodCall {
+        recv: b("o"),
+        method: id("m"),
+        args: vec![l("a")],
+    }));
+    v
+}
+
+#[test]
+fn ew3_name_leaves_are_the_idents_beside_the_children() {
+    let mut covered = BTreeSet::new();
+    let mut yielded = 0usize;
+    for e in ew3_rows() {
+        covered.insert(variant_name(&e.kind));
+        let mut kids = 0;
+        e.for_each_child(|_, c| kids += idents_of(c));
+        let mut leaves = 0;
+        e.for_each_name_leaf(|_, leaf| {
+            yielded += 1;
+            leaves += match leaf {
+                NameLeaf::Ident(_) => 1,
+                NameLeaf::Path(p) => p.segments.len(),
+                NameLeaf::Absent => 0,
+            };
+        });
+        assert_eq!(
+            idents_of(&e) - kids,
+            leaves,
+            "E-W3: the name leaves of {:?} are not the Idents beside its children",
+            e.kind
+        );
+    }
+    assert_eq!(covered.len(), VARIANTS, "a variant has no row: {covered:?}");
+    // which position each leaf carries is C-USES' and HT-COVER v1's (elaborate), against the pinned rows
+    assert!(yielded > 0, "E-W3: no name leaf yielded");
+}
+
+/// `data_type_parts` hands on the range and the further packed dimensions, the serde Idents of
+/// the type all under them.
+#[test]
+fn ew3_data_type_parts_hand_on_every_expression() {
+    let rg = |m: &str, n: &str| Range {
+        msb: l(m),
+        lsb: l(n),
+        span: sp(),
+    };
+    let t = DataType::new_net(
+        NetVarKind::Logic,
+        false,
+        Some(rg("a", "b")),
+        vec![rg("c", "d")],
+    );
+    let (range, packed) = data_type_parts(&t);
+    let parts = range.map_or(0, idents_of) + packed.map_or(0, |p| p.iter().map(idents_of).sum());
+    assert!(parts > 0, "the case holds an identifier in a part");
+    assert_eq!(
+        idents_of(&t),
+        parts,
+        "E-W3: a DataType part holds an Ident the fn does not hand on"
+    );
 }
