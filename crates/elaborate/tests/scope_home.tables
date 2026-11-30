@@ -2852,3 +2852,142 @@ call	certify_scoped_set	elaborate/src/instance.rs	Elaborator<'_>::elaborate_inst
 == SB_STATICS
 # HT-HAND c5': the static items and thread_local! calls of non-test src of elaborate and its path dependencies ; empty.
 kind	crate	file	item	-	-
+
+== AST_T1
+# T1_decl_holders.tsv, columns leaf role boundary local_path
+leaf	role	boundary	local_path
+ArrayMethodWithExpr.iter_var	DECL	Expr	Expr.kind>ExprKind::ArrayMethodWith.0>ArrayMethodWithExpr.iter_var
+DeclName.name	DECL	FunctionDef	FunctionDef.body_decls>NetVarDecl.names>DeclName.name
+DeclName.name	DECL	Stmt	Stmt::Block.decls>NetVarDecl.names>DeclName.name
+DeclName.name	DECL	Stmt	Stmt::Fork.decls>NetVarDecl.names>DeclName.name
+DeclName.name	DECL	TaskDef	TaskDef.body_decls>NetVarDecl.names>DeclName.name
+EnumLabel.name	DECL	FunctionDef	FunctionDef.body_enums>TypedefDecl.kind>TypedefKind::Enum.labels>EnumLabel.name
+EnumLabel.name	DECL	TaskDef	TaskDef.body_enums>TypedefDecl.kind>TypedefKind::Enum.labels>EnumLabel.name
+FunctionDef.name	DECL	FunctionDef	FunctionDef.name
+Stmt::Block.label	LABEL	Stmt	Stmt::Block.label
+Stmt::Fork.label	LABEL	Stmt	Stmt::Fork.label
+StructMember.name	DECL	FunctionDef	FunctionDef.body_enums>TypedefDecl.kind>TypedefKind::Struct.members>StructMember.name
+StructMember.name	DECL	TaskDef	TaskDef.body_enums>TypedefDecl.kind>TypedefKind::Struct.members>StructMember.name
+SvaLocalDecl.name	DECL	Stmt	Stmt::ConcurrentAssert.local_vars>SvaLocalDecl.name
+TaskDef.name	DECL	TaskDef	TaskDef.name
+TfPort.name	DECL	FunctionDef	FunctionDef.ports>TfPort.name
+TfPort.name	DECL	TaskDef	TaskDef.ports>TfPort.name
+TypedefDecl.name	DECL	FunctionDef	FunctionDef.body_enums>TypedefDecl.name
+TypedefDecl.name	DECL	TaskDef	TaskDef.body_enums>TypedefDecl.name
+
+== AST_T2
+# T2_ident_positions.tsv, columns type variant field role holder
+type	variant	field	role	holder
+ArrayMethodWithExpr	-	iter_var	DECL	Ident
+ArrayMethodWithExpr	-	method	USE	Ident
+ArrayMethodWithExpr	-	recv	USE	HierPath
+AssignPatternKey	Member	0	STRING	String
+CastTarget	Named	0	USE	HierPath
+CastTarget	SigningParam	shape_param	USE	Ident
+DeclName	-	name	DECL	Ident
+EnumLabel	-	name	DECL	Ident
+ExprKind	Call	name	USE	HierPath
+ExprKind	Ident	0	USE	HierPath
+ExprKind	IntLit	raw	STRING	String
+ExprKind	MethodCall	method	USE	Ident
+ExprKind	NamedArg	formal	USE	Ident
+ExprKind	PkgScoped	name	USE	Ident
+ExprKind	PkgScoped	pkg	USE	Ident
+ExprKind	RealLit	raw	STRING	String
+ExprKind	StrLit	raw	STRING	String
+ExprKind	SysCall	name	USE	Ident
+FunctionDef	-	name	DECL	Ident
+Lvalue	Ident	0	USE	HierPath
+NetVarDecl	-	class_type	USE	Ident
+NetVarDecl	-	shape_param	USE	Ident
+PatternMember	-	name	STRING	String
+RandomizeWithExpr	-	name	USE	HierPath
+Sequence	Instance	name	USE	Ident
+Sequence	MatchItem	assigns	USE	Ident
+Stmt	Block	label	LABEL	Ident
+Stmt	Disable	target	USE	HierPath
+Stmt	EventTrigger	name	USE	HierPath
+Stmt	Fork	label	LABEL	Ident
+Stmt	RandomizeWith	name	USE	HierPath
+Stmt	SysTaskCall	name	USE	Ident
+Stmt	UserTaskCall	name	USE	HierPath
+StructMember	-	name	DECL	Ident
+SvaLocalDecl	-	name	DECL	Ident
+TaskDef	-	name	DECL	Ident
+TfPort	-	name	DECL	Ident
+TfPort	-	shape_param	USE	Ident
+TypedefDecl	-	name	DECL	Ident
+
+== AST_DESCENT
+# T2_descent_types.tsv
+type
+ArrayMethodWithExpr
+AssignPatternKey
+AssocKey
+AssocKeyType
+CaseItem
+CastTarget
+DataType
+DeclName
+Delay
+Dim
+DistItem
+EnumLabel
+EventExpr
+Expr
+ExprKind
+FunctionDef
+IntraEvent
+Lvalue
+NetVarDecl
+PatternMember
+ProceduralBlock
+PropExpr
+RandomizeWithExpr
+Range
+Sensitivity
+Sequence
+Stmt
+StructMember
+SvaLocalDecl
+TaskDef
+TfPort
+TypedefDecl
+TypedefKind
+
+== AST_ROUTES
+# T3_stmt_edges.tsv, column route
+route
+FunctionDef.body>Stmt
+ProceduralBlock.body>Stmt
+Stmt::Block.stmts>Stmt
+Stmt::Case.items>CaseItem::Default.body>Stmt
+Stmt::Case.items>CaseItem::Match.body>Stmt
+Stmt::ConcurrentAssert.fail>Stmt
+Stmt::ConcurrentAssert.pass>Stmt
+Stmt::DeferredAssert.else_s>Stmt
+Stmt::DeferredAssert.then_s>Stmt
+Stmt::DelayCtrl.body>Stmt
+Stmt::EventCtrl.body>Stmt
+Stmt::For.body>Stmt
+Stmt::For.init>Stmt
+Stmt::For.step>Stmt
+Stmt::Forever.body>Stmt
+Stmt::Fork.stmts>Stmt
+Stmt::If.else_s>Stmt
+Stmt::If.then_s>Stmt
+Stmt::Repeat.body>Stmt
+Stmt::Wait.body>Stmt
+Stmt::While.body>Stmt
+TaskDef.body>Stmt
+
+== AST_STD_WORDS
+# a1: the field-type words of lib.rs types that are no lib.rs type, written by the census
+word
+Box
+Option
+String
+Vec
+bool
+i8
+u32
