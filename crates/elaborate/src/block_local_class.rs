@@ -1166,7 +1166,7 @@ impl Elaborator<'_> {
         &self,
         chain: &[ast::Span],
         d: &ast::NetVarDecl,
-    ) -> Option<String> {
+    ) -> Option<Vec<String>> {
         let mut segs: Vec<String> = Vec::new();
         for (i, sp) in chain.iter().enumerate() {
             if i + 1 == chain.len() {
@@ -1177,6 +1177,6 @@ impl Elaborator<'_> {
                 segs.push(format!("$blk${}", sp.lo));
             }
         }
-        (!segs.is_empty()).then(|| segs.join("."))
+        (!segs.is_empty()).then_some(segs)
     }
 }

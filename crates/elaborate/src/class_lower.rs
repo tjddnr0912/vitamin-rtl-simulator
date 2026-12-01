@@ -317,7 +317,7 @@ impl Elaborator<'_> {
         } else {
             None
         };
-        let (blocks, entry) = self.with_scope(&scope_seg, |s| {
+        let (blocks, entry) = self.with_scope(crate::ScopeKind::ClassMethod, &scope_seg, |s| {
             let mut b = ProcessBuilder::new();
             // §5.2 Q-WEXTPOS C3: the method body's floor ; fix F1 (V): the method item.
             let wext_tok = s.wext_body_enter(item);

@@ -32,7 +32,7 @@ impl Elaborator<'_> {
             // takes the `None` arm, which is the pre-existing code verbatim.
             match self.block_local_scope_prefix(chain, d) {
                 Some(seg) => {
-                    let bits = self.with_scope(&seg, |s| {
+                    let bits = self.with_scope_chain(&seg, |s| {
                         s.refuse_timing_block_local_hazard(view, &timed, d);
                         s.reserve_block_local_decl(d, base_net)
                     });

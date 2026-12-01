@@ -26,12 +26,12 @@ impl Elaborator<'_> {
 
     /// The whole prefix the lowering is under inside the innermost block of `chain` — one
     /// [`Self::block_wrap_seg`] per enclosing block that has one, joined outermost-first.
-    pub(crate) fn block_wrap_prefix(&self, chain: &[ast::Span]) -> Option<String> {
+    pub(crate) fn block_wrap_prefix(&self, chain: &[ast::Span]) -> Option<Vec<String>> {
         let segs: Vec<String> = chain
             .iter()
             .filter_map(|sp| self.block_wrap_seg(sp.lo))
             .collect();
-        (!segs.is_empty()).then(|| segs.join("."))
+        (!segs.is_empty()).then_some(segs)
     }
 
     /// Does this declarator's initializer belong to the ONCE-only prologue rather than
@@ -76,7 +76,7 @@ impl Elaborator<'_> {
         };
         // (scope segment, declaration) for every candidate, in declaration order:
         // the frame's own decls first, then the nested blocks' in source order.
-        let mut cands: Vec<(Option<String>, ast::NetVarDecl)> =
+        let mut cands: Vec<(Option<Vec<String>>, ast::NetVarDecl)> =
             body_decls.iter().map(|d| (None, d.clone())).collect();
         let mut nested = Vec::new();
         crate::block_local::collect_block_local_decls_spanned(body, &mut Vec::new(), &mut nested);
@@ -103,7 +103,7 @@ impl Elaborator<'_> {
             for (seg, d) in &cands {
                 let d = d.clone();
                 let found = match seg {
-                    Some(seg) => self.with_scope(seg, |s| s.declined_local_keys(&d)),
+                    Some(seg) => self.with_scope_chain(seg, |s| s.declined_local_keys(&d)),
                     None => self.declined_local_keys(&d),
                 };
                 nonh.extend_found(found);
@@ -146,7 +146,7 @@ impl Elaborator<'_> {
         for (seg, d) in &cands {
             let d = d.clone();
             let found = match seg {
-                Some(seg) => self.with_scope(seg, |s| s.admitted_local_keys(&d)),
+                Some(seg) => self.with_scope_chain(seg, |s| s.admitted_local_keys(&d)),
                 None => self.admitted_local_keys(&d),
             };
             admitted_keys.extend_found(found);
@@ -157,7 +157,9 @@ impl Elaborator<'_> {
             shadowed |= match seg {
                 Some(seg) => {
                     let seg = seg.clone();
-                    self.with_scope(&seg, |s| s.declined_init_reads_admitted(&d, &admitted_keys))
+                    self.with_scope_chain(&seg, |s| {
+                        s.declined_init_reads_admitted(&d, &admitted_keys)
+                    })
                 }
                 None => self.declined_init_reads_admitted(&d, &admitted_keys),
             };
@@ -176,7 +178,7 @@ impl Elaborator<'_> {
             .map(|(seg, d)| match seg {
                 Some(seg) => {
                     let d = d.clone();
-                    self.with_scope(seg, |s| s.decl_has_static_once(&d))
+                    self.with_scope_chain(seg, |s| s.decl_has_static_once(&d))
                 }
                 None => self.decl_has_static_once(d),
             })
@@ -213,7 +215,7 @@ impl Elaborator<'_> {
         for (seg, d) in cands {
             match seg {
                 Some(seg) => {
-                    self.with_scope(&seg, |s| s.emit_static_decl_inits(b, &d));
+                    self.with_scope_chain(&seg, |s| s.emit_static_decl_inits(b, &d));
                 }
                 None => self.emit_static_decl_inits(b, &d),
             }

@@ -70,7 +70,7 @@ impl Elaborator<'_> {
                     match &seg {
                         Some(sg) => {
                             let sg = sg.clone();
-                            self.with_scope(&sg, report)
+                            self.with_scope_chain(&sg, report)
                         }
                         None => report(self),
                     }
@@ -78,7 +78,7 @@ impl Elaborator<'_> {
                 continue;
             }
             let allocated = match seg {
-                Some(sg) => self.with_scope(&sg, |s| {
+                Some(sg) => self.with_scope_chain(&sg, |s| {
                     s.refuse_timing_block_local_hazard(view, &timed, d);
                     s.hoist_one_inline_local(d)
                 }),
@@ -229,7 +229,7 @@ impl Elaborator<'_> {
     ) {
         for (chain, d) in decls {
             match self.block_local_scope_prefix(chain, d) {
-                Some(seg) => self.with_scope(&seg, |s| {
+                Some(seg) => self.with_scope_chain(&seg, |s| {
                     s.emit_frame_local_inits(b, std::slice::from_ref(d))
                 }),
                 None => self.emit_frame_local_inits(b, std::slice::from_ref(d)),

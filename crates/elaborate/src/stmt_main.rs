@@ -681,7 +681,7 @@ impl Elaborator<'_> {
                 // each block entry (§6.21); static block-locals keep their once-at-t0 init.
                 let span_lo = span.lo;
                 if let Some(seg) = self.block_wrap_seg(span.lo) {
-                    self.with_scope(&seg, |s| {
+                    self.with_scope(crate::ScopeKind::Block, &seg, |s| {
                         if emit_block_inits {
                             s.emit_frame_local_inits(b, decls);
                         } else {

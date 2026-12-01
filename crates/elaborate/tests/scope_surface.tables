@@ -70,6 +70,7 @@ file	fn	name	count
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): the frame types NameStack<V> and FrDepth of lexscope/frames.rs
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): the frame types NameSet, FrEntered, NameMap<V>, BlockNames and IterName of lexscope/frames.rs
 # §5.2 Q-LEXWALK (2026-11-29): BodyDecls of lexscope/body.rs, the record of a body's block declarations and their declaring blocks (debug certifies only)
+# §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind of lexscope/mod.rs, an enum (on ENUMS): the kind of a producer's entry
 name	kind
 Scopes	struct
 Saved	struct
@@ -98,14 +99,17 @@ NameMap	struct
 BlockNames	struct
 IterName	struct
 BodyDecls	struct
+ScopeKind	enum
 == SURF_KEY_DERIVES
 # KEY-DERIVE (§5.2 Q-RTNSCOPE RS1, R-M9): the comparison derives of RtnKey (lexscope/rtn.rs) ; ALLOWED_DERIVES is not widened
+# §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind Copy (the stub's derive, P1 3.1: a payload-free kind passed by value into each Node)
 type	derive
 RtnKey	PartialEq
 RtnKey	Eq
 RtnKey	PartialOrd
 RtnKey	Ord
 RtnKey	Hash
+ScopeKind	Copy
 == SURF_TRAITS
 # the crate-visible traits allowed (plan10/g/surface.tsv: 1, the boundary trait)
 name
@@ -121,7 +125,7 @@ zn	d8f9c54aafb2a97e923fc75a6a47a199be52921f7246d60927f08b10862815cf
 == SURF_PRESENT
 present
 == SURF_COUNTS
-present=present files=10 rows=378 out_types=43 e_fns=75 text_flows=82
+present=present files=10 rows=386 out_types=43 e_fns=76 text_flows=82
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -133,6 +137,7 @@ present=present files=10 rows=378 out_types=43 e_fns=75 text_flows=82
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): lexscope/frames.rs's items NameStack and FrDepth (the types and NameStack's entries' FN positions) and mod.rs's USE rows of them
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): lexscope/frames.rs's other items (its types and its entries' FN positions) and mod.rs's USE rows of them ; names_with_pkg_var_aliases' `names` is Option<&BTreeSet<String>> (None: the frame's own)
 # §5.2 Q-LEXWALK (2026-11-29): lexscope/body.rs's BodyDecls (TYPE), of and the five agrees_* (IN / RET) ; lexscope/mod.rs's `use body::BodyDecls` — copied from the engine's dump
+# §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind (ENUM, payload-free, on ENUMS) and ScopeKind::walk_continues (RET bool) ; Scopes::scope_swap_text private (the funnel's one intern door: its 2 rows gone) ; its three callers' entries scope_swap_def (driver.rs's per-definition pass) and scope_reenter_init (C4's re-entry) each IN:<text> ENTER:to-scope, RET Saved ; Elaborator::with_scope_chain (C5's 9 chain calls: IN:segs ENTER:to-scope, CB:f once, IN:f INTERIOR as with_scope's)
 file	tier	kind	item	position	type	verdict	refs
 lexscope/body.rs	-	TYPE	BodyDecls	-	-	PASS	-
 lexscope/body.rs	K	FN	BodyDecls::agrees_auto	IN:out	&[(&str, u32, u32)]	ENTER:lookup	-
@@ -193,6 +198,10 @@ lexscope/elab.rs	E	FN	Elaborator::with_scope	CB:f	impl FnOnce(&mut Self) -> R	CB
 lexscope/elab.rs	E	FN	Elaborator::with_scope	IN:f	impl FnOnce(&mut Self) -> R	INTERIOR:the receiver lent to its callback	-
 lexscope/elab.rs	E	FN	Elaborator::with_scope	IN:seg	&str	ENTER:to-scope	-
 lexscope/elab.rs	E	FN	Elaborator::with_scope	RET	R	PASS	-
+lexscope/elab.rs	E	FN	Elaborator::with_scope_chain	CB:f	impl FnOnce(&mut Self) -> R	CB:once	-
+lexscope/elab.rs	E	FN	Elaborator::with_scope_chain	IN:f	impl FnOnce(&mut Self) -> R	INTERIOR:the receiver lent to its callback	-
+lexscope/elab.rs	E	FN	Elaborator::with_scope_chain	IN:segs	&[String]	ENTER:to-scope	-
+lexscope/elab.rs	E	FN	Elaborator::with_scope_chain	RET	R	PASS	-
 lexscope/hier.rs	E	FN	Elaborator::hier_resolve	IN:path	&[String]	ENTER:lookup	-
 lexscope/hier.rs	E	FN	Elaborator::hier_resolve	RET	Option<V>	CARD:hit:the value the leaf table holds under the resolved key	-
 lexscope/hier.rs	E	FN	Elaborator::key_spells_indexed_singleton	IN:user_segs	usize	ENTER:index	-
@@ -241,6 +250,8 @@ lexscope/key.rs	K	FN	key_same	RET	bool	PASS	-
 lexscope/key.rs	K	FN	key_show	RET	Shown	PASS	-
 lexscope/mod.rs	-	ASSOC	Outgoing::Plain	ASSOC:Plain	-	PASS	-
 lexscope/mod.rs	-	ENUM	Mark	-	-	PASS	-
+lexscope/mod.rs	-	ENUM	ScopeKind	-	-	PASS	-
+lexscope/mod.rs	K	FN	ScopeKind::walk_continues	RET	bool	PASS	-
 lexscope/mod.rs	-	IMPL	Clone for ScopeRef	-	-	PASS	-
 lexscope/mod.rs	-	IMPL	Clone for Shown	-	-	PASS	-
 lexscope/mod.rs	-	IMPL	Clone for ShownCtx	-	-	PASS	-
@@ -349,8 +360,10 @@ lexscope/mod.rs	K	FN	Scopes::scope_swap	RET	Saved	PASS	-
 lexscope/mod.rs	K	FN	Scopes::scope_swap_empty	RET	Saved	PASS	-
 lexscope/mod.rs	K	FN	Scopes::scope_swap_pkg	IN:pkg	&str	ENTER:to-scope	-
 lexscope/mod.rs	K	FN	Scopes::scope_swap_pkg	RET	Saved	PASS	-
-lexscope/mod.rs	K	FN	Scopes::scope_swap_text	IN:text	String	ENTER:to-scope	-
-lexscope/mod.rs	K	FN	Scopes::scope_swap_text	RET	Saved	PASS	-
+lexscope/mod.rs	K	FN	Scopes::scope_swap_def	IN:name	String	ENTER:to-scope	-
+lexscope/mod.rs	K	FN	Scopes::scope_swap_def	RET	Saved	PASS	-
+lexscope/mod.rs	K	FN	Scopes::scope_reenter_init	IN:key	String	ENTER:to-scope	-
+lexscope/mod.rs	K	FN	Scopes::scope_reenter_init	RET	Saved	PASS	-
 lexscope/mod.rs	K	FN	Scopes::scope_witness	RET	ScopeWitness	PASS	-
 lexscope/mod.rs	K	FN	Scopes::scope_witness_check	RET	()	PASS	-
 lexscope/mod.rs	K	FN	Scopes::swap_to_mark	RET	Saved	PASS	-
@@ -604,13 +617,16 @@ L0	Outgoing::plain	RET	Self::Plain	permanent
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): NameStack's entries' text and number IN positions: a name asked (`lookup`), a name filed into the frame (`carried`: the body hands it on unread), a count (`index`) (fr_unwind's `depth` is a frame type of SURF_VOCAB: no ENTER row)
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): the other frame entries' text and number IN positions: a name asked (`lookup`), a name or block filed into the frame (`carried`: the body hands it on unread) (fr_enter_block's `blocks` and fr_leave_block's `entered` are frame types of SURF_VOCAB: no ENTER row)
 # §5.2 Q-LEXWALK (2026-11-29): BodyDecls::of `body` (the body the record borrows and descends) and the five agrees_* views (a collector's output, compared by value with the record) — lookup: read and compared, never composed into a scope or display key
+# §5.2 Q-SCOPEBIND B3k spike (2026-12-01): Scopes::scope_swap_text private (its `text` row gone) ; + scope_swap_def `name` (the definition's name), scope_reenter_init `key` (the recorded scope text re-entered), with_scope_chain `segs` (1..N `$blk$` segments entered in turn) — to-scope
 item	param	role	holds
 Elaborator::names_with_pkg_var_aliases	names	lookup	TEXT String
 Elaborator::with_scope	seg	to-scope	TEXT str
+Elaborator::with_scope_chain	segs	to-scope	TEXT String
 Elaborator::cur_gen_rtn_key	bare	lookup	TEXT str
 Scopes::cur_frame_routine_is_any	fids	lookup	TEXT String
 Scopes::hier_path_is_self	segs	lookup	TEXT hdl_ast::Ident.name -> String
-Scopes::scope_swap_text	text	to-scope	TEXT String
+Scopes::scope_swap_def	name	to-scope	TEXT String
+Scopes::scope_reenter_init	key	to-scope	TEXT String
 Scopes::scope_swap_pkg	pkg	to-scope	TEXT str
 Elaborator::disp_frame_path_of	bare	lookup	TEXT str
 Scopes::disp_chain_push	label	to-display	TEXT String
@@ -715,8 +731,10 @@ BodyDecls::of_proc	p	lookup	TEXT hdl_ast::ProceduralBlock.body -> hdl_ast::Stmt:
 BodyDecls::of_task	d	lookup	TEXT hdl_ast::TaskDef.name -> hdl_ast::Ident.name -> String
 == SURF_ENUMS
 # crate-visible enums allowed (payload-free): the mark selector at LS3
+# §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind, the kind of a producer's entry (13 variants, payload-free)
 name
 Mark
+ScopeKind
 == SURF_SHIMS
 # RT-a shims (DELTA10 L2): shim, the private fn it wraps, the wrapper
 shim	private	wrapper
@@ -744,6 +762,7 @@ ShownCtx	Vec<diag::Frame>
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): + net_key_shown, net_name_table (moved in), net_is_compiler_internal (moved in), bare_name_of_net, alias_iface_port: 5 fns, 51 rows, FLOW read off each body (text:Shown for what net_key_shown / net_name_table hand out, text:LEAVE-L13 for bare_name_of_net's name, in for the rest) ; display_of's four `text:Shown+LEAVE-L4` -> `text:Shown` (L4 closed: its one reader is net_name_table, inside)
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): the window's in-module calls are the text entries' (a renamed call keeps its old name's FLOW: 16 rows) ; key_spells_indexed_singleton moved in (6 rows, `in`: it answers a bool) ; indexed_gen_singleton private -> bool, its `text:LEAVE-L12` rows `in` (2, L12 closed) ; the stores' OUT-F rows stand: a field whose type names Keyed / KeyedSet is counted (STORE_TYPES, round 2 ; round 1's E1 had dropped the seven KeyedSet rows, four of them text reads no other row named)
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): names_with_pkg_var_aliases(None) reads the frame's own names (`.fr_inner` of local_decl_names, a NameSet, `.unwrap_or_else`): text:LEAVE-L13, the set it returns
+# §5.2 Q-SCOPEBIND B3k spike (2026-12-01): flush_block_local_inits re-enters through scope_reenter_init ; walk_out_from steps by walk_next (no rfind / starts_with) and reads the id's text (.as_str) ; walk_scopes_key_from / _inner hand the id (.clone, no .as_str) ; with_scope_chain's rows (as with_scope's)
 item	kind	name	count	flow
 Elaborator::alias_iface_port	FN	-	-	-
 Elaborator::alias_iface_port	OUT-C	.at_cur	1	in
@@ -877,7 +896,7 @@ Elaborator::flush_block_local_inits	OUT-C	.partition	1	in
 Elaborator::flush_block_local_inits	OUT-C	.push	2	in
 Elaborator::flush_block_local_inits	OUT-C	.remove	2	in
 Elaborator::flush_block_local_inits	OUT-C	.scope_restore	1	in
-Elaborator::flush_block_local_inits	OUT-C	.scope_swap_text	1	in
+Elaborator::flush_block_local_inits	OUT-C	.scope_reenter_init	1	in
 Elaborator::flush_block_local_inits	OUT-C	.sort_by_key	1	in
 Elaborator::flush_block_local_inits	OUT-C	.split	1	in
 Elaborator::flush_block_local_inits	OUT-C	.starts_with	1	in
@@ -1120,12 +1139,12 @@ Elaborator::walk_key_wide	OUT-C	.hit_wide	1	in
 Elaborator::walk_key_wide_value_or_net	FN	-	-	-
 Elaborator::walk_key_wide_value_or_net	OUT-C	.hit_wide_value_or_net	1	in
 Elaborator::walk_out_from	FN	-	-	-
+Elaborator::walk_out_from	OUT-C	.as_str	1	in
 Elaborator::walk_out_from	OUT-C	.clear	1	in
 Elaborator::walk_out_from	OUT-C	.contains_at	1	in
 Elaborator::walk_out_from	OUT-C	.is_empty	2	in
 Elaborator::walk_out_from	OUT-C	.push_str	1	text:DeclKey
-Elaborator::walk_out_from	OUT-C	.rfind	2	in
-Elaborator::walk_out_from	OUT-C	.starts_with	3	in
+Elaborator::walk_out_from	OUT-C	.walk_next	1	in
 Elaborator::walk_out_from	OUT-C	DeclKey	1	text:DeclKey
 Elaborator::walk_out_from	OUT-C	Some	1	text:DeclKey
 Elaborator::walk_out_from	OUT-C	hit	1	in
@@ -1142,11 +1161,11 @@ Elaborator::walk_rtn_scopes	OUT-C	Some	1	text:RtnKey
 Elaborator::walk_rtn_scopes	OUT-C	hit	1	text:RtnKey
 Elaborator::walk_scopes_key	FN	-	-	-
 Elaborator::walk_scopes_key_from	FN	-	-	-
-Elaborator::walk_scopes_key_from	OUT-C	.as_str	1	in
+Elaborator::walk_scopes_key_from	OUT-C	.clone	1	in
 Elaborator::walk_scopes_key_from	OUT-C	AtKey	1	in
 Elaborator::walk_scopes_key_from	OUT-C	String::new	1	in
 Elaborator::walk_scopes_key_inner	FN	-	-	-
-Elaborator::walk_scopes_key_inner	OUT-C	.as_str	1	in
+Elaborator::walk_scopes_key_inner	OUT-C	.clone	1	in
 Elaborator::walk_scopes_key_inner	OUT-C	AtKey	1	in
 Elaborator::walk_scopes_key_inner	OUT-C	DeclKey	1	text:DeclKey
 Elaborator::walk_scopes_key_inner	OUT-C	Some	1	text:DeclKey
@@ -1166,6 +1185,10 @@ Elaborator::with_scope	FN	-	-	-
 Elaborator::with_scope	OUT-C	.scope_enter	1	in
 Elaborator::with_scope	OUT-C	.scope_restore	1	in
 Elaborator::with_scope	OUT-C	f	1	payload
+Elaborator::with_scope_chain	FN	-	-	-
+Elaborator::with_scope_chain	OUT-C	.scope_enter_chain	1	in
+Elaborator::with_scope_chain	OUT-C	.scope_restore	1	in
+Elaborator::with_scope_chain	OUT-C	f	1	payload
 Elaborator::names_with_pkg_var_aliases	OUT-C	.fr_inner	1	text:LEAVE-L13
 Elaborator::names_with_pkg_var_aliases	OUT-C	.unwrap_or_else	1	text:LEAVE-L13
 == SURF_OUTCALL
@@ -1317,8 +1340,10 @@ NameStack::fr_innermost	RET	Option<&V>	hit:the innermost value bound to the name
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the four walk entries' `hit`, called once per scope level the walk visits
 # §5.2 Q-DECLKEY DK1-4b-1 (2026-11-24): the four walk entries' `hit` takes the candidate as an `&AtKey` (`hit.0`: PASS REF, open until DK2)
 # §5.2 Q-DECLKEY DK2 (2026-11-26, form (c)): the four walks are private (off the surface): their four rows gone ; walk_rtn_scopes' stays (outside the claim, L-listed)
+# §5.2 Q-SCOPEBIND B3k spike (2026-12-01): with_scope_chain's `f`, called once, as with_scope's
 item	param	kind	args	calls
 Elaborator::with_scope	f	FnOnce	&mut Self	once
+Elaborator::with_scope_chain	f	FnOnce	&mut Self	once
 Elaborator::with_func_scope	f	FnOnce	&mut Self	once
 Elaborator::with_itask_scope	f	FnOnce	&mut Self	once
 == SURF_BODY
@@ -1336,6 +1361,7 @@ Elaborator::with_itask_scope	f	FnOnce	&mut Self	once
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): NameStack's bodies in lexscope/frames.rs
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): the other bodies of lexscope/frames.rs (NameSet's, NameMap's, BlockNames' and IterName's) ; names_with_pkg_var_aliases' body (the frame's names when None)
 # §5.2 Q-LEXWALK (2026-11-29): the eleven fns of lexscope/body.rs (new rows ; no existing fn's hash moved)
+# §5.2 Q-SCOPEBIND B3k spike (2026-12-01): the bodies B01-B12 change (the producer-entry Node: Scopes::new / intern / scope_child / scope_enter / scope_swap_pkg / scope_swap_empty / scope_swap_text, the walk's three, with_scope, with_func_scope, with_itask_scope, flush_block_local_inits, the lexscope tests) ; new: ScopeKind::walk_continues, Scopes::dot_blocks / walk_next / scope_enter_chain / scope_reenter_init / scope_swap_def, Elaborator::with_scope_chain, tests rec / id_of / fb_*
 file	fn	sha256
 lexscope/body.rs	BodyDecls::agrees_auto	23c60d1bdb21421955d95b96b20030a3053ae2d7aa77e0e76cb8419eedaa6a51
 lexscope/body.rs	BodyDecls::agrees_nested	1a8ba304321666e737fb36b21aa9fee70cc4ab781f3ab9712024c6a27b413481
@@ -1375,7 +1401,7 @@ lexscope/elab.rs	Elaborator::bare_name_of_net	588237c9679739cca4b2d127180fd719b5
 lexscope/elab.rs	Elaborator::cur_gen_rtn_key	145f90e1aed58635660a165acea00147262cac1991617b27de0d3efabe088e5f
 lexscope/elab.rs	Elaborator::decl_pos_key	3bc7904fe805e472cb04f21a6f926a345fc405663a001a94066c87d779d7b940
 lexscope/elab.rs	Elaborator::drain_scoped_presize	00f2579cfe53586a10ef357797c63a237275c3722bbb5388f11bc992f4e961d9
-lexscope/elab.rs	Elaborator::flush_block_local_inits	96c4c9ddde4eecdfa18217565a61f91ac3321e519e413d1c12eb404fd203d0d9
+lexscope/elab.rs	Elaborator::flush_block_local_inits	3391bf5f1b99ba5d0f9b92baae0fcdc72f91d071b591226780878d6b1f4eba03
 lexscope/elab.rs	Elaborator::gen_rtn_key	ff63c35e7c39a63f01e74c7213dd7ea4eeddfe536a49d66c29b1d6ab42a6177b
 lexscope/elab.rs	Elaborator::hoisted_at_decl_pos	3609b499727fab31ab4a854b753a66f75e09c515e24d98b8758a01fffc0ff41c
 lexscope/elab.rs	Elaborator::names_with_pkg_var_aliases	d20712b8997b4a646a4b276eaa2f6f0400320b0164af88b9aa075fa2fce46f28
@@ -1385,7 +1411,7 @@ lexscope/elab.rs	Elaborator::report_at	0a7914e184740a121f3ad5e2e54417d01cd3b8cab
 lexscope/elab.rs	Elaborator::scoped_init_key	e8e6bdb08ad2356dd41579fa21fbae58edd780656be45d5940d1b66b359beddf
 lexscope/elab.rs	Elaborator::walk_hits_decl_pos	1024295b62c9a7aea818c6074ef7f92312a9cc1e446fd546559a4b0fc5b9db64
 lexscope/elab.rs	Elaborator::walk_rtn_scopes	44fd92b502bfa8291ad8e714834d29e3c82538eb6c192aeea87dc975e16fb5fe
-lexscope/elab.rs	Elaborator::with_scope	92b75c76cf81ca4a8847258c77f345c3b3297201527b0a40cb1c25ddb5be56c2
+lexscope/elab.rs	Elaborator::with_scope	e5667b314ccc8afe270b52908b8519dafdad6b13ac80cb6e8913686e9b09a03e
 lexscope/hier.rs	Elaborator::hier_key_within	40d381f9c6923c26b0c27e55f65a3eee4b1141ad96bcfce86095390de872c257
 lexscope/hier.rs	Elaborator::hier_resolve	8919da7a0caf2a03060337a6d8119d997a528ac21039e8df83ca2b10786f6e64
 lexscope/hier.rs	Elaborator::indexed_gen_singleton	cd9852afd715d1da9335025b21e182476bbef6168c4d6711b7d3a8e4526cbb3a
@@ -1477,7 +1503,7 @@ lexscope/mod.rs	Scopes::gen_text_pop	c21babe48fc175ba3e9e912ebc24eaf0ea9c09f5300
 lexscope/mod.rs	Scopes::gen_text_push	bcce813d63962bb5c66e4ab3b9c79bee56e739a0e14fbec2e16a8d303ba1e416
 lexscope/mod.rs	Scopes::hier_path_is_self	d9512ef686e99da3c33aa573189bfc6a82ffb3453e69bdf7aaa76887cb9e7129
 lexscope/mod.rs	Scopes::in_block_local_scope	22e47f4616ff027d5b97b92cfd24cd7345fbe586bdeab37bfb458d04e65f3c00
-lexscope/mod.rs	Scopes::intern	fecd02a5146d6bad133240e6847fce451c0b09fc6919a710bde50afc5a688fe3
+lexscope/mod.rs	Scopes::intern	0594ccf6f9ae2df61da4e74c40149a510738b93bf095abfe039cc4b7b49a9491
 lexscope/mod.rs	Scopes::key_under	f18cbf0221f823350974ab894d250c9d73d13054d992cc1a9d006ad337fb71e4
 lexscope/mod.rs	Scopes::keys_under_cur	19192ba3c2cb36bb54d4b9144f23a8dee44226093c7521f513e4f8e1c39a4049
 lexscope/mod.rs	Scopes::mark_exchange	75c5330808e2ae2ccdfaad4f2eea9fc105f9724b7d037e6624e03c81ba514dbb
@@ -1486,19 +1512,19 @@ lexscope/mod.rs	Scopes::mark_slot	683627baa3317595c969b42a170698e5cdc5d27d87cc2a
 lexscope/mod.rs	Scopes::mark_swap	7ba8b8fdb13ff7e82cd43fd19b545d5fdd0f7ee7e70dcadb81353a8a485f0fa0
 lexscope/mod.rs	Scopes::mark_swap_here	3a03ddaa891c451641b77a3fcd938b1547e3fad2e95fbc20041ec871ce92672a
 lexscope/mod.rs	Scopes::mark_text	78c23c67df92ddab42aaf5f87c999caf899cc4ebc8ec7f2f2e0ea0b15698972e
-lexscope/mod.rs	Scopes::new	e8efd52b9bd6015ec7e5c769c9207eef5e79978fc218a6d670883bc89456a1b9
+lexscope/mod.rs	Scopes::new	ca51458642268bef2f78f65e600282f53e1452e6f60c2716db71bd06b22ea0c1
 lexscope/mod.rs	Scopes::scope_carry	10b714212bc5e8580fc057ae919c10539d9e71fc73949dcdc451ca2c249dae7c
-lexscope/mod.rs	Scopes::scope_child	738a082979d1fc9eed3d4ca1f2cdbc871332c23549360f65b9db13543dbe4f3e
-lexscope/mod.rs	Scopes::scope_enter	4711a72fd88fe19f2aafc9f270bc104d1bf87988459b9bcb1255d7f641df7e35
+lexscope/mod.rs	Scopes::scope_child	c426aeaedcc174e7ddc70ef854f2a55db142b6a4ed04e0a1e6bfe99c043a8571
+lexscope/mod.rs	Scopes::scope_enter	21409c9bdfb29695ba3239f495c5695668e08ec5ce8b6b042702cfafec83e054
 lexscope/mod.rs	Scopes::scope_hold	d2827bbf6bddcbf033565328e4d61e72c2c8f2e0347af0618249e3d5bf5cc859
 lexscope/mod.rs	Scopes::scope_is_pkg	c9d998ef8a1836add6a9d33fc846e779fc6215c5856af9b630ff0c8fe8b012a0
 lexscope/mod.rs	Scopes::scope_repoint	34c343702aafd49f42070d5252c9f320af3b5be58457d4c1c786243ccb4e602e
 lexscope/mod.rs	Scopes::scope_restore	6c033eeb05cf872b581755513143cd39c267f1f27e666eaf5e4a60d0082ff55c
 lexscope/mod.rs	Scopes::scope_shown	67756b69828af1cdbe288b2ee12d610fb520a4193eac788b13255257200f079b
 lexscope/mod.rs	Scopes::scope_swap	83facd7b9cce487cfea310401942166ac5f97a141d54af407c5f9d7d2d250941
-lexscope/mod.rs	Scopes::scope_swap_empty	7b7034bb08fcc8e5766d792f378f9f2ea6cb1b26f77c71b6676dcc7980870327
-lexscope/mod.rs	Scopes::scope_swap_pkg	a4f3f3c1e3b1977c2cf1dbcbcce5e6b7d56e85d0e27030d8f7bdc2cdb8d045da
-lexscope/mod.rs	Scopes::scope_swap_text	1d914669c406cecbc352b566240bebd0e26ab457fe56a8f5b0af8c464cc1df3d
+lexscope/mod.rs	Scopes::scope_swap_empty	02be4a53d3d2ac3ae0d404f5b7304a53ad68063394a05505d41e25c3a8bced3a
+lexscope/mod.rs	Scopes::scope_swap_pkg	c00ebe69657029b47398062f40c12f1b72b33e3e191d1bc7725959362b5b0dfc
+lexscope/mod.rs	Scopes::scope_swap_text	5ecc3549e64f6da6bdff66d9a89924e89c7f8b83cc763b873a136195f72a91a8
 lexscope/mod.rs	Scopes::scope_text	9a8686c48f59bc7ca18bc40c4ac97f4d361051c70fec1da39f10618bddd411ff
 lexscope/mod.rs	Scopes::scope_witness	1b6764c6195f85e0fcc1355ede6916d2ee8cdb2712abcd4a763f571a0453aea8
 lexscope/mod.rs	Scopes::scope_witness_check	38bf5e20d1466566c6a256b981410763393bed3f4b42c9e8c79da6b740e2da97
@@ -1510,8 +1536,8 @@ lexscope/mod.rs	wrap_root	53ad3e41ea3d62362b4139f5104eec8ff2fab5db8e7f830dfd7500
 lexscope/mod.rs	wrap_shown	540bc990dd416b3323a7b9a2a681705625eced002fe6975882e5e18ce51038a0
 lexscope/rtn.rs	Elaborator::resolve_rtn_key	c61617170f6d0a09d648e1a1012285a11be83eb20659f8b8f542313fc503e564
 lexscope/rtn.rs	Elaborator::rtn_key_bare	ca42730874f8632c228011bf156fedf3cd08b3b0ee0adebc84e22acba76f5fa9
-lexscope/rtn.rs	Elaborator::with_func_scope	87eb48fcd0409dc123154dfbf7ab1710578ce6c93e57fb13da37ba487e0b2232
-lexscope/rtn.rs	Elaborator::with_itask_scope	cc4b32f14203bf735ae76ef0cfcbf2e02bf06e1436de538d90b938231a56c90e
+lexscope/rtn.rs	Elaborator::with_func_scope	f6a8c6d10c866936f9ee5ad7711a4914157bf3fc21331b97ae616135848b309d
+lexscope/rtn.rs	Elaborator::with_itask_scope	48284e3539ec257ac35ac56aa2558530f541d74a8d11c2343a1f74fc7ea57d4a
 lexscope/rtn.rs	RtnSpelledMap::get_unwalked	5ab15010bb4b793d204a7b1b28fca7e1d908f7b7755551ab8e0884bd5f03f620
 lexscope/rtn.rs	RtnSpelledMap::new	18d19eab915d0df15807d7b99b68bd228843566c33a03571996bdf612cc8863f
 lexscope/rtn.rs	RtnSpelledMap::put_key	88ea19c7a639db57c709d481d36da7190f9f9a6876487c92980f29e4cce4cc8f
@@ -1528,27 +1554,27 @@ lexscope/rtn.rs	rtn_show	e85d167542b75179da981df4fa3a7ae5e6b4e3084becf261e1a150c
 lexscope/rtn.rs	rtn_spelled_in	fed147628917f5ea998d1dcbc8819175f821e3ab3e6b9096d721dcecfaddefc3
 lexscope/rtn.rs	rtn_spells	1ca7d7690ce561e0be2408aeedebee6e92f8054864bf5894b962139e810d7271
 lexscope/rtn.rs	taskarg_net_name	00b667101ec16608582e5246364ade26b58d8ecb416e6b57b862aa313f78d796
-lexscope/tests.rs	fb_cur_is_inst_top_or_synth_below_truth_table	e58b73778279550c946409caf27937b7af95ef2fb1fa1e20079c194b2cd23307
-lexscope/tests.rs	fb_cur_shown_and_quoted_or	db87cbfc7b8a236be569f82de1df932c8e188f7d9a05ff444f7f7621b526961d
+lexscope/tests.rs	fb_cur_is_inst_top_or_synth_below_truth_table	3a92d011bbfdf32a56c1723ac51657ea238417bbd1cbc366068e7a827c387eb8
+lexscope/tests.rs	fb_cur_shown_and_quoted_or	2489a07274b62fa9102312ca429c7d574e993a5137285966f380d3f4ad8261e2
 lexscope/tests.rs	fb_disp_chain_take_push_pop_restore	2a42b6329bbc34ed7ed14b1c9ab551a7f1196790c190191a88f2c84ebd85ca5b
 lexscope/tests.rs	fb_disp_root_and_method_swap_restore	1602f61170e077d46697843b2dc91cdcc2c946c5eb768296c3a60e80c2b98107
-lexscope/tests.rs	fb_enter_and_restore	dfdb9eb401228b2603ebe912984e171022f50aa4c5ca06adf3f6e7a18b53c42b
-lexscope/tests.rs	fb_gen_binding_encloses	206a8d8e9937fe5b523837689a49a6d7ea9b278ae5dd8311ede01bd9db3f6e8a
-lexscope/tests.rs	fb_key_under_and_scope_debug	8d660b6bf1c1ac388cbfb81ad70cf7ec4fe5497a589cb42e4679a59de8bf4ebe
+lexscope/tests.rs	fb_enter_and_restore	8a5a0c8c11bb189e62efcd2b15ce3b9381f46b13be8b3b9c5b6bbacd673e294f
+lexscope/tests.rs	fb_gen_binding_encloses	7e394d7bcedbf746c42de010f54d29962e5e473bff4b8902d14fd23ef603afa7
+lexscope/tests.rs	fb_key_under_and_scope_debug	bd4586f51c02b8b42932a134a339958ad09d89f9b261eee9f365998879cc8b70
 lexscope/tests.rs	fb_keys_under_cur_orders_and_dedups	eb0c4858b1c9a8c6b34a1e83641fea1ee9ba194ec8546fa91e30037f0541ab85
-lexscope/tests.rs	fb_marks_swap_put_exchange_and_ask	f5b1752089cc35f442d0c47c356ba0678954ee25d43285534e0f0ab39e7f0a34
+lexscope/tests.rs	fb_marks_swap_put_exchange_and_ask	92e969bdba7d81ef98f205fff0fd0aa5f1399696ad430c480357ba20858e64d0
 lexscope/tests.rs	fb_new_is_the_empty_path	f210f156ce27c33ae71711ae50e80b5480712be2487d083c3da71b59ebcff5b4
-lexscope/tests.rs	fb_read_key_meets_the_declared_key	8757bd32c0f703ff21bd338f86f22f0df65ceb8f56a0267e0c2049034c249924
-lexscope/tests.rs	fb_reentry_reuses_the_id	de68374e8740b743110934b6a4132eaba190f1fdb8abbaf80e4690c42d508951
-lexscope/tests.rs	fb_scope_child_text_and_reentry	c46e0ebdbeb76c7adaa70b7b28559f1dfb503d1ef00519e5495834733ce2e777
-lexscope/tests.rs	fb_scope_keyed_push_here	c9f10efeef1201cd95ec9eb5a141bc86d58da0e6142f2d73c3bd7932d4f88b83
-lexscope/tests.rs	fb_scope_keyed_take_put_entry_drain	cde9d37047a61a4db1bda00aafd5137939a5d10beb88547b0d079d90255369e9
-lexscope/tests.rs	fb_scope_questions_truth_tables	9298e36f3104fe055b85c28c89664ddc88a4734a931d321af9fc7cd55c15db50
-lexscope/tests.rs	fb_scope_swap_reenters_the_carried_scope_without_interning	e020af4bc7413eefaa1be64efe714cf1aaeb080245d2df82ec6227f5476c9ec4
-lexscope/tests.rs	fb_scope_text_of_carry_is_the_current_text_after_each_opener	2d7a4a802ecaea60fbba28f17f97dc45c58d2815897bc8833b8084fdf1920d7c
+lexscope/tests.rs	fb_read_key_meets_the_declared_key	b1f5a1842082aa69fcac670c228c6005db6b00528d0716bd720c36d7ac17cf89
+lexscope/tests.rs	fb_reentry_reuses_the_id	d34ddbd14c63bb69c2cdae54709e9bbbd3756a583d6cd93265340a0e24c8e3d5
+lexscope/tests.rs	fb_scope_child_text_and_reentry	9106ccced071ad0e7f1018ed029bbcce16fa35f1255f9ef347fa0d9fcd34afd6
+lexscope/tests.rs	fb_scope_keyed_push_here	3f39ef102dc816d49494f7ba3da6c274f4d715e12d77379b0635f8a14a5a3dcf
+lexscope/tests.rs	fb_scope_keyed_take_put_entry_drain	3589c9dc6e460e3c9ff29164bdbf28ae9ef7998f0068286ed66f82c45748a54a
+lexscope/tests.rs	fb_scope_questions_truth_tables	51fd5000f881a1088040a1b8aa11688b405145783c7c0601d0c3d0cd25db5cf8
+lexscope/tests.rs	fb_scope_swap_reenters_the_carried_scope_without_interning	315014354180e1e9d84a79bccf1127a423a4caf5c6cb203a7ed686f104474da5
+lexscope/tests.rs	fb_scope_text_of_carry_is_the_current_text_after_each_opener	3ee1767168dcccb7c2782a9e3d2076b9679e3e6461aa9912836588f2acb99bcf
 lexscope/tests.rs	fb_shown_ctx_debug_writes_no_text	1a63fa8319d5be06cf3207ebc60c43395b9a7c3a100411f640545ebe6aaa729d
 lexscope/tests.rs	fb_shown_leaves_only_through_scope_out	c70ffab01d5a21bc7ec916142f888b922f19fb178814502e6e2471a7d43fb679
-lexscope/tests.rs	fb_swap_take_pkg_repoint_hold	2977248e3fddf12f4fa245701b49f07c0ff781ef3d57f412919d4c99a7e4a52c
+lexscope/tests.rs	fb_swap_take_pkg_repoint_hold	e302735bb1506b6ea5aafab52f290984905791182850740566c105b9b389231c
 lexscope/walk.rs	Elaborator::decl_probe_key	4aef8df81a697497750ee2587e824f6ca768b7bae167c73b044effdb5f62977d
 lexscope/walk.rs	Elaborator::is_gen_scope_segment	f2090092f044115ebc9aa27a032234eed2fdd4e31434d23fafb6c6eb51531fda
 lexscope/walk.rs	Elaborator::scoped_key_at_or_above	258ce7f9c28f1625154f7d0e9569cd8ae25ae9c3d925c65700820aed1fac7add
@@ -1573,10 +1599,10 @@ lexscope/walk.rs	Elaborator::walk_key_value_or_net	695b392cb7c961bd1b5d518475d52
 lexscope/walk.rs	Elaborator::walk_key_value_or_other_kind	07fc3980cbac4f815925ab196372918d9a6bd5e1632cfe894185f7216a3dfa8d
 lexscope/walk.rs	Elaborator::walk_key_wide	0d56c67441028bf417cca34a561f3f93a4317afacc5df69046659588ac271bf5
 lexscope/walk.rs	Elaborator::walk_key_wide_value_or_net	381ca80ff14caad4570f51d1174389a214cba3aa14bdc6e4910a856ba3cb1d3b
-lexscope/walk.rs	Elaborator::walk_out_from	0bba8ef521ffa19306597118e417dc2d4e949f31e06409369eeeb74e83529f04
+lexscope/walk.rs	Elaborator::walk_out_from	cdbcf64c95d4f7aa4d3c15a901c920231c5beba8f6b8e52e288543ee08d7886d
 lexscope/walk.rs	Elaborator::walk_scopes_key	1a07594158e568fc20bccbdc57f2274e40bd43030b8b46b433eb7188b2c1174c
-lexscope/walk.rs	Elaborator::walk_scopes_key_from	112b5d07daca9a0cbe34608f97c12bc9a37c1e903fa0aec188c3199abe8774aa
-lexscope/walk.rs	Elaborator::walk_scopes_key_inner	3346cdbeeb0bc35eeba05e4b7dd02747b778338e3a32f53628feaeb005e5498b
+lexscope/walk.rs	Elaborator::walk_scopes_key_from	05e4bbb729062b007ce4b35098f0005a3a4f0430cc5df12af9408714223b2abe
+lexscope/walk.rs	Elaborator::walk_scopes_key_inner	a6fb4d71da247e3fc265703223e7e7b5bf25ddf930413f166a1d85d6d87eba3a
 lexscope/walk.rs	Elaborator::walk_scopes_key_shadowed	129d6d3259a98a5ea739de7d649e6a60c0b338be69d0a2ce73eaff9f6651a199
 lexscope/walk.rs	Elaborator::walk_shadowed_fixed_string_dyn	27723cbfbfaf997818fe6e49e7f66f68665a9a1cc2e4b07c91729f0224f67302
 lexscope/walk.rs	Elaborator::walk_shadowed_string_array_elem	32feee643841f76d21afb44546b81d380399d2d104fcbadb4b43980a0d8cfd43
@@ -1636,12 +1662,29 @@ lexscope/body.rs	BodyDecls::uchain	7ff96188f281f551c5cfebfd18f0c2ddaa2a1266c4c48
 lexscope/body.rs	BodyDecls::use_ident	e6af517d5cd43cde4f07ae3f4006821aabc9b9d105c5469b600e6129ba3e40c1
 lexscope/body.rs	BodyDecls::use_path	6947f797350484a4834ec0f1fd1e3eb89b3cdcedd324ff8c9e0fedb6da2d27e8
 lexscope/body.rs	Form::as_word	02e579bae0acd3a0edd7a2fb06389a589382d72569bdae57fcfe42386479a9b8
+lexscope/elab.rs	Elaborator::with_scope_chain	244a8e5e5422ee2a007607cc8a47409800bf4787f2ef3de70b9af9c1c0685594
+lexscope/mod.rs	ScopeKind::walk_continues	10b075222eff2d2358e6ccb3b76821a28b9b3b7c82b7f84a3d7f52772bdb605d
+lexscope/mod.rs	Scopes::dot_blocks	1830fde595d7dbcc38600ba4e282b5a8c80de497cf8b1c1054cb13030964a21e
+lexscope/mod.rs	Scopes::scope_enter_chain	3f4d446ab98ee0725a397c80d4af215407015d32ef8229cdb78859ae6dd44f04
+lexscope/mod.rs	Scopes::scope_reenter_init	61b5d14088d1cd3b097de9597599dd2596ce1770750ce1916a4f36a937727334
+lexscope/mod.rs	Scopes::scope_swap_def	df0a36f69994695a8b19c52d68b58a80e024bf473cca401556980fce45d1d96c
+lexscope/mod.rs	Scopes::walk_next	3e6ab3eba5853846193845891e609133d840fe23287229cee1e5f794bd385637
+lexscope/tests.rs	fb_chain_is_n_nodes	265e5f130ebe3670ed65f7b2b08167c7945d034293faa9e7b0a142b0f90256dd
+lexscope/tests.rs	fb_dotted_segment_is_recorded	e777d780e624b15b3af8288eb16319213eef8e095ce9a16a0eff92c0c2bd59db
+lexscope/tests.rs	fb_first_producer_keeps_the_node	1f2f36c9b44b80270b0647dfed320dbc06e60fb951731e6d6ea414669e9e546d
+lexscope/tests.rs	fb_kind_and_parent_per_entry	da17777341c51a7855cebe5c5670bb3dfa8c954c802345677b3fcf0b15136c4f
+lexscope/tests.rs	fb_reenter_init_is_lookup_or_block	8302d62e057ffb3296a56dffe256224658bd9b5e6f554460795b18fa6e1602fa
+lexscope/tests.rs	fb_walk_continues_table	52e27b7b40f5febb4469b3961b27a5091f57c609e03a16dc4e663cececbc2f4b
+lexscope/tests.rs	fb_walk_steps_to_the_parent	1c49f331f124245fb21808fde6cf27b33f40552af1bb134dab62b9ab8a78f3b2
+lexscope/tests.rs	id_of	2faf76b617b342456086602312d8093480753dfd622586e37a6b2ebba49bfc83
+lexscope/tests.rs	rec	d5260b8ae6978a986af4a34c1221bc3fe7ece9bb1a328631de7ed8a352b45591
 == SURF_INTERIOR
 # INTERIOR (LS1 part 6): the exemptions, each a counted, named row (as LEAVE / ENTER are):
 # item, position, the path of names INTERIOR follows to the carrier, why (hand). A row whose
 # path moved FAILS INTERIOR ; a row matching no position is STALE. Empty.
 item	position	reaches	why
 Elaborator::with_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn -> RefCell	the receiver lent to its callback
+Elaborator::with_scope_chain	IN:f	Self = Elaborator -> Elaborator.const_call_fn -> RefCell	the receiver lent to its callback
 Elaborator::with_func_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn -> RefCell	the receiver lent to its callback
 Elaborator::with_itask_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn -> RefCell	the receiver lent to its callback
 == SURF_PLAN
@@ -1665,6 +1708,7 @@ Elaborator::with_itask_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn 
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): net_name_table moved to lexscope/disp.rs and returns Vec<Shown> — its row re-homed and re-judged (unit column DK4 kept: moved.tsv's label)
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): hier_resolve `table: &Keyed<V>` (step d) and indexed_gen_singleton private -> bool (L12) re-judged from today's signatures
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): names_with_pkg_var_aliases' `names` is Option<&BTreeSet<String>> (None: the frame's own) — re-judged: FAIL, RET as before, `names` the one text IN parameter
+# §5.2 Q-SCOPEBIND B3k spike (2026-12-01): with_scope takes the entry's kind first (B04): its signature row
 unit	fn	file	vis	tier	signature	verdict	fails	in_enter
 DK1	decl_probe_key	lexscope/walk.rs	-	E	(&self, name: &str, key: &mut AtKey, hit: &impl Fn(&AtKey) -> bool) -> bool	FAIL	ARG:key=UNKNOWN(AtKey); CB:hit=CB(a callback Fn(&AtKey)); CB:hit.0=UNKNOWN(AtKey)	name
 DK1	hier_key_within	lexscope/hier.rs	-	E	(&self, base: &str, rest: &[String]) -> Option<String>	FAIL	RET=CARD(Option in Option<String>); RET=TEXT(String)	base,rest
@@ -1690,7 +1734,7 @@ LS2a	child_prefix	lexscope/mod.rs	-	K	(&self, inst_name: &str) -> String	FAIL	RE
 LS2a	cur_gen_rtn_key	lexscope/elab.rs	pub(crate)	E	(&self, bare: &str) -> Option<RtnKey>	FAIL	RET=CARD(Option in Option<RtnKey>); RET=UNKNOWN(RtnKey)	bare
 LS2a	gen_rtn_key	lexscope/elab.rs	-	K	(scope: &str, bare: &str) -> Option<RtnKey>	FAIL	RET=CARD(Option in Option<RtnKey>); RET=UNKNOWN(RtnKey)	scope,bare
 LS2a	walk_rtn_scopes	lexscope/elab.rs	pub(super)	E	(&self, bare: &str, hit: impl Fn(&RtnKey) -> bool) -> Option<RtnKey>	FAIL	CB:hit=CB(a callback Fn(&RtnKey)); CB:hit.0=UNKNOWN(RtnKey); RET=CARD(Option in Option<RtnKey>); RET=UNKNOWN(RtnKey)	bare
-LS2a	with_scope	lexscope/elab.rs	pub(crate)	E	(&mut self, seg: &str, f: impl FnOnce(&mut Self) -> R) -> R	FAIL	CB:f=CB(a callback FnOnce(&mut Self)); IN:f=INTERIOR(Self = Elaborator -> Elaborator.const_call_fn -> RefCell)	seg
+LS2a	with_scope	lexscope/elab.rs	pub(crate)	E	(&mut self, kind: crate::ScopeKind, seg: &str, f: impl FnOnce(&mut Self) -> R) -> R	FAIL	CB:f=CB(a callback FnOnce(&mut Self)); IN:f=INTERIOR(Self = Elaborator -> Elaborator.const_call_fn -> RefCell)	seg
 LS3	assert_block_local_inits_drained	lexscope/elab.rs	pub(crate)	E	(&mut self)	PASS	-	-
 LS3	drain_scoped_presize	lexscope/elab.rs	-	E	(&mut self)	PASS	-	-
 LS3	flush_block_local_inits	lexscope/elab.rs	pub(crate)	E	(&mut self)	PASS	-	-

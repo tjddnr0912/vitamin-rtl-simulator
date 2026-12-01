@@ -54,6 +54,59 @@ use key::{found_text, key_text};
 #[derive(Clone)]
 struct ScopeId(u32);
 
+/// The kind of scope a producer enters (§5.2 Q-SCOPEBIND B3k): the producer knows what it
+/// elaborates, so its entry records it beside the text ; the outward walk reads it
+/// ([`Self::walk_continues`]) instead of the text's spelling.
+#[derive(Clone, Copy)]
+pub(crate) enum ScopeKind {
+    Empty,
+    Definition,
+    Package,
+    RootInstance,
+    Instance,
+    InstanceArrayElem,
+    InterfaceInstance,
+    GenLoopIter,
+    GenSingleton,
+    Block,
+    FrameRoutine,
+    InlineTask,
+    ClassMethod,
+}
+
+impl ScopeKind {
+    /// Whether the outward search of a name continues past a scope of this kind (IEEE
+    /// 1800-2017 23.9: up to a module, interface, program or checker boundary ; a generate
+    /// block, a named block and a routine are passed through). A class method stops.
+    pub(crate) fn walk_continues(self) -> bool {
+        match self {
+            ScopeKind::GenLoopIter
+            | ScopeKind::GenSingleton
+            | ScopeKind::Block
+            | ScopeKind::FrameRoutine
+            | ScopeKind::InlineTask => true,
+            ScopeKind::Empty
+            | ScopeKind::Definition
+            | ScopeKind::Package
+            | ScopeKind::RootInstance
+            | ScopeKind::Instance
+            | ScopeKind::InstanceArrayElem
+            | ScopeKind::InterfaceInstance
+            | ScopeKind::ClassMethod => false,
+        }
+    }
+}
+
+/// The record of one interned scope (§5.2 Q-SCOPEBIND B3k): its first producer's kind, the
+/// scope current at that entry, and whether its own segment spells a `.` the walk may not
+/// pass ([`Scopes::dot_blocks`]).
+#[derive(Clone)]
+struct Node {
+    kind: ScopeKind,
+    parent: ScopeId,
+    dot_blocks: bool,
+}
+
 /// The current scope and the interner of every scope text entered so far.
 pub(crate) struct Scopes {
     cur_prefix: String,
@@ -63,6 +116,8 @@ pub(crate) struct Scopes {
     /// once per scope entry and never iterated, so no order of it can reach output ; the
     /// hasher has fixed keys, so a probe does the same work on every run.
     ids: HashMap<String, ScopeId, BuildHasherDefault<DefaultHasher>>,
+    /// One [`Node`] per interned id, indexed as `names` (C-INTERN).
+    nodes: Vec<Node>,
     // §4.5.426: the named-block label chain in effect while lowering statements
     // (pushed by the `Stmt::Block`/`Stmt::Fork` arms for a user label; replaced by
     // `[task]` while an inline task body lowers; empty in a frame body), and the two
@@ -275,6 +330,8 @@ macro_rules! zn {
 }
 
 zn!(Scopes: Clone, Copy, PartialEq, PartialOrd, core::hash::Hash, core::fmt::Debug, Default);
+zn!(ScopeKind: PartialEq, PartialOrd, core::hash::Hash, core::fmt::Debug, Default);
+zn!(Node: PartialEq, PartialOrd, core::hash::Hash, core::fmt::Debug, Default);
 zn!(Saved: Clone, Copy, PartialEq, PartialOrd, core::hash::Hash, core::fmt::Debug, Default);
 zn!(ScopeWitness: Clone, Copy, PartialEq, PartialOrd, core::hash::Hash, core::fmt::Debug, Default);
 zn!(SavedChain: Clone, Copy, PartialEq, PartialOrd, core::hash::Hash, core::fmt::Debug, Default);
@@ -341,9 +398,15 @@ impl Scopes {
             mark_tf_decl: ScopeId(0),
             mark_decl_pos: ScopeId(0),
             gen_text: Vec::new(),
+            nodes: Vec::new(),
         };
         // The empty text is id 0: the three marks start at the empty scope.
-        s.cur = s.intern("");
+        let empty = Node {
+            kind: ScopeKind::Empty,
+            parent: ScopeId(0),
+            dot_blocks: false,
+        };
+        s.cur = s.intern("", empty);
         s.c_path();
         s
     }
@@ -373,9 +436,10 @@ impl Scopes {
         keys
     }
 
-    /// Opener: make `text` the current scope ; the scope that was current is returned.
-    pub(crate) fn scope_swap_text(&mut self, text: String) -> Saved {
-        let id = self.intern(&text);
+    /// Opener: make `text` the current scope ; the scope that was current is returned. A
+    /// text new to the interner gets `node`.
+    fn scope_swap_text(&mut self, text: String, node: Node) -> Saved {
+        let id = self.intern(&text, node);
         let saved = Saved {
             id: std::mem::replace(&mut self.cur, id),
         };
@@ -384,14 +448,57 @@ impl Scopes {
         saved
     }
 
-    /// Opener: make the empty path the current scope (the `mem::take` form).
-    pub(crate) fn scope_swap_empty(&mut self) -> Saved {
-        self.scope_swap_text(String::new())
+    /// Opener: enter the definition scope `name` (a module's or interface's own checks, no
+    /// instance path): a Definition node under the empty scope.
+    pub(crate) fn scope_swap_def(&mut self, name: String) -> Saved {
+        let node = Node {
+            kind: ScopeKind::Definition,
+            parent: ScopeId(0),
+            dot_blocks: Self::dot_blocks(&name),
+        };
+        self.scope_swap_text(name, node)
     }
 
-    /// Opener: enter the package scope `$pkg$<pkg>`.
+    /// Opener: re-enter the scope a block-local initializer was recorded under (`key`,
+    /// `flush_block_local_inits`). A text entered before is that scope ; a text never
+    /// entered is interned as PRE did, as a Block node under its prefix's scope.
+    pub(crate) fn scope_reenter_init(&mut self, key: String) -> Saved {
+        if let Some(id) = self.ids.get(&key).cloned() {
+            let saved = Saved {
+                id: std::mem::replace(&mut self.cur, id),
+            };
+            self.cur_prefix = key;
+            self.c_path();
+            return saved;
+        }
+        let (prefix, seg) = key.rsplit_once('.').unwrap_or(("", key.as_str()));
+        let node = Node {
+            kind: ScopeKind::Block,
+            parent: self.ids.get(prefix).cloned().unwrap_or(ScopeId(0)),
+            dot_blocks: Self::dot_blocks(seg),
+        };
+        self.scope_swap_text(key, node)
+    }
+
+    /// Opener: make the empty path the current scope (the `mem::take` form): id 0, no intern.
+    pub(crate) fn scope_swap_empty(&mut self) -> Saved {
+        let saved = Saved {
+            id: std::mem::replace(&mut self.cur, ScopeId(0)),
+        };
+        self.cur_prefix.clear();
+        self.c_path();
+        saved
+    }
+
+    /// Opener: enter the package scope `$pkg$<pkg>`: a Package node under the empty scope.
     pub(crate) fn scope_swap_pkg(&mut self, pkg: &str) -> Saved {
-        self.scope_swap_text(format!("$pkg${pkg}"))
+        let text = format!("$pkg${pkg}");
+        let node = Node {
+            kind: ScopeKind::Package,
+            parent: ScopeId(0),
+            dot_blocks: Self::dot_blocks(&text),
+        };
+        self.scope_swap_text(text, node)
     }
 
     /// Opener: enter the child segment `seg` of the current scope (with_scope's rule: a
@@ -399,13 +506,31 @@ impl Scopes {
     /// is formed in the current text's own buffer, which the restore overwrites in place: no
     /// String per entry (the buffer grows only past its longest text so far ; a text new to
     /// the interner is copied into it).
-    fn scope_enter(&mut self, seg: &str) -> Saved {
+    /// A text new to the interner gets a `kind` node under the scope current at the entry.
+    fn scope_enter(&mut self, kind: ScopeKind, seg: &str) -> Saved {
+        let node = Node {
+            kind,
+            parent: self.cur.clone(),
+            dot_blocks: Self::dot_blocks(seg),
+        };
         let mut new_prefix = std::mem::take(&mut self.cur_prefix);
         if !new_prefix.is_empty() {
             new_prefix.push('.');
         }
         new_prefix.push_str(seg);
-        self.scope_swap_text(new_prefix)
+        self.scope_swap_text(new_prefix, node)
+    }
+
+    /// Opener: enter the `$blk$` segments `segs` in order, each a Block node under the one
+    /// before (a joined block-local prefix, C5) ; ONE `Saved`, the scope current before the
+    /// first.
+    fn scope_enter_chain(&mut self, segs: &[String]) -> Saved {
+        let saved = self.scope_hold();
+        for seg in segs {
+            let inner = self.scope_enter(ScopeKind::Block, seg);
+            std::mem::forget(inner);
+        }
+        saved
     }
 
     /// Opener that does not move: the current scope, saved for a later restore (a loop that
@@ -549,9 +674,14 @@ impl Scopes {
 
     /// The child scope `inst_name` of the current scope (a child instance's path),
     /// interned: `child_prefix`'s text.
-    pub(crate) fn scope_child(&mut self, inst_name: &str) -> ScopeRef {
+    pub(crate) fn scope_child(&mut self, kind: ScopeKind, inst_name: &str) -> ScopeRef {
         let text = self.child_prefix(inst_name);
-        ScopeRef(self.intern(&text))
+        let node = Node {
+            kind,
+            parent: self.cur.clone(),
+            dot_blocks: Self::dot_blocks(inst_name),
+        };
+        ScopeRef(self.intern(&text, node))
     }
 
     /// Child prefix = current prefix + child instance name.
@@ -763,20 +893,48 @@ impl Scopes {
             .is_some_and(|(_, text, _)| span_holds(*text, at))
     }
 
-    /// The id of `text`, interned on first sight (ids are never freed).
-    fn intern(&mut self, text: &str) -> ScopeId {
+    /// The id of `text`, interned on first sight with `node` (ids are never freed ; an
+    /// existing id keeps the node of its first producer).
+    fn intern(&mut self, text: &str, node: Node) -> ScopeId {
         let id = match self.ids.get(text) {
             Some(id) => id.clone(),
             None => {
                 let id = ScopeId(self.names.len() as u32);
                 self.names.push(text.to_string());
                 self.ids.insert(text.to_string(), id.clone());
+                self.nodes.push(node);
                 id
             }
         };
         debug_assert_eq!(self.names.len(), self.ids.len(), "C-INTERN: map and vector");
+        debug_assert_eq!(
+            self.names.len(),
+            self.nodes.len(),
+            "C-INTERN: one node per id"
+        );
         debug_assert_eq!(self.names[id.0 as usize], text, "C-INTERN: text of the id");
         id
+    }
+
+    /// The scope the outward walk passes to after `n` (the scope its producer entered it
+    /// from), or `None` where the walk stops: `n`'s kind stops it (IEEE 23.9) or its own
+    /// segment spells a `.` the walk may not pass.
+    fn walk_next(&self, n: &ScopeId) -> Option<ScopeId> {
+        let node = &self.nodes[n.0 as usize];
+        (node.kind.walk_continues() && !node.dot_blocks).then(|| node.parent.clone())
+    }
+
+    /// A segment that holds `.` (an escaped name) and some `.`-piece of which is not a
+    /// generate (`[`), `$itask$`, `$func$` or `$blk$` piece: the text walk stopped inside
+    /// such a segment, so the node walk stops at its scope (NP-K2: PRE's answer kept).
+    fn dot_blocks(seg: &str) -> bool {
+        seg.contains('.')
+            && seg.split('.').any(|p| {
+                !(crate::Elaborator::is_gen_scope_segment(p)
+                    || p.starts_with("$itask$")
+                    || p.starts_with("$func$")
+                    || p.starts_with("$blk$"))
+            })
     }
 
     /// C-PATH: the current id's text is the current text.

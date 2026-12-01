@@ -261,7 +261,7 @@ impl Elaborator<'_> {
                     // §27.3: a routine declared in this body captures the genvar
                     // binding of THIS iteration — see `rtn_decl_genvars`.
                     self.gen_genvars.push((gv_key.clone(), iter_val));
-                    self.with_scope(&block_prefix, |me| {
+                    self.with_scope(crate::ScopeKind::GenLoopIter, &block_prefix, |me| {
                         me.lex.gen_text_push(*for_span, Some(gv_key.clone()));
                         me.elaborate_generate_scoped(body, phase, depth + 1, map, true);
                         me.lex.gen_text_pop();
@@ -455,7 +455,7 @@ impl Elaborator<'_> {
                 // A generate block is a scope of its own for §27.6 numbering too:
                 // its constructs count from 1.
                 let saved_gen_ctr = std::mem::replace(&mut self.gen_ctr, 0);
-                self.with_scope(&seg, |me| {
+                self.with_scope(crate::ScopeKind::GenSingleton, &seg, |me| {
                     me.lex.gen_text_push(text, None);
                     me.elaborate_generate_scoped(items, phase, depth + 1, map, true);
                     me.lex.gen_text_pop();

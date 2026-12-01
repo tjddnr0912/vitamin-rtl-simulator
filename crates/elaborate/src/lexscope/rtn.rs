@@ -150,7 +150,11 @@ impl Elaborator<'_> {
 
     /// D1: run `f` inside the `$func${key}` scope segment of a frame body.
     pub(crate) fn with_func_scope<R>(&mut self, key: &RtnKey, f: impl FnOnce(&mut Self) -> R) -> R {
-        self.with_scope(&format!("$func${}", key.0), f)
+        self.with_scope(
+            crate::ScopeKind::FrameRoutine,
+            &format!("$func${}", key.0),
+            f,
+        )
     }
 
     /// D2: run `f` inside the `$itask${key}$L` scope segment of an inlined task body's locals.
@@ -159,6 +163,10 @@ impl Elaborator<'_> {
         key: &RtnKey,
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        self.with_scope(&format!("$itask${}$L", key.0), f)
+        self.with_scope(
+            crate::ScopeKind::InlineTask,
+            &format!("$itask${}$L", key.0),
+            f,
+        )
     }
 }

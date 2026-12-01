@@ -23,8 +23,26 @@ impl Elaborator<'_> {
     /// Run `f` with `cur_prefix` temporarily extended by `seg` (a gen-block
     /// `label[idx]` segment). Restores the prefix on return. Genvar bindings in
     /// `self.params` are NOT touched here (the caller manages those).
-    pub(crate) fn with_scope<R>(&mut self, seg: &str, f: impl FnOnce(&mut Self) -> R) -> R {
-        let saved = self.lex.scope_enter(seg);
+    pub(crate) fn with_scope<R>(
+        &mut self,
+        kind: crate::ScopeKind,
+        seg: &str,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let saved = self.lex.scope_enter(kind, seg);
+        let r = f(self);
+        self.lex.scope_restore(saved);
+        r
+    }
+
+    /// Run `f` with `cur_prefix` extended by the `$blk$` segments `segs` (a joined block-local
+    /// prefix, C5), each entered as a Block scope under the one before ; restored once.
+    pub(crate) fn with_scope_chain<R>(
+        &mut self,
+        segs: &[String],
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let saved = self.lex.scope_enter_chain(segs);
         let r = f(self);
         self.lex.scope_restore(saved);
         r
@@ -359,7 +377,7 @@ impl Elaborator<'_> {
             Self::RANK_MOD_BLOCK_LOCAL
         };
         for (key, v) in runs {
-            let saved = self.lex.scope_swap_text(key);
+            let saved = self.lex.scope_reenter_init(key);
             self.pending_var_inits = v;
             // No pre-size drain here: a `$blk$`-scope pre-size is recorded in THIS list
             // (`route_fixed_string_array`), ahead of the element writes it must precede,

@@ -136,7 +136,7 @@ mod lexscope;
 use lexscope::RtnKey;
 use lexscope::{
     at_same, key_in, key_same, key_show, scope_out, shown_from_spelling, AtKey, DeclKey, Keyed,
-    KeyedSet, Mark, NewKey, ReportedAt, ScopeKeyed, ScopeRef, Shown, ShownCtx,
+    KeyedSet, Mark, NewKey, ReportedAt, ScopeKeyed, ScopeKind, ScopeRef, Shown, ShownCtx,
 };
 mod limits;
 mod lvalue;

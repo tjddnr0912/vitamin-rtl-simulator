@@ -1378,7 +1378,10 @@ const LEX_OPENERS: &[&str] = &[
     "scope_swap_text",
     "scope_swap_empty",
     "scope_swap_pkg",
+    "scope_swap_def",
+    "scope_reenter_init",
     "scope_enter",
+    "scope_enter_chain",
     "scope_hold",
     "scope_swap",
     "swap_to_mark",
@@ -3744,11 +3747,49 @@ const HD_MUT: &[&str] = &[
 /// the argument that names the scope it enters — ONE list, read by `Pass2::called` (HK) and by `HfWalk` (HF_CALLS). A routine
 /// scope entry of lexscope/rtn.rs (`with_func_scope`, `with_itask_scope`) wraps `with_scope` and is listed as one.
 const HK_ENTRY_ARG: &[(&str, usize)] = &[
-    ("with_scope", 0),
+    ("with_scope", 1),
+    ("with_scope_chain", 0),
     ("elaborate_instance", 1),
     ("with_func_scope", 0),
     ("with_itask_scope", 0),
 ];
+/// HK (§5.2 Q-SCOPEBIND B3k): the entries whose NAME carries the kind they enter (no
+/// `ScopeKind` argument): a routine scope wrapper, a block chain, the definition and package swaps.
+const HK_KIND_OF_ENTRY: &[(&str, &str)] = &[
+    ("with_func_scope", "FrameRoutine"),
+    ("with_itask_scope", "InlineTask"),
+    ("with_scope_chain", "Block"),
+    ("scope_swap_def", "Definition"),
+    ("scope_swap_pkg", "Package"),
+];
+/// HK (§5.2 Q-SCOPEBIND B3k): the hand KIND column's word -> the `ScopeKind` the producer's call
+/// must pass (`None`: a word that names no producer kind — a recorded text, the caller's, the
+/// empty scope).
+fn hk_kind_of_word(w: &str) -> Result<Option<&'static str>, String> {
+    Ok(Some(match w {
+        "DEFINITION" => "Definition",
+        "PACKAGE" => "Package",
+        "INTERFACE-INSTANCE" => "InterfaceInstance",
+        "GEN-LOOP" => "GenLoopIter",
+        "GEN-SINGLETON" => "GenSingleton",
+        "BLOCK" | "BLOCK-CHAIN" => "Block",
+        "CLASS-METHOD" => "ClassMethod",
+        "FRAME-ROUTINE" => "FrameRoutine",
+        "INLINE-TASK" => "InlineTask",
+        "ROOT-INSTANCE" => "RootInstance",
+        "INSTANCE" => "Instance",
+        "INSTANCE-ARRAY-ELEM" => "InstanceArrayElem",
+        "RECORDED" | "BY-CALLER" | "EMPTY" => return Ok(None),
+        o => return Err(format!("`{o}` is no KIND word")),
+    }))
+}
+/// HK (§5.2 Q-SCOPEBIND B3k): the `<K>` of an argument spelled `..ScopeKind::<K>`.
+fn hk_kind_arg(e: &Expr) -> Option<String> {
+    let Expr::Path(p) = e else { return None };
+    let n = p.path.segments.len();
+    (n >= 2 && p.path.segments[n - 2].ident == "ScopeKind")
+        .then(|| p.path.segments[n - 1].ident.to_string())
+}
 /// RS-10: the argument index of `name` when it is a scope entry of `list`.
 fn hk_entry_arg(list: &[(&str, usize)], name: &str) -> Option<usize> {
     list.iter().find(|(n, _)| *n == name).map(|(_, i)| *i)
@@ -3780,6 +3821,9 @@ struct Fn2 {
     disp: Vec<(String, String)>,
     /// HK: the scope-entry calls
     entries: Vec<String>,
+    /// HK (§5.2 Q-SCOPEBIND B3k): the scope kinds this fn's calls pass (a `ScopeKind::<K>`
+    /// argument, or the kind an entry's name carries: [`HK_KIND_OF_ENTRY`])
+    kinds: Vec<String>,
     /// H5_V: the fn's signature facts
     sig: SigFacts,
 }
@@ -3936,6 +3980,17 @@ impl Pass2<'_> {
     fn mint(&mut self, kind: &str, name: &str) {
         if let Some(c) = self.cur() {
             c.mints.push((kind.to_string(), name.to_string()));
+        }
+    }
+
+    /// HK (§5.2 Q-SCOPEBIND B3k): the kinds a call of `name` with `args` passes.
+    fn kind_args<'e>(&mut self, name: &str, args: impl Iterator<Item = &'e Expr>) {
+        let mut ks: Vec<String> = args.filter_map(hk_kind_arg).collect();
+        if let Some((_, k)) = HK_KIND_OF_ENTRY.iter().find(|(n, _)| *n == name) {
+            ks.push(k.to_string());
+        }
+        if let Some(c) = self.cur() {
+            c.kinds.extend(ks);
         }
     }
 
@@ -4119,6 +4174,7 @@ impl<'ast> Visit<'ast> for Pass2<'_> {
         }
         self.visit_expr(&m.receiver);
         self.called(&meth);
+        self.kind_args(&meth, m.args.iter());
         if meth == "fq" || meth == "at_cur" {
             if let Some(c) = self.cur() {
                 c.fq_calls += 1;
@@ -4190,6 +4246,7 @@ impl<'ast> Visit<'ast> for Pass2<'_> {
             if let Some(last) = p.path.segments.last() {
                 let n = last.ident.to_string();
                 self.called(&n);
+                self.kind_args(&n, c.args.iter());
                 if n == "fq" {
                     if let Some(r) = self.cur() {
                         r.fq_calls += 1;
@@ -5496,7 +5553,7 @@ fn hd_the_display_chain_accesses_are_pinned() {
 #[test]
 fn hk_entry_arg_fixture() {
     let src = "impl E { fn fx(&mut self, s: &mut E) { self.with_func_scope(&k, |s| s.x()); s.with_itask_scope(&t, |s| ()); \
-               self.with_scope(&seg, |s| ()); } }";
+               self.with_scope(crate::ScopeKind::Block, &seg, |s| ()); self.with_scope_chain(&segs, |s| ()); } }";
     let file: syn::File = syn::parse_str(src).expect("fixture parses");
     let syn::Item::Impl(im) = &file.items[0] else {
         panic!("fixture: an impl")
@@ -5536,6 +5593,7 @@ fn hk_entry_arg_fixture() {
         ("with_func_scope", "&k"),
         ("with_itask_scope", "&t"),
         ("with_scope", "&seg"),
+        ("with_scope_chain", "&segs"),
     ];
     let want_hf: Vec<(String, String)> = want
         .iter()
@@ -5578,6 +5636,9 @@ fn hk_the_scope_entry_kinds_are_pinned() {
     let mut want = BTreeMap::new();
     let mut msgs = Vec::new();
     let mut by: BTreeMap<String, usize> = BTreeMap::new();
+    // §5.2 Q-SCOPEBIND B3k: the kind's second producer — per fn, the kinds the hand column
+    // names against the kinds the fn's calls pass
+    let mut hand_kinds: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for row in table(&tables::get("HK")) {
         assert_eq!(
             row.len(),
@@ -5591,6 +5652,18 @@ fn hk_the_scope_entry_kinds_are_pinned() {
             Ok(ws) => {
                 for (w, k) in ws {
                     *by.entry(format!("{}:{w}", row[2])).or_default() += k;
+                    let set = hand_kinds.entry(row[..2].join("\t")).or_default();
+                    match hk_kind_of_word(&w) {
+                        Ok(Some(kind)) => {
+                            set.insert(kind.to_string());
+                        }
+                        Ok(None) => {}
+                        Err(e) => msgs.push(format!(
+                            "HK KIND {} [{}]: {e}",
+                            row[..3].join(" · "),
+                            row[4]
+                        )),
+                    }
                 }
             }
             Err(e) => msgs.push(format!(
@@ -5600,6 +5673,30 @@ fn hk_the_scope_entry_kinds_are_pinned() {
             )),
         }
         want.insert(k, n.to_string());
+    }
+    // the funnel's own fns (lexscope/mod.rs) pass a kind to one another ; HK pins the producers'
+    // callers, so a kind read there is not a row
+    let mut read_kinds: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for r in &c2.fns {
+        if r.kinds.is_empty() || r.file == "lexscope/mod.rs" {
+            continue;
+        }
+        read_kinds
+            .entry(format!("{}\t{}", r.file, r.qual))
+            .or_default()
+            .extend(r.kinds.iter().cloned());
+    }
+    let fns: BTreeSet<&String> = hand_kinds.keys().chain(read_kinds.keys()).collect();
+    let none = BTreeSet::new();
+    for f in fns {
+        let h = hand_kinds.get(f).unwrap_or(&none);
+        let r = read_kinds.get(f).unwrap_or(&none);
+        if h != r {
+            msgs.push(format!(
+                "HK KIND-READ {}: the hand column names {h:?}, the fn's calls pass {r:?}",
+                f.replace('\t', " · ")
+            ));
+        }
     }
     msgs.extend(diff_rows(
         "HK",
@@ -8392,7 +8489,7 @@ fn hc_carry_the_carried_scope_sinks_are_pinned() {
 #[test]
 fn hc_scopeq_the_scope_question_askers_are_pinned() {
     // LS4 (PLAN7 LS4 "HC is extended to these entries (file, fn, entry, count)" ; W12 gains the
-    // scope-question entries with deleting unit B3k): W12_SCOPEQ lists the entries, each a
+    // scope-question entries with deleting unit B3k, re-tagged B3r by §5.2 Q-SCOPEBIND B3k): W12_SCOPEQ lists the entries, each a
     // surface fn of lexscope returning bool (SURF_ROWS, itself pinned to the code by HT-SURF) ;
     // HC_SCOPEQ pins every call of one outside lexscope by (file, fn, entry) with a count
     let w12 = table(&tables::get("W12_SCOPEQ"));
@@ -8417,9 +8514,10 @@ fn hc_scopeq_the_scope_question_askers_are_pinned() {
                 row[1]
             ));
         }
-        if row[3] != "B3k" {
+        if row[3] != "B3r" {
             msgs.push(format!(
-                "W12_SCOPEQ entry `{}` has deleting unit `{}`, not B3k (DELTA6 W12, PLAN7 LS4)",
+                "W12_SCOPEQ entry `{}` has deleting unit `{}`, not B3r (DELTA6 W12, PLAN7 LS4 ; re-tagged \
+                 B3k -> B3r by §5.2 Q-SCOPEBIND B3k, PLAN-B3K1 3.1 (d))",
                 row[1], row[3]
             ));
         }
@@ -8453,7 +8551,7 @@ fn hc_scopeq_the_scope_question_askers_are_pinned() {
         &got,
         &want,
         "a new asker of a scope question (W12_SCOPEQ): name the unit, read what the bool decides, add the row \
-         (the deleting unit B3k replaces the entry, every asker then takes the record's answer)",
+         (the deleting unit B3r replaces the entry, every asker then takes the record's answer)",
         "an asker of a scope question is gone: name the unit, remove the row",
     ));
     let counts = format!(

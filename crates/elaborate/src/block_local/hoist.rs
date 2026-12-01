@@ -295,7 +295,7 @@ impl Elaborator<'_> {
                 // just made, which had been resolving names in a different scope.
                 // `scoped_init_key(None)` inside the scope is the same key
                 // `scoped_init_key(Some(seg))` produced outside it.
-                self.with_scope(&seg, |s| {
+                self.with_scope(crate::ScopeKind::Block, &seg, |s| {
                     s.elaborate_netvar_decl(d, ports, body, true, wext::DeclScope::BlockLocal);
                     s.mark_automatic_local_nets(d);
                     s.collect_block_local_decl_inits(d, span, None);
@@ -802,7 +802,7 @@ impl Elaborator<'_> {
                     .fr_is_block(span.lo)
                     .then(|| format!("$blk${}", span.lo));
                 match seg {
-                    Some(seg) => self.with_scope(&seg, |me| {
+                    Some(seg) => self.with_scope(crate::ScopeKind::Block, &seg, |me| {
                         crate::block_local::for_each_nested_stmt(s, |st, _| {
                             me.hoist_block_local_nets(st, ports, body)
                         })

@@ -697,7 +697,7 @@ impl<'s> Elaborator<'s> {
             .map(|m| (*m, UnitKind::Module))
             .chain(ifaces.iter().map(|m| (*m, UnitKind::Interface)));
         for (m, kind) in defs {
-            let saved = self.lex.scope_swap_text(m.name.name.clone());
+            let saved = self.lex.scope_swap_def(m.name.name.clone());
             self.check_duplicate_param_decls(m, kind);
             self.check_decl_name_collisions(m, kind);
             self.gen_enum_carried
@@ -903,7 +903,9 @@ impl<'s> Elaborator<'s> {
         // once, after the loop, so `-G` on a two-root design does not report twice.
         let mut cli_used: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         for (idx, top) in roots.iter().enumerate() {
-            let top_path = self.lex.scope_child(&top.name.name);
+            let top_path = self
+                .lex
+                .scope_child(crate::ScopeKind::RootInstance, &top.name.name);
             let cli_ovr = self.cli_overrides_for(top, &mut cli_used);
             // §4.5.261: a root's key is its POSITION IN THE ROOT LIST, not its source
             // offset. `--top zz --top aa` elaborates in the order given, and `-L` library

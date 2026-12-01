@@ -148,7 +148,9 @@ impl Elaborator<'_> {
                 );
                 continue;
             }
-            let path = self.lex.scope_child(&item.name.name);
+            let path = self
+                .lex
+                .scope_child(crate::ScopeKind::InterfaceInstance, &item.name.name);
             let path_key = self.lex.new_key(&item.name.name);
             if !self.iface_insts.contains_new(&path_key) {
                 let saved_prefix = self.lex.scope_swap(&path);

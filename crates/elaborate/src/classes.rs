@@ -604,7 +604,7 @@ impl Elaborator<'_> {
         }
         let mname = method.name.clone();
         let cname_s = cname.to_string();
-        let this_net = self.with_scope(&scope_seg, |s| {
+        let this_net = self.with_scope(crate::ScopeKind::ClassMethod, &scope_seg, |s| {
             // slot 0: implicit `this` (a 32-bit class handle).
             let tn = s.nets.len() as u32;
             s.add_net(

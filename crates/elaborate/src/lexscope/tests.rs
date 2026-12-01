@@ -1,7 +1,20 @@
 //! FB: the funnel's own unit tests (§5.2 Q-LEXSCOPE LS2a): every entry keeps the legacy text
 //! rule and the id agrees with the text after each call.
 
-use super::{scope_out, shown_from_spelling, wrap_ctx, DeclKey, Mark, ScopeKeyed, Scopes};
+use super::{
+    scope_out, shown_from_spelling, wrap_ctx, DeclKey, Mark, Node, ScopeId, ScopeKeyed, ScopeKind,
+    Scopes,
+};
+
+/// The node a test's text entry gets (the text entered whole, as a definition is: §5.2
+/// Q-SCOPEBIND B3k) ; the tests of the text rules below read no node.
+fn rec() -> Node {
+    Node {
+        kind: ScopeKind::Definition,
+        parent: ScopeId(0),
+        dot_blocks: false,
+    }
+}
 
 #[test]
 fn fb_new_is_the_empty_path() {
@@ -12,9 +25,9 @@ fn fb_new_is_the_empty_path() {
 #[test]
 fn fb_enter_and_restore() {
     let mut s = Scopes::new();
-    let a = s.scope_enter("top");
+    let a = s.scope_enter(ScopeKind::Definition, "top");
     assert_eq!(s.cur_prefix_text(), "top");
-    let b = s.scope_enter("g[0]");
+    let b = s.scope_enter(ScopeKind::GenLoopIter, "g[0]");
     assert_eq!(s.cur_prefix_text(), "top.g[0]");
     s.scope_restore(b);
     assert_eq!(s.cur_prefix_text(), "top");
@@ -25,7 +38,7 @@ fn fb_enter_and_restore() {
 #[test]
 fn fb_swap_take_pkg_repoint_hold() {
     let mut s = Scopes::new();
-    let a = s.scope_swap_text("top.u".to_string());
+    let a = s.scope_swap_text("top.u".to_string(), rec());
     let b = s.scope_swap_empty();
     assert_eq!(s.cur_prefix_text(), "");
     let c = s.scope_swap_pkg("p");
@@ -34,7 +47,7 @@ fn fb_swap_take_pkg_repoint_hold() {
     s.scope_restore(b);
     assert_eq!(s.cur_prefix_text(), "top.u");
     let u = s.scope_carry();
-    let v0 = s.scope_swap_text("top.v".to_string());
+    let v0 = s.scope_swap_text("top.v".to_string(), rec());
     let v = s.scope_carry();
     s.scope_restore(v0);
     let h = s.scope_hold();
@@ -54,9 +67,9 @@ fn fb_scope_text_of_carry_is_the_current_text_after_each_opener() {
     let mut s = Scopes::new();
     let check = |s: &Scopes| assert_eq!(s.scope_text(&s.scope_carry()), s.cur_prefix_text());
     check(&s);
-    let a = s.scope_enter("top");
+    let a = s.scope_enter(ScopeKind::Definition, "top");
     check(&s);
-    let b = s.scope_swap_text("top.u.g[0]".to_string());
+    let b = s.scope_swap_text("top.u.g[0]".to_string(), rec());
     check(&s);
     let c = s.scope_swap_empty();
     check(&s);
@@ -76,14 +89,14 @@ fn fb_scope_text_of_carry_is_the_current_text_after_each_opener() {
 #[test]
 fn fb_scope_swap_reenters_the_carried_scope_without_interning() {
     let mut s = Scopes::new();
-    let a = s.scope_swap_text("top.u".to_string());
+    let a = s.scope_swap_text("top.u".to_string(), rec());
     let u = s.scope_carry();
     s.scope_restore(a);
     let n = s.names.len();
     let b = s.scope_swap(&u);
     assert_eq!(s.cur_prefix_text(), "top.u");
     assert_eq!(s.names.len(), n);
-    let c = s.scope_enter("x");
+    let c = s.scope_enter(ScopeKind::Block, "x");
     let ux = s.scope_carry();
     s.scope_restore(c);
     s.scope_restore(b);
@@ -98,7 +111,7 @@ fn fb_key_under_and_scope_debug() {
     let mut s = Scopes::new();
     let root = s.scope_carry();
     assert_eq!(s.key_under(&root, "n").0, "n");
-    let a = s.scope_swap_text("top.u".to_string());
+    let a = s.scope_swap_text("top.u".to_string(), rec());
     let u = s.scope_carry();
     s.scope_restore(a);
     assert_eq!(s.key_under(&u, "n").0, "top.u.n");
@@ -111,10 +124,10 @@ fn fb_key_under_and_scope_debug() {
 #[test]
 fn fb_reentry_reuses_the_id() {
     let mut s = Scopes::new();
-    let a = s.scope_swap_text("x".to_string());
+    let a = s.scope_swap_text("x".to_string(), rec());
     s.scope_restore(a);
     let n = s.names.len();
-    let b = s.scope_swap_text("x".to_string());
+    let b = s.scope_swap_text("x".to_string(), rec());
     assert_eq!(s.names.len(), n);
     let w = s.scope_witness();
     s.scope_witness_check(&w);
@@ -201,9 +214,9 @@ fn fb_cur_is_inst_top_or_synth_below_truth_table() {
     ];
     for (mark, cur, want) in rows {
         let mut s = Scopes::new();
-        let m0 = s.scope_swap_text(mark.to_string());
+        let m0 = s.scope_swap_text(mark.to_string(), rec());
         let old = s.mark_swap_here(Mark::Inst);
-        let c0 = s.scope_swap_text(cur.to_string());
+        let c0 = s.scope_swap_text(cur.to_string(), rec());
         assert_eq!(
             s.cur_is_inst_top_or_synth_below(),
             want,
@@ -225,13 +238,13 @@ fn fb_marks_swap_put_exchange_and_ask() {
         "the empty instance mark is never the top"
     );
     assert!(s.cur_is_tf_decl(), "both empty");
-    let a = s.scope_swap_text("top.u".to_string());
+    let a = s.scope_swap_text("top.u".to_string(), rec());
     let u = s.scope_carry();
     let old_inst = s.mark_swap_here(Mark::Inst);
     let old_tf = s.mark_swap(Mark::TfDecl, &u);
     assert!(s.cur_is_inst_top());
     assert!(s.cur_is_tf_decl());
-    let g = s.scope_swap_text("top.u.g[0]".to_string());
+    let g = s.scope_swap_text("top.u.g[0]".to_string(), rec());
     assert!(!s.cur_is_inst_top());
     assert!(!s.cur_is_tf_decl());
     let back = s.swap_to_mark(Mark::TfDecl);
@@ -255,13 +268,13 @@ fn fb_marks_swap_put_exchange_and_ask() {
 #[test]
 fn fb_scope_child_text_and_reentry() {
     let mut s = Scopes::new();
-    let top = s.scope_child("top");
+    let top = s.scope_child(ScopeKind::RootInstance, "top");
     assert_eq!(s.scope_text(&top), "top");
     let a = s.scope_swap(&top);
-    let u = s.scope_child("u[3]");
+    let u = s.scope_child(ScopeKind::InstanceArrayElem, "u[3]");
     assert_eq!(s.scope_text(&u), "top.u[3]");
     let n = s.names.len();
-    let again = s.scope_child("u[3]");
+    let again = s.scope_child(ScopeKind::InstanceArrayElem, "u[3]");
     assert_eq!(s.names.len(), n);
     assert_eq!(scope_out(s.scope_shown(&again)), "top.u[3]");
     s.scope_restore(a);
@@ -275,14 +288,14 @@ fn fb_gen_binding_encloses() {
     // a found key as the walk would return it (DK1-4b-2: the entry takes a DeclKey)
     let k = |t: &str| DeclKey(t.to_string());
     let mut s = Scopes::new();
-    let a = s.scope_swap_text("top".to_string());
+    let a = s.scope_swap_text("top".to_string(), rec());
     let old = s.mark_swap_here(Mark::Inst);
     let gv = s.new_key("i");
     assert!(
         s.gen_binding_encloses(&k("top.P"), "P", sp(5, 6)),
         "the instance's own scope"
     );
-    let b = s.scope_swap_text("top.g[0]".to_string());
+    let b = s.scope_swap_text("top.g[0]".to_string(), rec());
     s.gen_text_push(sp(10, 20), Some(gv));
     assert!(
         s.gen_binding_encloses(&k("top.i"), "i", sp(12, 13)),
@@ -318,14 +331,14 @@ fn fb_scope_keyed_take_put_entry_drain() {
     let mut s = Scopes::new();
     let mut m: ScopeKeyed<Vec<u32>> = ScopeKeyed::new();
     m.entry_under_cur(&s, "u").push(1);
-    let a = s.scope_swap_text("top".to_string());
+    let a = s.scope_swap_text("top".to_string(), rec());
     m.entry_under_cur(&s, "v").push(2);
     m.entry_under_cur(&s, "v").push(3);
-    let v = s.scope_child("v");
+    let v = s.scope_child(ScopeKind::Instance, "v");
     assert_eq!(m.take_at(&s, &v), Some(vec![2, 3]));
     assert_eq!(m.take_at(&s, &v), None);
     m.put_at(&s, &v, vec![4]);
-    let b = s.scope_child("b");
+    let b = s.scope_child(ScopeKind::Instance, "b");
     m.put_at(&s, &b, vec![5]);
     let keys: Vec<String> = m.drain_keys_shown().into_iter().map(scope_out).collect();
     assert_eq!(keys, [".u", "top.b", "top.v"]);
@@ -344,7 +357,7 @@ fn fb_cur_shown_and_quoted_or() {
         scope_out(s.cur_shown_quoted_or("the enclosing scope")),
         "the enclosing scope"
     );
-    let a = s.scope_swap_text("top.g[0].$blk$12".to_string());
+    let a = s.scope_swap_text("top.g[0].$blk$12".to_string(), rec());
     assert_eq!(scope_out(s.cur_shown()), s.cur_prefix_text());
     assert_eq!(scope_out(s.cur_shown_quoted_or("x")), "`top.g[0].$blk$12`");
     s.scope_restore(a);
@@ -358,7 +371,7 @@ fn fb_scope_keyed_push_here() {
     let mut s = Scopes::new();
     let mut m: ScopeKeyed<Vec<u32>> = ScopeKeyed::new();
     m.push_here(&s, 1);
-    let a = s.scope_swap_text("top".to_string());
+    let a = s.scope_swap_text("top".to_string(), rec());
     m.push_here(&s, 2);
     m.push_here(&s, 3);
     let here = s.scope_carry();
@@ -375,7 +388,7 @@ fn fb_scope_keyed_push_here() {
 fn fb_scope_questions_truth_tables() {
     let ask = |cur: &str, q: &dyn Fn(&Scopes) -> bool| {
         let mut s = Scopes::new();
-        let a = s.scope_swap_text(cur.to_string());
+        let a = s.scope_swap_text(cur.to_string(), rec());
         let got = q(&s);
         s.scope_restore(a);
         got
@@ -462,7 +475,7 @@ fn fb_read_key_meets_the_declared_key() {
     assert_eq!(m.get_at(&s.at_cur("a")), Some(&1));
     assert_eq!(s.at_cur("a").0, "a");
     assert_eq!(scope_out(s.show_miss("a")), "a");
-    let r = s.scope_swap_text("top.u".to_string());
+    let r = s.scope_swap_text("top.u".to_string(), rec());
     assert_eq!(
         m.get_at(&s.at_cur("a")),
         None,
@@ -510,4 +523,192 @@ fn fb_keys_under_cur_orders_and_dedups() {
         "no key saved: none back"
     );
     s.scope_restore(p);
+}
+
+// §5.2 Q-SCOPEBIND B3k: the producer-entry record (kind, parent, dot_blocks) and the walk's step.
+
+/// The id of `text` (it must be interned).
+fn id_of(s: &Scopes, text: &str) -> u32 {
+    s.ids.get(text).expect("interned").0
+}
+
+/// Each producer entry records its kind and the scope current at the entry ; the empty swap
+/// makes no node and leaves id 0 the Empty node.
+#[test]
+fn fb_kind_and_parent_per_entry() {
+    let mut s = Scopes::new();
+    assert_eq!(s.nodes.len(), s.names.len());
+    assert!(matches!(s.nodes[0].kind, ScopeKind::Empty));
+    let d = s.scope_swap_def("top".to_string());
+    let top = id_of(&s, "top");
+    assert!(matches!(s.nodes[top as usize].kind, ScopeKind::Definition));
+    assert_eq!(s.nodes[top as usize].parent.0, 0);
+    let g = s.scope_enter(ScopeKind::GenLoopIter, "g[0]");
+    let gi = id_of(&s, "top.g[0]");
+    assert!(matches!(s.nodes[gi as usize].kind, ScopeKind::GenLoopIter));
+    assert_eq!(s.nodes[gi as usize].parent.0, top);
+    let u = s.scope_child(ScopeKind::InstanceArrayElem, "u[1]");
+    let ui = id_of(&s, "top.g[0].u[1]");
+    assert_eq!(u.0 .0, ui);
+    assert!(matches!(
+        s.nodes[ui as usize].kind,
+        ScopeKind::InstanceArrayElem
+    ));
+    assert_eq!(s.nodes[ui as usize].parent.0, gi);
+    s.scope_restore(g);
+    let p = s.scope_swap_pkg("pk");
+    let pi = id_of(&s, "$pkg$pk");
+    assert!(matches!(s.nodes[pi as usize].kind, ScopeKind::Package));
+    assert_eq!(s.nodes[pi as usize].parent.0, 0);
+    let n = s.nodes.len();
+    let e = s.scope_swap_empty();
+    assert_eq!(s.cur.0, 0);
+    assert_eq!(s.cur_prefix_text(), "");
+    assert_eq!(s.nodes.len(), n, "the empty swap makes no node");
+    assert!(matches!(s.nodes[0].kind, ScopeKind::Empty));
+    assert_eq!(s.nodes[0].parent.0, 0);
+    s.scope_restore(e);
+    s.scope_restore(p);
+    s.scope_restore(d);
+    assert_eq!(s.nodes.len(), s.names.len());
+}
+
+/// A joined block-local prefix enters N Block nodes, each under the one before, and one
+/// restore leaves all of them.
+#[test]
+fn fb_chain_is_n_nodes() {
+    let mut s = Scopes::new();
+    let d = s.scope_swap_def("top".to_string());
+    let top = id_of(&s, "top");
+    let n = s.nodes.len();
+    let c = s.scope_enter_chain(&["$blk$1".to_string(), "$blk$2".to_string()]);
+    assert_eq!(s.cur_prefix_text(), "top.$blk$1.$blk$2");
+    assert_eq!(s.nodes.len(), n + 2);
+    let b1 = id_of(&s, "top.$blk$1");
+    let b2 = id_of(&s, "top.$blk$1.$blk$2");
+    assert!(matches!(s.nodes[b1 as usize].kind, ScopeKind::Block));
+    assert!(matches!(s.nodes[b2 as usize].kind, ScopeKind::Block));
+    assert_eq!(s.nodes[b1 as usize].parent.0, top);
+    assert_eq!(s.nodes[b2 as usize].parent.0, b1);
+    s.scope_restore(c);
+    assert_eq!(s.cur_prefix_text(), "top");
+    s.scope_restore(d);
+}
+
+/// C4: a stored init key entered before is re-entered by its id (no node) ; one never
+/// entered becomes a Block node under its prefix's scope.
+#[test]
+fn fb_reenter_init_is_lookup_or_block() {
+    let mut s = Scopes::new();
+    let d = s.scope_swap_def("top".to_string());
+    let top = id_of(&s, "top");
+    let b = s.scope_enter(ScopeKind::Block, "$blk$5");
+    s.scope_restore(b);
+    let n = s.nodes.len();
+    let r = s.scope_reenter_init("top.$blk$5".to_string());
+    assert_eq!(s.cur_prefix_text(), "top.$blk$5");
+    assert_eq!(s.nodes.len(), n, "entered before: no node");
+    s.scope_restore(r);
+    let r = s.scope_reenter_init("top.$blk$9".to_string());
+    assert_eq!(s.cur_prefix_text(), "top.$blk$9");
+    assert_eq!(s.nodes.len(), n + 1);
+    let b9 = id_of(&s, "top.$blk$9");
+    assert!(matches!(s.nodes[b9 as usize].kind, ScopeKind::Block));
+    assert_eq!(s.nodes[b9 as usize].parent.0, top);
+    s.scope_restore(r);
+    s.scope_restore(d);
+}
+
+/// Two producers of one text share its id: the first producer's node is kept.
+#[test]
+fn fb_first_producer_keeps_the_node() {
+    let mut s = Scopes::new();
+    let d = s.scope_swap_def("top".to_string());
+    let g = s.scope_enter(ScopeKind::GenSingleton, "u");
+    s.scope_restore(g);
+    let n = s.nodes.len();
+    let u = s.scope_child(ScopeKind::Instance, "u");
+    assert_eq!(s.nodes.len(), n);
+    assert!(matches!(
+        s.nodes[u.0 .0 as usize].kind,
+        ScopeKind::GenSingleton
+    ));
+    s.scope_restore(d);
+}
+
+/// `dot_blocks`: a segment with a `.` some piece of which the text walk stopped on.
+#[test]
+fn fb_dotted_segment_is_recorded() {
+    for (seg, want) in [
+        ("g[0]", false),
+        ("u", false),
+        ("\\g.h ", true),
+        ("\\g.h [0]", true),
+        ("\\g[0].h [0]", false),
+        ("$func$\\f.g", true),
+        ("$itask$\\t.u$L", true),
+        ("$blk$1.$blk$2", false),
+        ("$func$f.$blk$3", false),
+        ("", false),
+    ] {
+        assert_eq!(Scopes::dot_blocks(seg), want, "dot_blocks `{seg}`");
+    }
+    let mut s = Scopes::new();
+    let d = s.scope_swap_def("top".to_string());
+    let e = s.scope_enter(ScopeKind::GenLoopIter, "\\g.h [0]");
+    let i = id_of(&s, "top.\\g.h [0]");
+    assert!(s.nodes[i as usize].dot_blocks);
+    s.scope_restore(e);
+    s.scope_restore(d);
+}
+
+/// IEEE 1800-2017 23.9's continue set, one row per kind.
+#[test]
+fn fb_walk_continues_table() {
+    for (k, want) in [
+        (ScopeKind::Empty, false),
+        (ScopeKind::Definition, false),
+        (ScopeKind::Package, false),
+        (ScopeKind::RootInstance, false),
+        (ScopeKind::Instance, false),
+        (ScopeKind::InstanceArrayElem, false),
+        (ScopeKind::InterfaceInstance, false),
+        (ScopeKind::GenLoopIter, true),
+        (ScopeKind::GenSingleton, true),
+        (ScopeKind::Block, true),
+        (ScopeKind::FrameRoutine, true),
+        (ScopeKind::InlineTask, true),
+        (ScopeKind::ClassMethod, false),
+    ] {
+        assert_eq!(k.walk_continues(), want);
+    }
+}
+
+/// The walk's step: a continuing kind passes to its parent ; a stopping kind, or a blocking
+/// dotted segment, stops.
+#[test]
+fn fb_walk_steps_to_the_parent() {
+    let mut s = Scopes::new();
+    let d = s.scope_swap_def("top".to_string());
+    let top = id_of(&s, "top");
+    let g = s.scope_enter(ScopeKind::GenLoopIter, "g[0]");
+    let gi = id_of(&s, "top.g[0]");
+    let b = s.scope_enter(ScopeKind::Block, "$blk$1");
+    let bi = id_of(&s, "top.g[0].$blk$1");
+    s.scope_restore(b);
+    let u = s.scope_child(ScopeKind::InstanceArrayElem, "u[0]");
+    let x = s.scope_enter(ScopeKind::GenSingleton, "\\a.b ");
+    let xi = id_of(&s, "top.g[0].\\a.b ");
+    s.scope_restore(x);
+    s.scope_restore(g);
+    assert_eq!(s.walk_next(&ScopeId(bi)).map(|p| p.0), Some(gi));
+    assert_eq!(s.walk_next(&ScopeId(gi)).map(|p| p.0), Some(top));
+    assert!(s.walk_next(&ScopeId(top)).is_none(), "a definition stops");
+    assert!(s.walk_next(&u.0).is_none(), "an array element stops");
+    assert!(
+        s.walk_next(&ScopeId(xi)).is_none(),
+        "a blocking dotted segment stops"
+    );
+    assert!(s.walk_next(&ScopeId(0)).is_none(), "the empty scope stops");
+    s.scope_restore(d);
 }

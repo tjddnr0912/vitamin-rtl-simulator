@@ -312,7 +312,10 @@ impl Elaborator<'_> {
                     }
                 })
                 .collect();
-            let child_path = self.lex.scope_child(&format!("{iname}[{idx}]"));
+            let child_path = self.lex.scope_child(
+                crate::ScopeKind::InstanceArrayElem,
+                &format!("{iname}[{idx}]"),
+            );
             self.elaborate_instance(
                 child,
                 &child_path,
