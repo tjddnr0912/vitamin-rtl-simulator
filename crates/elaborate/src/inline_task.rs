@@ -218,7 +218,11 @@ impl Elaborator<'_> {
         // a package task calling a same-package task reported "undeclared task", and
         // with a module-local task of the same name it called THAT one silently.
         let tname = self.resolve_rtn_key(&bare);
-        let task = match self.task_table.get(&tname) {
+        let task = match self
+            .task_table
+            .get(&tname)
+            .map(crate::lexscope::RtnEntry::filed)
+        {
             Some(t) => t.clone(),
             None => {
                 self.error(

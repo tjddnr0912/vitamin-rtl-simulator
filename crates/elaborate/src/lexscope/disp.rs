@@ -150,6 +150,11 @@ impl Elaborator<'_> {
         if let Some(scope) = self.rtn_decl_scope.get(name) {
             let d = self.display_of(self.lex.scope_text(scope));
             let bare = Self::rtn_key_bare(&name.0);
+            self.dual_seen(
+                crate::DualQ::RtnBare,
+                || super::name_ans(bare),
+                |r| self.rtn_name_rec(name, r),
+            );
             return if d.is_empty() {
                 bare.to_string()
             } else {

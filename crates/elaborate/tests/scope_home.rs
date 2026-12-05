@@ -1373,7 +1373,8 @@ fn named_entry(name: &str) -> Option<&'static NamedEntry> {
 /// The funnel's openers (LS2a, §5.2 Q-LEXSCOPE): `<recv>.lex.<entry>(..)` moves the current
 /// scope and returns its `Saved` ; after LS2 a write site is the same row with the entry's
 /// name as its form (PLAN8 H5 LS1 part 2). LS3 adds `scope_swap`, the re-entry of a carried
-/// scope (`&ScopeRef`) ; LS3b `swap_to_mark`, the re-entry of a mark's scope.
+/// scope (`&ScopeRef`) ; LS3b `swap_to_mark`, the re-entry of a mark's scope. §5.2 Q-ESCATOM
+/// EA1 adds `scope_enter_seg`, `scope_enter` with the producer's segment record.
 const LEX_OPENERS: &[&str] = &[
     "scope_swap_text",
     "scope_swap_empty",
@@ -1382,6 +1383,7 @@ const LEX_OPENERS: &[&str] = &[
     "scope_reenter_init",
     "scope_enter",
     "scope_enter_chain",
+    "scope_enter_seg",
     "scope_hold",
     "scope_swap",
     "swap_to_mark",

@@ -67,7 +67,17 @@ impl Elaborator<'_> {
     pub(crate) fn key_spells_indexed_singleton(&self, key: &DeclKey, user_segs: usize) -> bool {
         let segs: Vec<&str> = found_text(key).split('.').collect();
         let start = segs.len().saturating_sub(user_segs);
-        (start..segs.len()).any(|i| self.indexed_gen_singleton(&segs[..i].join("."), segs[i]))
+        let out =
+            (start..segs.len()).any(|i| self.indexed_gen_singleton(&segs[..i].join("."), segs[i]));
+        self.dual_seen(
+            crate::DualQ::IndexedSingleton,
+            || out,
+            |r| {
+                self.lex
+                    .rec_indexed_singleton(found_text(key), user_segs, r)
+            },
+        );
+        out
     }
 
     /// The `[0]` STORAGE key of the SINGLETON generate scope a BARE label names in

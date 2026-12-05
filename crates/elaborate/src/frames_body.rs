@@ -65,11 +65,13 @@ impl Elaborator<'_> {
         let fnames: Vec<(RtnKey, ast::Span)> = self
             .func_table
             .iter()
+            .map(|(k, e)| (k, e.filed()))
             .map(|(n, d)| (n.clone(), d.name.span))
             .collect();
         let tnames: Vec<(RtnKey, ast::Span)> = self
             .task_table
             .iter()
+            .map(|(k, e)| (k, e.filed()))
             .map(|(n, d)| (n.clone(), d.name.span))
             .collect();
         for (name, sp) in fnames {
@@ -213,7 +215,12 @@ impl Elaborator<'_> {
         // function is inline-aliased, never framed, so it is (correctly) excluded here.
         self.dyn_formal_func_names.clear();
         for name in &frame_set {
-            if let Some(f) = self.func_table.get(name).cloned() {
+            if let Some(f) = self
+                .func_table
+                .get(name)
+                .map(crate::lexscope::RtnEntry::filed)
+                .cloned()
+            {
                 self.note_frame_func_flags(name, &f);
             }
         }
@@ -225,6 +232,7 @@ impl Elaborator<'_> {
             let func = self
                 .func_table
                 .get(name)
+                .map(crate::lexscope::RtnEntry::filed)
                 .expect("frame func in table")
                 .clone();
             self.with_rtn_decl_scope(name, |s| s.reserve_frame_func(name, &func));
@@ -234,6 +242,7 @@ impl Elaborator<'_> {
             let task = self
                 .task_table
                 .get(name)
+                .map(crate::lexscope::RtnEntry::filed)
                 .expect("frame task in table")
                 .clone();
             self.with_rtn_decl_scope(name, |s| s.reserve_frame_task(name, &task));
@@ -243,6 +252,7 @@ impl Elaborator<'_> {
             let func = self
                 .func_table
                 .get(name)
+                .map(crate::lexscope::RtnEntry::filed)
                 .expect("frame func in table")
                 .clone();
             let fid = self.frame_idx[name];
@@ -298,6 +308,7 @@ impl Elaborator<'_> {
             let task = self
                 .task_table
                 .get(name)
+                .map(crate::lexscope::RtnEntry::filed)
                 .expect("frame task in table")
                 .clone();
             let fid = self.task_frame_idx[name];

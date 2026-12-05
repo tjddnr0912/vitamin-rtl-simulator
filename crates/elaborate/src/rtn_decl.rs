@@ -47,13 +47,23 @@ impl Elaborator<'_> {
     pub(crate) fn register_declared_routine(&mut self, item: &ast::ModuleItem) -> bool {
         match item {
             ast::ModuleItem::Func(f) => {
-                self.func_table
-                    .insert(lexscope::rtn_key_bound(&f.name.name), f.clone());
+                self.rtn_birth_func(
+                    lexscope::rtn_key_bound(&f.name.name),
+                    f.clone(),
+                    lexscope::BirthMode::Insert,
+                    lexscope::RtnOrigin::Bound,
+                    None,
+                );
                 true
             }
             ast::ModuleItem::Task(t) => {
-                self.task_table
-                    .insert(lexscope::rtn_key_bound(&t.name.name), t.clone());
+                self.rtn_birth_task(
+                    lexscope::rtn_key_bound(&t.name.name),
+                    t.clone(),
+                    lexscope::BirthMode::Insert,
+                    lexscope::RtnOrigin::Bound,
+                    None,
+                );
                 true
             }
             _ => false,

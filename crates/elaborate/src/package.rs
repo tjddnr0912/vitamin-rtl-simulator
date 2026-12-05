@@ -1775,12 +1775,16 @@ impl Elaborator<'_> {
     /// resolve, so answering it with a different rule is how a generate-scoped routine
     /// gets classified as "not a routine" by one pass and called by the next.
     pub(crate) fn lookup_func(&self, bare: &str) -> Option<&ast::FunctionDef> {
-        self.func_table.get(&self.resolve_rtn_key(bare))
+        self.func_table
+            .get(&self.resolve_rtn_key(bare))
+            .map(crate::lexscope::RtnEntry::filed)
     }
 
     /// [`Self::lookup_func`] for tasks.
     pub(crate) fn lookup_task(&self, bare: &str) -> Option<&ast::TaskDef> {
-        self.task_table.get(&self.resolve_rtn_key(bare))
+        self.task_table
+            .get(&self.resolve_rtn_key(bare))
+            .map(crate::lexscope::RtnEntry::filed)
     }
 
     /// Does a BARE callee name a function visible here? — [`Self::lookup_func`] as a
@@ -1799,10 +1803,16 @@ impl Elaborator<'_> {
     /// explicitly imported bare name carries it in `rtn_pkg`, everything else is a
     /// plain module routine.
     pub(crate) fn rtn_key_pkg(&self, key: &RtnKey) -> Option<String> {
-        match lexscope::rtn_scoped_pkg(key) {
+        let out = match lexscope::rtn_scoped_pkg(key) {
             Some(pkg) => Some(pkg.to_string()),
             None => self.rtn_pkg.get(key).cloned(),
-        }
+        };
+        self.dual_seen(
+            crate::DualQ::RtnPkg,
+            || lexscope::pkg_ans(out.as_deref()),
+            |r| self.rtn_pkg_rec(key, r),
+        );
+        out
     }
 
     /// Make every same-package routine that `root` transitively CALLS reachable
@@ -1864,7 +1874,13 @@ impl Elaborator<'_> {
             if let Some(f) = f {
                 collect_callee_func(&f, &mut want);
                 if pkg_func_self_contained(&f, &const_names, &var_names, &rtn_names) {
-                    self.func_table.entry(key.clone()).or_insert(f);
+                    self.rtn_birth_func(
+                        key.clone(),
+                        f,
+                        lexscope::BirthMode::KeepExisting,
+                        lexscope::RtnOrigin::Pkg,
+                        Some(&pkg),
+                    );
                 } else {
                     refused.push(n.clone());
                 }
@@ -1872,7 +1888,13 @@ impl Elaborator<'_> {
             if let Some(t) = t {
                 collect_callee_task(&t, &mut want);
                 if pkg_task_self_contained(&t, &const_names, &var_names, &rtn_names) {
-                    self.task_table.entry(key).or_insert(t);
+                    self.rtn_birth_task(
+                        key,
+                        t,
+                        lexscope::BirthMode::KeepExisting,
+                        lexscope::RtnOrigin::Pkg,
+                        Some(&pkg),
+                    );
                 } else {
                     refused.push(n.clone());
                 }
@@ -2025,7 +2047,13 @@ impl Elaborator<'_> {
                         }
                         Some(_) => {} // same package, idempotent
                         None => {
-                            self.func_table.insert(k.clone(), f);
+                            self.rtn_birth_func(
+                                k.clone(),
+                                f,
+                                lexscope::BirthMode::Insert,
+                                lexscope::RtnOrigin::Import,
+                                Some(&pkg),
+                            );
                             self.rtn_pkg.insert(k.clone(), pkg.clone());
                             // ★ The wildcard arm needs the SCOPED injection too. It
                             // looked like it did not — a wildcard puts every sibling in
@@ -2057,7 +2085,13 @@ impl Elaborator<'_> {
                         }
                         Some(_) => {}
                         None => {
-                            self.task_table.insert(k.clone(), t);
+                            self.rtn_birth_task(
+                                k.clone(),
+                                t,
+                                lexscope::BirthMode::Insert,
+                                lexscope::RtnOrigin::Import,
+                                Some(&pkg),
+                            );
                             self.rtn_pkg.insert(k.clone(), pkg.clone());
                             wildcard_roots.push(n.clone());
                             wc_rtn.insert(n, pkg.clone());
@@ -2135,11 +2169,23 @@ impl Elaborator<'_> {
                 // explicit import always wins (override + protect from wildcards).
                 explicit_rtn.insert(sym.name.clone());
                 if let Some(f) = funcs.get(&sym.name) {
-                    self.func_table.insert(k.clone(), f.clone());
+                    self.rtn_birth_func(
+                        k.clone(),
+                        f.clone(),
+                        lexscope::BirthMode::Overwrite,
+                        lexscope::RtnOrigin::Import,
+                        Some(&pkg),
+                    );
                     self.rtn_pkg.insert(k.clone(), pkg.clone());
                 }
                 if let Some(t) = tasks.get(&sym.name) {
-                    self.task_table.insert(k.clone(), t.clone());
+                    self.rtn_birth_task(
+                        k.clone(),
+                        t.clone(),
+                        lexscope::BirthMode::Overwrite,
+                        lexscope::RtnOrigin::Import,
+                        Some(&pkg),
+                    );
                     self.rtn_pkg.insert(k.clone(), pkg.clone());
                 }
                 // ★ A routine's body resolves in ITS OWN declaring scope (IEEE 1800

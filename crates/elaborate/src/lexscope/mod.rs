@@ -51,7 +51,7 @@ pub(crate) use key::{
 use key::{found_text, key_text};
 
 /// An interned scope text. Private to the module: no id leaves it.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 struct ScopeId(u32);
 
 /// The kind of scope a producer enters (§5.2 Q-SCOPEBIND B3k): the producer knows what it
@@ -97,6 +97,80 @@ impl ScopeKind {
     }
 }
 
+/// §5.2 Q-ESCATOM EA1: the identity a scope's own segment names, as its producer passed it (never cut
+/// from the scope text ; the text stays the key). Private: no text of it leaves the module.
+#[derive(Clone, PartialEq, Eq)]
+struct Atom(String);
+
+/// EA1: what made a scope's segment: a source name (`Atom`), a generate label with its index
+/// (`GenIdx`), a name vita minted (`Mint`), or no producer record (`NoRec`: the empty scope, a
+/// block-local re-entry the interner never saw).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SegKind {
+    Atom,
+    GenIdx,
+    Mint,
+    NoRec,
+}
+
+/// EA1: a scope segment's record (opaque: no Debug / Display / text out). `ambiguous` = a later
+/// producer of the same text disagreed with the first (kind, parent, or generate index).
+#[derive(Clone, PartialEq, Eq)]
+struct SegRec {
+    kind: SegKind,
+    atom: Atom,
+    idx: i64,
+    ambiguous: bool,
+}
+
+/// EA1: the record a producer hands the interner beside the text it formed (borrowed: the one
+/// allocation is the new-text branch's).
+enum SegIn<'a> {
+    Atom(&'a str),
+    GenIdx(&'a str, i64),
+    Mint,
+    NoRec,
+}
+
+impl SegIn<'_> {
+    /// The kind this producer record names.
+    fn kind(&self) -> SegKind {
+        match self {
+            SegIn::Atom(_) => SegKind::Atom,
+            SegIn::GenIdx(..) => SegKind::GenIdx,
+            SegIn::Mint => SegKind::Mint,
+            SegIn::NoRec => SegKind::NoRec,
+        }
+    }
+}
+
+impl SegRec {
+    /// No producer record (the empty scope ; a Node before the interner fills it).
+    fn norec() -> SegRec {
+        SegRec {
+            kind: SegKind::NoRec,
+            atom: Atom(String::new()),
+            idx: 0,
+            ambiguous: false,
+        }
+    }
+
+    /// The stored record of a producer record (the new-text branch of [`Scopes::intern`]).
+    fn of_in(seg: &SegIn<'_>) -> SegRec {
+        let (atom, idx) = match seg {
+            SegIn::Atom(a) => (Atom(a.to_string()), 0),
+            SegIn::GenIdx(l, i) => (Atom(l.to_string()), *i),
+            SegIn::Mint | SegIn::NoRec => (Atom(String::new()), 0),
+        };
+        SegRec {
+            kind: seg.kind(),
+            atom,
+            idx,
+            ambiguous: false,
+        }
+    }
+}
+
 /// The record of one interned scope (§5.2 Q-SCOPEBIND B3k): its first producer's kind, the
 /// scope current at that entry, and whether its own segment spells a `.` the walk may not
 /// pass ([`Scopes::dot_blocks`]).
@@ -105,6 +179,7 @@ struct Node {
     kind: ScopeKind,
     parent: ScopeId,
     dot_blocks: bool,
+    seg: SegRec,
 }
 
 /// The current scope and the interner of every scope text entered so far.
@@ -151,6 +226,17 @@ pub(crate) struct Scopes {
     /// zero-width claim ([`Self::gen_binding_encloses`]), to tell whether a name binds
     /// where the select's own text does.
     gen_text: Vec<(ScopeId, hdl_ast::Span, Option<NewKey>)>,
+    /// EA1: how many times a producer's record disagreed with a stored one (a node marked ambiguous).
+    ambig_marks: u32,
+    /// EA1: how many routine-table records the birth door marked ambiguous (`rtn.rs`).
+    rtn_ambig_marks: u32,
+    /// EA1 (round c, review N1): the birth door's serial — each routine-table entry is born with
+    /// the next one (`RtnEntry::id`), so a record an answer used is named by its birth, not by the
+    /// key's text (two instance windows file one text twice).
+    rtn_births: u32,
+    /// EA1 (round c, review N1): the serials of the routine-table entries the birth door marked
+    /// ambiguous, kept past the instance window that held the entry (the tables are per window).
+    rtn_marked: std::collections::BTreeSet<u32>,
 }
 
 /// One of the three scalar marks of [`Scopes`] (LS3b): a scope remembered beside the current
@@ -236,6 +322,17 @@ impl Outgoing for ShownCtx {
     type Plain = Vec<diag::Frame>;
     fn plain(self) -> Vec<diag::Frame> {
         self.0
+    }
+}
+
+/// §5.2 Q-ESCATOM EA1: the dual's counts at the drain (TW-LATE, scope nodes marked, routine
+/// records marked), plain only through [`scope_out`].
+pub(crate) struct AmbigCounts(u32, u32, u32);
+
+impl Outgoing for AmbigCounts {
+    type Plain = (u32, u32, u32);
+    fn plain(self) -> (u32, u32, u32) {
+        (self.0, self.1, self.2)
     }
 }
 
@@ -399,14 +496,19 @@ impl Scopes {
             mark_decl_pos: ScopeId(0),
             gen_text: Vec::new(),
             nodes: Vec::new(),
+            ambig_marks: 0,
+            rtn_ambig_marks: 0,
+            rtn_births: 0,
+            rtn_marked: std::collections::BTreeSet::new(),
         };
         // The empty text is id 0: the three marks start at the empty scope.
         let empty = Node {
+            seg: SegRec::norec(),
             kind: ScopeKind::Empty,
             parent: ScopeId(0),
             dot_blocks: false,
         };
-        s.cur = s.intern("", empty);
+        s.cur = s.intern("", empty, SegIn::NoRec);
         s.c_path();
         s
     }
@@ -439,7 +541,12 @@ impl Scopes {
     /// Opener: make `text` the current scope ; the scope that was current is returned. A
     /// text new to the interner gets `node`.
     fn scope_swap_text(&mut self, text: String, node: Node) -> Saved {
-        let id = self.intern(&text, node);
+        let id = self.intern(&text, node, SegIn::NoRec);
+        self.swap_to(id, text)
+    }
+
+    /// The second half of an opener: `id` (the interned `text`) becomes current.
+    fn swap_to(&mut self, id: ScopeId, text: String) -> Saved {
         let saved = Saved {
             id: std::mem::replace(&mut self.cur, id),
         };
@@ -452,11 +559,13 @@ impl Scopes {
     /// instance path): a Definition node under the empty scope.
     pub(crate) fn scope_swap_def(&mut self, name: String) -> Saved {
         let node = Node {
+            seg: SegRec::norec(),
             kind: ScopeKind::Definition,
             parent: ScopeId(0),
             dot_blocks: Self::dot_blocks(&name),
         };
-        self.scope_swap_text(name, node)
+        let id = self.intern(&name, node, SegIn::Atom(&name));
+        self.swap_to(id, name)
     }
 
     /// Opener: re-enter the scope a block-local initializer was recorded under (`key`,
@@ -473,6 +582,7 @@ impl Scopes {
         }
         let (prefix, seg) = key.rsplit_once('.').unwrap_or(("", key.as_str()));
         let node = Node {
+            seg: SegRec::norec(),
             kind: ScopeKind::Block,
             parent: self.ids.get(prefix).cloned().unwrap_or(ScopeId(0)),
             dot_blocks: Self::dot_blocks(seg),
@@ -494,11 +604,13 @@ impl Scopes {
     pub(crate) fn scope_swap_pkg(&mut self, pkg: &str) -> Saved {
         let text = format!("$pkg${pkg}");
         let node = Node {
+            seg: SegRec::norec(),
             kind: ScopeKind::Package,
             parent: ScopeId(0),
             dot_blocks: Self::dot_blocks(&text),
         };
-        self.scope_swap_text(text, node)
+        let id = self.intern(&text, node, SegIn::Atom(pkg));
+        self.swap_to(id, text)
     }
 
     /// Opener: enter the child segment `seg` of the current scope (with_scope's rule: a
@@ -508,7 +620,13 @@ impl Scopes {
     /// the interner is copied into it).
     /// A text new to the interner gets a `kind` node under the scope current at the entry.
     fn scope_enter(&mut self, kind: ScopeKind, seg: &str) -> Saved {
+        self.scope_enter_seg(kind, seg, SegIn::Mint)
+    }
+
+    /// [`Self::scope_enter`] with the producer's segment record `rec` (EA1).
+    fn scope_enter_seg(&mut self, kind: ScopeKind, seg: &str, rec: SegIn<'_>) -> Saved {
         let node = Node {
+            seg: SegRec::norec(),
             kind,
             parent: self.cur.clone(),
             dot_blocks: Self::dot_blocks(seg),
@@ -518,7 +636,8 @@ impl Scopes {
             new_prefix.push('.');
         }
         new_prefix.push_str(seg);
-        self.scope_swap_text(new_prefix, node)
+        let id = self.intern(&new_prefix, node, rec);
+        self.swap_to(id, new_prefix)
     }
 
     /// Opener: enter the `$blk$` segments `segs` in order, each a Block node under the one
@@ -677,11 +796,31 @@ impl Scopes {
     pub(crate) fn scope_child(&mut self, kind: ScopeKind, inst_name: &str) -> ScopeRef {
         let text = self.child_prefix(inst_name);
         let node = Node {
+            seg: SegRec::norec(),
             kind,
             parent: self.cur.clone(),
             dot_blocks: Self::dot_blocks(inst_name),
         };
-        ScopeRef(self.intern(&text, node))
+        ScopeRef(self.intern(&text, node, SegIn::Atom(inst_name)))
+    }
+
+    /// [`Self::scope_child`] of an instance-array element `text` (`<label>[<idx>]`, formed by
+    /// its producer): the record is the label and the index (EA1).
+    pub(crate) fn scope_child_idx(
+        &mut self,
+        kind: ScopeKind,
+        text: &str,
+        label: &str,
+        idx: i64,
+    ) -> ScopeRef {
+        let full = self.child_prefix(text);
+        let node = Node {
+            seg: SegRec::norec(),
+            kind,
+            parent: self.cur.clone(),
+            dot_blocks: Self::dot_blocks(text),
+        };
+        ScopeRef(self.intern(&full, node, SegIn::GenIdx(label, idx)))
     }
 
     /// Child prefix = current prefix + child instance name.
@@ -893,15 +1032,49 @@ impl Scopes {
             .is_some_and(|(_, text, _)| span_holds(*text, at))
     }
 
-    /// The id of `text`, interned on first sight with `node` (ids are never freed ; an
-    /// existing id keeps the node of its first producer).
-    fn intern(&mut self, text: &str, node: Node) -> ScopeId {
+    /// The id of `text`, interned on first sight with `node` and the producer's record `seg` (ids are
+    /// never freed ; an existing id keeps the node of its first producer). EA1: a later producer whose
+    /// record disagrees with the stored one (its segment's kind, what a record answer reads of the
+    /// scope's kind, the parent, or a generate index) marks it ambiguous ; a
+    /// `NoRec` on either side marks nothing (the first producer wins).
+    fn intern(&mut self, text: &str, mut node: Node, seg: SegIn<'_>) -> ScopeId {
         let id = match self.ids.get(text) {
-            Some(id) => id.clone(),
+            Some(id) => {
+                let id = id.clone();
+                // What a record answer reads of a scope's kind: whether the outward walk passes
+                // it, whether it is a singleton generate block, whether it is a frame routine (a
+                // Definition and the RootInstance of one module share a text and agree here).
+                let kind_read = |k: ScopeKind| {
+                    (
+                        k.walk_continues(),
+                        matches!(k, ScopeKind::GenSingleton),
+                        matches!(k, ScopeKind::FrameRoutine),
+                    )
+                };
+                if let Some(stored) = self.nodes.get_mut(id.0 as usize) {
+                    let kind = seg.kind();
+                    if stored.seg.kind != SegKind::NoRec && kind != SegKind::NoRec {
+                        let idx_differs = match &seg {
+                            SegIn::GenIdx(_, i) => stored.seg.idx != *i,
+                            _ => false,
+                        };
+                        if stored.seg.kind != kind
+                            || kind_read(stored.kind) != kind_read(node.kind)
+                            || stored.parent != node.parent
+                            || idx_differs
+                        {
+                            stored.seg.ambiguous = true;
+                            self.ambig_marks += 1;
+                        }
+                    }
+                }
+                id
+            }
             None => {
                 let id = ScopeId(self.names.len() as u32);
                 self.names.push(text.to_string());
                 self.ids.insert(text.to_string(), id.clone());
+                node.seg = SegRec::of_in(&seg);
                 self.nodes.push(node);
                 id
             }
@@ -943,6 +1116,293 @@ impl Scopes {
             self.names[self.cur.0 as usize], self.cur_prefix,
             "C-PATH: the current id and the current text"
         );
+    }
+}
+
+/// §5.2 Q-ESCATOM EA1: the scope nodes and routine entries whose record a record answer USED (read
+/// while not ambiguous), deduplicated ; the dual (`crate::escatom`) merges every answer's set into one,
+/// so a member marked ambiguous AFTER it was used is seen at the drain (TW-LATE). A routine entry
+/// is a member by its birth serial (round c, review N1: the tables are per instance window, so the
+/// drain cannot look an entry up by its key's text).
+#[derive(Default)]
+pub(crate) struct ReadSet {
+    nodes: std::collections::BTreeSet<u32>,
+    rtns: std::collections::BTreeSet<u32>,
+}
+
+impl ReadSet {
+    /// Node `n`'s record was used.
+    fn read_node(&mut self, n: &ScopeId) {
+        self.nodes.insert(n.0);
+    }
+
+    /// The record of the routine entry born with serial `id` was used.
+    fn read_rtn(&mut self, id: u32) {
+        self.rtns.insert(id);
+    }
+
+    /// `other`'s members join this set.
+    pub(crate) fn merge(&mut self, other: ReadSet) {
+        self.nodes.extend(other.nodes);
+        self.rtns.extend(other.rtns);
+    }
+}
+
+/// EA1: a routine key a record answer composed (compared, never shown).
+#[derive(PartialEq)]
+struct KeyAns(String);
+
+/// EA1: the package a routine key belongs to, as an answer (compared, never shown).
+#[derive(PartialEq)]
+pub(crate) struct PkgAns(Option<Atom>);
+
+/// EA1: a routine's bare declared name, as an answer (compared, never shown).
+#[derive(PartialEq)]
+pub(crate) struct NameAns(Atom);
+
+/// EA1: PRE's package text as a [`PkgAns`] (`rtn_key_pkg`'s value, read by the dual only).
+pub(crate) fn pkg_ans(pkg: Option<&str>) -> PkgAns {
+    PkgAns(pkg.map(|p| Atom(p.to_string())))
+}
+
+/// EA1: PRE's bare-name cut as a [`NameAns`] (read by the dual only).
+pub(crate) fn name_ans(bare: &str) -> NameAns {
+    NameAns(Atom(bare.to_string()))
+}
+
+impl KeyAns {
+    /// PRE's routine key as an answer.
+    fn of_key(k: Option<&RtnKey>) -> Option<KeyAns> {
+        k.map(|k| KeyAns(k.0.clone()))
+    }
+}
+
+impl Scopes {
+    /// Whether node `n`'s record is present (a producer's) and not ambiguous.
+    fn rec_ok(&self, n: &ScopeId) -> bool {
+        self.nodes
+            .get(n.0 as usize)
+            .is_some_and(|d| d.seg.kind != SegKind::NoRec && !d.seg.ambiguous)
+    }
+
+    /// Q-A1's record answer: does the outward walk continue past node `n`, by its kind alone
+    /// (`None`: no record, or ambiguous).
+    fn rec_walk_continues(&self, n: &ScopeId, reads: &mut ReadSet) -> Option<bool> {
+        self.nodes
+            .get(n.0 as usize)
+            .filter(|_| self.rec_ok(n))
+            .map(|d| {
+                reads.read_node(n);
+                d.kind.walk_continues()
+            })
+    }
+
+    /// Q-A2's PRE side: the node of the text the cut walk passes to (`None`: no node).
+    fn pre_node_of(&self, text: &str) -> Option<ScopeId> {
+        self.ids.get(text).cloned()
+    }
+
+    /// Q-A2's record answer: the parent link of the node of `text` (`None`: no node, no record,
+    /// or ambiguous).
+    fn rec_parent_of_text(&self, text: &str, reads: &mut ReadSet) -> Option<Option<ScopeId>> {
+        self.ids.get(text).and_then(|n| {
+            self.nodes
+                .get(n.0 as usize)
+                .filter(|_| self.rec_ok(n))
+                .map(|d| {
+                    reads.read_node(n);
+                    Some(d.parent.clone())
+                })
+        })
+    }
+
+    /// Q-C's record answer: the routine key the generate records on the chain from `from` up to
+    /// (not past) the instance mark compose for `bare` (`Some(None)`: no generate record on it ;
+    /// `None`: a node without a record or ambiguous, or the chain never meets the mark).
+    fn rec_gen_key(
+        &self,
+        from: &ScopeId,
+        bare: &str,
+        reads: &mut ReadSet,
+    ) -> Option<Option<KeyAns>> {
+        let mut parts: Vec<String> = Vec::new();
+        let mut n = from.clone();
+        let mut ok = false;
+        loop {
+            if n == self.mark_inst {
+                ok = true;
+                break;
+            }
+            let Some(d) = self.nodes.get(n.0 as usize) else {
+                break;
+            };
+            if d.seg.kind == SegKind::NoRec || d.seg.ambiguous || n == ScopeId(0) {
+                break;
+            }
+            reads.read_node(&n);
+            if d.seg.kind == SegKind::GenIdx {
+                parts.push(format!("{}[{}]", d.seg.atom.0, d.seg.idx));
+            }
+            n = d.parent.clone();
+        }
+        ok.then(|| {
+            (!parts.is_empty()).then(|| {
+                parts.reverse();
+                KeyAns(format!("{}${bare}", parts.join("$")))
+            })
+        })
+    }
+
+    /// Q-C2's record answer: the walk over the same chain outward, innermost first, the first
+    /// composed key `hit` accepts.
+    fn rec_gen_walk(
+        &self,
+        bare: &str,
+        hit: &impl Fn(&RtnKey) -> bool,
+        reads: &mut ReadSet,
+    ) -> Option<Option<KeyAns>> {
+        let mut n = self.cur.clone();
+        let mut found: Option<Option<KeyAns>> = Some(None);
+        while n != self.mark_inst {
+            match self.rec_gen_key(&n, bare, reads) {
+                None => {
+                    found = None;
+                    break;
+                }
+                Some(Some(k)) if hit(&RtnKey(k.0.clone())) => {
+                    found = Some(Some(k));
+                    break;
+                }
+                Some(_) => {}
+            }
+            match self.nodes.get(n.0 as usize) {
+                Some(d) if n != ScopeId(0) => n = d.parent.clone(),
+                _ => {
+                    found = None;
+                    break;
+                }
+            }
+        }
+        found
+    }
+
+    /// Q-G's record step: the node a found key `key` sits under — the longest interned scope text
+    /// that `key` continues with `.` and a last segment without `.` (no cut of the key). `None` when
+    /// a node on that scope's chain has an escaped segment (its record's atom starts with `\`): an
+    /// escaped identifier may spell `.` and `[` (IEEE 1800-2017 5.6.1), so the key may as well be
+    /// one escaped name declared at an outer level (`\a[0].x` beside a block `\a`), and the scope
+    /// records cannot tell which (round c, agy F2-3 (a) (b)). Every node on that chain is an input of the
+    /// answer (its atom is read), so each is read into `reads`, and a node without a record or
+    /// ambiguous ends it: `None` (round d, agy gem_diff2 F1-2: an ambiguous ancestor was traversed).
+    /// COST (premise9 N9-5): a linear scan of every interned scope text, O(nodes x key length) per
+    /// call ; it is reached only from a dual `rec` closure (IndexedSingleton, FuncSegment), which a
+    /// release build never evaluates, so the price is a debug run's (tests), not a release run's.
+    fn rec_key_scope(&self, key: &str, reads: &mut ReadSet) -> Option<ScopeId> {
+        let mut best: Option<(usize, ScopeId)> = None;
+        for (i, t) in self.names.iter().enumerate() {
+            let fits = !t.is_empty()
+                && key.len() > t.len() + 1
+                && key.starts_with(t.as_str())
+                && key.as_bytes().get(t.len()) == Some(&b'.')
+                && key
+                    .get(t.len() + 1..)
+                    .is_some_and(|leaf| !leaf.contains('.'));
+            if fits && best.as_ref().is_none_or(|(l, _)| t.len() > *l) {
+                best = Some((t.len(), ScopeId(i as u32)));
+            }
+        }
+        best.and_then(|(_, at)| {
+            let mut n = at.clone();
+            let mut escaped = Some(false);
+            while n != ScopeId(0) {
+                match self.nodes.get(n.0 as usize).filter(|_| self.rec_ok(&n)) {
+                    Some(d) => {
+                        reads.read_node(&n);
+                        escaped = escaped.map(|e| e || d.seg.atom.0.starts_with('\\'));
+                        n = d.parent.clone();
+                    }
+                    None => {
+                        escaped = None;
+                        break;
+                    }
+                }
+            }
+            escaped.and_then(|e| (!e).then_some(at))
+        })
+    }
+
+    /// G1's record answer: does one of the `user_segs - 1` scope levels the source wrote above
+    /// `key`'s leaf name a singleton generate block by its storage index (`None`: no node, no
+    /// record, or ambiguous on those levels).
+    fn rec_indexed_singleton(
+        &self,
+        key: &str,
+        user_segs: usize,
+        reads: &mut ReadSet,
+    ) -> Option<bool> {
+        self.rec_key_scope(key, reads).and_then(|mut n| {
+            let mut any = Some(false);
+            for _ in 1..user_segs {
+                match self.nodes.get(n.0 as usize) {
+                    Some(d) if self.rec_ok(&n) => {
+                        reads.read_node(&n);
+                        if matches!(d.kind, ScopeKind::GenSingleton)
+                            && d.seg.kind == SegKind::GenIdx
+                            && d.seg.idx == 0
+                        {
+                            any = any.map(|_| true);
+                        }
+                        n = d.parent.clone();
+                    }
+                    _ => {
+                        any = None;
+                        break;
+                    }
+                }
+            }
+            any
+        })
+    }
+
+    /// G2's record answer: is a frame routine's node on the scope chain `key` sits under (`None`:
+    /// no node, or a node without a record or ambiguous on the chain).
+    fn rec_has_func_segment(&self, key: &str, reads: &mut ReadSet) -> Option<bool> {
+        self.rec_key_scope(key, reads).and_then(|mut n| {
+            let mut any = Some(false);
+            while n != ScopeId(0) {
+                match self.nodes.get(n.0 as usize) {
+                    Some(d) if self.rec_ok(&n) => {
+                        reads.read_node(&n);
+                        if matches!(d.kind, ScopeKind::FrameRoutine) {
+                            any = any.map(|_| true);
+                        }
+                        n = d.parent.clone();
+                    }
+                    _ => {
+                        any = None;
+                        break;
+                    }
+                }
+            }
+            any
+        })
+    }
+
+    /// TW-LATE: how many routine entries of `r` (by birth serial) the birth door has marked.
+    fn reads_rtns_marked(&self, r: &ReadSet) -> usize {
+        r.rtns.intersection(&self.rtn_marked).count()
+    }
+
+    /// TW-LATE: how many nodes of `r` are now ambiguous.
+    fn reads_nodes_ambiguous(&self, r: &ReadSet) -> usize {
+        r.nodes
+            .iter()
+            .filter(|n| {
+                self.nodes
+                    .get(**n as usize)
+                    .is_some_and(|d| d.seg.ambiguous)
+            })
+            .count()
     }
 }
 
@@ -995,8 +1455,18 @@ mod rtn;
 pub(crate) use rtn::{
     is_gen_scoped, is_pkg_scoped, rtn_bare_name, rtn_key_bound, rtn_key_scoped, rtn_key_unwalked,
     rtn_key_unwalked_owned, rtn_obs_name, rtn_scoped_pkg, rtn_show, rtn_spelled_in, rtn_spells,
-    taskarg_net_name, RtnKey, RtnSpelledMap,
+    taskarg_net_name, BirthMode, RtnEntry, RtnKey, RtnOrigin, RtnSpelledMap,
 };
 zn!(RtnKey: Copy, Default, core::fmt::Display, core::fmt::Debug, core::ops::Deref<Target = str>, core::borrow::Borrow<str>,
     core::borrow::Borrow<String>, AsRef<str>, From<String>, Into<String>, PartialEq<str>, PartialEq<String>,
     From<&'static str>, PartialEq<&'static str>, AsRef<String>, core::str::FromStr);
+zn!(RtnOrigin: Copy, Default, core::fmt::Display, core::fmt::Debug, core::ops::Deref<Target = str>, AsRef<str>,
+    Into<String>, From<String>, serde::Serialize, PartialOrd, Ord, core::hash::Hash);
+zn!(BirthMode: Copy, Default, core::fmt::Display, core::fmt::Debug, core::ops::Deref<Target = str>, AsRef<str>,
+    Into<String>, From<String>, serde::Serialize);
+zn!(RtnEntry<u8>: Copy, Default, core::fmt::Display, core::fmt::Debug, core::ops::Deref<Target = str>,
+    core::ops::Deref<Target = u8>, AsRef<str>, Into<String>, From<String>, serde::Serialize, PartialEq);
+zn!(SegRec: Copy, Default, core::fmt::Display, core::fmt::Debug, core::ops::Deref<Target = str>, AsRef<str>,
+    Into<String>, From<String>, serde::Serialize);
+zn!(Atom: Copy, Default, core::fmt::Display, core::fmt::Debug, core::ops::Deref<Target = str>, AsRef<str>,
+    Into<String>, From<String>, serde::Serialize);

@@ -86,6 +86,8 @@ mod dead_arm;
 mod decl_collide;
 mod decl_scope;
 mod driver;
+mod escatom;
+pub use escatom::{DualOut, DualQ, DualRow, DualSeen};
 mod dyn_md_elem;
 mod dynarr;
 mod dynarr_method;
@@ -133,11 +135,11 @@ mod inline_task_locals;
 mod instance;
 mod instance_array;
 mod lexscope;
-use lexscope::RtnKey;
 use lexscope::{
     at_same, key_in, key_same, key_show, scope_out, shown_from_spelling, AtKey, DeclKey, Keyed,
     KeyedSet, Mark, NewKey, ReportedAt, ScopeKeyed, ScopeKind, ScopeRef, Shown, ShownCtx,
 };
+use lexscope::{RtnEntry, RtnKey};
 mod limits;
 mod lvalue;
 mod multidriver;
@@ -615,6 +617,9 @@ struct Elaborator<'s> {
     /// §5.2 Q-AESINK: what `const_unwritten` read, for the whole elaboration, never cleared;
     /// drained last into `Sidecars.const_seed_reads`.
     const_seed_reads: std::cell::RefCell<BTreeSet<ConstSeedRead>>,
+    /// §5.2 Q-ESCATOM EA1: the dual's log (filled in a debug build only), drained into
+    /// `Sidecars.escatom_dual`.
+    dual: escatom::DualLog,
     pkg_tasks: BTreeMap<String, BTreeMap<String, ast::TaskDef>>,
     /// v7 P2-D: compilation-unit-scope `import` items — applied to every
     /// module elaboration (IEEE visibility is decl-order; TBs put them first).
@@ -1102,7 +1107,7 @@ struct Elaborator<'s> {
     // name (matches the per-instance net isolation of `walk_scopes_key`). Cloning the
     // small defs sidesteps threading an AST lifetime through the whole driver; the
     // tables are point-queried only (BTreeMap), never iterated into arena order.
-    func_table: BTreeMap<RtnKey, ast::FunctionDef>,
+    func_table: BTreeMap<RtnKey, RtnEntry<ast::FunctionDef>>,
     // §4.5.186 constant-function evaluation: the SAME per-module function defs as
     // `func_table`, but populated EARLIER (before the module's parameter fold) so a
     // `localparam W = f(N)` can interpret `f` at compile time (`func_table` itself is
@@ -1131,7 +1136,7 @@ struct Elaborator<'s> {
     /// §4.5.589: one window per owned routine `(package, name, kind)`, so its declared-name
     /// set is computed once.
     decl_wins: decl_scope::DeclWins,
-    task_table: BTreeMap<RtnKey, ast::TaskDef>,
+    task_table: BTreeMap<RtnKey, RtnEntry<ast::TaskDef>>,
     // The package a routine in `func_table`/`task_table` was DECLARED in, when it got
     // there through an import. A routine's body must resolve in its own declaring
     // scope (IEEE 1800 §26.3) but vita lowers every body with the caller module's flat

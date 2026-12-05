@@ -316,7 +316,11 @@ impl Elaborator<'_> {
         let fname = self.resolve_rtn_key(&bare);
 
         // Clone the def out of the table so we can mutate `self` while lowering.
-        let func = match self.func_table.get(&fname) {
+        let func = match self
+            .func_table
+            .get(&fname)
+            .map(crate::lexscope::RtnEntry::filed)
+        {
             Some(f) => f.clone(),
             None => {
                 self.error(

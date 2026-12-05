@@ -106,8 +106,12 @@ ports.rs	wire_ports	scope_restore=3,scope_swap=3	3	PARENT-SIDE+PARENT-SIDE+PAREN
 readmem_assoc.rs	check_readmem_assoc_waits	scope_hold=1,scope_repoint=1,scope_restore=1	1	DIAGNOSTIC
 scope.rs	default_binding_matches_decl_scope	scope_restore=1,swap_to_mark=1	1	LOOKUP
 sva_check.rs	materialize_sva_checkers	scope_restore=1,scope_swap=1	1	RE-ENTRY
+# §5.2 Q-ESCATOM EA1 (probe P1'): 2 row(s) the test asked for
+lexscope/elab.rs	with_gen_loop_scope	scope_enter_seg=1,scope_restore=1	1	SCOPE-ENTRY
+lexscope/elab.rs	with_gen_singleton_scope	scope_enter_seg=1,scope_restore=1	1	SCOPE-ENTRY
 == H3_COUNTS
-sites 27 {"CONSTRUCTOR": 1, "DEFINITION": 1, "DIAGNOSTIC": 7, "LOOKUP": 2, "PARENT-SIDE": 4, "RE-ENTRY": 4, "SCOPE-ENTRY": 8}
+# §5.2 Q-ESCATOM EA1 (probe P1'): was [sites 27 {"CONSTRUCTOR": 1, "DEFINITION": 1, "DIAGNOSTIC": 7, "LOOKUP": 2, "PARENT-SIDE": 4, "RE-ENTRY": 4, "SCOPE-ENTRY": 8}]
+sites 29 {"CONSTRUCTOR": 1, "DEFINITION": 1, "DIAGNOSTIC": 7, "LOOKUP": 2, "PARENT-SIDE": 4, "RE-ENTRY": 4, "SCOPE-ENTRY": 10}
 == H6
 # H6: SITE = plan3/walk_sites.txt's 51 (= g2a m_hits_calls.tsv less scope.rs:35 :77
 # :145) ; HIER / RTN / PROBE = the three the 51 lack (g3 REPORT K5 N1) ; INTERNAL =
@@ -353,8 +357,14 @@ sva_prop.rs	flatten_overlap_property	D	XKIND
 sva_prop.rs	prop_bool_operand	D	RNS
 sva_prop.rs	sva_prev_for	D	SAME
 lexscope/rtn.rs	resolve_rtn_key	D	RNS
+# §5.2 Q-ESCATOM EA1 (probe P1'): 4 row(s) the test asked for
+lexscope/rtn.rs	rec_entry	D	OWN
+lexscope/rtn.rs	rtn_birth_func	A/C	OWN
+lexscope/rtn.rs	rtn_birth_task	A/C	OWN
+# §5.2 Q-ESCATOM EA1 (build): gone: lexscope/rtn.rs · reads_now_ambiguous
 == H6C_COUNTS
-rows 101 {"COPY": 14, "FRAME": 3, "OWN": 36, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, "SAME": 13, "WBIND": 2, "XKIND": 7}
+# §5.2 Q-ESCATOM EA1 (probe P1'): was [rows 101 {"COPY": 14, "FRAME": 3, "OWN": 36, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, "SAME": 13, "WBIND": 2, "XKIND": 7}]
+rows 104 {"COPY": 14, "FRAME": 3, "OWN": 39, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, "SAME": 13, "WBIND": 2, "XKIND": 7}
 == H7
 # H7: (a) per fn, the typed `let`s of a String / str collection (170 in 89 fns = g2b
 # census.locals.tsv's rows with a `String` / `str` type token) ; (b) UNTYPED:
@@ -475,7 +485,6 @@ lexscope/disp.rs	display_of	1	out
 lexscope/elab.rs	alias_iface_port	1	aliases
 lexscope/elab.rs	assert_block_local_inits_drained	1	keys
 lexscope/elab.rs	flush_block_local_inits	3	keys,all,runs
-lexscope/hier.rs	hier_resolve	1	segs
 lexscope/hier.rs	key_spells_indexed_singleton	1	segs
 multidriver.rs	check_multidriver_processes	2	rule_a_fires,via_call_writers
 multidriver.rs	multidriver_vars	2	body_decls,declared
@@ -510,6 +519,10 @@ sva_fsm.rs	goto_fsm	1	regs
 toplevel.rs	pick_roots	1	added
 toplevel.rs	pick_roots	UNTYPED	instantiated=collect_instantiated
 wext.rs	check_conn_spans	UNTYPED	v=conn_span_violations
+# §5.2 Q-ESCATOM EA1 (probe P1'): 2 row(s) the test asked for ; gone: lexscope/hier.rs · hier_resolve
+lexscope/mod.rs	rec_gen_key	1	parts
+# §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): 1 row(s) the test asked for ; gone: lexscope/hier.rs · hier_resolve_text
+lexscope/hier.rs	hier_resolve	1	segs
 == H7_READERS
 # H7: the 26 readers' name collections of g2b REPORT:70-75 (5 inside the 40 readers,
 # 21 in a direct caller) ; a field row's owner is the fn holding the struct (`-` =
@@ -542,7 +555,8 @@ block_local_class.rs	compute_timed_blocks	let	path
 block_local_class.rs	compute_timed_blocks	field:Acc	sharers
 block_local_class.rs	compute_timed_blocks	field:Acc	scoped
 == H7_COUNTS
-lets 157 fns 88 untyped 33 readers 26
+# §5.2 Q-ESCATOM EA1 (probe P1'): was [lets 157 fns 88 untyped 33 readers 26]
+lets 158 fns 89 untyped 33 readers 26
 == HM
 # HM: the mints of scope-qualified text, by (file, fn, mint kind, name) with a count — g3 mints.tsv's rule
 # (census_g3.rs + link.py): `call` a call of a mint fn (MINT_CALLS), `fmt` / `fmt-tempname` a `format!` /
@@ -697,7 +711,6 @@ lexscope/disp.rs	scope_chain_abs	fmt	format	2	display
 lexscope/disp.rs	scope_chain_abs	join	join	2	display
 lexscope/disp.rs	stmt_loc_instance	fmt	format	1	display
 lexscope/elab.rs	alias_iface_port	fmt	format	2	scope
-lexscope/elab.rs	cur_gen_rtn_key	call	gen_rtn_key	1	key
 lexscope/elab.rs	cur_gen_rtn_key	derived-fn	cur_gen_rtn_key	1	key
 lexscope/elab.rs	decl_pos_key	fmt	format	1	key
 lexscope/elab.rs	drain_scoped_presize	curp	cur_prefix_text().to_string()	1	scope
@@ -709,15 +722,9 @@ lexscope/elab.rs	scoped_init_key	curp	cur_prefix_text().to_string()	1	scope
 lexscope/elab.rs	scoped_init_key	derived-fn	scoped_init_key	1	scope
 lexscope/elab.rs	scoped_init_key	fmt	format	1	scope
 lexscope/elab.rs	walk_hits_decl_pos	call	walk_key_net	1	key
-lexscope/elab.rs	walk_rtn_scopes	call	gen_rtn_key	1	key
 lexscope/hier.rs	hier_key_within	call	indexed_gen_singleton	1	key
 lexscope/hier.rs	hier_key_within	call	singleton_scope_key	2	key
 lexscope/hier.rs	hier_key_within	fmt	format	1	key
-lexscope/hier.rs	hier_resolve	call	hier_key_within	2	key
-lexscope/hier.rs	hier_resolve	call	indexed_gen_singleton	1	key
-lexscope/hier.rs	hier_resolve	call	singleton_scope_key	1	key
-lexscope/hier.rs	hier_resolve	fmt	format	1	key
-lexscope/hier.rs	hier_resolve	join	join	2	scope
 lexscope/hier.rs	indexed_gen_singleton	fmt	format	1	key
 lexscope/hier.rs	is_hier_scope	fmt	format	1	scope
 lexscope/hier.rs	key_spells_indexed_singleton	call	indexed_gen_singleton	1	key
@@ -733,7 +740,6 @@ lexscope/mod.rs	entry_under_cur	fmt	format	1	key
 lexscope/mod.rs	key_under	fmt	format	1	key
 lexscope/mod.rs	push_here	curp	cur_prefix.clone()	1	scope
 lexscope/mod.rs	scope_child	call	child_prefix	1	scope
-lexscope/mod.rs	scope_enter	push	push	1	scope
 lexscope/mod.rs	scope_swap_pkg	fmt	format	1	scope
 lexscope/walk.rs	decl_probe_key	fmt	write	1	key
 lexscope/walk.rs	scoped_key_at_or_above	fmt	format	1	key
@@ -804,8 +810,24 @@ systask.rs	unformatted_call_proxy	join	join	1	spelling
 lexscope/rtn.rs	resolve_rtn_key	call	walk_rtn_scopes	1	key
 lexscope/rtn.rs	with_func_scope	fmt	format	1	segment
 lexscope/rtn.rs	with_itask_scope	fmt	format	1	segment
+# §5.2 Q-ESCATOM EA1 (probe P1'): 13 row(s) the test asked for ; gone: lexscope/elab.rs · cur_gen_rtn_key · call · gen_rtn_key ; gone: lexscope/elab.rs · walk_rtn_scopes · call · gen_rtn_key ; gone: lexscope/hier.rs · hier_resolve · call · hier_key_within ; gone: lexscope/hier.rs · hier_resolve · call · indexed_gen_singleton ; gone: lexscope/hier.rs · hier_resolve · call · singleton_scope_key ; gone: lexscope/hier.rs · hier_resolve · fmt · format ; gone: lexscope/hier.rs · hier_resolve · join · join ; gone: lexscope/mod.rs · scope_enter · push · push
+lexscope/elab.rs	cur_gen_rtn_key_text	call	gen_rtn_key	1	key
+lexscope/elab.rs	walk_rtn_scopes_text	call	gen_rtn_key	1	key
+lexscope/mod.rs	rec_gen_key	fmt-tempname	format	1	key
+lexscope/mod.rs	scope_child_idx	call	child_prefix	1	scope
+lexscope/mod.rs	scope_enter_seg	push	push	1	scope
+# §5.2 Q-ESCATOM EA1 (build): gone: lexscope/mod.rs · rec_child_named · fmt · format
+# §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): 5 row(s) the test asked for ; gone: lexscope/hier.rs · hier_resolve_text · call · hier_key_within ; gone: lexscope/hier.rs · hier_resolve_text · call · indexed_gen_singleton ; gone: lexscope/hier.rs · hier_resolve_text · call · singleton_scope_key ; gone: lexscope/hier.rs · hier_resolve_text · fmt · format ; gone: lexscope/hier.rs · hier_resolve_text · join · join ; gone: lexscope/mod.rs · pre_hier_commit · fmt · format ; gone: lexscope/mod.rs · rec_join · fmt · format
+lexscope/hier.rs	hier_resolve	call	hier_key_within	2	key
+lexscope/hier.rs	hier_resolve	call	indexed_gen_singleton	1	key
+lexscope/hier.rs	hier_resolve	call	singleton_scope_key	1	key
+lexscope/hier.rs	hier_resolve	fmt	format	1	key
+lexscope/hier.rs	hier_resolve	join	join	2	scope
 == HM_COUNTS
-mints 276 kinds {"call": 101, "curp": 5, "derived-fn": 9, "fmt": 43, "fmt-tempname": 25, "join": 85, "push": 8} tags {"display": 21, "key": 120, "scope": 17, "segment": 12, "spelling": 106}
+# §5.2 Q-ESCATOM EA1 (probe P1'): was [mints 276 kinds {"call": 101, "curp": 5, "derived-fn": 9, "fmt": 43, "fmt-tempname": 25, "join": 85, "push": 8} tags {"display": 21, "key": 120, "scope": 17, "segment": 12, "spelling": 106}]
+# §5.2 Q-ESCATOM EA1 (build): was [mints 281 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 46, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 21, "segment": 12, "spelling": 106}]
+# §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): was [mints 280 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 45, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 20, "segment": 12, "spelling": 106}]
+mints 278 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 43, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 18, "segment": 12, "spelling": 106}
 == HS_STORES
 # HS: the store set — every `Elaborator` field whose type is a map / set keyed by `String`
 # (through Option / RefCell / Rc / Box / Bound) ; g3 name_keyed_fields.txt's 86 less its
@@ -832,10 +854,8 @@ classes.rs	register_classes	class_table	iter	1	KEY-BLIND	Z2-values
 driver.rs	run	bind_targets	values	1	KEY-BLIND	Z2-values
 frames_body.rs	seed_subroutine_routes	func_table	iter	1	KEY-BLIND	Z2-values
 frames_body.rs	seed_subroutine_routes	task_table	iter	1	KEY-BLIND	Z2-values
-frames_classify.rs	build_frame_set	func_table	for	2	KEY-BLIND	Z2-values
-frames_classify.rs	build_frame_set	func_table	iter	1	KEY-BLIND	Z2-values
+frames_classify.rs	build_frame_set	func_table	iter	3	KEY-BLIND	Z2-values
 frames_classify.rs	build_frame_set	func_table	keys	1	KEY-BLIND	Z2-values
-frames_classify.rs	build_task_frame_set	task_table	for	2	KEY-BLIND	Z2-values
 held.rs	clk_refused_at	clk_refused	iter	1	HAND:TEXT-SCAN-ANSWERS	X24
 held.rs	hit_clk_refused	clk_refused	iter	1	HAND:TEXT-SCAN-ANSWERS	X24
 lexscope/disp.rs	net_key_shown	symbols	iter_text	1	PRINT/DUMP	DK4-show
@@ -852,6 +872,8 @@ pkg_body_scope.rs	frame_key_of	frame_idx	iter	1	KEY-BLIND	Z2-values
 pkg_body_scope.rs	imported_routine_bodies	func_table	keys	1	TEXT-SCAN-ANSWERS	is_pkg_scoped
 pkg_body_scope.rs	imported_routine_bodies	rtn_pkg	keys	1	KEY-BLIND	Z2-values
 pkg_body_scope.rs	imported_routine_bodies	task_table	keys	1	TEXT-SCAN-ANSWERS	is_pkg_scoped
+# §5.2 Q-ESCATOM EA1 (probe P1'): 1 row(s) the test asked for ; gone: frames_classify.rs · build_frame_set · func_table · for ; gone: frames_classify.rs · build_task_frame_set · task_table · for ; changed: frames_classify.rs · build_frame_set · func_table · iter [1] -> [3]
+frames_classify.rs	build_task_frame_set	task_table	iter	2	KEY-BLIND	Z2-values
 == HS_COUNTS
 stores 81 scans 26 kinds {"KEY-BLIND": 12, "PRINT/DUMP": 2, "TEXT-SCAN-ANSWERS": 12}
 == HH
@@ -949,8 +971,6 @@ lexscope/disp.rs	stmt_loc_instance	strip_prefix	'.'	1	display	-
 lexscope/elab.rs	alias_iface_port	split	'.'	1	key	DK3
 lexscope/elab.rs	alias_iface_port	starts_with	<src_prefix>	1	key	DK3
 lexscope/elab.rs	bare_name_of_net	rsplit	'.'	1	key	DK3
-lexscope/elab.rs	cur_gen_rtn_key	strip_prefix	'.'	1	scope	B3r
-lexscope/elab.rs	cur_gen_rtn_key	strip_prefix	<inst>	1	scope	B3r
 lexscope/elab.rs	flush_block_local_inits	split	'.'	1	scope	B3r
 lexscope/elab.rs	flush_block_local_inits	starts_with	"$blk$"	1	scope	B3r
 lexscope/elab.rs	flush_block_local_inits	strip_prefix	<dot>	1	scope	B3r
@@ -960,10 +980,6 @@ lexscope/elab.rs	gen_rtn_key	starts_with	'$'	1	scope	B3r
 lexscope/elab.rs	names_with_pkg_var_aliases	rsplit_once	'.'	1	key	DK1
 lexscope/elab.rs	net_is_compiler_internal	rsplit	'.'	1	key	DK3
 lexscope/elab.rs	net_is_compiler_internal	starts_with	'$'	1	key	DK3
-lexscope/elab.rs	walk_rtn_scopes	rfind	'.'	1	scope	B3r
-lexscope/elab.rs	walk_rtn_scopes	strip_prefix	'.'	1	scope	B3r
-lexscope/elab.rs	walk_rtn_scopes	strip_prefix	<inst>	1	scope	B3r
-lexscope/hier.rs	hier_resolve	split	'.'	1	scope	walk
 lexscope/hier.rs	is_hier_scope	starts_with	<probe>	1	key	DK3
 lexscope/hier.rs	key_spells_indexed_singleton	split	'.'	1	key	DK3
 lexscope/key.rs	has_func_segment	split	'.'	1	key	DK3
@@ -1007,8 +1023,25 @@ lexscope/mod.rs	dot_blocks	starts_with	"$blk$"	1	scope	B3k
 lexscope/mod.rs	dot_blocks	starts_with	"$func$"	1	scope	B3k
 lexscope/mod.rs	dot_blocks	starts_with	"$itask$"	1	scope	B3k
 lexscope/mod.rs	scope_reenter_init	rsplit_once	'.'	1	scope	B3k
+# §5.2 Q-ESCATOM EA1 (probe P1'): 11 row(s) the test asked for ; gone: lexscope/elab.rs · cur_gen_rtn_key · strip_prefix · '.' ; gone: lexscope/elab.rs · cur_gen_rtn_key · strip_prefix · <inst> ; gone: lexscope/elab.rs · walk_rtn_scopes · rfind · '.' ; gone: lexscope/elab.rs · walk_rtn_scopes · strip_prefix · '.' ; gone: lexscope/elab.rs · walk_rtn_scopes · strip_prefix · <inst> ; gone: lexscope/hier.rs · hier_resolve · split · '.'
+lexscope/elab.rs	cur_gen_rtn_key_text	strip_prefix	'.'	1	scope	B3r
+lexscope/elab.rs	cur_gen_rtn_key_text	strip_prefix	<inst>	1	scope	B3r
+lexscope/elab.rs	walk_rtn_scopes_text	rfind	'.'	1	scope	B3r
+lexscope/elab.rs	walk_rtn_scopes_text	strip_prefix	'.'	1	scope	B3r
+lexscope/elab.rs	walk_rtn_scopes_text	strip_prefix	<inst>	1	scope	B3r
+lexscope/mod.rs	rec_key_scope	contains	'.'	1	key	-
+lexscope/mod.rs	rec_key_scope	starts_with	<t>	1	key	-
+lexscope/rtn.rs	birth_r2	find	'$'	1	key	-
+lexscope/rtn.rs	birth_r2	find	'['	1	key	-
+lexscope/rtn.rs	birth_r2	split_once	"::"	1	key	-
+# §5.2 Q-ESCATOM EA1 (build): 1 row(s) the test asked for
+# §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): 1 row(s) the test asked for ; gone: lexscope/hier.rs · hier_resolve_text · split · '.' ; gone: lexscope/hier.rs · rec_hier_commit · contains · '['
+lexscope/hier.rs	hier_resolve	split	'.'	1	scope	walk
 == HSEG_COUNTS
-tests 95 tags {"display": 9, "key": 20, "scope": 38, "spelling": 28} units {"-": 36, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}
+# §5.2 Q-ESCATOM EA1 (probe P1'): was [tests 95 tags {"display": 9, "key": 20, "scope": 38, "spelling": 28} units {"-": 36, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}]
+# §5.2 Q-ESCATOM EA1 (build): was [tests 100 tags {"display": 9, "key": 25, "scope": 38, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}]
+# §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): was [tests 101 tags {"display": 9, "key": 25, "scope": 38, "spelling": 29} units {"-": 42, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}]
+tests 100 tags {"display": 9, "key": 25, "scope": 38, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}
 == H5
 # H5: the name-typed fields — census_fields.rs's rule: the structs reached from Elaborator and ConstFrame
 # through field types (aliases expanded), each field whose type names String / str / Symbol / Ident ; 215 =
@@ -1104,11 +1137,11 @@ Elaborator	lib.rs	gen_enum_carried	BTreeMap<String, std::collections::BTreeSet<(
 Elaborator	lib.rs	cond_census	lexscope::NameMap<cond_names::CondCensus>	BINDING	V	-
 Elaborator	lib.rs	defparams	ScopeKeyed<Vec<DefparamOverride>>	NOT	INPUT	KEYED-OTHER
 Elaborator	lib.rs	inst_stack	Vec<String>	NOT	G	-
-Elaborator	lib.rs	func_table	BTreeMap<RtnKey, ast::FunctionDef>	BINDING	R	ROUTINE
+Elaborator	lib.rs	func_table	BTreeMap<RtnKey, RtnEntry<ast::FunctionDef>>	BINDING	R	ROUTINE
 Elaborator	lib.rs	const_func_table	BTreeMap<String, ast::FunctionDef>	BINDING	R	ROUTINE
 Elaborator	lib.rs	const_fn_pkg	BTreeMap<String, String>	BINDING	R	-
 Elaborator	lib.rs	const_call_pkg	std::cell::RefCell<Option<String>>	NOT	CTX	-
-Elaborator	lib.rs	task_table	BTreeMap<RtnKey, ast::TaskDef>	BINDING	R	ROUTINE
+Elaborator	lib.rs	task_table	BTreeMap<RtnKey, RtnEntry<ast::TaskDef>>	BINDING	R	ROUTINE
 Elaborator	lib.rs	rtn_pkg	BTreeMap<RtnKey, String>	BINDING	R	ROUTINE
 Elaborator	lib.rs	rtn_decl_scope	BTreeMap<RtnKey, ScopeRef>	BINDING	R	ROUTINE
 Elaborator	lib.rs	rtn_decl_genvars	BTreeMap<RtnKey, Vec<(NewKey, i64)>>	BINDING	R	ROUTINE
@@ -1208,8 +1241,8 @@ ModuleFacts	expr_size_hier.rs	real_nets	BTreeSet<String>	BINDING	V	-
 ModuleFacts	expr_size_hier.rs	funcs	BTreeMap<String, (WidthFact, bool)>	BINDING	R	-
 ModuleFacts	expr_size_hier.rs	body_write_funcs	BTreeMap<String, ast::FunctionDef>	BINDING	R	-
 ParamSlot	expr_size_hier.rs	name	String	BINDING	V	-
-StaticScopedCarry	iface_rtn_scope.rs	func_table	BTreeMap<RtnKey, ast::FunctionDef>	NOT	COPY	-
-StaticScopedCarry	iface_rtn_scope.rs	task_table	BTreeMap<RtnKey, ast::TaskDef>	NOT	COPY	-
+StaticScopedCarry	iface_rtn_scope.rs	func_table	BTreeMap<RtnKey, crate::lexscope::RtnEntry<ast::FunctionDef>>	NOT	COPY	-
+StaticScopedCarry	iface_rtn_scope.rs	task_table	BTreeMap<RtnKey, crate::lexscope::RtnEntry<ast::TaskDef>>	NOT	COPY	-
 StaticScopedCarry	iface_rtn_scope.rs	frame_idx	BTreeMap<RtnKey, u32>	NOT	COPY	-
 StaticScopedCarry	iface_rtn_scope.rs	task_frame_idx	BTreeMap<RtnKey, u32>	NOT	COPY	-
 StaticScopedCarry	iface_rtn_scope.rs	inout_func_names	BTreeSet<RtnKey>	NOT	COPY	-
@@ -1227,8 +1260,12 @@ SelectScope	select_scope.rs	vector_ports	std::collections::BTreeSet<String>	BIND
 ConstFrame	bound/frame.rs	env	BTreeMap<String, i64>	BINDING	V	-
 ConstFrame	bound/frame.rs	envw	ConstWidths	BINDING	V	-
 RtnKey	lexscope/rtn.rs	0	String	NOT	I	KEY
+# §5.2 Q-ESCATOM EA1 (probe P1'): 2 row(s) the test asked for ; changed: Elaborator · lib.rs · func_table [BTreeMap<RtnKey, ast::FunctionDef>] -> [BTreeMap<RtnKey, RtnEntry<ast::FunctionDef>>] ; changed: Elaborator · lib.rs · task_table [BTreeMap<RtnKey, ast::TaskDef>] -> [BTreeMap<RtnKey, RtnEntry<ast::TaskDef>>] ; changed: StaticScopedCarry · iface_rtn_scope.rs · func_table [BTreeMap<RtnKey, ast::FunctionDef>] -> [BTreeMap<RtnKey, crate::lexscope::RtnEntry<ast::FunctionDef>>] ; changed: StaticScopedCarry · iface_rtn_scope.rs · task_table [BTreeMap<RtnKey, ast::TaskDef>] -> [BTreeMap<RtnKey, crate::lexscope::RtnEntry<ast::TaskDef>>]
+Atom	lexscope/mod.rs	0	String	NOT	CTX	SCOPE
+# §5.2 Q-ESCATOM EA1 (build): gone: ReadSet · lexscope/mod.rs · rtns
 == H5_COUNTS
-fields 193 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 11, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 4}
+# §5.2 Q-ESCATOM EA1 (probe P1'): was [fields 193 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 11, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 4}]
+fields 194 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}
 == H5_V
 # H5_V: one row per H5 row of CODE V, with the door and `by` the H5 test computes from src (h5_v_check, the definitions
 # below) ; `owner` (hand) is read on an `open` row only: the row that owns the field, or `none yet` (`-` on every other door).
@@ -1428,8 +1465,6 @@ classes.rs	reserve_class_method	with_scope	1	CLASS-METHOD
 driver.rs	run	elaborate_instance	1	ROOT-INSTANCE
 frames_blocal.rs	reserve_frame_block_locals	with_scope_chain	1	BLOCK-CHAIN
 frames_static_init.rs	emit_frame_static_prologue	with_scope_chain	5	BLOCK-CHAIN
-generate.rs	elaborate_gen_item	with_scope	1	GEN-LOOP
-generate.rs	elaborate_gen_scoped	with_scope	1	GEN-SINGLETON
 inline_task_locals.rs	emit_inline_local_inits	with_scope_chain	1	BLOCK-CHAIN
 inline_task_locals.rs	hoist_inline_task_locals	with_scope_chain	2	BLOCK-CHAIN
 instance.rs	elaborate_child_instances_inner	elaborate_instance	1	INSTANCE
@@ -1442,8 +1477,15 @@ frames_reserve.rs	reserve_frame_task	with_func_scope	1	FRAME-ROUTINE
 lexscope/rtn.rs	with_func_scope	with_scope	1	FRAME-ROUTINE
 inline_task.rs	inline_static_task	with_itask_scope	1	INLINE-TASK
 lexscope/rtn.rs	with_itask_scope	with_scope	1	INLINE-TASK
+# §5.2 Q-ESCATOM EA1 (probe P1'): 2 row(s) the test asked for ; gone: generate.rs · elaborate_gen_item · with_scope ; gone: generate.rs · elaborate_gen_scoped · with_scope
+# §5.2 Q-ESCATOM EA1 (build, premise9 N9-1): the two generate entries pass their kind to scope_enter_seg themselves, so KIND is the kind
+# the fn's own call passes (HK's derivation), not BY-CALLER (no caller row names it)
+lexscope/elab.rs	with_gen_loop_scope	cur_prefix	1	GEN-LOOP
+lexscope/elab.rs	with_gen_singleton_scope	cur_prefix	1	GEN-SINGLETON
 == HK_COUNTS
-{"cur_prefix:BY-CALLER": 3, "cur_prefix:DEFINITION": 1, "cur_prefix:EMPTY": 2, "cur_prefix:INTERFACE-INSTANCE": 2, "cur_prefix:PACKAGE": 2, "cur_prefix:RECORDED": 17, "elaborate_instance:INSTANCE": 1, "elaborate_instance:INSTANCE-ARRAY-ELEM": 1, "elaborate_instance:ROOT-INSTANCE": 1, "with_func_scope:FRAME-ROUTINE": 4, "with_itask_scope:INLINE-TASK": 1, "with_scope:BLOCK": 3, "with_scope:CLASS-METHOD": 2, "with_scope:FRAME-ROUTINE": 1, "with_scope:GEN-LOOP": 1, "with_scope:GEN-SINGLETON": 1, "with_scope:INLINE-TASK": 1, "with_scope_chain:BLOCK-CHAIN": 9}
+# §5.2 Q-ESCATOM EA1 (probe P1'): was [{"cur_prefix:BY-CALLER": 3, "cur_prefix:DEFINITION": 1, "cur_prefix:EMPTY": 2, "cur_prefix:INTERFACE-INSTANCE": 2, "cur_prefix:PACKAGE": 2, "cur_prefix:RECORDED": 17, "elaborate_instance:INSTANCE": 1, "elaborate_instance:INSTANCE-ARRAY-ELEM": 1, "elaborate_instance:ROOT-INSTANCE": 1, "with_func_scope:FRAME-ROUTINE": 4, "with_itask_scope:INLINE-TASK": 1, "with_scope:BLOCK": 3, "with_scope:CLASS-METHOD": 2, "with_scope:FRAME-ROUTINE": 1, "with_scope:GEN-LOOP": 1, "with_scope:GEN-SINGLETON": 1, "with_scope:INLINE-TASK": 1, "with_scope_chain:BLOCK-CHAIN": 9}]
+# §5.2 Q-ESCATOM EA1 (build): was [{"cur_prefix:BY-CALLER": 5, "cur_prefix:DEFINITION": 1, "cur_prefix:EMPTY": 2, "cur_prefix:INTERFACE-INSTANCE": 2, "cur_prefix:PACKAGE": 2, "cur_prefix:RECORDED": 17, "elaborate_instance:INSTANCE": 1, "elaborate_instance:INSTANCE-ARRAY-ELEM": 1, "elaborate_instance:ROOT-INSTANCE": 1, "with_func_scope:FRAME-ROUTINE": 4, "with_itask_scope:INLINE-TASK": 1, "with_scope:BLOCK": 3, "with_scope:CLASS-METHOD": 2, "with_scope:FRAME-ROUTINE": 1, "with_scope:INLINE-TASK": 1, "with_scope_chain:BLOCK-CHAIN": 9}]
+{"cur_prefix:BY-CALLER": 3, "cur_prefix:DEFINITION": 1, "cur_prefix:EMPTY": 2, "cur_prefix:GEN-LOOP": 1, "cur_prefix:GEN-SINGLETON": 1, "cur_prefix:INTERFACE-INSTANCE": 2, "cur_prefix:PACKAGE": 2, "cur_prefix:RECORDED": 17, "elaborate_instance:INSTANCE": 1, "elaborate_instance:INSTANCE-ARRAY-ELEM": 1, "elaborate_instance:ROOT-INSTANCE": 1, "with_func_scope:FRAME-ROUTINE": 4, "with_itask_scope:INLINE-TASK": 1, "with_scope:BLOCK": 3, "with_scope:CLASS-METHOD": 2, "with_scope:FRAME-ROUTINE": 1, "with_scope:INLINE-TASK": 1, "with_scope_chain:BLOCK-CHAIN": 9}
 == HF
 # HF: the shape of each write site of `cur_prefix` (H3's 25), by (file, fn, site = the site's ordinal in the fn in
 # source order). A site is a `mem::replace` / `take` / `swap` opener, a clone save (`let b = <recv>.cur_prefix.clone()`
@@ -1492,8 +1534,14 @@ ports.rs	wire_ports	3	scope_swap	saved	parent_prefix	s3/for/s8/arm1	s1	e2	-	yes	
 readmem_assoc.rs	check_readmem_assoc_waits	1	scope_hold	prefix	-	body	s3	e0	&s.prefix@e2/for/s3	yes	continue(local)x1	end=r1	-	NOT-FIT	the save is a clone (beside cur_span) ; the loop re-points per site, one restore after the loop ; the `continue` stays in the loop ; PLAN8's NOT-FIT reason (a re-point per iteration)
 scope.rs	default_binding_matches_decl_scope	1	swap_to_mark	saved	Mark::TfDecl	body	s5	e1	-	yes	-	end=r1	-	FIT	-
 sva_check.rs	materialize_sva_checkers	1	scope_swap	saved_prefix	&sva.scope	s3/for	s0	e0	-	yes	-	end=r1	-	FIT	-
+# §5.2 Q-ESCATOM EA1 (probe P1'): 2 row(s) the test asked for
+lexscope/elab.rs	with_gen_loop_scope	1	scope_enter_seg	saved	crate::ScopeKind::GenLoopIter	body	s0	e1	-	yes	-	end=r1	dyn:f	FIT	dyn:f is the caller's closure, as with_scope's: a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches ; scope_enter_seg is scope_enter with the producer's segment record (SegIn::GenIdx), its Saved restored by scope_restore at the fn's end (§5.2 Q-ESCATOM EA1, LEX_OPENERS)
+lexscope/elab.rs	with_gen_singleton_scope	1	scope_enter_seg	saved	crate::ScopeKind::GenSingleton	body	s0	e1	-	yes	-	end=r1	dyn:f	FIT	dyn:f is the caller's closure, as with_scope's: a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches ; scope_enter_seg is scope_enter with the producer's segment record (SegIn::GenIdx), its Saved restored by scope_restore at the fn's end (§5.2 Q-ESCATOM EA1, LEX_OPENERS)
 == HF_COUNTS
-sites 27 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 1, "calls:with_scope": 9, "calls:with_scope_chain": 9, "every-path-once:-": 1, "every-path-once:yes": 26, "exit-between:-": 1, "exit-between:local": 6, "exit-between:none": 19, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 22, "plan8:NOT-FIT": 4, "same-block:-": 1, "same-block:no": 1, "same-block:yes": 25}
+# §5.2 Q-ESCATOM EA1 (probe P1'): was [sites 27 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 1, "calls:with_scope": 9, "calls:with_scope_chain": 9, "every-path-once:-": 1, "every-path-once:yes": 26, "exit-between:-": 1, "exit-between:local": 6, "exit-between:none": 19, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 22, "plan8:NOT-FIT": 4, "same-block:-": 1, "same-block:no": 1, "same-block:yes": 25}]
+# §5.2 Q-ESCATOM EA1 (probe P1'): was [sites 29 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 1, "calls:with_scope": 9, "calls:with_scope_chain": 9, "every-path-once:-": 1, "every-path-once:yes": 26, "exit-between:-": 1, "exit-between:local": 6, "exit-between:none": 19, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 22, "plan8:NOT-FIT": 4, "same-block:-": 1, "same-block:no": 1, "same-block:yes": 25}]
+# §5.2 Q-ESCATOM EA1 (build b, LEX_OPENERS takes scope_enter_seg: with_gen_loop_scope's / with_gen_singleton_scope's stray rows are paired sites): was [sites 29 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 1, "calls:with_scope": 7, "calls:with_scope_chain": 9, "every-path-once:-": 1, "every-path-once:no": 2, "every-path-once:yes": 26, "exit-between:-": 1, "exit-between:local": 6, "exit-between:none": 21, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 24, "plan8:NOT-FIT": 4, "same-block:-": 3, "same-block:no": 1, "same-block:yes": 25}]
+sites 29 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 1, "calls:with_scope": 7, "calls:with_scope_chain": 9, "every-path-once:-": 1, "every-path-once:yes": 28, "exit-between:-": 1, "exit-between:local": 6, "exit-between:none": 21, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 24, "plan8:NOT-FIT": 4, "same-block:-": 1, "same-block:no": 1, "same-block:yes": 27}
 == HF_CALLS
 # HF_CALLS: the `with_scope` / `elaborate_instance` calls (HK's 21 + 3 lines) by (file, fn, callee, ARG = the
 # scope argument's tokens: with_scope's first, elaborate_instance's second), with a count. The 9 chain lines are HK's
@@ -1508,8 +1556,6 @@ driver.rs	run	elaborate_instance	&top_path	1
 frames_blocal.rs	reserve_frame_block_locals	with_scope_chain	&seg	1
 frames_static_init.rs	emit_frame_static_prologue	with_scope_chain	&seg	2
 frames_static_init.rs	emit_frame_static_prologue	with_scope_chain	seg	3
-generate.rs	elaborate_gen_item	with_scope	&block_prefix	1
-generate.rs	elaborate_gen_scoped	with_scope	&seg	1
 inline_task_locals.rs	emit_inline_local_inits	with_scope_chain	&seg	1
 inline_task_locals.rs	hoist_inline_task_locals	with_scope_chain	&sg	2
 instance.rs	elaborate_child_instances_inner	elaborate_instance	&child_path	1
@@ -1522,6 +1568,7 @@ frames_reserve.rs	reserve_frame_task	with_func_scope	name	1
 inline_task.rs	inline_static_task	with_itask_scope	&tname	1
 lexscope/rtn.rs	with_func_scope	with_scope	&format!("$func${}", key.0)	1
 lexscope/rtn.rs	with_itask_scope	with_scope	&format!("$itask${}$L", key.0)	1
+# §5.2 Q-ESCATOM EA1 (probe P1'): gone: generate.rs · elaborate_gen_item · with_scope · &block_prefix ; gone: generate.rs · elaborate_gen_scoped · with_scope · &seg
 == HOUT
 # HOUT: where display / child-prefix text goes (LS1 part 4 ; DELTA9 J4 + DELTA10 L5) — by (file, fn, what,
 # arg, sink) with a count: every call of display_prefix / display_of / scope_chain_abs / frame_path /
@@ -1665,6 +1712,11 @@ inline_task.rs	inline_task	scope_out	lexscope::rtn_show(&tname)	ARG:self.resolve
 inline_task.rs	inline_task	scope_out	lexscope::rtn_show(&tname)	ASSIGN:tname	2
 lib.rs	shown	scope_out	lexscope::rtn_show(k)	RET	1
 lexscope/mod.rs	disp_chain_swap_rtn	SAVE:disp_chain	.disp_chain_swap_single(&k.0)	RET	1
+# §5.2 Q-ESCATOM EA1 (probe P1'): 2 row(s) the test asked for
+lexscope/mod.rs	scope_child_idx	child_prefix	text	LOCAL:full#2	1
+# §5.2 Q-ESCATOM EA1 (build): 2 row(s) the test asked for ; gone: escatom.rs · dual_drain · scope_out · self.ambig_counts(&reads) · OTHER:let-pattern
+escatom.rs	dual_drain	scope_out	self.ambig_counts(&all)	OTHER:let-pattern	1
+escatom.rs	dual_drain	scope_out	self.ambig_counts(&r)	RECV:.field 0	1
 == HOUT_COUNTS
 # SAVE 10 = the 9 saves + enter_frame_scope_root's own (its return, RET) until LS2-d ; from LS2-d SAVE 16 = the 9
 # call-site saves (now the Saved* entries) + the 7 inside lexscope (4 in mod.rs's entries, disp.rs's
@@ -1681,7 +1733,9 @@ lexscope/mod.rs	disp_chain_swap_rtn	SAVE:disp_chain	.disp_chain_swap_single(&k.0
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): scope_out 30 -> 34, + 4 fn-value (api.rs elaborate_located_params: net_name_table's Vec<Shown> ; cont_var.rs
 # cont_var_name, lvalue.rs check_lvalue_kind, netdecl.rs check_whole_net_multidriver: net_key_shown's Shown) ; display_of_key_text 1 stays (its row
 # re-homed net_util.rs -> lexscope/disp.rs with net_name_table)
-{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 1, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 51, "shown_from_spelling": 1, "stmt_loc_instance": 1}
+# §5.2 Q-ESCATOM EA1 (probe P1'): was [{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 1, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 51, "shown_from_spelling": 1, "stmt_loc_instance": 1}]
+# §5.2 Q-ESCATOM EA1 (build): was [{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 2, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 52, "shown_from_spelling": 1, "stmt_loc_instance": 1}]
+{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 2, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 53, "shown_from_spelling": 1, "stmt_loc_instance": 1}
 == HDBG
 # HDBG (§5.2 Q-LEXSCOPE LS2a ; DELTA9 N-8, DELTA10 N-g): lexscope's debug-only code. The identifier
 # `debug_assertions` occurs 0 times in lexscope's files (every file of the directory, any spelling: cfg,
@@ -1772,11 +1826,12 @@ block_local_feed.rs	feed_scoped_block_locals	names_with_pkg_var_aliases	LOCAL:sh
 iface_inst.rs	elaborate_iface_instances	names_with_pkg_var_aliases	LOCAL:shadow_names#2	1
 instance.rs	elaborate_instance	names_with_pkg_var_aliases	LOCAL:shadow_names#4	2
 dynarr.rs	dyn_blocking_special	bare_name_of_net	LOCAL:tid#2	1
-pkg_body_scope.rs	with_rtn_default_scope	rtn_bare_name	ARG:self.push_rtn_pkg_scope	1
 frames_body.rs	note_subroutine_route	rtn_obs_name	OTHER:tuple	1
 frames_body.rs	seed_subroutine_routes	rtn_obs_name	OTHER:tuple	2
 inline_task.rs	inline_static_task	taskarg_net_name	LOCAL:lname#2	1
 package.rs	rtn_key_pkg	rtn_scoped_pkg	COND	1
+# §5.2 Q-ESCATOM EA1 (probe P1'): 1 row(s) the test asked for ; gone: pkg_body_scope.rs · with_rtn_default_scope · rtn_bare_name · ARG:self.push_rtn_pkg_scope
+pkg_body_scope.rs	with_rtn_default_scope	rtn_bare_name	LOCAL:bare#3	1
 == HBR_COUNTS
 # LS2-d: 68 -> 66, display_prefix's and cur_context's reads moved into lexscope/disp.rs (not a bridge read) ;
 # + LEAVE L4 display_of_key_text's one site (window w6 ; closed at §5.2 Q-DECLKEY DK3-a, not DK4: q5) ; L0 (scope_out) is HC's, not HBR's
@@ -1826,8 +1881,6 @@ frames_static_init.rs	emit_frame_static_prologue	with_scope_chain	&seg	2
 frames_static_init.rs	emit_frame_static_prologue	with_scope_chain	seg	3
 gen_scope_name.rs	gen_spelling_hint	walk_above_gen_loop_label	prefix	1
 gen_scope_name.rs	gen_spelling_hint	walk_above_gen_singleton_label	prefix	1
-generate.rs	elaborate_gen_item	with_scope	&block_prefix	1
-generate.rs	elaborate_gen_scoped	with_scope	&seg	1
 held.rs	clk_refused_at	walk_from_net_or_refused_clk	prefix	1
 held.rs	report_clk_refused	scope_swap	prefix	1
 hier.rs	hier_lookup	hier_resolve	prefix	1
@@ -1866,13 +1919,11 @@ instance.rs	elaborate_instance	mark_swap	inst_path	1
 instance.rs	elaborate_instance	scope_shown	inst_path	1
 instance.rs	elaborate_instance	scope_swap	inst_path	1
 instance.rs	elaborate_instance	take_at	inst_path	1
-instance_array.rs	elaborate_instance_array	scope_child	&format!("{iname}[{idx}]")	1
 lexscope/disp.rs	frame_path	scope_text	scope	1
 lexscope/elab.rs	flush_block_local_inits	scope_reenter_init	key	1
 lexscope/elab.rs	report_at	scope_swap	prefix	1
 lexscope/elab.rs	report_at	scope_text	prefix	1
 lexscope/hier.rs	hier_resolve	scope_is_pkg	prefix	1
-lexscope/hier.rs	hier_resolve	scope_text	prefix	1
 lexscope/mod.rs	swap_to_mark	scope_swap	&at	1
 lexscope/walk.rs	walk_above_enum_label_type	scoped_key_at_or_above	prefix	1
 lexscope/walk.rs	walk_above_gen_loop_label	scoped_key_at_or_above	prefix	1
@@ -1888,8 +1939,16 @@ string_array_route.rs	route_fixed_string_array	push_block_local_init	None	1
 sva_check.rs	materialize_sva_checkers	scope_swap	&sva.scope	1
 lexscope/rtn.rs	with_func_scope	with_scope	&format!("$func${}", key.0)	1
 lexscope/rtn.rs	with_itask_scope	with_scope	&format!("$itask${}$L", key.0)	1
+# §5.2 Q-ESCATOM EA1 (probe P1'): 8 row(s) the test asked for ; gone: generate.rs · elaborate_gen_item · with_scope · &block_prefix ; gone: generate.rs · elaborate_gen_scoped · with_scope · &seg ; gone: instance_array.rs · elaborate_instance_array · scope_child · &format!("{iname}[{idx}]") ; gone: lexscope/hier.rs · hier_resolve · scope_text · prefix
+generate.rs	elaborate_gen_item	with_gen_loop_scope	&block_prefix	1
+generate.rs	elaborate_gen_scoped	with_gen_singleton_scope	&seg	1
+instance_array.rs	elaborate_instance_array	scope_child_idx	&format!("{iname}[{idx}]")	1
+# §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): 1 row(s) the test asked for ; gone: lexscope/hier.rs · hier_resolve · hier_resolve_text · prefix ; gone: lexscope/hier.rs · hier_resolve · pre_hier_commit · prefix ; gone: lexscope/hier.rs · hier_resolve · rec_hier_commit · prefix ; gone: lexscope/hier.rs · hier_resolve_text · scope_is_pkg · prefix ; gone: lexscope/hier.rs · hier_resolve_text · scope_text · prefix
+lexscope/hier.rs	hier_resolve	scope_text	prefix	1
 == HC_ARGS_COUNTS
-{"entry_under_cur": 1, "hier_resolve": 10, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "push_block_local_init": 3, "put_at": 2, "report_at": 2, "scope_child": 4, "scope_is_pkg": 1, "scope_reenter_init": 1, "scope_repoint": 4, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_scope": 9, "with_scope_chain": 9}
+# §5.2 Q-ESCATOM EA1 (probe P1'): was [{"entry_under_cur": 1, "hier_resolve": 10, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "push_block_local_init": 3, "put_at": 2, "report_at": 2, "scope_child": 4, "scope_is_pkg": 1, "scope_reenter_init": 1, "scope_repoint": 4, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_scope": 9, "with_scope_chain": 9}]
+# §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): was [{"entry_under_cur": 1, "hier_resolve": 10, "hier_resolve_text": 1, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "pre_hier_commit": 1, "push_block_local_init": 3, "put_at": 2, "rec_hier_commit": 1, "report_at": 2, "scope_child": 3, "scope_child_idx": 1, "scope_is_pkg": 2, "scope_reenter_init": 1, "scope_repoint": 4, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_gen_loop_scope": 1, "with_gen_singleton_scope": 1, "with_scope": 7, "with_scope_chain": 9}]
+{"entry_under_cur": 1, "hier_resolve": 10, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "push_block_local_init": 3, "put_at": 2, "report_at": 2, "scope_child": 3, "scope_child_idx": 1, "scope_is_pkg": 1, "scope_reenter_init": 1, "scope_repoint": 4, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_gen_loop_scope": 1, "with_gen_singleton_scope": 1, "with_scope": 7, "with_scope_chain": 9}
 == HC_LOCAL
 # HC (LS2-d ; DELTA9 J1 (2), DELTA11 N-2 (a)): the LOCAL sinks of `scope_out` (summed over HOUT's
 # scope_out rows) are the five `context` locals ; `plain`, the exit's trait method, is called
@@ -2144,6 +2203,12 @@ iface_rtn_scope.rs	RoutineScope.rtn_decl_scope	FIELD	BTreeMap<RtnKey, ScopeRef>	
 lib.rs	Elaborator.rtn_decl_scope	FIELD	BTreeMap<RtnKey, ScopeRef>	1
 lexscope/rtn.rs	rtn_show	RET	Shown	1
 lexscope/mod.rs	Scopes::disp_chain_swap_rtn	RET	SavedChain	1
+# §5.2 Q-ESCATOM EA1 (probe P1'): 8 row(s) the test asked for
+lexscope/mod.rs	Scopes::scope_child_idx	RET	ScopeRef	1
+lexscope/mod.rs	Scopes::scope_enter_seg	RET	Saved	1
+lexscope/mod.rs	Scopes::swap_to	RET	Saved	1
+# §5.2 Q-ESCATOM EA1 (build): gone: lexscope/mod.rs · Scopes::scope_enter_gen_loop · RET · Saved ; gone: lexscope/mod.rs · Scopes::scope_enter_gen_singleton · RET · Saved
+# §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): gone: lexscope/hier.rs · Elaborator::hier_resolve_text · IN:prefix · &crate::ScopeRef ; gone: lexscope/hier.rs · Elaborator::rec_hier_commit · IN:prefix · &crate::ScopeRef ; gone: lexscope/mod.rs · Scopes::pre_hier_commit · IN:prefix · &ScopeRef
 == HKC
 # HKC (§5.2 Q-DECLKEY DK1-4b-1 (2026-11-24), DELTA16 R-H8 (d)): how many times each lexscope file names a key type's constructor (a call, a struct literal,
 # a pattern, a macro argument) — AtKey's field is `pub(super)` since DK1-4b-1 (the walk forms its candidates: walk.rs), so its
@@ -2176,8 +2241,11 @@ lexscope/walk.rs	AtKey	write	5
 lexscope/walk.rs	DeclKey	ctor	3
 lexscope/elab.rs	RtnKey	ctor	1
 lexscope/rtn.rs	RtnKey	ctor	4
+# §5.2 Q-ESCATOM EA1 (probe P1'): 1 row(s) the test asked for
+lexscope/mod.rs	RtnKey	ctor	1
 == HKC_COUNTS
-ctor[AtKey=8 DeclKey=4 NewKey=2 RtnKey=5] value[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] alias[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] write[AtKey=5 DeclKey=0 NewKey=0 RtnKey=0]
+# §5.2 Q-ESCATOM EA1 (probe P1'): was [ctor[AtKey=8 DeclKey=4 NewKey=2 RtnKey=5] value[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] alias[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] write[AtKey=5 DeclKey=0 NewKey=0 RtnKey=0]]
+ctor[AtKey=8 DeclKey=4 NewKey=2 RtnKey=6] value[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] alias[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] write[AtKey=5 DeclKey=0 NewKey=0 RtnKey=0]
 == HSHOW
 # HSHOW (§5.2 Q-DECLKEY DK4 (2026-11-27), DELTA19 H4 (4), DELTA14 DK4 ; engine test hshow_the_display_sites_are_pinned): every call of
 # key_show (a NewKey's display text) and Scopes::show_miss (a name's display text in the current scope) outside lexscope, by (file, fn,
@@ -2309,8 +2377,15 @@ lexscope/mod.rs	zn:NameSet	Clone,Copy,PartialEq,PartialOrd,core::hash::Hash,core
 lexscope/mod.rs	zn:NameStack<()>	Clone,Copy,PartialEq,PartialOrd,core::hash::Hash,core::fmt::Debug,IntoIterator,core::ops::Deref<Target=Vec<(String,())>>,AsRef<Vec<(String,())>>,core::borrow::Borrow<Vec<(String,())>>,Extend<(String,())>,FromIterator<(String,())>,From<Vec<(String,())>>,Into<Vec<(String,())>>
 lexscope/mod.rs	zn:Node	PartialEq,PartialOrd,core::hash::Hash,core::fmt::Debug,Default
 lexscope/mod.rs	zn:ScopeKind	PartialEq,PartialOrd,core::hash::Hash,core::fmt::Debug,Default
+# §5.2 Q-ESCATOM EA1 (probe P1'): 5 row(s) the test asked for
+lexscope/mod.rs	zn:Atom	Copy,Default,core::fmt::Display,core::fmt::Debug,core::ops::Deref<Target=str>,AsRef<str>,Into<String>,From<String>,serde::Serialize
+lexscope/mod.rs	zn:BirthMode	Copy,Default,core::fmt::Display,core::fmt::Debug,core::ops::Deref<Target=str>,AsRef<str>,Into<String>,From<String>,serde::Serialize
+lexscope/mod.rs	zn:RtnEntry<u8>	Copy,Default,core::fmt::Display,core::fmt::Debug,core::ops::Deref<Target=str>,core::ops::Deref<Target=u8>,AsRef<str>,Into<String>,From<String>,serde::Serialize,PartialEq
+lexscope/mod.rs	zn:RtnOrigin	Copy,Default,core::fmt::Display,core::fmt::Debug,core::ops::Deref<Target=str>,AsRef<str>,Into<String>,From<String>,serde::Serialize,PartialOrd,Ord,core::hash::Hash
+lexscope/mod.rs	zn:SegRec	Copy,Default,core::fmt::Display,core::fmt::Debug,core::ops::Deref<Target=str>,AsRef<str>,Into<String>,From<String>,serde::Serialize
 == HKT_COUNTS
-types=5 impls=1 zn=26
+# §5.2 Q-ESCATOM EA1 (probe P1'): was [types=5 impls=1 zn=26]
+types=5 impls=1 zn=31
 == HRK
 # HRK (§5.2 Q-RTNSCOPE RS1 u9, RS-13 ; PLAN20:273, DELTA20B:368-369, DELTA21F F2.2 R-C, DELTA21G G1.6): every call OUTSIDE
 # lexscope of a routine-key entry at an expression position syn parses, relative to X1-X3 and outside SITE_CUT (cfg(test)
@@ -2448,8 +2523,46 @@ pkg_body_scope.rs	with_rtn_default_scope	rtn_bare_name	1
 pkg_scoped_frames.rs	scoped_reachable_callees	rtn_key_scoped	1
 proc_builder.rs	stmt_disables_name	rtn_spells	1
 rtn_decl.rs	register_declared_routine	rtn_key_bound	2
+# §5.2 Q-ESCATOM EA1 (probe P1'): 34 row(s) the test asked for
+const_level_header.rs	task_enable_blocker	filed	1
+escatom.rs	dual_drain	ambig_counts	2
+frames_body.rs	lower_frame_funcs	filed	5
+frames_body.rs	seed_subroutine_routes	filed	2
+frames_call/emit.rs	emit_frame_dyn_formal_markers	filed	1
+frames_classify.rs	build_frame_set	filed	3
+frames_classify.rs	build_task_frame_set	filed	2
+frames_classify_write.rs	refuse_body_write_call	rtn_rec_is_pkg	1
+frames_reserve.rs	reserve_frame_func	rtn_rec_is_gen	1
+frames_reserve.rs	reserve_frame_func	rtn_rec_is_pkg	1
+frames_reserve.rs	reserve_frame_task	rtn_rec_is_gen	1
+frames_reserve.rs	reserve_frame_task	rtn_rec_is_pkg	1
+generate.rs	register_gen_func	rtn_birth_func	2
+generate.rs	register_gen_task	rtn_birth_task	2
+hoist/mod.rs	dyn_formal_call_target	filed	1
+hoist/mod.rs	inout_call_target	filed	1
+iface_rtn_scope.rs	static_scoped_keys	filed	2
+inline_fn.rs	inline_function	filed	1
+inline_task.rs	inline_task	filed	1
+package.rs	apply_import_routines	rtn_birth_func	2
+package.rs	apply_import_routines	rtn_birth_task	2
+package.rs	inject_pkg_callees	rtn_birth_func	1
+package.rs	inject_pkg_callees	rtn_birth_task	1
+package.rs	lookup_func	filed	1
+package.rs	lookup_task	filed	1
+package.rs	rtn_key_pkg	rtn_pkg_rec	1
+pkg_body_scope.rs	imported_routine_bodies	filed	2
+pkg_body_scope.rs	imported_routine_bodies	rtn_rec_is_pkg	1
+pkg_body_scope.rs	with_rtn_default_scope	rtn_name_rec	1
+pkg_scoped_frames.rs	frame_scoped_pkg_routines	filed	1
+pkg_scoped_frames.rs	frame_scoped_pkg_routines	rtn_birth_func	1
+pkg_scoped_frames.rs	scoped_reachable_callees	filed	2
+rtn_decl.rs	register_declared_routine	rtn_birth_func	1
+rtn_decl.rs	register_declared_routine	rtn_birth_task	1
+# §5.2 Q-ESCATOM EA1 (build): changed: escatom.rs · dual_drain · ambig_counts [1] -> [2]
 == HRK_COUNTS
-entries=25 sites=79
+# §5.2 Q-ESCATOM EA1 (probe P1'): was [entries=25 sites=79]
+# §5.2 Q-ESCATOM EA1 (build): was [entries=33 sites=128]
+entries=33 sites=129
 == HRK_UNWALKED
 # HRK_UNWALKED (§5.2 Q-RTNSCOPE RS1 u9): the sites per unwalked entry (a spelling taken as a routine key without the scope
 # walk: b5 rtn_key_unwalked / rtn_key_unwalked_owned, the text head with_default_arg_scope, the index's get_unwalked) — may
@@ -2537,8 +2650,15 @@ LEX	lexscope/elab.rs	with_scope_chain	scope_enter_chain	1	PINNED-BY:HK
 LEX	lexscope/elab.rs	with_scope_chain	scope_restore	1	PINNED-BY:HK
 WALK	lexscope/elab.rs	walk_hits_decl_pos	walk_key_net	1	BASE
 WALK	lexscope/rtn.rs	resolve_rtn_key	walk_rtn_scopes	1	PINNED-BY:HRK
+# §5.2 Q-ESCATOM EA1 (probe P1'): 3 row(s) the test asked for
+HOUT	lexscope/mod.rs	scope_child_idx	child_prefix	1	PINNED-BY:HC_ARGS
+LEX	lexscope/elab.rs	with_gen_loop_scope	scope_enter_seg	1	PINNED-BY:HC_ARGS
+LEX	lexscope/elab.rs	with_gen_loop_scope	scope_restore	1	PINNED-BY:HC_ARGS
+LEX	lexscope/elab.rs	with_gen_singleton_scope	scope_enter_seg	1	PINNED-BY:HC_ARGS
+LEX	lexscope/elab.rs	with_gen_singleton_scope	scope_restore	1	PINNED-BY:HC_ARGS
 == HWRAP_COUNTS
-groups=13 rows=18 calls=18
+# §5.2 Q-ESCATOM EA1 (probe P1'): was [groups=13 rows=18 calls=18]
+groups=13 rows=23 calls=23
 == SITE_FIXTURE_VARIANTS
 # SITE_FIXTURE_VARIANTS (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21J J1.3): the syn version Cargo.lock holds and the Expr variants of
 # SITE-ALL's fixture's RefV trace — a HAND list, called one: a syn update or a fixture edit fails here, and the step is to re-run
@@ -2563,7 +2683,8 @@ syn=2.0.119 variants=Array,Assign,Async,Await,Binary,Block,Break,Call,Cast,Closu
 kind	macro	file	detail	n
 def	macro_rules	lexscope/mod.rs	leaves	85
 split	assert	bound/mod.rs	1/3	6
-unread	zn	lexscope/mod.rs	calls	26
+unread	zn	lexscope/mod.rs	calls	31
+# §5.2 Q-ESCATOM EA1 (probe P1'): changed: unread · zn · lexscope/mod.rs · calls [26] -> [31]
 == SITE_CUT
 # SITE_CUT (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21J J1.1 C3 C12): every item SiteV (and RefV) does not enter, by (file, kind, name,
 # attribute, n) — site_cut = has_cfg_test, the cut of load_src and hf_fns. The `mod x;` declarations are also load_src's file
@@ -2589,6 +2710,9 @@ literal.rs	mod	shape_tests	cfg(test)	1
 sys_special.rs	mod	tests	cfg(test)	1
 value/arms.rs	mod	tests	cfg(test)	1
 wext.rs	mod	tests	cfg(test)	1
+# §5.2 Q-ESCATOM EA1 (build round d, agy gem_diff2 F2-3): 1 row the test asked for — rtn.rs's `#[cfg(test)] mod birth_tests;` (the file
+# lexscope/rtn/birth_tests.rs: the R1' unit test, no design of the lane reaches R1' on an unmarked entry), as lexscope/mod.rs's `mod tests`
+lexscope/rtn.rs	mod	birth_tests	cfg(test)	1
 == SITE_OPAQUE
 # SITE_OPAQUE (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21J J1.1 C6 OPQ): the token streams syn's traversal holds unparsed outside
 # macros (G3: an attribute's list arguments, a Verbatim node), by (kind, name, n) — `attr` an attribute's list by its name ;
@@ -2602,13 +2726,16 @@ wext.rs	mod	tests	cfg(test)	1
 # §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S2 run (i)): allow 23 -> 27 (decl_count.rs count_names' type_complexity ; body.rs agrees_uses / agrees_kinds' type_complexity, open_use_carrier's too_many_arguments) ; derive 126 -> 130 (body.rs Cx ; decl_count.rs CarrierKind, Form ; certify.rs RtnClass).
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): the derives of ScopeKind (B01) and Node (B02)
 kind	name	n
-attr	allow	27
-attr	derive	132
-attr	inline	34
+attr	allow	28
+attr	derive	147
+attr	inline	35
 attr	repr	1
 attr	serde	3
 opq	target names in unread tokens	0
 verbatim	-	0
+# §5.2 Q-ESCATOM EA1 (probe P1'): 1 row(s) the test asked for ; changed: attr · allow [27] -> [28] ; changed: attr · derive [132] -> [146] ; changed: attr · inline [34] -> [35]
+attr	cfg	2
+# §5.2 Q-ESCATOM EA1 (build): changed: attr · derive [146] -> [147]
 == FORM_MATRIX
 # FORM_MATRIX (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21I I2.5, DELTA21J J1.4 C8 C14): every (form, engine) pair of FORMS x
 # FORM_ENGINES, by (form, engine, verdict) — READ: the form's template with the engine's one target (HRK1 rtn_show, HRKQ

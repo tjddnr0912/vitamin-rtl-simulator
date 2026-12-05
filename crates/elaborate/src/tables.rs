@@ -513,6 +513,10 @@ pub struct Sidecars {
     /// Read by that test only: not serialized, and no decision reads it yet (ROADMAP §5.2, the
     /// 4-state rule: no per-step stand-down, in any lane).
     pub const_seed_reads: std::collections::BTreeSet<ConstSeedRead>,
+    /// §5.2 Q-ESCATOM EA1: the dual's drained log (its rows, per-question counts and `tw_late` are
+    /// empty in a release build ; its two ambiguity counters are the records' own, written in every
+    /// profile). Read by `crates/cli/tests/escatom_dual.rs` only: not serialized, no decision reads it.
+    pub escatom_dual: crate::DualOut,
     /// OBS-1b: per covergroup-instance coverage manifest (see [`CovgInstMeta`]).
     /// EMPTY ⇒ no covergroups ⇒ no `coverage.json` payload. Golden-neutral.
     pub coverage_manifest: Vec<CovgInstMeta>,

@@ -72,8 +72,8 @@ use super::*;
 /// * the PARENT's own tables never receive the carry. See [`StaticScopedCarry`] for
 ///   the two designs that measured.
 pub(crate) struct RoutineScope {
-    func_table: BTreeMap<RtnKey, ast::FunctionDef>,
-    task_table: BTreeMap<RtnKey, ast::TaskDef>,
+    func_table: BTreeMap<RtnKey, crate::lexscope::RtnEntry<ast::FunctionDef>>,
+    task_table: BTreeMap<RtnKey, crate::lexscope::RtnEntry<ast::TaskDef>>,
     rtn_pkg: BTreeMap<RtnKey, String>,
     rtn_decl_scope: BTreeMap<RtnKey, ScopeRef>,
     rtn_decl_genvars: BTreeMap<RtnKey, Vec<(NewKey, i64)>>,
@@ -122,16 +122,18 @@ pub(crate) struct RoutineScope {
 /// same-package callees beside it under the same spelling. A bare name never
 /// contains `::`, so the import lane is untouched by this.
 fn static_scoped_keys(
-    func_table: &BTreeMap<RtnKey, ast::FunctionDef>,
-    task_table: &BTreeMap<RtnKey, ast::TaskDef>,
+    func_table: &BTreeMap<RtnKey, crate::lexscope::RtnEntry<ast::FunctionDef>>,
+    task_table: &BTreeMap<RtnKey, crate::lexscope::RtnEntry<ast::TaskDef>>,
 ) -> BTreeSet<RtnKey> {
     func_table
         .iter()
+        .map(|(k, e)| (k, e.filed()))
         .filter(|(k, f)| lexscope::is_pkg_scoped(k) && !f.automatic)
         .map(|(k, _)| k.clone())
         .chain(
             task_table
                 .iter()
+                .map(|(k, e)| (k, e.filed()))
                 .filter(|(k, t)| lexscope::is_pkg_scoped(k) && !t.automatic)
                 .map(|(k, _)| k.clone()),
         )
@@ -168,8 +170,8 @@ fn move_keyed_set(from: &mut BTreeSet<RtnKey>, to: &mut BTreeSet<RtnKey>, keys: 
 /// stayed behind is re-reserved as a second copy of a variable IEEE §6.21 keeps
 /// single. Naming them in one place is what makes "all seven or none" checkable.
 struct RtnTables<'a> {
-    func: &'a mut BTreeMap<RtnKey, ast::FunctionDef>,
-    task: &'a mut BTreeMap<RtnKey, ast::TaskDef>,
+    func: &'a mut BTreeMap<RtnKey, crate::lexscope::RtnEntry<ast::FunctionDef>>,
+    task: &'a mut BTreeMap<RtnKey, crate::lexscope::RtnEntry<ast::TaskDef>>,
     frame: &'a mut BTreeMap<RtnKey, u32>,
     task_frame: &'a mut BTreeMap<RtnKey, u32>,
     inout: &'a mut BTreeSet<RtnKey>,
@@ -243,8 +245,8 @@ fn move_static_scoped(from: RtnTables<'_>, to: RtnTables<'_>) {
 /// measured). The fix shape is the design-wide frame, not another rule here.
 #[derive(Default)]
 pub(crate) struct StaticScopedCarry {
-    func_table: BTreeMap<RtnKey, ast::FunctionDef>,
-    task_table: BTreeMap<RtnKey, ast::TaskDef>,
+    func_table: BTreeMap<RtnKey, crate::lexscope::RtnEntry<ast::FunctionDef>>,
+    task_table: BTreeMap<RtnKey, crate::lexscope::RtnEntry<ast::TaskDef>>,
     frame_idx: BTreeMap<RtnKey, u32>,
     task_frame_idx: BTreeMap<RtnKey, u32>,
     inout_func_names: BTreeSet<RtnKey>,

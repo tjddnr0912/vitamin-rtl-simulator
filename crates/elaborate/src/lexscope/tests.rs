@@ -10,6 +10,7 @@ use super::{
 /// Q-SCOPEBIND B3k) ; the tests of the text rules below read no node.
 fn rec() -> Node {
     Node {
+        seg: super::SegRec::norec(),
         kind: ScopeKind::Definition,
         parent: ScopeId(0),
         dot_blocks: false,

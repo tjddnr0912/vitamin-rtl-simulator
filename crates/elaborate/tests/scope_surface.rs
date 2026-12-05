@@ -5412,7 +5412,7 @@ fn outgoing_check(eng: &mut Eng<'_>, file: &str) {
                 &item,
                 "IMPL",
                 "OUTGOING",
-                format!("an Outgoing impl off the pinned two (Plain = {p})"),
+                format!("an Outgoing impl off the pinned SURF_OUTGOING rows (Plain = {p})"),
             ),
             Some(w) if *w != p => eng.fail(
                 file,

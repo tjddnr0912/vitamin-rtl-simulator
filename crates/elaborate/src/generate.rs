@@ -261,7 +261,7 @@ impl Elaborator<'_> {
                     // §27.3: a routine declared in this body captures the genvar
                     // binding of THIS iteration — see `rtn_decl_genvars`.
                     self.gen_genvars.push((gv_key.clone(), iter_val));
-                    self.with_scope(crate::ScopeKind::GenLoopIter, &block_prefix, |me| {
+                    self.with_gen_loop_scope(&block_prefix, lbl, iter_val, |me| {
                         me.lex.gen_text_push(*for_span, Some(gv_key.clone()));
                         me.elaborate_generate_scoped(body, phase, depth + 1, map, true);
                         me.lex.gen_text_pop();
@@ -455,7 +455,7 @@ impl Elaborator<'_> {
                 // A generate block is a scope of its own for §27.6 numbering too:
                 // its constructs count from 1.
                 let saved_gen_ctr = std::mem::replace(&mut self.gen_ctr, 0);
-                self.with_scope(crate::ScopeKind::GenSingleton, &seg, |me| {
+                self.with_gen_singleton_scope(&seg, &l.name, |me| {
                     me.lex.gen_text_push(text, None);
                     me.elaborate_generate_scoped(items, phase, depth + 1, map, true);
                     me.lex.gen_text_pop();
@@ -864,12 +864,23 @@ impl Elaborator<'_> {
             // generate REGION is transparent (§27.3), so this IS a module routine
             // and belongs on the bare key — the same rule the region's nets follow.
             self.check_block_local_scope_leaks(&f.body);
-            self.func_table
-                .insert(lexscope::rtn_key_bound(&f.name.name), f.clone());
+            self.rtn_birth_func(
+                lexscope::rtn_key_bound(&f.name.name),
+                f.clone(),
+                lexscope::BirthMode::Insert,
+                lexscope::RtnOrigin::Bound,
+                None,
+            );
             return;
         };
         self.check_block_local_scope_leaks(&f.body);
-        if self.func_table.insert(key.clone(), f.clone()).is_some() {
+        if self.rtn_birth_func(
+            key.clone(),
+            f.clone(),
+            lexscope::BirthMode::Insert,
+            lexscope::RtnOrigin::Gen,
+            None,
+        ) {
             self.warn(&format!(
                 "function `{}` redeclared in this generate block; the LAST declaration \
                  is used (both iverilog and verilator reject the design)",
@@ -884,12 +895,23 @@ impl Elaborator<'_> {
     pub(crate) fn register_gen_task(&mut self, t: &ast::TaskDef) {
         let Some(key) = self.cur_gen_rtn_key(&t.name.name) else {
             self.check_block_local_scope_leaks(&t.body);
-            self.task_table
-                .insert(lexscope::rtn_key_bound(&t.name.name), t.clone());
+            self.rtn_birth_task(
+                lexscope::rtn_key_bound(&t.name.name),
+                t.clone(),
+                lexscope::BirthMode::Insert,
+                lexscope::RtnOrigin::Bound,
+                None,
+            );
             return;
         };
         self.check_block_local_scope_leaks(&t.body);
-        if self.task_table.insert(key.clone(), t.clone()).is_some() {
+        if self.rtn_birth_task(
+            key.clone(),
+            t.clone(),
+            lexscope::BirthMode::Insert,
+            lexscope::RtnOrigin::Gen,
+            None,
+        ) {
             self.warn(&format!(
                 "task `{}` redeclared in this generate block; the LAST declaration is \
                  used (both iverilog and verilator reject the design)",

@@ -927,7 +927,7 @@ impl Elaborator<'_> {
     /// only recursion needs a frame.
     pub(crate) fn build_task_frame_set(&self) -> std::collections::BTreeSet<RtnKey> {
         let mut edges: BTreeMap<RtnKey, std::collections::BTreeSet<RtnKey>> = BTreeMap::new();
-        for (name, t) in &self.task_table {
+        for (name, t) in self.task_table.iter().map(|(k, e)| (k, e.filed())) {
             let mut callees = std::collections::BTreeSet::new();
             collect_callee_task(t, &mut callees);
             let callees = callees
@@ -938,7 +938,7 @@ impl Elaborator<'_> {
             edges.insert(name.clone(), callees);
         }
         let mut set = std::collections::BTreeSet::new();
-        for (name, t) in &self.task_table {
+        for (name, t) in self.task_table.iter().map(|(k, e)| (k, e.filed())) {
             // automatic OR recursive (self/mutual). A static non-recursive task —
             // even with control flow OR body-locals — still inlines (the inline
             // path hoists its body-locals under a per-call scope; see
@@ -986,9 +986,10 @@ impl Elaborator<'_> {
         let mut func_widths = lexscope::RtnSpelledMap::new();
         self.func_table
             .iter()
+            .map(|(k, e)| (k, e.filed()))
             .filter_map(|(n, f)| ast_func_return_width(f).map(|w| (n, w)))
             .for_each(|(n, w)| func_widths.put_key(n, w));
-        for (name, f) in &self.func_table {
+        for (name, f) in self.func_table.iter().map(|(k, e)| (k, e.filed())) {
             // R4: a `string`-returning function (IEEE §6.16) is materialized through a
             // frame `NetKind::String` return slot — the frame body writes it (a
             // `$sformatf(...)` render via the engine's `frame_rhs_value`) and
@@ -1058,7 +1059,7 @@ impl Elaborator<'_> {
         }
         // call-graph edges restricted to known function names.
         let mut edges: BTreeMap<RtnKey, std::collections::BTreeSet<RtnKey>> = BTreeMap::new();
-        for (name, f) in &self.func_table {
+        for (name, f) in self.func_table.iter().map(|(k, e)| (k, e.filed())) {
             let mut callees = std::collections::BTreeSet::new();
             collect_callee_func(f, &mut callees);
             let callees = callees

@@ -270,7 +270,12 @@ impl Elaborator<'_> {
         let Some(&fid) = self.frame_idx.get(&k) else {
             return false;
         };
-        let Some(func) = self.func_table.get(&k).cloned() else {
+        let Some(func) = self
+            .func_table
+            .get(&k)
+            .map(crate::lexscope::RtnEntry::filed)
+            .cloned()
+        else {
             return false;
         };
         if !func.ports.iter().any(|p| self.is_input_dyn_array_formal(p)) {

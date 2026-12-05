@@ -700,14 +700,26 @@ impl Elaborator<'_> {
         // `<inst>.<fname>` that `hier_resolve` reconstructs from the call's segments. A
         // non-callable function (output/inout/array/string formal or string return) gets
         // NO entry → a hier call to it stays loud at resolution (correct-or-loud).
-        if !lexscope::is_pkg_scoped(name)
+        let is_pkg = lexscope::is_pkg_scoped(name);
+        self.dual_seen(
+            crate::DualQ::RtnIsPkg,
+            || is_pkg,
+            |r| self.rtn_rec_is_pkg(name, r),
+        );
+        let is_gen = lexscope::is_gen_scoped(name);
+        self.dual_seen(
+            crate::DualQ::RtnIsGen,
+            || is_gen,
+            |r| self.rtn_rec_is_gen(name, r),
+        );
+        if !is_pkg
             // §27.3: a GENERATE-scoped key (`g[0]$f`) is not a name `hier_resolve`
             // can ever reconstruct — it rebuilds `<inst>.<fname>` from the call's
             // own segments (`u`, `g`, `f`). Composing an entry from this key would
             // register `t.u.g[0].g[0]$f`, which nothing looks up, so a hierarchical
             // `u.g.f(x)` stays LOUD at resolution. Same rule as the non-callable
             // function below: no entry rather than a wrong one.
-            && !lexscope::is_gen_scoped(name)
+            && !is_gen
             && !func.ret_string
             && func.ports.iter().all(|p| {
                 matches!(p.dir, ast::PortDir::Input)
@@ -1116,9 +1128,21 @@ impl Elaborator<'_> {
         // current instance path, so the key is the full `<inst>.<tname>` that `hier_resolve`
         // reconstructs from the enable's segments; `hier_task_port_dirs` records the
         // directions so the resolver can route each arg without the callee def in scope.
-        if !lexscope::is_pkg_scoped(name)
+        let is_pkg = lexscope::is_pkg_scoped(name);
+        self.dual_seen(
+            crate::DualQ::RtnIsPkg,
+            || is_pkg,
+            |r| self.rtn_rec_is_pkg(name, r),
+        );
+        let is_gen = lexscope::is_gen_scoped(name);
+        self.dual_seen(
+            crate::DualQ::RtnIsGen,
+            || is_gen,
+            |r| self.rtn_rec_is_gen(name, r),
+        );
+        if !is_pkg
             // §27.3: see the function half — a generate-scoped key is not hier-callable.
-            && !lexscope::is_gen_scoped(name)
+            && !is_gen
             && task.ports.iter().all(|p| {
                 // A SCALAR non-`string` formal of any direction is hier-callable (§4.5.201
                 // in/out/inout binds).

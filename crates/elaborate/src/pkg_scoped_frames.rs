@@ -68,10 +68,18 @@ impl Elaborator<'_> {
         // Without this entry a mutual recursion `g -> h -> g` reported `call to
         // undeclared function g` from inside `h` (measured: census x1, where both
         // oracles print 10). `or_insert` because a sibling scoped call may already have
-        // injected it, and the injected definition is the same one.
-        self.func_table
-            .entry(key.clone())
-            .or_insert_with(|| func.clone());
+        // injected it, and the injected definition is the same one. The definition is cloned
+        // only when the key is absent (PRE's `or_insert_with`: premise9 N9-3), so a present
+        // entry meets the door once, at its own birth.
+        if !self.func_table.contains_key(key) {
+            self.rtn_birth_func(
+                key.clone(),
+                func.clone(),
+                lexscope::BirthMode::KeepExisting,
+                lexscope::RtnOrigin::Pkg,
+                Some(pkg),
+            );
+        }
         // The SAME predicate step 6.5 uses, run now that the callees are in the table.
         // A callee it does not qualify (a static, straight-line, non-2-state-return
         // sibling) keeps the inline fold it has always taken — this widens no route.
@@ -106,7 +114,12 @@ impl Elaborator<'_> {
                 .iter()
                 .filter(|n| reachable.contains(*n))
                 .filter(|n| !self.frame_idx.contains_key(*n))
-                .filter_map(|n| self.func_table.get(n).map(|f| (n.clone(), f.clone())))
+                .filter_map(|n| {
+                    self.func_table
+                        .get(n)
+                        .map(crate::lexscope::RtnEntry::filed)
+                        .map(|f| (n.clone(), f.clone()))
+                })
                 .collect();
             cands
                 .into_iter()
@@ -200,13 +213,21 @@ impl Elaborator<'_> {
             if &k == key {
                 continue; // the root frames itself, and its callees are already walked
             }
-            if let Some(f) = self.func_table.get(&k) {
+            if let Some(f) = self
+                .func_table
+                .get(&k)
+                .map(crate::lexscope::RtnEntry::filed)
+            {
                 collect_callee_func(f, &mut want);
                 keys.insert(k.clone());
             }
             // A task is walked for its EDGES only: it is never framed here (see the
             // module header), but a routine it calls may be.
-            if let Some(t) = self.task_table.get(&k) {
+            if let Some(t) = self
+                .task_table
+                .get(&k)
+                .map(crate::lexscope::RtnEntry::filed)
+            {
                 collect_callee_task(t, &mut want);
             }
         }

@@ -28,7 +28,11 @@ impl Elaborator<'_> {
                 let n = &self.resolve_rtn_key(&name.segments[0].name);
                 if self.inout_func_names.contains(n) {
                     let fid = *self.frame_idx.get(n)?;
-                    let func = self.func_table.get(n)?.clone();
+                    let func = self
+                        .func_table
+                        .get(n)
+                        .map(crate::lexscope::RtnEntry::filed)?
+                        .clone();
                     return Some((fid, func));
                 }
             } else if !self.frame_fn_lowering {
@@ -199,7 +203,11 @@ impl Elaborator<'_> {
                 let n = &self.resolve_rtn_key(&name.segments[0].name);
                 if self.dyn_formal_func_names.contains(n) {
                     let fid = *self.frame_idx.get(n)?;
-                    let func = self.func_table.get(n)?.clone();
+                    let func = self
+                        .func_table
+                        .get(n)
+                        .map(crate::lexscope::RtnEntry::filed)?
+                        .clone();
                     return Some((fid, func));
                 }
             }

@@ -59,11 +59,17 @@ impl Elaborator<'_> {
             if hit(&key) {
                 return Some(DeclKey(key.0));
             }
-            match scope.rfind('.') {
-                Some(i) => scope = &scope[..i],
+            let next = match scope.rfind('.') {
+                Some(i) => &scope[..i],
                 None if scope.is_empty() => return None,
-                None => scope = "",
-            }
+                None => "",
+            };
+            self.dual_seen(
+                crate::DualQ::WalkAbove,
+                || self.lex.pre_node_of(next),
+                |r| self.lex.rec_parent_of_text(scope, r),
+            );
+            scope = next;
         }
     }
 
@@ -175,7 +181,13 @@ impl Elaborator<'_> {
             if text.is_empty() {
                 return None;
             }
-            prefix = self.lex.walk_next(&prefix)?;
+            let next = self.lex.walk_next(&prefix);
+            self.dual_seen(
+                crate::DualQ::WalkStep,
+                || next.is_some(),
+                |r| self.lex.rec_walk_continues(&prefix, r),
+            );
+            prefix = next?;
         }
     }
 

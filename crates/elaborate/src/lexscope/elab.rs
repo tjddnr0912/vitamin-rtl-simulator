@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 
 use super::RtnKey;
 use super::{found_text, DeclKey, Mark, ReportedAt, ScopeRef};
+use super::{KeyAns, ReadSet, SegIn};
 use crate::Elaborator;
 use diag::MsgCode;
 use hdl_ast as ast;
@@ -30,6 +31,43 @@ impl Elaborator<'_> {
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
         let saved = self.lex.scope_enter(kind, seg);
+        let r = f(self);
+        self.lex.scope_restore(saved);
+        r
+    }
+
+    /// [`Self::with_scope`] for a generate loop iteration (§5.2 Q-ESCATOM EA1): the producer forms the
+    /// text `seg` (`<label>[<idx>]`) and passes its record beside it, the label and the index ; the
+    /// kind (GenLoopIter) is passed here, by the entry that knows it (HK).
+    pub(crate) fn with_gen_loop_scope<R>(
+        &mut self,
+        seg: &str,
+        label: &str,
+        idx: i64,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let saved = self.lex.scope_enter_seg(
+            crate::ScopeKind::GenLoopIter,
+            seg,
+            SegIn::GenIdx(label, idx),
+        );
+        let r = f(self);
+        self.lex.scope_restore(saved);
+        r
+    }
+
+    /// [`Self::with_scope`] for a named generate singleton (§5.2 Q-ESCATOM EA1): the text `seg` and
+    /// its record, the label (index 0) ; the kind (GenSingleton) is passed here, by the entry that
+    /// knows it (HK).
+    pub(crate) fn with_gen_singleton_scope<R>(
+        &mut self,
+        seg: &str,
+        label: &str,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let saved =
+            self.lex
+                .scope_enter_seg(crate::ScopeKind::GenSingleton, seg, SegIn::GenIdx(label, 0));
         let r = f(self);
         self.lex.scope_restore(saved);
         r
@@ -51,6 +89,17 @@ impl Elaborator<'_> {
     /// The routine-table key this generate scope gives `bare`, or `None` when the
     /// current position is not inside a generate scope of this module instance.
     pub(crate) fn cur_gen_rtn_key(&self, bare: &str) -> Option<RtnKey> {
+        let out = self.cur_gen_rtn_key_text(bare);
+        self.dual_seen(
+            crate::DualQ::GenCur,
+            || KeyAns::of_key(out.as_ref()),
+            |r| self.lex.rec_gen_key(&self.lex.cur, bare, r),
+        );
+        out
+    }
+
+    /// [`Self::cur_gen_rtn_key`]'s text rule (PRE's body).
+    fn cur_gen_rtn_key_text(&self, bare: &str) -> Option<RtnKey> {
         let inst = self.lex.mark_text(Mark::Inst);
         let cur = self.lex.cur_prefix_text();
         let rel = if inst.is_empty() {
@@ -106,6 +155,17 @@ impl Elaborator<'_> {
         bare: &str,
         hit: impl Fn(&RtnKey) -> bool,
     ) -> Option<RtnKey> {
+        let out = self.walk_rtn_scopes_text(bare, &hit);
+        self.dual_seen(
+            crate::DualQ::GenWalk,
+            || KeyAns::of_key(out.as_ref()),
+            |r| self.lex.rec_gen_walk(bare, &hit, r),
+        );
+        out
+    }
+
+    /// [`Self::walk_rtn_scopes`]'s text walk (PRE's body).
+    fn walk_rtn_scopes_text(&self, bare: &str, hit: &impl Fn(&RtnKey) -> bool) -> Option<RtnKey> {
         let inst = self.lex.mark_text(Mark::Inst);
         let cur = self.lex.cur_prefix_text();
         let mut rel: &str = if inst.is_empty() {
@@ -132,6 +192,16 @@ impl Elaborator<'_> {
                 None => "",
             };
         }
+    }
+
+    /// G2's record answer (§5.2 Q-ESCATOM EA1): is a frame routine's node on the scope chain the
+    /// found key `k` sits under (`DeclKey::has_func_segment`'s question, asked of the records).
+    pub(crate) fn rec_has_func_segment_found(
+        &self,
+        k: &DeclKey,
+        reads: &mut ReadSet,
+    ) -> Option<bool> {
+        self.lex.rec_has_func_segment(found_text(k), reads)
     }
 
     /// The use-before-declaration check's own-binding test (`check_decl_precedes_use`): is

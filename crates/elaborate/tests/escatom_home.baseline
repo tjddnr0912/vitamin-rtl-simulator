@@ -1,0 +1,43 @@
+# §5.2 Q-ESCATOM EA1 (probe P1'): HSR, the syn ratchet's baseline — text cuts with a separator literal per
+# (crate, file, fn) over elaborate/src and hdl-parser/src ; a count equals its row (a fall lowers the row in the same commit), a (crate, file, fn) off this list fails.
+# T's rows (ee4bf330), the two bodies the probe moved (cur_gen_rtn_key, walk_rtn_scopes) under their
+# `*_text` fns only (§5.2 Q-ESCATOM EA1 build: the ratchet is exact, gem_prem9 F3-B05) ; hier_resolve's row is T's again
+# (EA1 build round d, R-EA28: the Hier question left EA1, so its body is T's one fn, the same cut):
+crate	file	fn	count
+elaborate	block_local/proofs.rs	callee_side_member_name	1
+elaborate	cond_names.rs	is_carrier	1
+elaborate	decl_collide.rs	carrier_stem	1
+elaborate	gen_scope_name.rs	gen_seg_label	2
+elaborate	lexscope/body.rs	agrees_kinds	3
+elaborate	lexscope/disp.rs	display_of	1
+elaborate	lexscope/disp.rs	enter_frame_scope_root	1
+elaborate	lexscope/disp.rs	scope_chain_abs	1
+elaborate	lexscope/disp.rs	stmt_loc_instance	1
+elaborate	lexscope/elab.rs	alias_iface_port	1
+elaborate	lexscope/elab.rs	bare_name_of_net	1
+elaborate	lexscope/elab.rs	flush_block_local_inits	1
+elaborate	lexscope/elab.rs	gen_rtn_key	1
+elaborate	lexscope/elab.rs	names_with_pkg_var_aliases	1
+elaborate	lexscope/elab.rs	net_is_compiler_internal	1
+elaborate	lexscope/hier.rs	hier_resolve	1
+elaborate	lexscope/hier.rs	key_spells_indexed_singleton	1
+elaborate	lexscope/key.rs	has_func_segment	1
+elaborate	lexscope/mod.rs	cur_frame_routine_is_any	1
+elaborate	lexscope/mod.rs	cur_is_inst_top_or_synth_below	2
+elaborate	lexscope/mod.rs	cur_under_func_or_itask	1
+elaborate	lexscope/mod.rs	dot_blocks	1
+elaborate	lexscope/mod.rs	gen_binding_encloses	1
+elaborate	lexscope/mod.rs	hier_path_is_self	2
+elaborate	lexscope/mod.rs	in_block_local_scope	1
+elaborate	lexscope/mod.rs	scope_reenter_init	1
+elaborate	lexscope/rtn.rs	rtn_bare_name	1
+elaborate	lexscope/rtn.rs	rtn_key_bare	1
+elaborate	lexscope/rtn.rs	rtn_scoped_pkg	1
+elaborate	lexscope/walk.rs	scoped_key_at_or_above	1
+elaborate	scope.rs	lookup_net_scoped	1
+hdl-parser	structs/member_array.rs	site_scoped	1
+hdl-parser	type_param_shape.rs	names_a_type_param_carrier	1
+# the probe's own new cuts, by name:
+elaborate	lexscope/elab.rs	cur_gen_rtn_key_text	1 # §5.2 Q-ESCATOM EA1 (probe P1'): PRE body moved from cur_gen_rtn_key (dual wrapper), same cuts
+elaborate	lexscope/elab.rs	walk_rtn_scopes_text	2 # §5.2 Q-ESCATOM EA1 (probe P1'): PRE body moved from walk_rtn_scopes (dual wrapper), same cuts
+elaborate	lexscope/rtn.rs	birth_r2	3 # §5.2 Q-ESCATOM EA1 (probe P1'): R2's door cuts (R2(a) split_once("::"), R2(b) find('[') find('$'))

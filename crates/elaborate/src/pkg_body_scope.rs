@@ -131,7 +131,15 @@ impl Elaborator<'_> {
                 self.func_table
                     .keys()
                     .chain(self.task_table.keys())
-                    .filter(|k| lexscope::is_pkg_scoped(k))
+                    .filter(|k| {
+                        let is_pkg = lexscope::is_pkg_scoped(k);
+                        self.dual_seen(
+                            crate::DualQ::RtnIsPkg,
+                            || is_pkg,
+                            |r| self.rtn_rec_is_pkg(k, r),
+                        );
+                        is_pkg
+                    })
                     .cloned(),
             )
             .collect();
@@ -139,8 +147,14 @@ impl Elaborator<'_> {
             let body = self
                 .func_table
                 .get(&k)
+                .map(crate::lexscope::RtnEntry::filed)
                 .map(|f| (*f.body).clone())
-                .or_else(|| self.task_table.get(&k).map(|t| (*t.body).clone()));
+                .or_else(|| {
+                    self.task_table
+                        .get(&k)
+                        .map(crate::lexscope::RtnEntry::filed)
+                        .map(|t| (*t.body).clone())
+                });
             if let Some(b) = body {
                 let sp = Self::stmt_span_key(&b);
                 if seen.insert(sp) {
@@ -282,7 +296,13 @@ impl Elaborator<'_> {
     ) -> T {
         match self.rtn_key_pkg(key) {
             Some(pkg) => {
-                self.push_rtn_pkg_scope(pkg, lexscope::rtn_bare_name(key), kind, BTreeSet::new());
+                let bare = lexscope::rtn_bare_name(key);
+                self.dual_seen(
+                    crate::DualQ::RtnBare,
+                    || lexscope::name_ans(bare),
+                    |r| self.rtn_name_rec(key, r),
+                );
+                self.push_rtn_pkg_scope(pkg, bare, kind, BTreeSet::new());
                 let out = f(self);
                 self.pop_rtn_pkg_scope();
                 out

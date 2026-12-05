@@ -191,7 +191,13 @@ impl Elaborator<'_> {
     /// when it names a package the message leads with that case and quotes the user's own
     /// package, never a stand-in `pkg`.
     pub(crate) fn refuse_body_write_call(&mut self, fname: &str, rtn_key: &RtnKey) -> u32 {
-        let (scoped, also_scoped) = if lexscope::is_pkg_scoped(rtn_key) {
+        let is_pkg = lexscope::is_pkg_scoped(rtn_key);
+        self.dual_seen(
+            crate::DualQ::RtnIsPkg,
+            || is_pkg,
+            |r| self.rtn_rec_is_pkg(rtn_key, r),
+        );
+        let (scoped, also_scoped) = if is_pkg {
             (
                 format!(
                     "This call is package-SCOPED (`{rtn_key}(...)`), and a scoped call \

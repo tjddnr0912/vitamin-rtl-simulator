@@ -5,11 +5,132 @@
 use std::collections::BTreeSet;
 
 use super::{wrap_shown, Shown};
+use super::{AmbigCounts, Atom, NameAns, PkgAns, ReadSet};
 use crate::Elaborator;
+use hdl_ast as ast;
 
 /// A routine-table key. Ordered and hashed as its text ; the text is read or built only inside lexscope (the field).
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct RtnKey(pub(super) String);
+
+/// §5.2 Q-ESCATOM EA1: where a routine-table entry was born — a record, never text (zn! in mod.rs).
+/// `Ambiguous`: a birth rule (R1 R1' R2) found the key's identity in doubt.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum RtnOrigin {
+    Bound,
+    Gen,
+    Pkg,
+    Import,
+    Ambiguous,
+}
+
+/// EA1: how a birth files its entry, as the site did before the door: `Insert` / `Overwrite` replace
+/// a present entry, `KeepExisting` keeps it (the `or_insert` form).
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum BirthMode {
+    Insert,
+    KeepExisting,
+    Overwrite,
+}
+
+/// EA1: a routine-table entry: the definition PRE files under the key and its record beside it —
+/// the origin (`born`), the scope node current at the birth (`at`), the package of a Pkg / Import birth,
+/// and the door's birth serial (`id`, round c: what a read set names).
+/// Private fields, Clone only: an entry is born only in the door [`Elaborator::rtn_birth_func`] /
+/// [`Elaborator::rtn_birth_task`], and a reader asks for the definition by name (`filed`).
+#[derive(Clone)]
+pub(crate) struct RtnEntry<D> {
+    def: D,
+    born: RtnOrigin,
+    at: super::ScopeId,
+    pkg: Option<Atom>,
+    id: u32,
+}
+
+impl<D> RtnEntry<D> {
+    /// The definition PRE filed under the key.
+    pub(crate) fn filed(&self) -> &D {
+        &self.def
+    }
+}
+
+/// The door's one body over either table (`own`, the birth's ; `other`, the other kind's).
+/// Returns PRE's same-table result ; the rules write the records only.
+#[allow(clippy::too_many_arguments)]
+fn birth_in<D, E>(
+    own: &mut std::collections::BTreeMap<RtnKey, RtnEntry<D>>,
+    other: &mut std::collections::BTreeMap<RtnKey, RtnEntry<E>>,
+    marks: &mut u32,
+    marked: &mut BTreeSet<u32>,
+    key: RtnKey,
+    mut entry: RtnEntry<D>,
+    mode: BirthMode,
+    r2: bool,
+) -> bool {
+    let mut ambiguous = r2;
+    // R1: the other table holds the key.
+    if let Some(o) = other.get_mut(&key) {
+        if o.born != RtnOrigin::Ambiguous {
+            o.born = RtnOrigin::Ambiguous;
+            *marks += 1;
+            marked.insert(o.id);
+        }
+        ambiguous = true;
+    }
+    let present = match own.get_mut(&key) {
+        Some(p) => {
+            // R1: the present entry was born in another scope node, or with another origin (P5-10).
+            // A package routine's entry (`Pkg`) is one routine wherever it is born from (a scoped call
+            // re-births its callees at the caller's scope node, review N2): its place is its package.
+            let elsewhere = if entry.born == RtnOrigin::Pkg {
+                p.pkg != entry.pkg
+            } else {
+                p.at != entry.at
+            };
+            if elsewhere || p.born != entry.born {
+                if p.born != RtnOrigin::Ambiguous {
+                    p.born = RtnOrigin::Ambiguous;
+                    *marks += 1;
+                    marked.insert(p.id);
+                }
+                ambiguous = true;
+            }
+            // R1': a generate Insert onto a present key. The present entry is replaced, so it is
+            // marked as R1 marks one: its serial joins `marked`, for a read of it before this birth
+            // (round d, agy F2-3).
+            if mode == BirthMode::Insert && entry.born == RtnOrigin::Gen {
+                if p.born != RtnOrigin::Ambiguous {
+                    p.born = RtnOrigin::Ambiguous;
+                    *marks += 1;
+                    marked.insert(p.id);
+                }
+                ambiguous = true;
+            }
+            true
+        }
+        None => false,
+    };
+    if ambiguous {
+        entry.born = RtnOrigin::Ambiguous;
+    }
+    match mode {
+        BirthMode::Insert | BirthMode::Overwrite => {
+            if ambiguous {
+                *marks += 1;
+            }
+            own.insert(key, entry).is_some()
+        }
+        BirthMode::KeepExisting => {
+            if !present {
+                if ambiguous {
+                    *marks += 1;
+                }
+                own.insert(key, entry);
+            }
+            present
+        }
+    }
+}
 
 /// b1: the key a module scope BINDS a bare name under (a declaration, an import, a modport / import probe).
 pub(crate) fn rtn_key_bound(name: &str) -> RtnKey {
@@ -99,6 +220,156 @@ pub(crate) fn rtn_show(k: &RtnKey) -> Shown {
 }
 
 impl Elaborator<'_> {
+    /// R2 (a) / (b) of a birth: the key spells `P::N` with `N` one of package `P`'s routines and the
+    /// origin is not `Pkg` ; or the origin is not `Gen` and the key's text has a `[` before a `$`.
+    fn birth_r2(&self, key: &RtnKey, origin: &RtnOrigin) -> bool {
+        let a = *origin != RtnOrigin::Pkg
+            && key.0.split_once("::").is_some_and(|(p, n)| {
+                self.pkg_funcs.get(p).is_some_and(|m| m.contains_key(n))
+                    || self.pkg_tasks.get(p).is_some_and(|m| m.contains_key(n))
+            });
+        let b = *origin != RtnOrigin::Gen
+            && match (key.0.find('['), key.0.find('$')) {
+                (Some(i), Some(j)) => i < j,
+                _ => false,
+            };
+        a || b
+    }
+
+    /// THE BIRTH DOOR of a function entry (§5.2 Q-ESCATOM EA1): files `def` under `key` as the site
+    /// did (`mode`) and returns PRE's same-table result ; the record (`origin`, the current scope
+    /// node, `pkg`) is written beside it, and R1 R1' R2 mark records ambiguous (never the def, never
+    /// the return).
+    pub(crate) fn rtn_birth_func(
+        &mut self,
+        key: RtnKey,
+        def: ast::FunctionDef,
+        mode: BirthMode,
+        origin: RtnOrigin,
+        pkg: Option<&str>,
+    ) -> bool {
+        let r2 = self.birth_r2(&key, &origin);
+        let entry = RtnEntry {
+            def,
+            born: origin,
+            at: self.lex.cur.clone(),
+            pkg: pkg.map(|p| Atom(p.to_string())),
+            id: self.lex.rtn_births,
+        };
+        self.lex.rtn_births += 1;
+        birth_in(
+            &mut self.func_table,
+            &mut self.task_table,
+            &mut self.lex.rtn_ambig_marks,
+            &mut self.lex.rtn_marked,
+            key,
+            entry,
+            mode,
+            r2,
+        )
+    }
+
+    /// [`Self::rtn_birth_func`] for a task entry.
+    pub(crate) fn rtn_birth_task(
+        &mut self,
+        key: RtnKey,
+        def: ast::TaskDef,
+        mode: BirthMode,
+        origin: RtnOrigin,
+        pkg: Option<&str>,
+    ) -> bool {
+        let r2 = self.birth_r2(&key, &origin);
+        let entry = RtnEntry {
+            def,
+            born: origin,
+            at: self.lex.cur.clone(),
+            pkg: pkg.map(|p| Atom(p.to_string())),
+            id: self.lex.rtn_births,
+        };
+        self.lex.rtn_births += 1;
+        birth_in(
+            &mut self.task_table,
+            &mut self.func_table,
+            &mut self.lex.rtn_ambig_marks,
+            &mut self.lex.rtn_marked,
+            key,
+            entry,
+            mode,
+            r2,
+        )
+    }
+
+    /// The record of the entry at `k` (either table), read into `reads` (`None`: no entry).
+    fn rec_entry(
+        &self,
+        k: &RtnKey,
+        reads: &mut ReadSet,
+    ) -> Option<(&RtnOrigin, Option<&Atom>, &str)> {
+        let e = self
+            .func_table
+            .get(k)
+            .map(|e| (&e.born, e.pkg.as_ref(), e.def.name.name.as_str(), e.id))
+            .or_else(|| {
+                self.task_table
+                    .get(k)
+                    .map(|e| (&e.born, e.pkg.as_ref(), e.def.name.name.as_str(), e.id))
+            });
+        if let Some((o, _, _, id)) = e {
+            if *o != RtnOrigin::Ambiguous {
+                reads.read_rtn(id);
+            }
+        }
+        e.map(|(o, p, n, _)| (o, p, n))
+    }
+
+    /// Q-D's record answer for `rtn_key_pkg`: the package a Pkg / Import birth recorded, none for a
+    /// Bound / Gen one (`None`: no entry, or ambiguous).
+    pub(crate) fn rtn_pkg_rec(&self, k: &RtnKey, reads: &mut ReadSet) -> Option<PkgAns> {
+        self.rec_entry(k, reads).and_then(|(o, p, _)| match o {
+            RtnOrigin::Pkg | RtnOrigin::Import => Some(PkgAns(p.cloned())),
+            RtnOrigin::Bound | RtnOrigin::Gen => Some(PkgAns(None)),
+            RtnOrigin::Ambiguous => None,
+        })
+    }
+
+    /// Q-D's record answer for `is_pkg_scoped`: was the entry born in its package's lane.
+    pub(crate) fn rtn_rec_is_pkg(&self, k: &RtnKey, reads: &mut ReadSet) -> Option<bool> {
+        self.rec_entry(k, reads)
+            .and_then(|(o, _, _)| (*o != RtnOrigin::Ambiguous).then_some(*o == RtnOrigin::Pkg))
+    }
+
+    /// Q-D's record answer for `is_gen_scoped`: was the entry born in a generate scope.
+    pub(crate) fn rtn_rec_is_gen(&self, k: &RtnKey, reads: &mut ReadSet) -> Option<bool> {
+        self.rec_entry(k, reads)
+            .and_then(|(o, _, _)| (*o != RtnOrigin::Ambiguous).then_some(*o == RtnOrigin::Gen))
+    }
+
+    /// Q-D's record answer for a key's bare name: the declared name of the entry's definition.
+    pub(crate) fn rtn_name_rec(&self, k: &RtnKey, reads: &mut ReadSet) -> Option<NameAns> {
+        self.rec_entry(k, reads).and_then(|(o, _, n)| {
+            (*o != RtnOrigin::Ambiguous).then(|| NameAns(Atom(n.to_string())))
+        })
+    }
+
+    /// TW-LATE: how many nodes and routine entries whose record `r` used are now marked ambiguous
+    /// (a routine entry by its birth serial, in the marks the birth door kept: the drain runs after
+    /// every instance window restored its tables, review N1).
+    fn reads_now_ambiguous(&self, r: &ReadSet) -> usize {
+        self.lex.reads_nodes_ambiguous(r) + self.lex.reads_rtns_marked(r)
+    }
+
+    /// The dual's counts at the drain, leaving through the boundary ([`super::scope_out`]): the
+    /// used records now ambiguous (TW-LATE), scope nodes marked, routine records marked.
+    pub(crate) fn ambig_counts(&self, r: &ReadSet) -> AmbigCounts {
+        AmbigCounts(
+            self.reads_now_ambiguous(r) as u32,
+            self.lex.ambig_marks,
+            self.lex.rtn_ambig_marks,
+        )
+    }
+}
+
+impl Elaborator<'_> {
     /// The `func_table`/`task_table` key a BARE callee name resolves to.
     ///
     /// Normally the name itself. Inside the body of a routine declared in
@@ -170,3 +441,8 @@ impl Elaborator<'_> {
         )
     }
 }
+
+/// §5.2 Q-ESCATOM EA1 build round d (agy gem_diff2 F2-3): the birth door's rules at unit level
+/// (`rtn/birth_tests.rs`).
+#[cfg(test)]
+mod birth_tests;

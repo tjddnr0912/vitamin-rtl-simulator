@@ -462,7 +462,11 @@ impl Elaborator<'_> {
         if callers.contains(&key) {
             return refuse(format!("the recursive enable of task `{text}`"));
         }
-        let task = match self.task_table.get(&key) {
+        let task = match self
+            .task_table
+            .get(&key)
+            .map(crate::lexscope::RtnEntry::filed)
+        {
             Some(t) if self.rtn_key_pkg(&key).is_none() => t,
             _ => {
                 return refuse(format!(

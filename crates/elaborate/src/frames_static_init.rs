@@ -432,7 +432,14 @@ impl Elaborator<'_> {
         if self.lookup_scoped(name).is_some() {
             return true;
         }
-        self.walk_key_net(name)
-            .is_some_and(|k| k.has_func_segment() && !self.frame_nonhoistable.contains_found(&k))
+        self.walk_key_net(name).is_some_and(|k| {
+            let has = k.has_func_segment();
+            self.dual_seen(
+                crate::DualQ::FuncSegment,
+                || has,
+                |r| self.rec_has_func_segment_found(&k, r),
+            );
+            has && !self.frame_nonhoistable.contains_found(&k)
+        })
     }
 }
