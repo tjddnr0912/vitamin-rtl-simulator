@@ -1,16 +1,17 @@
 //! §5.2 Q-ESCATOM EA1: the dual lane. Every cell of `tests/escatom/` (the L3 cells, each copied
 //! from W/escatom/*/cells, the sources listed in plan9/probes/p1b/cells_manifest.tsv, and the EA1
 //! build's own cells: `b1_*` from W/escatom/build1/cells, `b1c_*` from build1/cells_c, round c's
-//! measured claims) is lexed, parsed and elaborated in-process as `vita`
-//! does (`elaborate_with_timescale`), and the dual's drained log `Sidecars::escatom_dual` is read.
+//! measured claims, and `b1d_f12_anc` from build1/cells_d/d_f12_anc.sv, round d's) is lexed,
+//! parsed and elaborated in-process as `vita` does (`elaborate_with_timescale`), and the dual's
+//! drained log `Sidecars::escatom_dual` is read.
 //! The dual runs in a debug build only, so the asserts are debug-only:
 //! - E-SEEN / DUAL_PIN: per (cell, question) how often the record answered (`compared`) and how
 //!   often it differed from PRE (`rows`), every pair with either > 0 listed ; a cell that does not
 //!   lex, parse or elaborate is listed in OUTCOME with what the PRE path gives it, not dropped.
 //! - TWLATE_PIN: per (cell, question) how many records an answer used are ambiguous at the drain
 //!   (a record used before a later producer of the same text) ; every pair not listed is 0.
-//! - H-MINT: x3, x4 and f1 are compared at least once and give 0 rows (names vita minted never
-//!   meet a record question).
+//! - (H-MINT, EA1 round d: retired in EA1f — x3, x4 and f1's minted names met only the Hier
+//!   question, which left for §5.2 Q-NETBIND ; the three cells stay, pinned in DUAL_PIN.)
 //! - AMBIG_PIN: per cell the records marked ambiguous (scope nodes, routine entries) ; every cell
 //!   not listed is (0, 0).
 //! - NONE_PIN: per listed (cell, question) the question is asked and the record never answers it
@@ -522,21 +523,6 @@ fn checks(logs: &BTreeMap<String, DualOut>) -> Vec<String> {
             msgs.push(format!("AMBIG_PIN stale (\"{c}\", {}, {})", v.0, v.1));
         }
     }
-    // H-MINT.
-    for c in ["x3", "x4", "f1"] {
-        match logs.get(c) {
-            Some(d) if !d.rows.is_empty() => msgs.push(format!(
-                "H-MINT {c}: {} row(s) {:?}",
-                d.rows.len(),
-                rows_q(d)
-            )),
-            Some(d) if d.seen.iter().all(|s| s.compared == 0) => {
-                msgs.push(format!("H-MINT {c}: no question compared (no observation)"))
-            }
-            Some(_) => {}
-            None => msgs.push(format!("H-MINT {c}: no such cell")),
-        }
-    }
     // NONE_PIN.
     for (c, q) in NONE_PIN {
         match logs.get(*c) {
@@ -649,23 +635,6 @@ fn escatom_dual_controls() {
     let row = || DualRow {
         q: elaborate::DualQ::WalkStep,
     };
-    // H-MINT: a row on a minted name ; a cell no question is compared on.
-    plant(
-        "H-MINT row",
-        &|l| l.get_mut("x3").unwrap().rows.push(row()),
-        "H-MINT x3: 1 row",
-    );
-    plant(
-        "H-MINT seen",
-        &|l| {
-            l.get_mut("x4")
-                .unwrap()
-                .seen
-                .iter_mut()
-                .for_each(|s| s.compared = 0)
-        },
-        "H-MINT x4: no question compared",
-    );
     // H-ORDER: a row on one order only ; an ambiguity count on one order only.
     plant(
         "H-ORDER row",

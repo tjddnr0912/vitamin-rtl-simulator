@@ -1,6 +1,10 @@
 //! §5.2 Q-ESCATOM EA1 build round d (agy gem_diff2 F2-3): the birth door's rules at unit level, where no
-//! design of the lane reaches them (a probe over the 110 lane cells saw R1' meet an unmarked present entry
-//! 0 times: the generate births run before any routine record is read).
+//! design of the lane reaches them unmarked: over the 110 lane cells R1' met a present entry 6 times and
+//! one R1 had not already marked 0 times (gc2, j2, sv1: R1 marked it in the same birth ; plan4_gc1,
+//! premise4_gc1, sv3s: it was ambiguous before ; EA1f's scratch count). R1' is reached only by a generate
+//! birth onto a present key (generate.rs `register_gen_func` / `register_gen_task`, which warn
+//! "redeclared in this generate block") ; R1 marks every present entry born in another scope node or with
+//! another origin first, so an unmarked one is a second generate birth of one key at one scope node.
 use super::{birth_in, rtn_key_bound, BirthMode, RtnEntry, RtnKey, RtnOrigin};
 use std::collections::{BTreeMap, BTreeSet};
 
