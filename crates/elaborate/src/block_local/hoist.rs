@@ -261,7 +261,14 @@ impl Elaborator<'_> {
                             self.shape_signed(d.dtype.signed, &d.shape_param),
                         );
                         fold_init(init, w).is_some() || self.const_eval_in_scope(init).is_some()
-                    }) && stmt_never_assigns_ident(stmts, nm);
+                    }) && {
+                        self.dual_seen(
+                            crate::DualQ::B03Hoist,
+                            || (),
+                            |_| crate::lexscope::BodyDecls::guard_stmts(stmts, nm),
+                        );
+                        stmt_never_assigns_ident(stmts, nm)
+                    };
                     let elem_bounds = self.fixed_elem_bounds(n);
                     if d.lifetime == Some(true)
                         && !const_immune
@@ -443,6 +450,14 @@ impl Elaborator<'_> {
             let new_str_read = matches!(d.dtype.net(), ast::NetVarKind::String)
                 && d.names.first().is_some_and(|n| {
                     let nm = &n.name.name;
+                    self.dual_seen(
+                        crate::DualQ::B01Hoist,
+                        || (),
+                        |_| {
+                            crate::lexscope::BodyDecls::of_block_parts(decls, stmts, span)
+                                .guard_root(nm)
+                        },
+                    );
                     stmts.iter().any(|st| stmt_reads_ident(st, nm))
                                     // A SIBLING decl in THIS block can read the string
                                     // in its own initializer (`begin string s; int x =
@@ -599,7 +614,14 @@ impl Elaborator<'_> {
                             ),
                         );
                         self.note_da_gave_up(nm, g);
-                    } else if self.timed_blocks.names.contains(nm) && stmts_defer_read(stmts, nm) {
+                    } else if self.timed_blocks.names.contains(nm) && {
+                        self.dual_seen(
+                            crate::DualQ::B07Defer,
+                            || (),
+                            |_| crate::lexscope::BodyDecls::guard_stmts(stmts, nm),
+                        );
+                        stmts_defer_read(stmts, nm)
+                    } {
                         self.refuse_coalesced_defer_read(nm);
                     }
                 }
@@ -649,7 +671,14 @@ impl Elaborator<'_> {
                         self.shape_signed(d.dtype.signed, &d.shape_param),
                     );
                     fold_init(init, w).is_some() || self.const_eval_in_scope(init).is_some()
-                }) && stmt_never_assigns_ident(stmts, nm);
+                }) && {
+                    self.dual_seen(
+                        crate::DualQ::B03Hoist,
+                        || (),
+                        |_| crate::lexscope::BodyDecls::guard_stmts(stmts, nm),
+                    );
+                    stmt_never_assigns_ident(stmts, nm)
+                };
                 let elem_bounds = self.fixed_elem_bounds(n);
                 if !const_immune && self.timed_blocks.overlapping.contains(&span.lo) {
                     self.refuse_overlapping_automatic(nm);
@@ -696,7 +725,14 @@ impl Elaborator<'_> {
                         ),
                     );
                     self.note_da_gave_up(nm, g);
-                } else if self.timed_blocks.names.contains(nm) && stmts_defer_read(stmts, nm) {
+                } else if self.timed_blocks.names.contains(nm) && {
+                    self.dual_seen(
+                        crate::DualQ::B07Defer,
+                        || (),
+                        |_| crate::lexscope::BodyDecls::guard_stmts(stmts, nm),
+                    );
+                    stmts_defer_read(stmts, nm)
+                } {
                     self.refuse_coalesced_defer_read(nm);
                 }
             }

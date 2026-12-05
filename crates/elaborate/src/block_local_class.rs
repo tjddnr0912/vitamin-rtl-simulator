@@ -1180,3 +1180,42 @@ impl Elaborator<'_> {
         (!segs.is_empty()).then_some(segs)
     }
 }
+
+/// §5.2 Q-SCOPEBIND B1a (a17 a18's GUARD, SK-MOD): the process bodies [`for_each_proc`] visits, in
+/// its order (generate arms included), as references the dual's record can hold.
+pub(crate) fn process_bodies(items: &[ast::ModuleItem]) -> Vec<&ast::Stmt> {
+    fn gen<'a>(items: &'a [ast::GenItem], v: &mut Vec<&'a ast::Stmt>) {
+        for it in items {
+            match it {
+                ast::GenItem::For { body, .. } | ast::GenItem::Block { items: body, .. } => {
+                    gen(body, v)
+                }
+                ast::GenItem::If { then_b, else_b, .. } => {
+                    gen(then_b, v);
+                    gen(else_b, v);
+                }
+                ast::GenItem::Case { items, .. } => {
+                    for ci in items {
+                        match ci {
+                            ast::GenCaseItem::Match { body, .. }
+                            | ast::GenCaseItem::Default { body, .. } => gen(body, v),
+                        }
+                    }
+                }
+                ast::GenItem::Item(mi) => walk(std::slice::from_ref(mi), v),
+            }
+        }
+    }
+    fn walk<'a>(items: &'a [ast::ModuleItem], v: &mut Vec<&'a ast::Stmt>) {
+        for item in items {
+            match item {
+                ast::ModuleItem::Proc(p) => v.push(&p.body),
+                ast::ModuleItem::Generate(g) => gen(&g.items, v),
+                _ => {}
+            }
+        }
+    }
+    let mut v = Vec::new();
+    walk(items, &mut v);
+    v
+}

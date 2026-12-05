@@ -666,6 +666,16 @@ impl Elaborator<'_> {
         // r18 (family D): per-entry automatic-with-init block-locals (same shared-set
         // pattern as `scoped_block_locals` — computed once, read by both phases).
         let per_entry_blocks = Self::compute_per_entry_block_locals(module, &names);
+        self.dual_seen(
+            crate::DualQ::B17Module,
+            || (),
+            |_| {
+                crate::lexscope::BodyDecls::flat_exact_bodies(
+                    &crate::block_local_class::process_bodies(&module.body),
+                    &names,
+                )
+            },
+        );
         let saved_per_entry_blocks = std::mem::replace(
             &mut self.per_entry_block_locals,
             lexscope::BlockNames::fr_of(per_entry_blocks),

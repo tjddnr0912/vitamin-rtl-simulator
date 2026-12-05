@@ -296,7 +296,8 @@ pub fn elaborate_located_params(
                 parent: r.parent,
             })
             .collect(),
-        escatom_dual: el.dual_drain(),
+        escatom_dual: el.dual_drain(false),
+        bind_dual: el.dual_drain(true),
         // Last: the class tables and the tables above can still run the interpreter.
         const_seed_reads: el.const_seed_reads.take(),
     };

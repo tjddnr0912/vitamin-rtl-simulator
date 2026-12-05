@@ -2727,7 +2727,8 @@ lexscope/rtn.rs	mod	birth_tests	cfg(test)	1
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): the derives of ScopeKind (B01) and Node (B02)
 kind	name	n
 attr	allow	28
-attr	derive	147
+# §5.2 Q-SCOPEBIND B1a (plan pass 2 probe, 2026-12-05): attr · derive 147 -> 148: lexscope/body.rs's private `Slot` derives Clone (Cx is Clone)
+attr	derive	148
 attr	inline	35
 attr	repr	1
 attr	serde	3

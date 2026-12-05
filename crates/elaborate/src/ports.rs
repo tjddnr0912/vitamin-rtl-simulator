@@ -175,6 +175,11 @@ impl Elaborator<'_> {
             for it in body {
                 if let ast::ModuleItem::Proc(p) = it {
                     collect_vif_bindings(&p.body, vif, &mut bound);
+                    self.dual_seen(
+                        crate::DualQ::B19Vif,
+                        || (),
+                        |_| crate::lexscope::BodyDecls::of(&p.body).guard_pre(vif),
+                    );
                 }
             }
             bound.dedup();

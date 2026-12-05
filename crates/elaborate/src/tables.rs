@@ -517,6 +517,9 @@ pub struct Sidecars {
     /// empty in a release build ; its two ambiguity counters are the records' own, written in every
     /// profile). Read by `crates/cli/tests/escatom_dual.rs` only: not serialized, no decision reads it.
     pub escatom_dual: crate::DualOut,
+    /// §5.2 Q-SCOPEBIND B1a: B1's questions of the same dual (a debug build fills it). Read by
+    /// `crates/cli/tests/bind_dual.rs` only: not serialized, no decision reads it.
+    pub bind_dual: crate::DualOut,
     /// OBS-1b: per covergroup-instance coverage manifest (see [`CovgInstMeta`]).
     /// EMPTY ⇒ no covergroups ⇒ no `coverage.json` payload. Golden-neutral.
     pub coverage_manifest: Vec<CovgInstMeta>,

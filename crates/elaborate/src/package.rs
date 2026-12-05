@@ -1873,6 +1873,11 @@ impl Elaborator<'_> {
             let key = lexscope::rtn_key_scoped(&pkg, &n);
             if let Some(f) = f {
                 collect_callee_func(&f, &mut want);
+                self.dual_seen(
+                    crate::DualQ::B15PkgFunc,
+                    || (),
+                    |_| crate::lexscope::BodyDecls::of_function(&f).flat_exact_routine(),
+                );
                 if pkg_func_self_contained(&f, &const_names, &var_names, &rtn_names) {
                     self.rtn_birth_func(
                         key.clone(),
@@ -1887,6 +1892,11 @@ impl Elaborator<'_> {
             }
             if let Some(t) = t {
                 collect_callee_task(&t, &mut want);
+                self.dual_seen(
+                    crate::DualQ::B16PkgTask,
+                    || (),
+                    |_| crate::lexscope::BodyDecls::of_task(&t).flat_exact_routine(),
+                );
                 if pkg_task_self_contained(&t, &const_names, &var_names, &rtn_names) {
                     self.rtn_birth_task(
                         key,

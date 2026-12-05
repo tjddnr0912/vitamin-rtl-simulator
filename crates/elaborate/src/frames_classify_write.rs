@@ -108,6 +108,18 @@ impl Elaborator<'_> {
     /// * a MULTI-SEGMENT lvalue (`u.x = v`, `pkg::s = v`). The hierarchical write has its
     ///   own routing question and its own queue row; nothing here measured it.
     pub(crate) fn func_body_writes_outside_name(&self, func: &ast::FunctionDef) -> bool {
+        self.dual_seen(
+            crate::DualQ::B14WritesOut,
+            || (),
+            |_| {
+                crate::lexscope::BodyDecls::of(&func.body).flat_exact_rtn(
+                    &func.ports,
+                    &func.body_decls,
+                    &func.body_enums,
+                    Some(&func.name),
+                )
+            },
+        );
         ast_func_body_writes_outside(func)
     }
 

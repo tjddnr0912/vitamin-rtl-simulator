@@ -482,6 +482,11 @@ impl Elaborator<'_> {
     /// `ACC=8`), while the DIRECT conditional twin (`if (src > 3) acc = 5;`) IS
     /// flagged — and vita's direct walk already counts that one.
     fn proc_writes_whole_via_call(&self, body: &[ast::Stmt], name: &str) -> bool {
+        self.dual_seen(
+            crate::DualQ::B03Mdrv,
+            || (),
+            |_| crate::lexscope::BodyDecls::guard_stmts(body, name),
+        );
         let ignore = |_: &ast::HierPath, _: &[ast::Expr], _: &str| crate::da::CallEffect::Inert;
         if !stmt_never_writes_ident(body, name, Some(&ignore)) {
             return false;
@@ -597,6 +602,11 @@ impl Elaborator<'_> {
         if stmt_writes_whole_ident(body, name, ProcWrites::All) {
             return E::Writes;
         }
+        self.dual_seen(
+            crate::DualQ::B03Mdrv,
+            || (),
+            |_| crate::lexscope::BodyDecls::of(body).guard_pre(name),
+        );
         let ignore = |_: &ast::HierPath, _: &[ast::Expr], _: &str| crate::da::CallEffect::Inert;
         if !stmt_never_writes_ident(std::slice::from_ref(body), name, Some(&ignore)) {
             return E::Inert;
@@ -759,11 +769,18 @@ impl Elaborator<'_> {
                                     name,
                                     false,
                                 )
-                                && !stmt_never_writes_ident(
-                                    std::slice::from_ref(&*p.body),
-                                    name,
-                                    Some(&out),
-                                )
+                                && {
+                                    self.dual_seen(
+                                        crate::DualQ::B03Mdrv,
+                                        || (),
+                                        |_| crate::lexscope::BodyDecls::of(&p.body).guard_pre(name),
+                                    );
+                                    !stmt_never_writes_ident(
+                                        std::slice::from_ref(&*p.body),
+                                        name,
+                                        Some(&out),
+                                    )
+                                }
                         })
                 })
                 .map(|v| v.name.clone())

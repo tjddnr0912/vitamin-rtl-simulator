@@ -377,6 +377,19 @@ impl Elaborator<'_> {
     /// unwritten on a live path, and the copy-out would then hand the leftover straight
     /// back to the caller — a silent-wrong. What is needed is "definitely written", which
     /// is what the prefix walk below establishes.
+    /// §5.2 Q-SCOPEBIND B1a (a06's GUARD): the guard of `formal` over the resolved callee's body.
+    pub(crate) fn callee_guard(&self, callee: &ast::HierPath, formal: &str) -> Option<()> {
+        let [seg] = callee.segments.as_slice() else {
+            return None;
+        };
+        let nm = seg.name.as_str();
+        if let Some(f) = self.lookup_func(nm) {
+            return crate::lexscope::BodyDecls::of_function(f).guard_root(formal);
+        }
+        self.lookup_task(nm)
+            .and_then(|t| crate::lexscope::BodyDecls::of_task(t).guard_root(formal))
+    }
+
     pub(crate) fn inout_copy_in_is_dead(&self, callee: &ast::HierPath, formal: &str) -> bool {
         if callee.segments.len() != 1 {
             return false;
@@ -474,6 +487,11 @@ impl Elaborator<'_> {
         // nested `begin int r; r = fd; end` as a whole-var write of `r` without noticing the
         // redeclaration. Not observably wrong today — v1's flatten aliases the inner name onto
         // the formal's storage — but the proof must not depend on that accident.
+        self.dual_seen(
+            crate::DualQ::B04Redeclares,
+            || stmts.iter().any(|s| stmt_redeclares(s, formal)),
+            |_| crate::lexscope::BodyDecls::declares_stmts_k01(stmts, formal),
+        );
         if stmts.iter().any(|s| stmt_redeclares(s, formal)) {
             return false;
         }
@@ -494,9 +512,19 @@ impl Elaborator<'_> {
             // read the copy-in this proof had called dead, and returned the caller's leftover at
             // exit 0. The DIRECT spelling `save = r;` was refused all along: one read, two
             // spellings, one silently wrong. Measured loud→silent from THIS gate, so it is mine.
+            self.dual_seen(
+                crate::DualQ::B03Inout,
+                || (),
+                |_| crate::lexscope::BodyDecls::of(st).guard_pre(formal),
+            );
             if crate::da::stmt_may_observe_via_call(st, formal, &inert_or_unknown) {
                 return false;
             }
+            self.dual_seen(
+                crate::DualQ::B05Inout,
+                || (),
+                |_| crate::lexscope::BodyDecls::of(st).guard_pre(formal),
+            );
             match crate::da::da_stmt(
                 st,
                 false,
@@ -525,7 +553,14 @@ impl Elaborator<'_> {
                     // and `save = r;` were refused, and the accepted one read the copy-in this
                     // proof had declared dead. The write itself is exempt (it is the statement
                     // that sets `a`), so this only screens the prefix.
-                    if !a && !crate::da::stmt_no_ref_deep(st, formal, &|_, _, _| false) {
+                    if !a && {
+                        self.dual_seen(
+                            crate::DualQ::B02Inout,
+                            || (),
+                            |_| crate::lexscope::BodyDecls::of(st).guard_pre(formal),
+                        );
+                        !crate::da::stmt_no_ref_deep(st, formal, &|_, _, _| false)
+                    } {
                         return false;
                     }
                     assigned = a;

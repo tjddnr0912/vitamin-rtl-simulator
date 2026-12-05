@@ -449,6 +449,16 @@ impl Elaborator<'_> {
                     refs.iter().map(|b| Self::stmt_span_key(b)).collect(),
                 );
                 let per_entry_blocks = Self::compute_per_entry_block_locals(&decl, &local_names);
+                self.dual_seen(
+                    crate::DualQ::B17Module,
+                    || (),
+                    |_| {
+                        crate::lexscope::BodyDecls::flat_exact_bodies(
+                            &crate::block_local_class::process_bodies(&decl.body),
+                            &local_names,
+                        )
+                    },
+                );
                 let saved_per_entry_blocks = std::mem::replace(
                     &mut self.per_entry_block_locals,
                     lexscope::BlockNames::fr_of(per_entry_blocks),

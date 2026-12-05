@@ -189,7 +189,14 @@ impl Elaborator<'_> {
                 && whole_var
                 && self
                     .callee_side_member_name(arg, &port.name.name, name)
-                    .is_some_and(|f| self.inout_copy_in_is_dead(callee, &f));
+                    .is_some_and(|f| {
+                        self.dual_seen(
+                            crate::DualQ::B06InoutCopy,
+                            || (),
+                            |_| self.callee_guard(callee, &f),
+                        );
+                        self.inout_copy_in_is_dead(callee, &f)
+                    });
             if clean_output_whole || dead_inout_whole {
                 writes = true;
             } else if whole_var || !expr_no_ref(arg, name) {
@@ -232,6 +239,11 @@ impl Elaborator<'_> {
         sole_writer: bool,
         bit_width: Option<u32>,
     ) -> Result<(), crate::da::DaGiveUp> {
+        self.dual_seen(
+            crate::DualQ::B05Da,
+            || (),
+            |_| crate::lexscope::BodyDecls::guard_stmts(stmts, name),
+        );
         automatic_local_definitely_assigned(
             stmts,
             name,
@@ -512,9 +524,16 @@ impl Elaborator<'_> {
             .iter()
             .flat_map(|d| d.names.iter())
             .all(|n| n.init.as_ref().is_none_or(|e| expr_no_ref_deep(e, name)))
-            && stmt_no_ref_deep(body, name, &|cn, ar, nm2| {
-                self.call_is_inert(cn, ar, nm2, depth - 1)
-            })
+            && {
+                self.dual_seen(
+                    crate::DualQ::B02Callee,
+                    || (),
+                    |_| crate::lexscope::BodyDecls::of(body).guard_pre(name),
+                );
+                stmt_no_ref_deep(body, name, &|cn, ar, nm2| {
+                    self.call_is_inert(cn, ar, nm2, depth - 1)
+                })
+            }
     }
 
     /// §6.21: a STATIC block-local's initializer runs ONCE at time zero, before any

@@ -32,6 +32,7 @@
 
 use hdl_ast as ast;
 use hdl_ast::walk::{IdentPos, NameKind, NameLeaf};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The block declarations of one body: its carriers and their declaration rows, in visit order ;
 /// and its use-side rows (§5.2 Q-SCOPEBIND B1-0).
@@ -42,6 +43,9 @@ pub(crate) struct BodyDecls<'a> {
     ucarriers: Vec<UCarrier>,
     uses: Vec<UseRow<'a>>,
     names: Vec<NameRow<'a>>,
+    /// E06 (§5.2 Q-SCOPEBIND B1a): the declared names by carrier and by spelling, built once by each
+    /// root constructor
+    index: NameIndex<'a>,
 }
 
 /// One `begin … end` (`fork == false`) or `fork … join` of the body.
@@ -105,6 +109,7 @@ struct UseRow<'a> {
     at: Option<u32>,
     pos: IdentPos,
     seg: Option<(u32, u32)>,
+    slot: Slot,
 }
 
 /// One declared name: its kind, its leaf and position (none for the implicit `item`), its
@@ -122,6 +127,7 @@ struct Cx {
     parent: Option<CarrierIx>,
     up: Option<u32>,
     live: bool,
+    slot: Slot,
 }
 
 impl<'a> BodyDecls<'a> {
@@ -132,6 +138,7 @@ impl<'a> BodyDecls<'a> {
             ucarriers: Vec::new(),
             uses: Vec::new(),
             names: Vec::new(),
+            index: NameIndex::new(),
         }
     }
 
@@ -139,6 +146,7 @@ impl<'a> BodyDecls<'a> {
     pub(crate) fn of(body: &'a ast::Stmt) -> BodyDecls<'a> {
         let mut r = BodyDecls::empty();
         r.descend(body, Self::top());
+        r.index_names();
         r
     }
 
@@ -155,6 +163,7 @@ impl<'a> BodyDecls<'a> {
             r.sensitivity(sn, &Self::top());
         }
         r.descend(body, Self::top());
+        r.index_names();
         r
     }
 
@@ -183,6 +192,7 @@ impl<'a> BodyDecls<'a> {
         r.name_row(NameKind::FunctionName, name, IdentPos::FunctionDefName, &cx);
         r.routine_parts(ports, body_decls, body_enums, &cx);
         r.descend(body, cx);
+        r.index_names();
         r
     }
 
@@ -203,6 +213,34 @@ impl<'a> BodyDecls<'a> {
         r.name_row(NameKind::TaskName, name, IdentPos::TaskDefName, &cx);
         r.routine_parts(ports, body_decls, body_enums, &cx);
         r.descend(body, cx);
+        r.index_names();
+        r
+    }
+
+    /// The record of one declaring block given by its parts (plan pass 3, RULE-ROW: B01Hoist's asker
+    /// reads the block's statements AND its sibling declarations' initializers, X01 ; its frame holds
+    /// `decls`, `stmts` and the block's span, not the statement): one Block carrier at the root, its
+    /// declaration rows, their initializers and the statements under it.
+    pub(crate) fn of_block_parts(
+        decls: &'a [ast::NetVarDecl],
+        stmts: &'a [ast::Stmt],
+        span: ast::Span,
+    ) -> BodyDecls<'a> {
+        let mut r = BodyDecls::empty();
+        let up = r.open_use_carrier(Form::Block, span, &Self::top());
+        let cx = Cx {
+            parent: None,
+            up: Some(up),
+            live: true,
+            slot: Slot::Body,
+        };
+        for d in decls {
+            r.net_var_decl(d, NameKind::DeclStmt, &cx);
+        }
+        for st in stmts {
+            r.descend(st, cx.clone());
+        }
+        r.index_names();
         r
     }
 
@@ -211,6 +249,7 @@ impl<'a> BodyDecls<'a> {
             parent: None,
             up: None,
             live: true,
+            slot: Slot::Body,
         }
     }
 
@@ -220,6 +259,7 @@ impl<'a> BodyDecls<'a> {
             parent: None,
             up: Some(up),
             live: true,
+            slot: Slot::Body,
         }
     }
 
@@ -259,7 +299,12 @@ impl<'a> BodyDecls<'a> {
                 self.dim(d, cx);
             }
             if let Some(e) = default {
-                self.expr(e, cx);
+                // R3: a formal's default is evaluated in the routine's declaring scope (13.5.3)
+                let fd = Cx {
+                    slot: Slot::FormalDefault,
+                    ..cx.clone()
+                };
+                self.expr(e, &fd);
             }
             if let Some(i) = shape_param {
                 self.use_ident(i, IdentPos::TfPortShapeParam, cx);
@@ -450,8 +495,13 @@ impl<'a> BodyDecls<'a> {
                 span: _,
             } => {
                 self.use_path(name, IdentPos::StmtRandomizeWithName, &cx);
+                // R7 (E04): the arguments and constraints look in the object's class first (18.7)
+                let rw = Cx {
+                    slot: Slot::RandWith,
+                    ..cx.clone()
+                };
                 for e in args.iter().chain(constraints) {
-                    self.expr(e, &cx);
+                    self.expr(e, &rw);
                 }
             }
             ast::Stmt::DelayCtrl {
@@ -612,6 +662,7 @@ impl<'a> BodyDecls<'a> {
             parent: Some(CarrierIx(ix)),
             up: Some(up),
             live: cx.live,
+            slot: cx.slot.clone(),
         };
         if let Some(l) = label {
             let (kind, pos) = if fork {
@@ -885,6 +936,16 @@ impl<'a> BodyDecls<'a> {
         {
             inner.up = Some(self.open_use_carrier(Form::With, e.span, cx));
         }
+        // R7: the children of a randomize-with expression (its arguments and constraints) look in the
+        // object's class first (18.7) ; its name path keeps the carrier's slot
+        let child = if leaves.iter().any(|(pos, _)| is_rand_with_name(*pos)) {
+            Cx {
+                slot: Slot::RandWith,
+                ..inner.clone()
+            }
+        } else {
+            inner.clone()
+        };
         for (pos, leaf) in leaves {
             let decl = pos == IdentPos::ArrayMethodWithExprIterVar;
             match leaf {
@@ -899,7 +960,7 @@ impl<'a> BodyDecls<'a> {
                 }),
             }
         }
-        e.for_each_child(|_, c| self.expr(c, &inner));
+        e.for_each_child(|_, c| self.expr(c, &child));
     }
 
     fn use_ident(&mut self, i: &'a ast::Ident, pos: IdentPos, cx: &Cx) {
@@ -908,6 +969,7 @@ impl<'a> BodyDecls<'a> {
             at: cx.up,
             pos,
             seg: None,
+            slot: cx.slot.clone(),
         });
     }
 
@@ -920,6 +982,7 @@ impl<'a> BodyDecls<'a> {
                 at: cx.up,
                 pos,
                 seg: Some((k, n)),
+                slot: cx.slot.clone(),
             });
         }
     }
@@ -1229,5 +1292,555 @@ impl<'a> BodyDecls<'a> {
                     c.lo == lo && c.hi == hi
                 })
         })
+    }
+}
+
+// ── §5.2 Q-SCOPEBIND B1a: the binding of a use and the record questions over the value in hand ──
+//
+// RULE-ROW (plan pass 3): a question is asked of a record holding every AST part its asker reads, in
+// one of five forms. GUARD-OUT (`guard_pre`, `guard_stmts`): over `of(stmt)` for one statement or
+// body, one record per statement for a slice ; the asked spelling is declared outside the record, so
+// a declaration of `s` on any carrier of it, the root included, answers None. GUARD-ROOT
+// (`guard_root`): over `of_block_parts`, `of_function` or `of_task` ; the asked spelling's own
+// declaration IS in the record, as its one root row, and every use of it must bind that row.
+// GUARD-SET (`flat_exact_routine` over a routine record, `flat_exact_rtn` over `of(body)` with the
+// routine's header): a flat name set over the whole value. GUARD-MOD (`flat_exact_bodies`): the
+// module's process bodies against the module's names, declarations only. DECL-K01
+// (`declares_stmts_k01`): a Block / Fork declaration of `s` in the slice's statements, the asker's own
+// row. A GUARD answers `Some(())` ("the flat test is the lexical one") or None ; never a binding.
+
+/// A use row's index in ONE record (obtained only by iterating that record ; it never leaves
+/// lexscope, TW-SB-IDENT).
+struct UseIx(u32);
+
+/// A declared-name row's index in ONE record.
+struct DeclIx(u32);
+
+/// The edge a use sits under (R12): its carrier (`Body`), a formal's default expression
+/// (`FormalDefault`, R3: the routine's declaring scope, 13.5.3), or a randomize-with's arguments and
+/// constraints (`RandWith`, R7: the object's class scope first, 18.7).
+#[derive(Clone)]
+enum Slot {
+    Body,
+    FormalDefault,
+    RandWith,
+}
+
+/// A use's position class (R11, PLAN-SB2 2.3): `Var` is looked up ; `CallHead` names a routine ;
+/// `Tail` is a segment k >= 1 of a name a `Var` or a call holds (never looked up ; a hierarchical
+/// name's scope is not held, R8) ; `Other` and `DeclName` are no use.
+enum PosClass {
+    Var,
+    CallHead,
+    Tail,
+    Other,
+    DeclName,
+}
+
+/// Why a use is not ruled (R10: a question touching it answers None).
+enum Unruled {
+    RandWith,
+    BeforeDecl,
+    NoClause,
+}
+
+/// A use's binding: a declaration of this record, outside this record (R9: "not declared in this
+/// value", what it denotes stays the caller's), or not ruled.
+enum Binds {
+    Decl(DeclIx),
+    Outside,
+    Unruled(Unruled),
+}
+
+/// E06: the declared names of the block name space (every `NameKind` but `StructMember`, 3.13 f),
+/// by (carrier, spelling) and by spelling ; the label spellings ; whether any use or declared name
+/// is escaped (R13). Built once at the end of each root constructor from the rows (no cell).
+struct NameIndex<'a> {
+    at: BTreeMap<(u32, &'a str), Vec<DeclIx>>,
+    named: BTreeMap<&'a str, Vec<DeclIx>>,
+    labels: BTreeSet<&'a str>,
+    escaped: bool,
+}
+
+impl<'a> NameIndex<'a> {
+    fn new() -> NameIndex<'a> {
+        NameIndex {
+            at: BTreeMap::new(),
+            named: BTreeMap::new(),
+            labels: BTreeSet::new(),
+            escaped: false,
+        }
+    }
+}
+
+/// The names a flat view's header holds (P26 / P27), read in place: a routine's own names
+/// (formals, top-level body declarations, typedef names and enum labels, a function's name, 13.4.1)
+/// or a module's declared names.
+enum Header<'h> {
+    Routine(
+        &'h [ast::TfPort],
+        &'h [ast::NetVarDecl],
+        &'h [ast::TypedefDecl],
+        Option<&'h ast::Ident>,
+    ),
+    Names(&'h BTreeSet<String>),
+}
+
+impl Header<'_> {
+    fn has(&self, s: &str) -> bool {
+        match self {
+            Header::Routine(ports, decls, enums, name) => {
+                ports.iter().any(|p| p.name.name == s)
+                    || decls
+                        .iter()
+                        .any(|d| d.names.iter().any(|n| n.name.name == s))
+                    || enums
+                        .iter()
+                        .any(|td| td.name.name == s || enum_label_named(td, s))
+                    || name.is_some_and(|i| i.name == s)
+            }
+            Header::Names(set) => set.contains(s),
+        }
+    }
+}
+
+/// Does an enum typedef declare a label spelled `s`?
+fn enum_label_named(td: &ast::TypedefDecl, s: &str) -> bool {
+    match &td.kind {
+        ast::TypedefKind::Enum {
+            base: _,
+            signed: _,
+            labels,
+        } => labels.iter().any(|l| l.name.name == s),
+        ast::TypedefKind::Alias { dtype: _ } => false,
+        ast::TypedefKind::Struct { members: _ } => false,
+    }
+}
+
+/// R11: one arm per `IdentPos` variant ; the segment key (k, n) splits a path holder.
+/// R7's leaf test (G-W1): the name leaf of a randomize-with EXPRESSION, whose children (arguments and
+/// constraints) take the RandWith slot. Every IdentPos is named, no `_`: a new position fails the build here
+/// instead of reading as "not a randomize-with" unnamed (E-W1' (iii)'s intent). The statement form
+/// (StmtRandomizeWithName) is ruled by descend's Stmt::RandomizeWith arm, not by this leaf.
+fn is_rand_with_name(pos: IdentPos) -> bool {
+    match pos {
+        IdentPos::RandomizeWithExprName => true,
+        IdentPos::ArrayMethodWithExprIterVar
+        | IdentPos::ArrayMethodWithExprMethod
+        | IdentPos::ArrayMethodWithExprRecv
+        | IdentPos::CastTargetNamed
+        | IdentPos::CastTargetSigningParamShapeParam
+        | IdentPos::DeclNameName
+        | IdentPos::EnumLabelName
+        | IdentPos::ExprKindCallName
+        | IdentPos::ExprKindIdent
+        | IdentPos::ExprKindMethodCallMethod
+        | IdentPos::ExprKindNamedArgFormal
+        | IdentPos::ExprKindPkgScopedName
+        | IdentPos::ExprKindPkgScopedPkg
+        | IdentPos::ExprKindSysCallName
+        | IdentPos::FunctionDefName
+        | IdentPos::LvalueIdent
+        | IdentPos::NetVarDeclClassType
+        | IdentPos::NetVarDeclShapeParam
+        | IdentPos::SequenceInstanceName
+        | IdentPos::SequenceMatchItemAssigns
+        | IdentPos::StmtBlockLabel
+        | IdentPos::StmtDisableTarget
+        | IdentPos::StmtEventTriggerName
+        | IdentPos::StmtForkLabel
+        | IdentPos::StmtRandomizeWithName
+        | IdentPos::StmtSysTaskCallName
+        | IdentPos::StmtUserTaskCallName
+        | IdentPos::StructMemberName
+        | IdentPos::SvaLocalDeclName
+        | IdentPos::TaskDefName
+        | IdentPos::TfPortName
+        | IdentPos::TfPortShapeParam
+        | IdentPos::TypedefDeclName => false,
+    }
+}
+
+fn pos_class(pos: IdentPos, seg: Option<(u32, u32)>) -> PosClass {
+    let head = seg.is_none_or(|(k, _)| k == 0);
+    let dotted = seg.is_some_and(|(_, n)| n >= 2);
+    let as_var = if head { PosClass::Var } else { PosClass::Tail };
+    let as_call = if !head {
+        PosClass::Tail
+    } else if dotted {
+        PosClass::Var
+    } else {
+        PosClass::CallHead
+    };
+    match pos {
+        IdentPos::ExprKindIdent => as_var,
+        IdentPos::LvalueIdent => as_var,
+        IdentPos::StmtEventTriggerName => as_var,
+        IdentPos::ArrayMethodWithExprRecv => as_var,
+        IdentPos::SequenceMatchItemAssigns => as_var,
+        IdentPos::ExprKindCallName => as_call,
+        IdentPos::StmtUserTaskCallName => as_call,
+        IdentPos::StmtRandomizeWithName => as_call,
+        IdentPos::RandomizeWithExprName => as_call,
+        IdentPos::SequenceInstanceName => PosClass::CallHead,
+        IdentPos::ArrayMethodWithExprMethod => PosClass::Other,
+        IdentPos::CastTargetNamed => PosClass::Other,
+        IdentPos::CastTargetSigningParamShapeParam => PosClass::Other,
+        IdentPos::ExprKindMethodCallMethod => PosClass::Other,
+        IdentPos::ExprKindNamedArgFormal => PosClass::Other,
+        IdentPos::ExprKindPkgScopedName => PosClass::Other,
+        IdentPos::ExprKindPkgScopedPkg => PosClass::Other,
+        IdentPos::ExprKindSysCallName => PosClass::Other,
+        IdentPos::NetVarDeclClassType => PosClass::Other,
+        IdentPos::NetVarDeclShapeParam => PosClass::Other,
+        IdentPos::StmtDisableTarget => PosClass::Other,
+        IdentPos::StmtSysTaskCallName => PosClass::Other,
+        IdentPos::TfPortShapeParam => PosClass::Other,
+        IdentPos::ArrayMethodWithExprIterVar => PosClass::DeclName,
+        IdentPos::DeclNameName => PosClass::DeclName,
+        IdentPos::EnumLabelName => PosClass::DeclName,
+        IdentPos::FunctionDefName => PosClass::DeclName,
+        IdentPos::StmtBlockLabel => PosClass::DeclName,
+        IdentPos::StmtForkLabel => PosClass::DeclName,
+        IdentPos::StructMemberName => PosClass::DeclName,
+        IdentPos::SvaLocalDeclName => PosClass::DeclName,
+        IdentPos::TaskDefName => PosClass::DeclName,
+        IdentPos::TfPortName => PosClass::DeclName,
+        IdentPos::TypedefDeclName => PosClass::DeclName,
+    }
+}
+
+/// R1': `Some(true)` a data declaration of the block name space, `Some(false)` a name of it that
+/// declares no data, `None` not in it (3.13 f)).
+fn captures(k: NameKind) -> Option<bool> {
+    match k {
+        NameKind::WithIter
+        | NameKind::DeclRoot
+        | NameKind::DeclStmt
+        | NameKind::EnumLabel
+        | NameKind::FunctionName
+        | NameKind::SvaLocal
+        | NameKind::TfPort => Some(true),
+        NameKind::BlockLabel | NameKind::ForkLabel | NameKind::TaskName | NameKind::TypedefName => {
+            Some(false)
+        }
+        NameKind::StructMember => None,
+    }
+}
+
+/// A Block / Fork declaration row (K01: the kind a04's asker counts).
+fn is_decl_stmt(k: NameKind) -> bool {
+    match k {
+        NameKind::DeclStmt => true,
+        NameKind::WithIter
+        | NameKind::DeclRoot
+        | NameKind::EnumLabel
+        | NameKind::FunctionName
+        | NameKind::SvaLocal
+        | NameKind::TfPort
+        | NameKind::BlockLabel
+        | NameKind::ForkLabel
+        | NameKind::TaskName
+        | NameKind::TypedefName
+        | NameKind::StructMember => false,
+    }
+}
+
+/// A label row (P24: a use spelled like any label of the value is not ruled).
+fn is_label(k: NameKind) -> bool {
+    match k {
+        NameKind::BlockLabel | NameKind::ForkLabel => true,
+        NameKind::WithIter
+        | NameKind::DeclRoot
+        | NameKind::DeclStmt
+        | NameKind::EnumLabel
+        | NameKind::FunctionName
+        | NameKind::SvaLocal
+        | NameKind::TfPort
+        | NameKind::TaskName
+        | NameKind::TypedefName
+        | NameKind::StructMember => false,
+    }
+}
+
+impl<'a> BodyDecls<'a> {
+    /// E06: fill the name index from the rows (the last step of each root constructor).
+    fn index_names(&mut self) {
+        let mut ix = NameIndex::new();
+        for (k, n) in (0u32..).zip(&self.names) {
+            let s: &'a str = match n.leaf {
+                Some((i, _)) => i.name.as_str(),
+                None => "item",
+            };
+            ix.escaped |= s.starts_with('\\');
+            if is_label(n.kind) {
+                ix.labels.insert(s);
+            }
+            if captures(n.kind).is_some() {
+                ix.named.entry(s).or_default().push(DeclIx(k));
+                if let Some(c) = n.at {
+                    ix.at.entry((c, s)).or_default().push(DeclIx(k));
+                }
+            }
+        }
+        for u in &self.uses {
+            ix.escaped |= u.leaf.name.starts_with('\\');
+        }
+        self.index = ix;
+    }
+
+    /// bind (R1' R2 R5 R6 R7 R8 R10 R13 ; R3 under a formal default): the innermost carrier on the
+    /// use's chain with a block-name-space row of its spelling decides it.
+    fn bind(&self, u: &UseIx) -> Binds {
+        let Some(r) = self.uses.get(u.0 as usize) else {
+            return Binds::Unruled(Unruled::NoClause);
+        };
+        let s = r.leaf.name.as_str();
+        match r.slot {
+            Slot::RandWith => return Binds::Unruled(Unruled::RandWith),
+            Slot::FormalDefault => return Binds::Outside,
+            Slot::Body => {}
+        }
+        if self.index.escaped || self.index.labels.contains(s) {
+            return Binds::Unruled(Unruled::NoClause);
+        }
+        let mut at = r.at;
+        while let Some(c) = at {
+            if let Some(ds) = self.index.at.get(&(c, s)) {
+                let mut data: Option<u32> = None;
+                let mut other = false;
+                for d in ds {
+                    let Some(n) = self.names.get(d.0 as usize) else {
+                        continue;
+                    };
+                    if n.leaf.is_some_and(|(i, _)| i.span.lo > r.leaf.span.lo) {
+                        return Binds::Unruled(Unruled::BeforeDecl);
+                    }
+                    match captures(n.kind) {
+                        Some(true) => data = data.or(Some(d.0)),
+                        Some(false) => other = true,
+                        None => {}
+                    }
+                }
+                if other {
+                    return Binds::Unruled(Unruled::NoClause);
+                }
+                if let Some(d) = data {
+                    return Binds::Decl(DeclIx(d));
+                }
+            }
+            at = self.ucarriers.get(c as usize).and_then(|k| k.parent);
+        }
+        Binds::Outside
+    }
+
+    /// P06: does use `u` bind one of `ds` (`Some(false)`: another declaration, or outside the value ;
+    /// `None`: not ruled, R10)?
+    fn binds_in(&self, u: &UseIx, ds: &[DeclIx]) -> Option<bool> {
+        match self.bind(u) {
+            Binds::Decl(d) => Some(ds.iter().any(|x| x.0 == d.0)),
+            Binds::Outside => Some(false),
+            Binds::Unruled(why) => match why {
+                Unruled::RandWith | Unruled::BeforeDecl | Unruled::NoClause => None,
+            },
+        }
+    }
+
+    /// DECL (P02): does a carrier of this record — the root included — declare `s` in the block
+    /// name space? `None`: a name of it that declares no data spells `s`, or a spelling is escaped.
+    pub(crate) fn declares_in(&self, s: &str) -> Option<bool> {
+        if self.index.escaped {
+            return None;
+        }
+        let Some(ds) = self.index.named.get(s) else {
+            return Some(false);
+        };
+        let mut data = false;
+        for d in ds {
+            match self.names.get(d.0 as usize).map(|n| captures(n.kind)) {
+                Some(Some(true)) => data = true,
+                Some(Some(false)) => return None,
+                Some(None) | None => {}
+            }
+        }
+        Some(data)
+    }
+
+    /// GUARD (P03): `Some(())` when a flat test of `s` over this value is the lexical one — no
+    /// declaration of `s` in it, and every use spelled `s` binds outside it, none a tail.
+    pub(crate) fn guard_pre(&self, s: &str) -> Option<()> {
+        match self.declares_in(s) {
+            Some(false) => {}
+            Some(true) | None => return None,
+        }
+        for (k, u) in (0u32..).zip(&self.uses) {
+            if u.leaf.name != s {
+                continue;
+            }
+            match pos_class(u.pos, u.seg) {
+                PosClass::Tail => return None,
+                PosClass::Var | PosClass::CallHead => match self.bind(&UseIx(k)) {
+                    Binds::Outside => {}
+                    Binds::Decl(_) | Binds::Unruled(_) => return None,
+                },
+                PosClass::Other | PosClass::DeclName => {}
+            }
+        }
+        Some(())
+    }
+
+    /// The declaration side of a flat view (P26 / P27): no escaped spelling ; per spelling at most
+    /// one data declaration of the block name space, none spelled like a `header` name, and none
+    /// sharing its spelling with a name of the space that declares no data (a label, a type, a task).
+    fn decls_flat(&self, header: &Header<'_>) -> Option<()> {
+        if self.index.escaped {
+            return None;
+        }
+        for (s, ds) in &self.index.named {
+            let mut data = 0u32;
+            let mut other = 0u32;
+            for d in ds {
+                match self.names.get(d.0 as usize).map(|n| captures(n.kind)) {
+                    Some(Some(true)) => data += 1,
+                    Some(Some(false)) => other += 1,
+                    Some(None) | None => {}
+                }
+            }
+            if data > 1 || (data == 1 && (other > 0 || header.has(s))) {
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    /// GUARD-SET (P26): `Some(())` when a flat name set over this value plus `header` (the routine's
+    /// own names) is the lexical one: the declaration side is flat (`decls_flat`), every Var /
+    /// CallHead use of a declared spelling binds its declaration, every use of a header spelling
+    /// binds outside the value, and none of either is a tail.
+    fn flat_exact(&self, header: &Header<'_>) -> Option<()> {
+        self.decls_flat(header)?;
+        for (k, u) in (0u32..).zip(&self.uses) {
+            let s = u.leaf.name.as_str();
+            let declared = self.index.named.get(s);
+            if declared.is_none() && !header.has(s) {
+                continue;
+            }
+            match pos_class(u.pos, u.seg) {
+                PosClass::Tail => return None,
+                PosClass::Var | PosClass::CallHead => {
+                    let none: &[DeclIx] = &[];
+                    let ds = declared.map_or(none, Vec::as_slice);
+                    if self.binds_in(&UseIx(k), ds)? != declared.is_some() {
+                        return None;
+                    }
+                }
+                PosClass::Other | PosClass::DeclName => {}
+            }
+        }
+        Some(())
+    }
+
+    /// Does a declaration row set hold a data declaration (R1')?
+    fn has_data(&self, ds: &[DeclIx]) -> bool {
+        ds.iter().any(|d| {
+            self.names
+                .get(d.0 as usize)
+                .is_some_and(|n| captures(n.kind) == Some(true))
+        })
+    }
+
+    /// Do this record and `o` both hold a data declaration of one spelling?
+    fn shares_data(&self, o: &BodyDecls<'_>) -> bool {
+        self.index.named.iter().any(|(s, ds)| {
+            self.has_data(ds) && o.index.named.get(s).is_some_and(|od| o.has_data(od))
+        })
+    }
+
+    /// P12 (a slice, D-ALL): the guard of `s` holds on every statement's own record.
+    pub(crate) fn guard_stmts(stmts: &'a [ast::Stmt], s: &str) -> Option<()> {
+        stmts
+            .iter()
+            .try_for_each(|st| BodyDecls::of(st).guard_pre(s))
+    }
+
+    /// DECL-K01 (plan pass 3, RULE-ROW ; a B1a certificate, no B1b answer): does a statement of the
+    /// slice declare `s` in a Block / Fork? — a04's asker's own row (stmt_redeclares, proofs.rs:62:
+    /// Block / Fork `decls` over the statement tree, K01 only), so it restates that asker on every cell.
+    pub(crate) fn declares_stmts_k01(stmts: &'a [ast::Stmt], s: &str) -> Option<bool> {
+        Some(stmts.iter().any(|st| {
+            BodyDecls::of(st)
+                .names
+                .iter()
+                .any(|n| is_decl_stmt(n.kind) && n.leaf.is_some_and(|(i, _)| i.name == s))
+        }))
+    }
+
+    /// GUARD-ROOT (plan pass 3, RULE-ROW): `Some(())` when a flat test of `s` over this record is the
+    /// lexical one for the record's ROOT declaration of `s` (the asked local of `of_block_parts`, the
+    /// formal or the function's name of `of_function` / `of_task`): `s` spells exactly one row, a data
+    /// row of the root carrier, no spelling is escaped, and every Var / CallHead use spelled `s` binds
+    /// that row, none a tail.
+    pub(crate) fn guard_root(&self, s: &str) -> Option<()> {
+        if self.index.escaped {
+            return None;
+        }
+        let [d] = self.index.named.get(s)?.as_slice() else {
+            return None;
+        };
+        let n = self.names.get(d.0 as usize)?;
+        if captures(n.kind) != Some(true) || n.at != Some(0) {
+            return None;
+        }
+        for (k, u) in (0u32..).zip(&self.uses) {
+            if u.leaf.name != s {
+                continue;
+            }
+            match pos_class(u.pos, u.seg) {
+                PosClass::Tail => return None,
+                PosClass::Var | PosClass::CallHead => match self.bind(&UseIx(k)) {
+                    Binds::Decl(x) if x.0 == d.0 => {}
+                    Binds::Decl(_) | Binds::Outside | Binds::Unruled(_) => return None,
+                },
+                PosClass::Other | PosClass::DeclName => {}
+            }
+        }
+        Some(())
+    }
+
+    /// GUARD-SET over a ROUTINE record (plan pass 3, RULE-ROW: a15 / a16's askers read the top-level
+    /// initializers, H05): the routine's own names are this record's root rows, so no header is added.
+    pub(crate) fn flat_exact_routine(&self) -> Option<()> {
+        self.flat_exact(&Header::Names(&BTreeSet::new()))
+    }
+
+    /// P27 (SK-MOD, D-ALL): the module collectors' flat key (one flattened net per spelling) is
+    /// exact — each body's declaration side is flat against the module's declared names (`names`),
+    /// and no data spelling is declared in two of the bodies. Uses are not read (the collectors key
+    /// declarations by block).
+    pub(crate) fn flat_exact_bodies(
+        bodies: &[&'a ast::Stmt],
+        names: &BTreeSet<String>,
+    ) -> Option<()> {
+        let h = Header::Names(names);
+        let recs: Vec<BodyDecls<'a>> = bodies.iter().map(|b| BodyDecls::of(b)).collect();
+        for (i, r) in recs.iter().enumerate() {
+            r.decls_flat(&h)?;
+            if recs.iter().skip(i + 1).any(|o| r.shares_data(o)) {
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    /// GUARD-SET (P26) for a routine's body: the flat view over this value plus the routine's own
+    /// names (`flat_exact` with the routine's header).
+    pub(crate) fn flat_exact_rtn(
+        &self,
+        ports: &[ast::TfPort],
+        body_decls: &[ast::NetVarDecl],
+        body_enums: &[ast::TypedefDecl],
+        name: Option<&ast::Ident>,
+    ) -> Option<()> {
+        self.flat_exact(&Header::Routine(ports, body_decls, body_enums, name))
     }
 }

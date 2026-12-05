@@ -11,6 +11,10 @@ use std::collections::BTreeMap;
 use crate::lexscope::ReadSet;
 use crate::Elaborator;
 
+/// Per-question (asked, compared) counts and read sets, as `DualLog` keeps them.
+type SeenMap = BTreeMap<DualQ, (u32, u32)>;
+type ReadMap = BTreeMap<DualQ, ReadSet>;
+
 /// The question a funnel asks, one per hook-site class.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DualQ {
@@ -24,6 +28,71 @@ pub enum DualQ {
     RtnBare,
     IndexedSingleton,
     FuncSegment,
+    /// §5.2 Q-SCOPEBIND B1a: one question per shadow site class (`Bnn` = PLAN-B1 section 4's asker
+    /// `ann`). `B04Redeclares` compares the record's DECL answer ; every other one is a GUARD (the
+    /// record says whether the asker's flat test of the spelling is the lexical one on its value ;
+    /// compared = it is).
+    B01Hoist,
+    B01RetVar,
+    B02Callee,
+    B02Inout,
+    B03Inout,
+    B03Hoist,
+    B03Mdrv,
+    B04Redeclares,
+    B05Inout,
+    B05Da,
+    B06InoutCopy,
+    B07Defer,
+    B08RetSel,
+    B10DynRo,
+    B11FrameSet,
+    B13Reduce,
+    B14WritesOut,
+    B15PkgFunc,
+    B16PkgTask,
+    B17Module,
+    B19Vif,
+}
+
+impl DualQ {
+    /// §5.2 Q-SCOPEBIND B1a: B1's questions drain into `Sidecars::bind_dual`, the others into
+    /// `escatom_dual`.
+    pub fn is_bind(self) -> bool {
+        match self {
+            DualQ::WalkStep
+            | DualQ::WalkAbove
+            | DualQ::GenCur
+            | DualQ::GenWalk
+            | DualQ::RtnPkg
+            | DualQ::RtnIsPkg
+            | DualQ::RtnIsGen
+            | DualQ::RtnBare
+            | DualQ::IndexedSingleton
+            | DualQ::FuncSegment => false,
+            DualQ::B01Hoist
+            | DualQ::B01RetVar
+            | DualQ::B02Callee
+            | DualQ::B02Inout
+            | DualQ::B03Inout
+            | DualQ::B03Hoist
+            | DualQ::B03Mdrv
+            | DualQ::B04Redeclares
+            | DualQ::B05Inout
+            | DualQ::B05Da
+            | DualQ::B06InoutCopy
+            | DualQ::B07Defer
+            | DualQ::B08RetSel
+            | DualQ::B10DynRo
+            | DualQ::B11FrameSet
+            | DualQ::B13Reduce
+            | DualQ::B14WritesOut
+            | DualQ::B15PkgFunc
+            | DualQ::B16PkgTask
+            | DualQ::B17Module
+            | DualQ::B19Vif => true,
+        }
+    }
 }
 
 /// One disagreement: the question it was asked under.
@@ -104,11 +173,23 @@ impl Elaborator<'_> {
     ) {
     }
 
-    /// The log, taken (every profile: a release build drains an empty log).
-    pub(crate) fn dual_drain(&self) -> DualOut {
-        let rows = std::mem::take(&mut *self.dual.rows.borrow_mut());
-        let counts = std::mem::take(&mut *self.dual.seen.borrow_mut());
-        let mut per_q = std::mem::take(&mut *self.dual.reads.borrow_mut());
+    /// The log of one side, taken (`bind`: §5.2 Q-SCOPEBIND B1's questions, else Q-ESCATOM's ;
+    /// every profile: a release build drains an empty log).
+    pub(crate) fn dual_drain(&self, bind: bool) -> DualOut {
+        let (rows, keep): (Vec<DualRow>, Vec<DualRow>) =
+            std::mem::take(&mut *self.dual.rows.borrow_mut())
+                .into_iter()
+                .partition(|r| r.q.is_bind() == bind);
+        *self.dual.rows.borrow_mut() = keep;
+        let (counts, keep): (SeenMap, SeenMap) = std::mem::take(&mut *self.dual.seen.borrow_mut())
+            .into_iter()
+            .partition(|(q, _)| q.is_bind() == bind);
+        *self.dual.seen.borrow_mut() = keep;
+        let (mut per_q, keep): (ReadMap, ReadMap) =
+            std::mem::take(&mut *self.dual.reads.borrow_mut())
+                .into_iter()
+                .partition(|(q, _)| q.is_bind() == bind);
+        *self.dual.reads.borrow_mut() = keep;
         let mut all = ReadSet::default();
         let mut seen = Vec::with_capacity(counts.len());
         for (q, (asked, compared)) in counts {

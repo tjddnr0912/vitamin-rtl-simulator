@@ -990,6 +990,18 @@ impl Elaborator<'_> {
             .filter_map(|(n, f)| ast_func_return_width(f).map(|w| (n, w)))
             .for_each(|(n, w)| func_widths.put_key(n, w));
         for (name, f) in self.func_table.iter().map(|(k, e)| (k, e.filed())) {
+            self.dual_seen(
+                crate::DualQ::B11FrameSet,
+                || (),
+                |_| {
+                    crate::lexscope::BodyDecls::of(&f.body).flat_exact_rtn(
+                        &f.ports,
+                        &f.body_decls,
+                        &f.body_enums,
+                        Some(&f.name),
+                    )
+                },
+            );
             // R4: a `string`-returning function (IEEE §6.16) is materialized through a
             // frame `NetKind::String` return slot — the frame body writes it (a
             // `$sformatf(...)` render via the engine's `frame_rhs_value`) and

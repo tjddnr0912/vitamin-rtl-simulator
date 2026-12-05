@@ -340,6 +340,11 @@ impl Elaborator<'_> {
         // walker for the question — it counts a path head as a read only from two
         // segments up, so a one-segment `h(x)` is a call and `h + 1` is a read — and it
         // already covers a nested block's declaration initializers.
+        self.dual_seen(
+            crate::DualQ::B01RetVar,
+            || (),
+            |_| crate::lexscope::BodyDecls::of_function(f).guard_root(&rn),
+        );
         if !stmt_reads_ident(&f.body, &rn)
             && !f
                 .body_decls

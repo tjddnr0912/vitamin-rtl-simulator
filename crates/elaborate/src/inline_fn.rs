@@ -632,6 +632,11 @@ impl Elaborator<'_> {
             )
             .cloned()
             .collect();
+        self.dual_seen(
+            crate::DualQ::B15PkgFunc,
+            || (),
+            |_| crate::lexscope::BodyDecls::of_function(&func).flat_exact_routine(),
+        );
         if !pkg_func_self_contained(&func, &pkg_const_names, &pkg_var_names, &pkg_rtn_names) {
             self.error(
                 MsgCode::ElabUnsupported,
@@ -708,6 +713,18 @@ impl Elaborator<'_> {
         // `build_frame_set`, so reaching the inline path here means the body reads a
         // NON-local (not routable without dropping that read from an `always_comb`
         // sensitivity list) — loud-reject rather than fold the wrong element.
+        self.dual_seen(
+            crate::DualQ::B13Reduce,
+            || (),
+            |_| {
+                crate::lexscope::BodyDecls::of(&func.body).flat_exact_rtn(
+                    &func.ports,
+                    &func.body_decls,
+                    &func.body_enums,
+                    Some(&func.name),
+                )
+            },
+        );
         if body_selects_mdpacked_local(func) {
             self.error(
                 MsgCode::ElabUnsupported,
@@ -768,6 +785,11 @@ impl Elaborator<'_> {
         // §5.2 row 25: only a body that writes a select of its return variable
         // folds its range, so every other body's arena is untouched.
         let sel_body = inline_ret_select::body_writes_ret_select(&func.body, &func.name.name);
+        self.dual_seen(
+            crate::DualQ::B08RetSel,
+            || (),
+            |_| crate::lexscope::BodyDecls::of(&func.body).guard_pre(&func.name.name),
+        );
         // An owned package routine's declaration ranges fold in its package's window,
         // so they may name that package's own constants; elsewhere they fold where
         // the call is and must be literal (`inline_ret_select::body_binding_hazard`).
@@ -981,6 +1003,20 @@ impl Elaborator<'_> {
     pub(crate) fn func_r2_inlinable(&self, f: &ast::FunctionDef) -> bool {
         f.ports.iter().any(|p| self.is_input_dyn_array_formal(p))
             && f.ports.iter().all(|p| matches!(p.dir, ast::PortDir::Input))
-            && self.body_readonly_dyn_ok(&f.body, f)
+            && {
+                self.dual_seen(
+                    crate::DualQ::B10DynRo,
+                    || (),
+                    |_| {
+                        f.ports
+                            .iter()
+                            .filter(|p| self.is_input_dyn_array_formal(p))
+                            .try_for_each(|p| {
+                                crate::lexscope::BodyDecls::of(&f.body).guard_pre(&p.name.name)
+                            })
+                    },
+                );
+                self.body_readonly_dyn_ok(&f.body, f)
+            }
     }
 }

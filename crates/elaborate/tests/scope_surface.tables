@@ -153,7 +153,9 @@ present
 # §5.2 Q-ESCATOM EA1 (probe P1'): [present=present files=10 rows=386 out_types=43 e_fns=76 text_flows=82] -> [present=present files=10 rows=435 out_types=51 e_fns=93 text_flows=82]
 # §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): [present=present files=10 rows=435 out_types=51 e_fns=93 text_flows=82] -> [present=present files=10 rows=435 out_types=51 e_fns=91 text_flows=82]
 # §5.2 Q-ESCATOM EA1 (build round d, agy gem_diff2 F2-3: the file lexscope/rtn/birth_tests.rs): [present=present files=10 rows=435 out_types=51 e_fns=91 text_flows=82] -> [present=present files=11 rows=435 out_types=51 e_fns=91 text_flows=82]
-present=present files=11 rows=435 out_types=51 e_fns=91 text_flows=82
+# §5.2 Q-SCOPEBIND B1a (plan pass 2 probe, 2026-12-05): [present=present files=11 rows=435 out_types=51 e_fns=91 text_flows=82] -> [present=present files=11 rows=453 out_types=52 e_fns=91 text_flows=82]
+# §5.2 Q-SCOPEBIND B1a (plan pass 3 probe4, 2026-12-06): [present=present files=11 rows=453 out_types=52 e_fns=91 text_flows=82] -> [present=present files=11 rows=460 out_types=52 e_fns=91 text_flows=82]
+present=present files=11 rows=460 out_types=52 e_fns=91 text_flows=82
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -605,6 +607,34 @@ lexscope/rtn.rs	E	FN	Elaborator::rtn_rec_is_gen	RET	Option<bool>	CARD:hit:the re
 lexscope/rtn.rs	E	FN	Elaborator::rtn_rec_is_pkg	ARG:reads	ReadSet	PASS	-
 lexscope/rtn.rs	E	FN	Elaborator::rtn_rec_is_pkg	RET	Option<bool>	CARD:hit:the record's answer (none: no unambiguous record answers)	-
 lexscope/rtn.rs	K	FN	RtnEntry::filed	RET	&D	PASS	REF
+# §5.2 Q-SCOPEBIND B1a (plan pass 2 probe, 2026-12-05): 18 rows: the B1a record queries (declares_in, declares_stmts, guard_pre, guard_stmts, flat_exact_rtn, flat_exact_bodies)
+lexscope/body.rs	K	FN	BodyDecls::declares_in	IN:s	&str	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::declares_in	RET	Option<bool>	CARD:hit:the record's DECL answer, root included (none: a non-data name of the space spells it, or an escaped spelling)	-
+lexscope/body.rs	K	FN	BodyDecls::flat_exact_bodies	IN:bodies	&[&ast::Stmt]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::flat_exact_bodies	IN:names	&BTreeSet<String>	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::flat_exact_bodies	RET	Option<()>	CARD:hit:the module collectors' one-net-per-spelling key is exact (none: a spelling declared twice or shadowing a module name)	-
+lexscope/body.rs	K	FN	BodyDecls::flat_exact_rtn	IN:body_decls	&[ast::NetVarDecl]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::flat_exact_rtn	IN:body_enums	&[ast::TypedefDecl]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::flat_exact_rtn	IN:name	Option<&ast::Ident>	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::flat_exact_rtn	IN:ports	&[ast::TfPort]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::flat_exact_rtn	RET	Option<()>	CARD:hit:the flat name set over the body plus the routine's own names is the lexical one (none: a shadow, a duplicate, a tail or an unruled use)	-
+lexscope/body.rs	K	FN	BodyDecls::guard_pre	IN:s	&str	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::guard_pre	RET	Option<()>	CARD:hit:the asker's flat test of the spelling is the lexical one on its value (none: a shadow, a tail or an unruled use)	-
+lexscope/body.rs	K	FN	BodyDecls::guard_stmts	IN:s	&str	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::guard_stmts	IN:stmts	&[ast::Stmt]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::guard_stmts	RET	Option<()>	CARD:hit:guard_pre on every statement of a slice (none: some statement's guard is none)	-
+# §5.2 Q-SCOPEBIND B1a (plan pass 3 probe4, 2026-12-06): - 3 rows of BodyDecls::declares_stmts (removed: D-ANY retired, RULE-ROW)
+# §5.2 Q-SCOPEBIND B1a (plan pass 3 probe4, 2026-12-06): 10 rows: the plan-3 record shapes (declares_stmts_k01, guard_root, flat_exact_routine, of_block_parts)
+lexscope/body.rs	K	FN	BodyDecls::declares_stmts_k01	IN:s	&str	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::declares_stmts_k01	IN:stmts	&[ast::Stmt]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::declares_stmts_k01	RET	Option<bool>	CARD:hit:some statement of the slice declares the spelling in a Block / Fork — K01, a04's asker's own row (none: never ; a certificate, it answers on every value)	-
+lexscope/body.rs	K	FN	BodyDecls::flat_exact_routine	RET	Option<()>	CARD:hit:the routine record's flat name set is the lexical one, the routine's own names its root rows (none: a shadow, a duplicate, a tail or an unruled use)	-
+lexscope/body.rs	K	FN	BodyDecls::guard_root	IN:s	&str	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::guard_root	RET	Option<()>	CARD:hit:the flat test of the spelling is the lexical one for the record's root declaration of it (none: another row spells it, an escaped spelling, a tail, or a use bound elsewhere)	-
+lexscope/body.rs	K	FN	BodyDecls::of_block_parts	IN:decls	&[ast::NetVarDecl]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::of_block_parts	IN:span	ast::Span	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::of_block_parts	IN:stmts	&[ast::Stmt]	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::of_block_parts	RET	BodyDecls<'_>	PASS	-
 == SURF_OUT_TYPES
 # SURF_OUT_TYPES, the closed list J1 asked for: the distinct normalised OUT types
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameStack<V> and FrDepth
@@ -663,6 +693,8 @@ Option<PkgAns>
 Option<bool>
 PkgAns
 ReadSet
+# §5.2 Q-SCOPEBIND B1a (plan pass 2 probe, 2026-12-05): + Option<()> (guard_pre / guard_stmts / flat_exact_rtn / flat_exact_bodies)
+Option<()>
 == SURF_LEAVE
 # LEAVE: text out, counted, each with its closing unit (DELTA10 L1: L0 BOUNDARY, L1-L5 ; DELTA13 D2: L6) — empty
 # until the module exists ; a row matching no failing position fails STALE
@@ -831,6 +863,25 @@ Scopes::scope_child_idx	label	to-scope	TEXT str
 Scopes::scope_child_idx	text	to-scope	TEXT str
 name_ans	bare	lookup	TEXT str
 pkg_ans	pkg	lookup	TEXT str
+# §5.2 Q-SCOPEBIND B1a (plan pass 2 probe, 2026-12-05): each IN of the B1a queries is a spelling (or text-holding AST) asked about — lookup
+BodyDecls::declares_in	s	lookup	TEXT str
+BodyDecls::flat_exact_bodies	bodies	lookup	TEXT hdl_ast::Stmt::Block.label -> hdl_ast::Ident.name -> String
+BodyDecls::flat_exact_bodies	names	lookup	TEXT String
+BodyDecls::flat_exact_rtn	body_decls	lookup	TEXT hdl_ast::NetVarDecl.class_type -> hdl_ast::Ident.name -> String
+BodyDecls::flat_exact_rtn	body_enums	lookup	TEXT hdl_ast::TypedefDecl.name -> hdl_ast::Ident.name -> String
+BodyDecls::flat_exact_rtn	name	lookup	TEXT hdl_ast::Ident.name -> String
+BodyDecls::flat_exact_rtn	ports	lookup	TEXT hdl_ast::TfPort.name -> hdl_ast::Ident.name -> String
+BodyDecls::guard_pre	s	lookup	TEXT str
+BodyDecls::guard_stmts	s	lookup	TEXT str
+BodyDecls::guard_stmts	stmts	lookup	TEXT hdl_ast::Stmt::Block.label -> hdl_ast::Ident.name -> String
+# §5.2 Q-SCOPEBIND B1a (plan pass 3 probe4, 2026-12-06): - BodyDecls::declares_stmts `s`, BodyDecls::declares_stmts `stmts` (fn removed)
+# §5.2 Q-SCOPEBIND B1a (plan pass 3 probe4, 2026-12-06): each IN of the plan-3 shapes is a spelling, a text-holding AST or a span asked about — lookup (as declares_on's lo / hi)
+BodyDecls::declares_stmts_k01	s	lookup	TEXT str
+BodyDecls::declares_stmts_k01	stmts	lookup	TEXT hdl_ast::Stmt::Block.label -> hdl_ast::Ident.name -> String
+BodyDecls::guard_root	s	lookup	TEXT str
+BodyDecls::of_block_parts	decls	lookup	TEXT hdl_ast::NetVarDecl.class_type -> hdl_ast::Ident.name -> String
+BodyDecls::of_block_parts	span	lookup	NUMBER hdl_ast::Span.lo -> u32
+BodyDecls::of_block_parts	stmts	lookup	TEXT hdl_ast::Stmt::Block.label -> hdl_ast::Ident.name -> String
 == SURF_ENUMS
 # crate-visible enums allowed (payload-free): the mark selector at LS3
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind, the kind of a producer's entry (13 variants, payload-free)
@@ -1546,6 +1597,17 @@ Elaborator::rtn_name_rec	RET	Option<NameAns>	hit:the record's answer (none: no u
 Elaborator::rtn_pkg_rec	RET	Option<PkgAns>	hit:the record's answer (none: no unambiguous record answers)
 Elaborator::rtn_rec_is_gen	RET	Option<bool>	hit:the record's answer (none: no unambiguous record answers)
 Elaborator::rtn_rec_is_pkg	RET	Option<bool>	hit:the record's answer (none: no unambiguous record answers)
+# §5.2 Q-SCOPEBIND B1a (plan pass 2 probe, 2026-12-05): the B1a queries' Option outputs
+BodyDecls::declares_in	RET	Option<bool>	hit:the record's DECL answer, root included (none: a non-data name of the space spells it, or an escaped spelling)
+BodyDecls::flat_exact_bodies	RET	Option<()>	hit:the module collectors' one-net-per-spelling key is exact (none: a spelling declared twice or shadowing a module name)
+BodyDecls::flat_exact_rtn	RET	Option<()>	hit:the flat name set over the body plus the routine's own names is the lexical one (none: a shadow, a duplicate, a tail or an unruled use)
+BodyDecls::guard_pre	RET	Option<()>	hit:the asker's flat test of the spelling is the lexical one on its value (none: a shadow, a tail or an unruled use)
+BodyDecls::guard_stmts	RET	Option<()>	hit:guard_pre on every statement of a slice (none: some statement's guard is none)
+# §5.2 Q-SCOPEBIND B1a (plan pass 3 probe4, 2026-12-06): - BodyDecls::declares_stmts (fn removed)
+# §5.2 Q-SCOPEBIND B1a (plan pass 3 probe4, 2026-12-06): the plan-3 queries' Option outputs
+BodyDecls::declares_stmts_k01	RET	Option<bool>	hit:some statement of the slice declares the spelling in a Block / Fork — K01, a04's asker's own row (none: never ; a certificate, it answers on every value)
+BodyDecls::flat_exact_routine	RET	Option<()>	hit:the routine record's flat name set is the lexical one, the routine's own names its root rows (none: a shadow, a duplicate, a tail or an unruled use)
+BodyDecls::guard_root	RET	Option<()>	hit:the flat test of the spelling is the lexical one for the record's root declaration of it (none: another row spells it, an escaped spelling, a tail, or a use bound elsewhere)
 == SURF_CB
 # CB (DELTA11 R2): a callback parameter of a surface item, kind Fn | FnMut | FnOnce | fn, its
 # argument types, CALLS (hand): once (FnOnce) | per:<what> | probe:<what>. First rows at LS2a.
@@ -1584,12 +1646,12 @@ lexscope/body.rs	BodyDecls::agrees_scopes	3a906fac5c9b05de6a598e0de92edc5b969d1e
 lexscope/body.rs	BodyDecls::agrees_spanned	18b27ab2da5a0160d0902cd858e6c07890b6d7ff3b2102a1afdcd76f0b036507
 lexscope/body.rs	BodyDecls::agrees_total	17a006080b42023c875379a953e3b5f66752572a7ae445636f1b13bbe369dc10
 lexscope/body.rs	BodyDecls::declares_on	9752979330b5d959e2cb18968f37885d2bfd507f67eecc5e50a94b0d56b4bf6c
-lexscope/body.rs	BodyDecls::carrier	1a3e570a10d192a47f14a8c59e752243242c9b27ec494701986186d9abff1fe1
+lexscope/body.rs	BodyDecls::carrier	0dadcd1f88d069ed959270daa015e363f88f6c817e55d2a13bc9a218d891108c
 lexscope/body.rs	BodyDecls::carrier_at	07e81260280bac2828f45a680ad65dc15e79edf6839fcce40918366bcaad1637
 lexscope/body.rs	BodyDecls::chain	c3e15e4f59cd9c52c715b87f64774cb54727686208d6a79e41ba2cfb1855572b
 lexscope/body.rs	BodyDecls::chain_key	141354d0c3c73d76695625ca3a05b05fad4cb288a66d808a77a3a79d6b82bf42
-lexscope/body.rs	BodyDecls::descend	c9d5e7fc0e21a98ad37a9800dbb492d4669830bb8001981e7e9c42976bf39af3
-lexscope/body.rs	BodyDecls::of	6696f87cf221cea86926cbeb7261150ef0654415ac90af04337a6423526863d6
+lexscope/body.rs	BodyDecls::descend	a2d515b3244223697d57fd3548c1d21688bd624a65cc1232b9a18fee3871feed
+lexscope/body.rs	BodyDecls::of	4abb15219c6d9364c6cd4426ec4987296562b71a1c8b75deedb3d6b2af5be4c1
 lexscope/disp.rs	Elaborator::ctx_here	69e9d6c0bf32d6a9ce1037ddff1a4ca8c9de14874b6204b5e55e34f914f6cb9d
 lexscope/disp.rs	Elaborator::cur_context	5c5a9d16421bd37235f37aed01f89d7e4e82e43fa2f0dd65cde5a39e24f627f8
 lexscope/disp.rs	Elaborator::disp_chain_abs	78096cf7518eceb55d353eabf6655279895d966df1511044d5ffec028609cbf9
@@ -1856,26 +1918,26 @@ lexscope/body.rs	BodyDecls::agrees_uses	866ced2e5e61534b06b09d77f14f12865bcab856
 lexscope/body.rs	BodyDecls::data_type	0be93a97a9afc8870d0b7c7f7271bc4df7cb8f9ce8dfb95d6c443ffc2f53d5aa
 lexscope/body.rs	BodyDecls::delay	ff2a771ea5e35bb86f5b657300cb280e08e3041bb338c610fb0c8fe435b1219b
 lexscope/body.rs	BodyDecls::dim	7116084695e76ddd9330a94e9b92f347db9799afe30fe13b94e137c5ee969d52
-lexscope/body.rs	BodyDecls::empty	649303a8a1bc6e7a61e043a7e525787ba0b56bb83407ad72d416b901f712d973
-lexscope/body.rs	BodyDecls::expr	b3b96d79a8b7a200baaf05062c9a2ae7e210b182e0f0e8e12bec304a3a74ad0a
+lexscope/body.rs	BodyDecls::empty	e8625312ae932c0cb259e6eb7c4a4e68dcb878dd811c154978fa74fefd4b5a70
+lexscope/body.rs	BodyDecls::expr	982c499e6fef7bcd27cbb100e29dc5f5dc8b0d056b2f597d5bf51b8ad1dc2bf6
 lexscope/body.rs	BodyDecls::lvalue_leaves	8ee9d6f041e2fad59249e0b0d886c26863380626a6909c3c5efe7fa9ddb9920b
 lexscope/body.rs	BodyDecls::name_row	0ef67549e3cdb6beb71f27abfa73120e0666e20cdb27994b2042b69da1c89810
 lexscope/body.rs	BodyDecls::net_var_decl	6ca6cf718234158a851c94074f00c31431126f1cc3b1c3e9c8c0e58117d9fd07
-lexscope/body.rs	BodyDecls::of_function	50a0808a563e79f0a0e392c1496726e974327003093d8510f26f0d1ab149a2b9
-lexscope/body.rs	BodyDecls::of_proc	617eda461a86ee06c976c6ed64c96c84db32b897ba8b2e43689513fb5233f764
-lexscope/body.rs	BodyDecls::of_task	d220a2899125191c7734c1a2a2736d297332fb5c2e49c1a875bd774639da923b
-lexscope/body.rs	BodyDecls::open_body	b8120ebff12bc7b63f1fc1e64222169ec9789b88ff751fc9db9431243aa88626
+lexscope/body.rs	BodyDecls::of_function	40c07b1e662d9a9a38dfdd0806b4c784abbcc2b027b0edc6c381126aea816b56
+lexscope/body.rs	BodyDecls::of_proc	f6c83c46b4d83c2d378007caeb8b390caaae5aa4f48844283f0ca094ac9efbbc
+lexscope/body.rs	BodyDecls::of_task	5e70c8a093a1104d1714e3d22b8a9e7002a3ea5e4ec1bfec3bfea666fae6adcb
+lexscope/body.rs	BodyDecls::open_body	e2d2474c742b4bbcb6ac9af340bfa4a345e362ae48ec493a14caae697eacf38d
 lexscope/body.rs	BodyDecls::open_use_carrier	aea46718359d9b299b438c666bc0229f7c82e294cab549b953b1500f7f34721c
 lexscope/body.rs	BodyDecls::prop	9243306bc9b11ce9970b96b239498c5e8557461d391925477ae9c23cdf7b5341
 lexscope/body.rs	BodyDecls::range	0897ecbb34daf343931558c06f2aae4528ac34bb21f26345d71266afb98866d6
-lexscope/body.rs	BodyDecls::routine_parts	47b0f5788b2efa711c1b746971dfcde7e83f2b19e86043c4282f8eaf25d25ba2
+lexscope/body.rs	BodyDecls::routine_parts	b86234e3ae757386fcedfe25bce8827452712fc27795345a4b24a140140cdf90
 lexscope/body.rs	BodyDecls::row_key	ace3fa16dafaa78395d24326fc9b6427803899f3a911fa27df708e3bb3359f23
 lexscope/body.rs	BodyDecls::sensitivity	7daefe2f05775d617d81fcd1ef411f5b00ea13d3b712947fb3c2f6a712e91e86
 lexscope/body.rs	BodyDecls::sequence	5f34ecc466d4d677f273ebba70ef4f83a48997da6f7aaaff9c4c45e77c2f7564
-lexscope/body.rs	BodyDecls::top	8d39f59ac8e6e4023ca20e6ed18b70d1d0fd1ee4d907ee189bdb7b3fb0f3b8a3
+lexscope/body.rs	BodyDecls::top	f4c501edcf7c43fd1880c934e62fe144493838089dd06558a6ac943233b3cff4
 lexscope/body.rs	BodyDecls::uchain	7ff96188f281f551c5cfebfd18f0c2ddaa2a1266c4c48379cb41c0950895eb18
-lexscope/body.rs	BodyDecls::use_ident	e6af517d5cd43cde4f07ae3f4006821aabc9b9d105c5469b600e6129ba3e40c1
-lexscope/body.rs	BodyDecls::use_path	6947f797350484a4834ec0f1fd1e3eb89b3cdcedd324ff8c9e0fedb6da2d27e8
+lexscope/body.rs	BodyDecls::use_ident	98d2916a9cc83c7363228c42f6c93ec59ff730512a2c911b555246d4c0c9443a
+lexscope/body.rs	BodyDecls::use_path	2850abcbfe1c4b02c6c2c05398075120406fc2b47df1d98945cb46d8d0705e9b
 lexscope/body.rs	Form::as_word	02e579bae0acd3a0edd7a2fb06389a589382d72569bdae57fcfe42386479a9b8
 lexscope/elab.rs	Elaborator::with_scope_chain	244a8e5e5422ee2a007607cc8a47409800bf4787f2ef3de70b9af9c1c0685594
 lexscope/mod.rs	ScopeKind::walk_continues	10b075222eff2d2358e6ccb3b76821a28b9b3b7c82b7f84a3d7f52772bdb605d
@@ -1939,6 +2001,31 @@ lexscope/mod.rs	Scopes::reads_rtns_marked	2fcd3d7466d25532f1b63e79d7d9c4a5059cf4
 # §5.2 Q-ESCATOM EA1 (build round d, agy gem_diff2 F2-3): 2 row(s) the test asked for — the R1' unit test's fns in lexscope/rtn/birth_tests.rs (a `#[cfg(test)] mod` file, read as lexscope/tests.rs is)
 lexscope/rtn/birth_tests.rs	entry	6fe6f4df7339372e4df4041bcfeae5ece8ce500d5abfc5e2001c36518be46723
 lexscope/rtn/birth_tests.rs	r1_prime_marks_the_replaced_entry	c8ab7dc67d86d306ddf7bd679c6a6363210d992d7a542a69d3a3ea5944e57324
+lexscope/body.rs	BodyDecls::bind	e6cb59aee822cbcaaaa7749f5ade3ff46d17848e57ba8379684d2fbbe50d2c8b
+lexscope/body.rs	BodyDecls::binds_in	2c4c9238e5447af4b0de330581ec2847ee7d01222f4b0032d0f92784d2756258
+lexscope/body.rs	BodyDecls::declares_in	cd6d6caf890143baf96027b13759bef189c97f63213952278980a42952ebe55b
+lexscope/body.rs	BodyDecls::decls_flat	6c1a5ff129c94efd411c9183adc522219b3bcea1e420fed13c999b32a3ed71a0
+lexscope/body.rs	BodyDecls::flat_exact	7b38750a75dda29298b59278be231bb85c6c33431ed037cdf82b5526958710d3
+lexscope/body.rs	BodyDecls::flat_exact_bodies	0ab091bbcb3e8b17e9b09c344406d79e12acf5fe5e0b6381e40d36ea9f9602b3
+lexscope/body.rs	BodyDecls::flat_exact_rtn	0ddeb8d3e33be80809c2c06a9fe31919666dc751c0290a911b57ff4dd4737eb5
+lexscope/body.rs	BodyDecls::guard_pre	57c19d1957eef8791467c91142246b626047e7e3c241c5cd45db4a272551e042
+lexscope/body.rs	BodyDecls::guard_stmts	90a4139941339f81cdf92c13f55e864bc99ee14538ccca4f804c856cbc768f55
+lexscope/body.rs	BodyDecls::has_data	500808a3f5017c49c071dc4e700fc93e701a5fbf115129594218a2ad4bd2255b
+lexscope/body.rs	BodyDecls::index_names	2bcdc78a0a739c149a1d90ce43cb5cb9aef0583b19e2ef7c01d069b05f4c42b9
+lexscope/body.rs	BodyDecls::shares_data	dcaa7a2c902973ace6dab17fafd9a16af494c6a4ac07cb7a10a31fb65a7e9fd5
+lexscope/body.rs	Header::has	724ac40db80f4cb6e00e64928745bad4ae9e19663b9987c3bac467fb06f9a5a2
+lexscope/body.rs	NameIndex::new	89204cdfc1c06f1b2a2105a6d45303ac69b088ba7093c073ab32a592e018a4cd
+lexscope/body.rs	captures	ef00f79f7cbf99290ff705c3872ba8b32fb7f5cc68cb388c893f9e23f53240e0
+lexscope/body.rs	enum_label_named	6486dce8e7aa322ca35be8faef926c918f4683c73f8f47ee85ce8c9116c88091
+lexscope/body.rs	is_label	c879d1a50ab89be2c32a821389c853b9e2d80ff4673dd9c1f1fe7d9cbae0fb5e
+lexscope/body.rs	pos_class	1a7cef0472fa73f22a38e0724fa09bc0e8cc32d42fce0a0afe9be8a3cdc2704e
+# §5.2 Q-SCOPEBIND B1a (plan pass 3 probe4, 2026-12-06): - BodyDecls::declares_stmts (removed: D-ANY retired, RULE-ROW)
+lexscope/body.rs	BodyDecls::declares_stmts_k01	3bc81a2db4fd1a761579bda2cde5e02403b4e8be37268fc30c8af24150d72114
+lexscope/body.rs	BodyDecls::flat_exact_routine	406fc7b7f2ea136268f60664d9c387f86904c1368d1db15ab76055c577f70816
+lexscope/body.rs	BodyDecls::guard_root	10ae2eb91653f78f5e0ff6df7cc3c68ab9caf756dde96d56237216ac874921af
+lexscope/body.rs	BodyDecls::of_block_parts	1bd74534132efa86f46fb322c26ccef9e286bc1a67a148d66e3e9f6b51b820e6
+lexscope/body.rs	is_decl_stmt	14dfe986e2120738deddc49569ce3c4382d2e7ca8b7f22153ac26a763fafd1e1
+lexscope/body.rs	is_rand_with_name	06087d03e02b10ad744b511d7c41bdcb4f0e3e62a481ad98827632f181d31cb5
 == SURF_INTERIOR
 # INTERIOR (LS1 part 6): the exemptions, each a counted, named row (as LEAVE / ENTER are):
 # item, position, the path of names INTERIOR follows to the carrier, why (hand). A row whose
