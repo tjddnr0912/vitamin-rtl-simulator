@@ -1,9 +1,10 @@
 /target
 **/*.rs.bk
 
-# dev-meta — managed only in the violet_sw development monorepo
+# dev-meta — local agent instructions
 LOOPROMPT.md
 CLAUDE.md
+AGENTS.md
 
 # generated simulation output
 *.vcd

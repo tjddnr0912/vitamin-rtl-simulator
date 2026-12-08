@@ -1,0 +1,31 @@
+# `Q-LOSSYSPELL` — which lossy constant producers a design spells, recorded once per design
+
+- **Goal:** G-EH1 · **Rank:** — F · **State:** PARKED Q-FILLCTX
+
+## Purpose
+
+* purpose: one design-wide record of which lossy constant producers a design spells, five bools, complete at the head of `Elaborator::run`, structure only (no stdout, stderr, exit code, `.velab` byte or run.json row moves; `.vu` goes stale by the SchemaHash, `format_version` stays 38)
+* why: G-EH1: row 24's re-plan, row 29's page half and R6.1 read one term, "right only where none is spelled", that no row built (below)
+* what: one record, built once per design, of which lossy constant producers the design spells, so a read that is right only where none is spelled asks that record instead of each row spelling its own test; a record with no output change (METHOD, §3.6)
+* why: three readers spell the same term in their own words and no row builds it: row 24's read (24.md:5), row 29's page half (29.md:7) and R6.1 (Q-VALRULES.md:65–66, "the term's form is built by no row yet")
+
+## Needs & Readers
+
+- **Needs:** Q-FILLCTX
+- **Readers:** 24 (EH1 cut), 29 (page half)
+
+## Witnesses & Oracles
+
+- Re-measured at row grounding on frozen PRE and live oracles.
+
+## Re-entry & Technical Notes
+
+* park (2026-11-21): the class, in METHOD's words: a root returns through another door (METHOD, and the re-plan's trip-wire T-H1 fired, local run log a third BLOCKING on the fill-premise axis): a fill's width is decided by two values carried side by side, the context width and the late-fill ticket (`f2`), and by a target classification that does not read every producer of "this piece has no bits" (`NetKind::Real`, but not the sidecar `real_elem_dyn_nets` of a `real` dynamic array's elements), so each review found another population; the exemption of the record's `fill_xz` ("option C adopted": a plain fill the parser marked as the whole right side of an assignment does not count) rests on premise PR16, "the plain fill is right or loud on every left side those sites take", which an outside read found false on main (a fill on a concatenation holding hierarchical targets, local run log F1, PRE == POST) and which fix H set out to make true in the lowering itself (owner, 2026-11-20 ~15:15, "fix the gap now (recommended)", local run log)
+  * what each round found, every finding confirmed by main's re-measure: round 2, agy F1 (above, the second BLOCKING on the axis after fix N4's N4); fix H's premise judges, a sentence or position claiming what its producer did not measure four times, answered by one constant sentence (; round 3 on fix H's tip 56510603, the soundness lens S3-1 (that constant false on a target whose width the judge had measured, local run log), the outside read's F1 (a regression: `u.v16 = (~('x & 4'h0)) ** r1;` PRE `uv16=15`, fix H `uv16=65535`, the ticket kept where the context was reset to self-determined), F2 (a `real` dynamic-array element sized at 64 bits, its concatenation target accepted) and NB1 (the x-merge arm lowered twice, each PRE line printed twice), the re-plan's (j1) arm refusing two legal designs that ran right on PRE (e17, e17b, local run log N1), and the differential lens's F1 (5 cells LOUD -> RIGHT outside the named set, local run log); main's count, and L2-71: T-H1 fired
+  * main's recommendation and the owner's answer: no fourth build round; the rewrite of the fill's context is a row of its own (§5.2 Q-FILLCTX, every door census'd, the context as one value, real-ness from one predicate), not a delta inside a boundary; row 1 lands alone
+* built and pulled (2026-11-21): on the batch 6 integration branch, U1 01223718, U2 12e978e9, U3 4e6bf466, fix N4 8f0b86b8 and fix H 3c99c4eb (U1: the fill lowered once under one context value, the end-phase judge `verify_use_recs`), 49967425 (U2: the event-control and x-merge sites through the funnel) and 56510603 (U-W7: the native kernel's multi-chunk write of a class property), reverted together by c7022bfa (the comment unit 8635568c; tip 8635568c, crates tree 9196406c), so `crates/` is again §5.2 Q-WEXTPOS's tree (adf7656e … 182a8e17); the code as built is local run log, u2.patch, u3.patch, local run log and local run log, its matrix `crates/cli/tests/fill_matrix/cells.txt` (435 rows) and home test `crates/elaborate/tests/fill_home.rs` in those commits; the pull: its whole tree 08568585 equals an independent cherry-pick of row 1's ten commits onto bcd5afec plus 17703a0c's one `wext.rs` sentence; conflicts 3, each resolved by text from the history; residue 0 of row 3's 238 declared names on the tree, its 181 added files gone, the 37 files only row 3 changed byte-equal to bcd5afec; narrow gate 11248 run = 11248 derived, 0 failed; 739 cells equal to PRE (stdout, stderr, rc); the view's dump equal to fix S's on 1181 cells; round 4's two reads of the pull PASS, 0 BLOCKING
+* re-entry (2026-11-21): a fresh plan on the code as it stands once §5.2 Q-FILLCTX has landed; the record's exemption of a whole-right-side fill ("option C adopted", owner 2026-11-19) rests on PR16, a premise Q-FILLCTX must make true (every door that lowers an assignment-like right side sizes a fill from the one context value, and every piece with no bits is classified by the one predicate); its inputs: the built units above as input, not as a design to restore (METHOD), fix H's grounding local run log, the matrix of 435 rows, U-W7 (its own defect, §2 class-prop-concat-native) and the three round-3 reports; the next commit that edits `hdl-parser/src/lossy.rs` takes the lines below (, L2-4)
+* the producers 24.md:5 names: an x / z parameter value or override (§5.2 Q-OVRXPLANE), an unsized x / z literal (§5.2 Q-UNSZXPAD), a signing keyword on an untyped parameter (§5.2 Q-PARAM2STATE), a typed `let` formal (§5.2 Q-LETCAST), and the Q-AESINK mark; row 24's premise judge 1 adds the producers of its B1 class
+* waits on: nothing landed is missing; what the record holds per producer, and whether R6.2's other producers join it (Q-VALRULES.md:67–69), is this row's plan
+* note (2026-11-19, the grounding's F1): "24.md:49–56" above is 24.md:54–57 at bcd5afec
+* note (2026-11-19): the status line as filed, replaced by the head block's state: "* status: OPEN (no plan yet)"

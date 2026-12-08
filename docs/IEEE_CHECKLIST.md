@@ -22,7 +22,7 @@ then 6.9.1, 6.12, 7.5, 8.4, 8.5, 9.4.2.3, 10.4.2, 10.9.1, 11.3.1, 11.4.12, 11.5.
 on PRE == POST filings' cells (9.4.5, 11.12, 29.3.1, 29.7, 29.8, 6.19.1, 8.25, 13.3, 10.4.2, 10.9.1), none checked.
 Batch 6 (Q-WEXTPOS alone) landed on 2026-11-21 (§4.5.655), structure only; Q-MDRVMIX (2026-11-20, behind Q-SCOPEBIND) and Q-LOSSYSPELL (2026-11-21, behind
 Q-FILLCTX) are parked: an item only one of them completes stays empty. 23.3.2.2 and 28.3.3 stay checked, each with a reason line
-naming its illegal accept (an accept is neither a refusal nor a wrong value; main, W/batch6/RULINGS.txt L2-78 (e)).
+naming its illegal accept (an accept is neither a refusal nor a wrong value).
 
 | clause | title | checked / leaves |
 |---|---|---|
