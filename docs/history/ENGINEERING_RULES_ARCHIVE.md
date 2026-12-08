@@ -1,3 +1,5 @@
+> **Historical archive (frozen 2026-12-09).** Superseded by [docs/METHOD.md](../METHOD.md), crate `ARCHITECTURE.md` files, and external role cards. Retained only so historical commit/code comments citing `ER §X.Y` remain greppable.
+
 # Engineering rules
 
 The rulebook for changing vita: how work is decided, measured, reviewed and gated; each entry is one imperative plus the failure it prevents.
@@ -223,7 +225,7 @@ Each design or code change gets adversarial review at its tier (§3.7).
 
 ### 3.6 Stopping, reverting and prerequisites
 
-No round budget: a row runs the rounds it needs, each a fresh agent with a delta brief; a BLOCKING is fixed, never reverted for round count; a second consecutive blocking round on one axis goes to a fresh planner, who re-derives the rule (no third patch, no stop) and names the trip-wire before build: which BLOCKING ends the axis, which fallback (narrower rule or park) follows. A broken-premise BLOCKING (§4.3), at that re-plan or its fix, re-derives the whole premise table: re-census every input, the broken premise's named class first; the premise judge (§3.7) re-runs.
+No round budget: a row runs fresh delta rounds until BLOCKING 0 (never park for count). On Tier F or structural rows, use Spike-first on a scratch copy before freezing premises. A 2nd consecutive BLOCKING on one axis goes to a fresh planner to re-derive the rule (no 3rd patch) with a pre-build trip-wire; a broken-premise BLOCKING (§4.3) re-derives the whole premise table and re-runs the premise judge (§3.7). Three consecutive premise FAILs, even on distinct classes, stop and ask the owner (structural prereq vs land).
 
 | Rule | Prevents |
 |---|---|
