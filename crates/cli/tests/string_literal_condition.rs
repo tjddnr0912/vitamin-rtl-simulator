@@ -380,10 +380,9 @@ endmodule
 "#,
         &format!("{ONCE} `X`"),
     );
-    // Not declared by the module: an instance-array element's name walk stops at the
-    // element (IEEE 1800-2017 23.9: an instance is not searched upward for a simple name),
-    // so `X` is undefined there. verilator: "Can't find definition of variable: 'X'";
-    // iverilog: "Unable to bind parameter `X' in `t.u[0]'".
+    // Not declared by the module: an instance-array element's name walk reaches its
+    // parent's `X`. verilator: "Can't find definition of variable: 'X'"; iverilog:
+    // "Unable to bind parameter `X' in `t.u[0]'".
     is_loud(
         r#"
 module m;
@@ -395,11 +394,10 @@ module t;
   m u[1:0] ();
 endmodule
 "#,
-        "generate-if condition is not a constant: undefined name `X` is not a constant",
+        &format!("{ONCE} `X`"),
     );
-    // Imported: the package's string `X` answers in iverilog and verilator (`G1 then`
-    // twice). vita still refuses it: the walk no longer reaches the parent's `int X`
-    // (23.9), and the generate-if constant does not read the wildcard import.
+    // Imported: the package's string `X` answers in all three oracles (`G1 then`
+    // twice); the parent's `int X` is what the walk would reach.
     is_loud(
         r#"
 package p; localparam X = "a"; endpackage
@@ -413,7 +411,7 @@ module t;
   m u[1:0] ();
 endmodule
 "#,
-        "generate-if condition is not a constant: undefined name `X` is not a constant",
+        &format!("{ONCE} `X`"),
     );
 }
 

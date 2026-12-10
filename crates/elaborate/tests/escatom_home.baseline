@@ -34,6 +34,7 @@ elaborate	lexscope/rtn.rs	rtn_bare_name	1
 elaborate	lexscope/rtn.rs	rtn_key_bare	1
 elaborate	lexscope/rtn.rs	rtn_scoped_pkg	1
 elaborate	lexscope/walk.rs	scoped_key_at_or_above	1
+elaborate	lexscope/walk.rs	walk_out_from	2 # §5.2 Q-SCOPEBIND B3k-off (owner R7-5, 2026-12-11): the text step back (0e33da12's two rfind('.'), ee4bf330 had removed them)
 elaborate	scope.rs	lookup_net_scoped	1
 hdl-parser	structs/member_array.rs	site_scoped	1
 hdl-parser	type_param_shape.rs	names_a_type_param_carrier	1

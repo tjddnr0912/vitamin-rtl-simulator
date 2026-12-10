@@ -145,32 +145,30 @@ impl Elaborator<'_> {
         self.walk_out_from(prefix.0.clone(), name, &hit, false, AtKey(String::new()))
     }
 
-    /// The outward walk from the scope `start` (§5.2 Q-SCOPEBIND B3k): at each scope the key
-    /// `<scope>.<name>` (the name itself at the empty scope) is tested ; the walk passes to the
-    /// scope's parent in the producer-entry record while the scope's KIND continues the search
-    /// (IEEE 1800-2017 23.9: a generate block, a named block, a frame routine's or an inlined
-    /// task's scope ; never a module, interface or array-element instance, a package, a class
-    /// method or a definition) and its own segment does not stop it (`Scopes::walk_next`). A
-    /// formal / local registered UNDER a routine's or block's scope is still found FIRST
-    /// (innermost-wins) ; only a name not declared there falls through. (A frame body WRITING a
-    /// module net is still rejected by `validate_frame_body`.)
+    /// The outward walk from the scope `start`: at each scope the key `<scope>.<name>` (the name
+    /// itself at the empty scope) is tested, and the walk strips the scope TEXT's last `.`-segment
+    /// while that segment is a generate, `$itask$`, `$func$` or `$blk$` segment (the text step).
+    /// The producer-entry record (§5.2 Q-SCOPEBIND B3k: each scope's kind and the scope it was
+    /// entered from) is built but not read here: owner R7-5 (2026-12-11) turned its reading off,
+    /// one scope text standing for two scopes. In a debug build the dual `WalkStep` compares each
+    /// text step with the record's own step at the text's node (`Scopes::walk_next`).
     #[inline(always)]
     fn walk_out_from(
         &self,
-        mut prefix: super::ScopeId,
+        start: super::ScopeId,
         name: &str,
         hit: &impl Fn(&AtKey) -> bool,
         stop_at_net_binding: bool,
         mut key: AtKey,
     ) -> Option<DeclKey> {
         use std::fmt::Write;
+        let mut prefix = self.lex.names[start.0 as usize].as_str();
         loop {
-            let text = self.lex.names[prefix.0 as usize].as_str();
             key.0.clear();
-            if text.is_empty() {
+            if prefix.is_empty() {
                 key.0.push_str(name);
             } else {
-                let _ = write!(key.0, "{text}.{name}");
+                let _ = write!(key.0, "{prefix}.{name}");
             }
             if hit(&key) {
                 return Some(DeclKey(key.0));
@@ -178,16 +176,49 @@ impl Elaborator<'_> {
             if stop_at_net_binding && self.symbols.contains_at(&key) {
                 return None;
             }
-            if text.is_empty() {
+            if prefix.is_empty() {
                 return None;
             }
-            let next = self.lex.walk_next(&prefix);
+            // The innermost segment about to be stripped: only continue walking
+            // outward if it is a generate-block scope (`label[idx]`), an inline-task
+            // body-local scope (`$itask$…`), or a frame function/task scope
+            // (`$func$…`) — all of which must see the enclosing module's nets (a
+            // function/task body may read a module signal; SV §13.4 functions are
+            // not pure). A formal/local is registered UNDER the `$func$…`/`$itask$…`
+            // segment, so it is still found FIRST (innermost-wins) and correctly
+            // shadows a same-named module net; only a NON-local name falls through.
+            // Stopping at an instance-boundary segment preserves per-instance name
+            // isolation. (A frame body WRITING a module net is still rejected by
+            // `validate_frame_body` — the frame-call subset only writes its own
+            // locals — so this widens reads without enabling an unsupported write.)
+            let last_seg = match prefix.rfind('.') {
+                Some(i) => &prefix[i + 1..],
+                None => prefix,
+            };
+            let goes_on = Self::is_gen_scope_segment(last_seg)
+                || last_seg.starts_with("$itask$")
+                || last_seg.starts_with("$func$")
+                // DUP (round-5): a per-block `$blk$<span>` scope is transparent for
+                // outward reads exactly like `$func$`/`$itask$` — a scoped block-local
+                // is found FIRST (innermost-wins) while a non-scoped name in the same
+                // block still falls through to the enclosing module net.
+                || last_seg.starts_with("$blk$");
             self.dual_seen(
                 crate::DualQ::WalkStep,
-                || next.is_some(),
-                |r| self.lex.rec_walk_continues(&prefix, r),
+                || goes_on,
+                |r| {
+                    self.lex
+                        .pre_node_of(prefix)
+                        .and_then(|n| self.lex.rec_walk_continues(&n, r))
+                },
             );
-            prefix = next?;
+            if !goes_on {
+                return None;
+            }
+            prefix = match prefix.rfind('.') {
+                Some(i) => &prefix[..i],
+                None => "",
+            };
         }
     }
 

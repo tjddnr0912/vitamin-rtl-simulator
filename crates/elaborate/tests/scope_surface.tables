@@ -924,6 +924,7 @@ AmbigCounts	(u32, u32, u32)
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): the window's in-module calls are the text entries' (a renamed call keeps its old name's FLOW: 16 rows) ; key_spells_indexed_singleton moved in (6 rows, `in`: it answers a bool) ; indexed_gen_singleton private -> bool, its `text:LEAVE-L12` rows `in` (2, L12 closed) ; the stores' OUT-F rows stand: a field whose type names Keyed / KeyedSet is counted (STORE_TYPES, round 2 ; round 1's E1 had dropped the seven KeyedSet rows, four of them text reads no other row named)
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): names_with_pkg_var_aliases(None) reads the frame's own names (`.fr_inner` of local_decl_names, a NameSet, `.unwrap_or_else`): text:LEAVE-L13, the set it returns
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): flush_block_local_inits re-enters through scope_reenter_init ; walk_out_from steps by walk_next (no rfind / starts_with) and reads the id's text (.as_str) ; walk_scopes_key_from / _inner hand the id (.clone, no .as_str) ; with_scope_chain's rows (as with_scope's)
+# §5.2 Q-SCOPEBIND B3k-off (2026-12-11, owner R7-5: B3k's walk off, the record built and not read): walk_out_from takes the text step again (.rfind 2, .starts_with 3 back, .walk_next gone) ; its WalkStep dual asks pre_node_of(text).and_then(rec_walk_continues) (.is_some gone) — the 6 rows HT-SURF printed
 item	kind	name	count	flow
 Elaborator::alias_iface_port	FN	-	-	-
 Elaborator::alias_iface_port	OUT-C	.at_cur	1	in
@@ -1287,7 +1288,8 @@ Elaborator::walk_out_from	OUT-C	.clear	1	in
 Elaborator::walk_out_from	OUT-C	.contains_at	1	in
 Elaborator::walk_out_from	OUT-C	.is_empty	2	in
 Elaborator::walk_out_from	OUT-C	.push_str	1	text:DeclKey
-Elaborator::walk_out_from	OUT-C	.walk_next	1	in
+Elaborator::walk_out_from	OUT-C	.rfind	2	in
+Elaborator::walk_out_from	OUT-C	.starts_with	3	in
 Elaborator::walk_out_from	OUT-C	DeclKey	1	text:DeclKey
 Elaborator::walk_out_from	OUT-C	Some	1	text:DeclKey
 Elaborator::walk_out_from	OUT-C	hit	1	in
@@ -1395,8 +1397,9 @@ Elaborator::rtn_rec_is_pkg	OUT-C	.then_some	1	in
 Elaborator::scoped_key_at_or_above	OUT-C	.dual_seen	1	in
 Elaborator::scoped_key_at_or_above	OUT-C	.pre_node_of	1	in
 Elaborator::scoped_key_at_or_above	OUT-C	.rec_parent_of_text	1	in
+Elaborator::walk_out_from	OUT-C	.and_then	1	in
 Elaborator::walk_out_from	OUT-C	.dual_seen	1	in
-Elaborator::walk_out_from	OUT-C	.is_some	1	in
+Elaborator::walk_out_from	OUT-C	.pre_node_of	1	in
 Elaborator::walk_out_from	OUT-C	.rec_walk_continues	1	in
 Elaborator::walk_rtn_scopes	OUT-C	.as_ref	1	in
 Elaborator::walk_rtn_scopes	OUT-C	.dual_seen	1	in
@@ -1639,6 +1642,7 @@ Elaborator::with_gen_singleton_scope	f	FnOnce	&mut Self	once
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): the other bodies of lexscope/frames.rs (NameSet's, NameMap's, BlockNames' and IterName's) ; names_with_pkg_var_aliases' body (the frame's names when None)
 # §5.2 Q-LEXWALK (2026-11-29): the eleven fns of lexscope/body.rs (new rows ; no existing fn's hash moved)
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): the bodies B01-B12 change (the producer-entry Node: Scopes::new / intern / scope_child / scope_enter / scope_swap_pkg / scope_swap_empty / scope_swap_text, the walk's three, with_scope, with_func_scope, with_itask_scope, flush_block_local_inits, the lexscope tests) ; new: ScopeKind::walk_continues, Scopes::dot_blocks / walk_next / scope_enter_chain / scope_reenter_init / scope_swap_def, Elaborator::with_scope_chain, tests rec / id_of / fb_*
+# §5.2 Q-SCOPEBIND B3k-off (2026-12-11, owner R7-5): two bodies change, as HT-SURF printed them: Elaborator::walk_out_from (the text step back, the dual asks the text's node) and Scopes::rec_walk_continues (the record's step: walk_next(n).is_some())
 file	fn	sha256
 lexscope/body.rs	BodyDecls::agrees_auto	23c60d1bdb21421955d95b96b20030a3053ae2d7aa77e0e76cb8419eedaa6a51
 lexscope/body.rs	BodyDecls::agrees_nested	1a8ba304321666e737fb36b21aa9fee70cc4ab781f3ab9712024c6a27b413481
@@ -1876,7 +1880,7 @@ lexscope/walk.rs	Elaborator::walk_key_value_or_net	695b392cb7c961bd1b5d518475d52
 lexscope/walk.rs	Elaborator::walk_key_value_or_other_kind	07fc3980cbac4f815925ab196372918d9a6bd5e1632cfe894185f7216a3dfa8d
 lexscope/walk.rs	Elaborator::walk_key_wide	0d56c67441028bf417cca34a561f3f93a4317afacc5df69046659588ac271bf5
 lexscope/walk.rs	Elaborator::walk_key_wide_value_or_net	381ca80ff14caad4570f51d1174389a214cba3aa14bdc6e4910a856ba3cb1d3b
-lexscope/walk.rs	Elaborator::walk_out_from	7485de09b38934fe1078e6fba89d15d39271844f7eb59b101ef09d9e9aff3fae
+lexscope/walk.rs	Elaborator::walk_out_from	a00fa721e0a9b1851ed5b9ecb87324ba5f2dd243715ed5549fcac8ad81c87f4a
 lexscope/walk.rs	Elaborator::walk_scopes_key	1a07594158e568fc20bccbdc57f2274e40bd43030b8b46b433eb7188b2c1174c
 lexscope/walk.rs	Elaborator::walk_scopes_key_from	05e4bbb729062b007ce4b35098f0005a3a4f0430cc5df12af9408714223b2abe
 lexscope/walk.rs	Elaborator::walk_scopes_key_inner	a6fb4d71da247e3fc265703223e7e7b5bf25ddf930413f166a1d85d6d87eba3a
@@ -1986,7 +1990,7 @@ lexscope/mod.rs	Scopes::rec_indexed_singleton	e4c04a0c448b65335884af95f8ce4b6b75
 lexscope/mod.rs	Scopes::rec_key_scope	c0870ede3e3c4a92ece64e3617624d690e8bd25f74344868c22ae3af2ef3731e
 lexscope/mod.rs	Scopes::rec_ok	0ea9be39f3d54e5763ca98a316d6c649d2744183f0193c77b6eba8345ee9ea3c
 lexscope/mod.rs	Scopes::rec_parent_of_text	b242444409fdc985a078315f07d42d344178a53dc723669c6358317f1574365f
-lexscope/mod.rs	Scopes::rec_walk_continues	f372b04463c37aff52625149d7f23a08bf5488130d530190e86d493544388de8
+lexscope/mod.rs	Scopes::rec_walk_continues	7b3367edd5e704f790a2d08f52d79040788bcb4d8ee8deb500e11414cc959710
 lexscope/mod.rs	Scopes::scope_child_idx	29c8f22ee1aa8bdb4b58b17e1b9e87c6fe50766aa97ba51801c26a8b883ee80f
 lexscope/mod.rs	Scopes::scope_enter_seg	16f11a6a7cff5743300a8a00ef2ff5be0f6960e122abd132d66d1aa230836810
 lexscope/mod.rs	Scopes::swap_to	4468512adfff989de17cbb7521e83c284fbbcf6dbf0cc31195ffc475f3c32afe

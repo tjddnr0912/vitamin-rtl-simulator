@@ -934,6 +934,7 @@ reads 39 roles {"composite": 4, "whole": 35} stores {"array_param_overrides": 1,
 # §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S2 run (i)): body.rs agrees_kinds cuts NameKind::key()'s RULE KEY text `type[::variant].field@class` into the counter's columns — TAG key (the record's own kind key, not a scope key), UNIT - .
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): the walk's five segment tests gone (B05: it steps by the recorded parent) ; dot_blocks' six (B03: a dotted entry segment that is not all synthetic blocks the walk, recorded once at the entry) and scope_reenter_init's rsplit_once (B06: C4's absent key, its parent's text) — scope, B3k
 # §5.2 Q-SCOPEBIND B3k (2026-12-01, PLAN-B3K1 3.1 (d), M1): the 33 rows of the record's other text readers (W4 cur_gen_rtn_key gen_rtn_key walk_rtn_scopes, W6 flush_block_local_inits, W7 the six scope questions, W8 cur_context display_of scope_chain_abs) are re-tagged UNIT B3k -> B3r, the unit that switches them to the record and deletes them ; the 7 rows of dot_blocks and scope_reenter_init keep UNIT B3k = the unit that OWNS them (the record's entry, kept: the old walk test applied once to the producer's own segment, R-K4 ; C4's absent key), not a deleting unit
+# §5.2 Q-SCOPEBIND B3k-off (2026-12-11, owner R7-5: B3k's walk off, the record built and not read): walk_out_from takes the text step again — its five segment tests back as 0e33da12 had them (is_gen_scope_segment 1, rfind '.' 2, starts_with "$blk$" / "$func$" / "$itask$" 1 each ; scope, walk) ; dot_blocks' six and scope_reenter_init's one stay (the record's entry)
 file	fn	method	arg	count	TAG	UNIT
 lexscope/body.rs	agrees_kinds	split_once	"::"	1	key	-
 lexscope/body.rs	agrees_kinds	split_once	'.'	1	key	-
@@ -1004,6 +1005,11 @@ lexscope/mod.rs	keys_under_cur	starts_with	<prefix>	1	key	DK1
 lexscope/mod.rs	scope_is_pkg	starts_with	"$pkg$"	1	scope	B3r
 lexscope/walk.rs	is_gen_scope_segment	contains	'['	1	scope	walk
 lexscope/walk.rs	scoped_key_at_or_above	rfind	'.'	1	scope	walk
+lexscope/walk.rs	walk_out_from	is_gen_scope_segment	-	1	scope	walk
+lexscope/walk.rs	walk_out_from	rfind	'.'	2	scope	walk
+lexscope/walk.rs	walk_out_from	starts_with	"$blk$"	1	scope	walk
+lexscope/walk.rs	walk_out_from	starts_with	"$func$"	1	scope	walk
+lexscope/walk.rs	walk_out_from	starts_with	"$itask$"	1	scope	walk
 literal.rs	unescape_str_literal_reporting	strip_prefix	'"'	1	spelling	-
 params.rs	resolve_param_overrides	split_once	"$d"	1	spelling	-
 params.rs	resolve_param_overrides	split_once	"$p"	1	spelling	-
@@ -1041,7 +1047,8 @@ lexscope/hier.rs	hier_resolve	split	'.'	1	scope	walk
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [tests 95 tags {"display": 9, "key": 20, "scope": 38, "spelling": 28} units {"-": 36, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}]
 # §5.2 Q-ESCATOM EA1 (build): was [tests 100 tags {"display": 9, "key": 25, "scope": 38, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}]
 # §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): was [tests 101 tags {"display": 9, "key": 25, "scope": 38, "spelling": 29} units {"-": 42, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}]
-tests 100 tags {"display": 9, "key": 25, "scope": 38, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}
+# §5.2 Q-SCOPEBIND B3k-off (owner R7-5, 2026-12-11): was [tests 100 tags {"display": 9, "key": 25, "scope": 38, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}]
+tests 106 tags {"display": 9, "key": 25, "scope": 44, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}
 == H5
 # H5: the name-typed fields — census_fields.rs's rule: the structs reached from Elaborator and ConstFrame
 # through field types (aliases expanded), each field whose type names String / str / Symbol / Ident ; 215 =

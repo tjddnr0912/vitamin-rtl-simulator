@@ -526,7 +526,8 @@ fn fb_keys_under_cur_orders_and_dedups() {
     s.scope_restore(p);
 }
 
-// §5.2 Q-SCOPEBIND B3k: the producer-entry record (kind, parent, dot_blocks) and the walk's step.
+// §5.2 Q-SCOPEBIND B3k: the producer-entry record (kind, parent, dot_blocks) and the record's step
+// (`walk_next`), which the outward walk does not read (the text step: owner R7-5, 2026-12-11).
 
 /// The id of `text` (it must be interned).
 fn id_of(s: &Scopes, text: &str) -> u32 {

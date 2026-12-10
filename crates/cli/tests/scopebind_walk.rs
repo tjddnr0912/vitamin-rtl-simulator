@@ -1,15 +1,18 @@
-//! §5.2 Q-SCOPEBIND B3k: the outward walk of a bare name reads the producer-entry record (the
-//! scope's kind and the scope it was entered from), not the scope's text. IEEE 1800-2017 23.9: the
-//! search goes upward "until a module, interface, program, or checker boundary is encountered" ;
-//! a task, function, named block or generate block is passed through. An instance-array element
-//! `u[i]` and an escaped instance name holding `[` are module / interface boundaries, so a name the
-//! child does not declare is not found in the parent (the text walk read their `[` as a generate
-//! segment and bound the parent's object in silence). A dotted escaped generate label whose pieces
-//! all continue walks to its producer's parent, not to a text no producer made the parent.
+//! §5.2 Q-SCOPEBIND B3k with its walk turned off (owner R7-5, 2026-12-11): the outward walk of a
+//! bare name takes PRE's text step (it strips the scope text's last `.`-segment while that segment
+//! is a generate, `$itask$`, `$func$` or `$blk$` segment) ; B3k's producer-entry record (each
+//! scope's kind and the scope it was entered from) is built and read by no production path, since
+//! one scope text can stand for two scopes and a record keyed by the text cannot answer for both.
+//! IEEE 1800-2017 23.9: the search goes upward "until a module, interface, program, or checker
+//! boundary is encountered" ; an instance-array element `u[i]` and an escaped instance name holding
+//! `[` are such boundaries, and the text step reads their `[` as a generate segment and binds the
+//! parent's object in silence. B3k k1 (ee4bf330) moved these cells ; with its walk off they keep
+//! PRE's answer, wrong by 23.9, and are inputs of the B1b re-entry (scope identity beyond text).
 //!
-//! Each move test pins the built binary's whole output (`rc=` line, stdout, stderr) ; its doc names
-//! PRE's line (vita-post a69aa920), iverilog 13.0's and verilator 5.054's verbatim and the clause.
-//! The three control tests pin cells whose output B3k does not move (PRE == POST).
+//! Each `walk_keeps_pre_<cell>` test pins the built binary's whole output (`rc=` line, stdout,
+//! stderr), PRE's (vita-post a69aa920 from 0e33da12 and batch 6's e863a60f print it byte for byte) ;
+//! its doc names B3k k1's output (6a78e60f), iverilog 13.0's and verilator 5.054's verbatim and the
+//! clause. The three control tests pin cells whose output B3k k1 did not move (PRE == B3k k1).
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -43,12 +46,14 @@ fn check(cell: &str, src: &str, want: &str) {
     assert_eq!(got, want, "cell {cell}: got\n{got}");
 }
 
-/// ia1: wrong -> loud (IEEE 1800-2017 23.9).
-/// PRE: rc=0 top.u[1] P=7 | top.u[0] P=7 | simulation ended (Finish) at time 10 | errors=0 warnings=1 notes=0
+/// ia1: PRE's answer, kept (owner R7-5, 2026-12-11: B3k's walk is off) ; wrong -> loud by
+/// IEEE 1800-2017 23.9 is B3k k1's move, left to the B1b re-entry.
+/// B3k k1 (6a78e60f): rc=1 | warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base | t.sv:3:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[1].P` [in top.u[1]] | t.sv:3:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[0].P` [in top.u[0]] | errors=2 warnings=1 notes=0
+/// PRE (a69aa920 = e863a60f = this build): rc=0 top.u[1] P=7 | top.u[0] P=7 | simulation ended (Finish) at time 10 | errors=0 warnings=1 notes=0
 /// iverilog: t.sv:3: error: Unable to bind wire/reg/memory `P' in `top.u[0]' | t.sv:3: error: Unable to bind wire/reg/memory `P' in `top.u[1]' | 2 error(s) during elaboration.
 /// verilator: %Error: t.sv:3:35: Can't find definition of variable: 'P' | %Error: Exiting due to 1 error(s)
 #[test]
-fn walk_move_ia1() {
+fn walk_keeps_pre_ia1() {
     check(
         "ia1",
         r##"// CELL-IA ia1: a parent localparam read by BARE name inside an instance-array element (IEEE 23.9: illegal)
@@ -61,21 +66,24 @@ module top;
   initial #10 $finish;
 endmodule
 "##,
-        r##"rc=1
+        r##"rc=0
+top.u[1] P=7
+top.u[0] P=7
+simulation ended (Finish) at time 10
 warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base
-t.sv:3:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[1].P` [in top.u[1]]
-t.sv:3:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[0].P` [in top.u[0]]
-errors=2 warnings=1 notes=0
+errors=0 warnings=1 notes=0
 "##,
     );
 }
 
-/// ia2: wrong -> loud (IEEE 1800-2017 23.9).
-/// PRE: rc=0 top.u[1] w=5 | top.u[0] w=5 | simulation ended (Finish) at time 10 | errors=0 warnings=1 notes=0
+/// ia2: PRE's answer, kept (owner R7-5, 2026-12-11: B3k's walk is off) ; wrong -> loud by
+/// IEEE 1800-2017 23.9 is B3k k1's move, left to the B1b re-entry.
+/// B3k k1 (6a78e60f): rc=1 | warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base | t.sv:3:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[1].w` [in top.u[1]] | t.sv:3:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[0].w` [in top.u[0]] | errors=2 warnings=1 notes=0
+/// PRE (a69aa920 = e863a60f = this build): rc=0 top.u[1] w=5 | top.u[0] w=5 | simulation ended (Finish) at time 10 | errors=0 warnings=1 notes=0
 /// iverilog: t.sv:3: error: Unable to bind wire/reg/memory `w' in `top.u[0]' | t.sv:3: error: Unable to bind wire/reg/memory `w' in `top.u[1]' | 2 error(s) during elaboration.
 /// verilator: %Error: t.sv:3:35: Can't find definition of variable: 'w' | %Error: Exiting due to 1 error(s)
 #[test]
-fn walk_move_ia2() {
+fn walk_keeps_pre_ia2() {
     check(
         "ia2",
         r##"// CELL-IA ia2: a parent variable read by BARE name inside an instance-array element (IEEE 23.9: illegal, a variable stops at the module boundary)
@@ -88,21 +96,24 @@ module top;
   initial #10 $finish;
 endmodule
 "##,
-        r##"rc=1
+        r##"rc=0
+top.u[1] w=5
+top.u[0] w=5
+simulation ended (Finish) at time 10
 warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base
-t.sv:3:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[1].w` [in top.u[1]]
-t.sv:3:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[0].w` [in top.u[0]]
-errors=2 warnings=1 notes=0
+errors=0 warnings=1 notes=0
 "##,
     );
 }
 
-/// ia7: wrong -> loud (IEEE 1800-2017 23.9).
-/// PRE: rc=0 w=9 | simulation ended (Finish) at time 10 | errors=0 warnings=1 notes=0
+/// ia7: PRE's answer, kept (owner R7-5, 2026-12-11: B3k's walk is off) ; wrong -> loud by
+/// IEEE 1800-2017 23.9 is B3k k1's move, left to the B1b re-entry.
+/// B3k k1 (6a78e60f): rc=1 | warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base | t.sv:3:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[1].w` [in top.u[1]] | t.sv:3:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[0].w` [in top.u[0]] | errors=2 warnings=1 notes=0
+/// PRE (a69aa920 = e863a60f = this build): rc=0 w=9 | simulation ended (Finish) at time 10 | errors=0 warnings=1 notes=0
 /// iverilog: t.sv:3: error: Could not find variable ``w'' in ``top.u[0]'' | t.sv:3: error: Could not find variable ``w'' in ``top.u[1]'' | 2 error(s) during elaboration.
 /// verilator: %Error: t.sv:3:14: Can't find definition of variable: 'w' | %Error: Exiting due to 1 error(s)
 #[test]
-fn walk_move_ia7() {
+fn walk_keeps_pre_ia7() {
     check(
         "ia7",
         r##"// CELL-IA ia7: a parent variable WRITTEN by bare name inside an instance-array element (IEEE 23.9: illegal)
@@ -116,21 +127,23 @@ module top;
   initial #10 $finish;
 endmodule
 "##,
-        r##"rc=1
+        r##"rc=0
+w=9
+simulation ended (Finish) at time 10
 warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base
-t.sv:3:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[1].w` [in top.u[1]]
-t.sv:3:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[0].w` [in top.u[0]]
-errors=2 warnings=1 notes=0
+errors=0 warnings=1 notes=0
 "##,
     );
 }
 
-/// ia8: wrong -> loud (IEEE 1800-2017 23.9).
-/// PRE: rc=0 top.u[1] q=6 | top.u[0] q=6 | simulation ended (Finish) at time 10 | errors=0 warnings=1 notes=0
+/// ia8: PRE's answer, kept (owner R7-5, 2026-12-11: B3k's walk is off) ; wrong -> loud by
+/// IEEE 1800-2017 23.9 is B3k k1's move, left to the B1b re-entry.
+/// B3k k1 (6a78e60f): rc=1 | warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base | t.sv:8:7: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[1].w` [in top.u[1]] | t.sv:8:7: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[0].w` [in top.u[0]] | errors=2 warnings=1 notes=0
+/// PRE (a69aa920 = e863a60f = this build): rc=0 top.u[1] q=6 | top.u[0] q=6 | simulation ended (Finish) at time 10 | errors=0 warnings=1 notes=0
 /// iverilog: t.sv:3: error: Unable to bind wire/reg/memory `w' in `top.u[0]' | t.sv:3: error: Unable to elaborate r-value: (w)+(8'd1) | t.sv:3: error: Unable to bind wire/reg/memory `w' in `top.u[1]' | t.sv:3: error: Unable to elaborate r-value: (w)+(8'd1) | 4 error(s) during elaboration.
 /// verilator: %Error: t.sv:3:18: Can't find definition of variable: 'w' | %Error: Exiting due to 1 error(s)
 #[test]
-fn walk_move_ia8() {
+fn walk_keeps_pre_ia8() {
     check(
         "ia8",
         r##"// CELL-IA ia8: a parent net read by bare name in a child continuous assign, instance-array element (illegal, 23.9)
@@ -144,21 +157,24 @@ module top;
   initial #10 $finish;
 endmodule
 "##,
-        r##"rc=1
+        r##"rc=0
+top.u[1] q=6
+top.u[0] q=6
+simulation ended (Finish) at time 10
 warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base
-t.sv:8:7: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[1].w` [in top.u[1]]
-t.sv:8:7: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[0].w` [in top.u[0]]
-errors=2 warnings=1 notes=0
+errors=0 warnings=1 notes=0
 "##,
     );
 }
 
-/// ia11: wrong -> loud (IEEE 1800-2017 23.9).
-/// PRE: rc=0 top.u[1] Q=8 | top.u[0] Q=8 | simulation ended (Finish) at time 2 | errors=0 warnings=1 notes=0
+/// ia11: PRE's answer, kept (owner R7-5, 2026-12-11: B3k's walk is off) ; wrong -> loud by
+/// IEEE 1800-2017 23.9 is B3k k1's move, left to the B1b re-entry.
+/// B3k k1 (6a78e60f): rc=1 | warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base | t.sv:3:22: error[VITA-E3009] E-ELAB-UNSUPPORTED: parameter `Q` value is not a constant: undefined name `P` is not a constant [in top.u[1]] | t.sv:3:22: error[VITA-E3009] E-ELAB-UNSUPPORTED: parameter `Q` value is not a constant: undefined name `P` is not a constant [in top.u[0]] | errors=2 warnings=1 notes=0
+/// PRE (a69aa920 = e863a60f = this build): rc=0 top.u[1] Q=8 | top.u[0] Q=8 | simulation ended (Finish) at time 2 | errors=0 warnings=1 notes=0
 /// iverilog: t.sv:3: error: Unable to bind parameter `P' in `top.u[0]' | t.sv:3: error: Unable to bind parameter `P' in `top.u[1]' | 2 error(s) during elaboration.
 /// verilator: %Error: t.sv:3:22: Can't find definition of variable: 'P' | %Error: Exiting due to 1 error(s)
 #[test]
-fn walk_move_ia11() {
+fn walk_keeps_pre_ia11() {
     check(
         "ia11",
         r##"// B3k plan1 None-arm: a child localparam folds a parent localparam by bare name (instance-array element) — 23.9: illegal
@@ -172,21 +188,24 @@ module top;
   initial #2 $finish;
 endmodule
 "##,
-        r##"rc=1
+        r##"rc=0
+top.u[1] Q=8
+top.u[0] Q=8
+simulation ended (Finish) at time 2
 warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base
-t.sv:3:22: error[VITA-E3009] E-ELAB-UNSUPPORTED: parameter `Q` value is not a constant: undefined name `P` is not a constant [in top.u[1]]
-t.sv:3:22: error[VITA-E3009] E-ELAB-UNSUPPORTED: parameter `Q` value is not a constant: undefined name `P` is not a constant [in top.u[0]]
-errors=2 warnings=1 notes=0
+errors=0 warnings=1 notes=0
 "##,
     );
 }
 
-/// ia12: wrong -> loud (IEEE 1800-2017 23.9).
-/// PRE: rc=0 top.u[1].g big | top.u[0].g big | simulation ended (Finish) at time 2 | errors=0 warnings=1 notes=0
+/// ia12: PRE's answer, kept (owner R7-5, 2026-12-11: B3k's walk is off) ; wrong -> loud by
+/// IEEE 1800-2017 23.9 is B3k k1's move, left to the B1b re-entry.
+/// B3k k1 (6a78e60f): rc=1 | warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base | t.sv:3:7: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: generate-if condition is not a constant: undefined name `P` is not a constant [in top.u[1]] | t.sv:3:7: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: generate-if condition is not a constant: undefined name `P` is not a constant [in top.u[0]] | errors=2 warnings=1 notes=0
+/// PRE (a69aa920 = e863a60f = this build): rc=0 top.u[1].g big | top.u[0].g big | simulation ended (Finish) at time 2 | errors=0 warnings=1 notes=0
 /// iverilog: t.sv:3: error: Unable to bind parameter `P' in `top.u[0]' | t.sv:3: error: Cannot evaluate genvar conditional expression: (P)>('sd3) | t.sv:3: error: Unable to bind parameter `P' in `top.u[0]' | t.sv:3: error: Cannot evaluate genvar conditional expression: (P)>('sd3) | t.sv:3: error: Unable to bind parameter `P' in `top.u[1]' | t.sv:3: error: Cannot evaluate genvar conditional expression: (P)>('sd3) | t.sv:3: error: Unable to bind parameter `P' in `top.u[1]' | t.sv:3: error: Cannot evaluate genvar conditional expression: (P)>('sd3) | 8 error(s) during elaboration.
 /// verilator: %Error: t.sv:3:7: Can't find definition of variable: 'P' | %Error: Exiting due to 1 error(s)
 #[test]
-fn walk_move_ia12() {
+fn walk_keeps_pre_ia12() {
     check(
         "ia12",
         r##"// B3k plan1 None-arm: a child generate-if on a parent localparam by bare name (instance-array element) — 23.9: illegal
@@ -203,21 +222,24 @@ module top;
   initial #2 $finish;
 endmodule
 "##,
-        r##"rc=1
+        r##"rc=0
+top.u[1].g big
+top.u[0].g big
+simulation ended (Finish) at time 2
 warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base
-t.sv:3:7: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: generate-if condition is not a constant: undefined name `P` is not a constant [in top.u[1]]
-t.sv:3:7: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: generate-if condition is not a constant: undefined name `P` is not a constant [in top.u[0]]
-errors=2 warnings=1 notes=0
+errors=0 warnings=1 notes=0
 "##,
     );
 }
 
-/// ie1: wrong -> loud (IEEE 1800-2017 23.9 + 5.6.1).
-/// PRE: rc=0 top.\u[1] P=7 | simulation ended (Finish) at time 10 | errors=0 warnings=1 notes=0
+/// ie1: PRE's answer, kept (owner R7-5, 2026-12-11: B3k's walk is off) ; wrong -> loud by
+/// IEEE 1800-2017 23.9 + 5.6.1 is B3k k1's move, left to the B1b re-entry.
+/// B3k k1 (6a78e60f): rc=1 | warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base | t.sv:3:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.\u[1].P` [in top.\u[1]] | errors=1 warnings=1 notes=0
+/// PRE (a69aa920 = e863a60f = this build): rc=0 top.\u[1] P=7 | simulation ended (Finish) at time 10 | errors=0 warnings=1 notes=0
 /// iverilog: t.sv:3: error: Unable to bind wire/reg/memory `P' in `top.u[1]' | 1 error(s) during elaboration.
 /// verilator: %Error: t.sv:3:35: Can't find definition of variable: 'P' | %Error: Exiting due to 1 error(s)
 #[test]
-fn walk_move_ie1() {
+fn walk_keeps_pre_ie1() {
     check(
         "ie1",
         r##"// X k6: a plain instance whose ESCAPED name holds `[` ; the child reads a parent localparam by bare name (IEEE 23.9: illegal)
@@ -230,20 +252,23 @@ module top;
   initial #10 $finish;
 endmodule
 "##,
-        r##"rc=1
+        r##"rc=0
+top.\u[1] P=7
+simulation ended (Finish) at time 10
 warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base
-t.sv:3:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.\u[1].P` [in top.\u[1]]
-errors=1 warnings=1 notes=0
+errors=0 warnings=1 notes=0
 "##,
     );
 }
 
-/// l2_ifesc: wrong -> loud (IEEE 1800-2017 23.9 + 5.6.1).
-/// PRE: rc=0 q=6 | simulation ended (Finish) at time 2 | errors=0 warnings=1 notes=0
+/// l2_ifesc: PRE's answer, kept (owner R7-5, 2026-12-11: B3k's walk is off) ; wrong -> loud by
+/// IEEE 1800-2017 23.9 + 5.6.1 is B3k k1's move, left to the B1b re-entry.
+/// B3k k1 (6a78e60f): rc=1 | warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base | t.sv:5:8: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.\i[1].w` [in top.\i[1]] | errors=1 warnings=1 notes=0
+/// PRE (a69aa920 = e863a60f = this build): rc=0 q=6 | simulation ended (Finish) at time 2 | errors=0 warnings=1 notes=0
 /// iverilog: t.sv:3: error: Unable to bind wire/reg/memory `w' in `top.i[1]' | t.sv:3: error: Unable to elaborate r-value: (w)+(8'd1) | 2 error(s) during elaboration.
 /// verilator: %Error: t.sv:3:18: Can't find definition of variable: 'w' | %Error: Exiting due to 1 error(s)
 #[test]
-fn walk_move_l2_ifesc() {
+fn walk_keeps_pre_l2_ifesc() {
     check(
         "l2_ifesc",
         r##"// B3k plan1 L2: a plain interface instance whose ESCAPED name holds `[` ; its body reads a parent net by bare name (23.9: illegal)
@@ -257,20 +282,23 @@ module top;
   initial #2 $finish;
 endmodule
 "##,
-        r##"rc=1
+        r##"rc=0
+q=6
+simulation ended (Finish) at time 2
 warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base
-t.sv:5:8: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.\i[1].w` [in top.\i[1]]
-errors=1 warnings=1 notes=0
+errors=0 warnings=1 notes=0
 "##,
     );
 }
 
-/// ia9: wrong -> right (IEEE 1800-2017 6.10 + 23.9).
-/// PRE: rc=0 w=9 | simulation ended (Finish) at time 2 | errors=0 warnings=1 notes=0
+/// ia9: PRE's answer, kept (owner R7-5, 2026-12-11: B3k's walk is off) ; wrong -> right by
+/// IEEE 1800-2017 6.10 + 23.9 is B3k k1's move, left to the B1b re-entry.
+/// B3k k1 (6a78e60f): rc=0 | w=z | simulation ended (Finish) at time 2 | warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base | t.sv:7:7: warning[VITA-W2003] W-PARSE-IMPLICIT-NET: implicit net `top.u[1].w` inferred as a 1-bit wire (IEEE 1364-2005 §3.5); declare it explicitly, or use ``default_nettype none`` to make this an error [in top.u[1]] | t.sv:7:7: warning[VITA-W2003] W-PARSE-IMPLICIT-NET: implicit net `top.u[0].w` inferred as a 1-bit wire (IEEE 1364-2005 §3.5); declare it explicitly, or use ``default_nettype none`` to make this an error [in top.u[0]] | errors=0 warnings=3 notes=0
+/// PRE (a69aa920 = e863a60f = this build): rc=0 w=9 | simulation ended (Finish) at time 2 | errors=0 warnings=1 notes=0
 /// iverilog: w=z | t.sv:9: $finish called at 2 (1s)
 /// verilator: %Warning-IMPLICIT: t.sv:3:10: Signal definition not found, creating implicitly: 'w' | %Warning-WIDTHTRUNC: t.sv:3:12: Operator ASSIGNW expects 1 bits on the Assign RHS, but Assign RHS's CONST '8'h9' generates 8 bits. | w=0
 #[test]
-fn walk_move_ia9() {
+fn walk_keeps_pre_ia9() {
     check(
         "ia9",
         r##"// B3k plan1 None-arm: a child's continuous assign DRIVES a parent net by bare name (instance-array element) — IEEE 6.10: an implicit net in the child ; the parent's w is not driven
@@ -285,22 +313,22 @@ module top;
 endmodule
 "##,
         r##"rc=0
-w=z
+w=9
 simulation ended (Finish) at time 2
 warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base
-t.sv:7:7: warning[VITA-W2003] W-PARSE-IMPLICIT-NET: implicit net `top.u[1].w` inferred as a 1-bit wire (IEEE 1364-2005 §3.5); declare it explicitly, or use ``default_nettype none`` to make this an error [in top.u[1]]
-t.sv:7:7: warning[VITA-W2003] W-PARSE-IMPLICIT-NET: implicit net `top.u[0].w` inferred as a 1-bit wire (IEEE 1364-2005 §3.5); declare it explicitly, or use ``default_nettype none`` to make this an error [in top.u[0]]
-errors=0 warnings=3 notes=0
+errors=0 warnings=1 notes=0
 "##,
     );
 }
 
-/// n1_dotgen: wrong -> right (IEEE 1800-2017 23.9 + 5.6.1).
-/// PRE: rc=0 w=5 | simulation ended (Finish) at time 2 | errors=0 warnings=1 notes=0
+/// n1_dotgen: PRE's answer, kept (owner R7-5, 2026-12-11: B3k's walk is off) ; wrong -> right by
+/// IEEE 1800-2017 23.9 + 5.6.1 is B3k k1's move, left to the B1b re-entry.
+/// B3k k1 (6a78e60f): rc=0 | w=4 | simulation ended (Finish) at time 2 | warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base | errors=0 warnings=1 notes=0
+/// PRE (a69aa920 = e863a60f = this build): rc=0 w=5 | simulation ended (Finish) at time 2 | errors=0 warnings=1 notes=0
 /// iverilog: w=4 | t.sv:10: $finish called at 2 (1s)
 /// verilator: w=4
 #[test]
-fn walk_move_n1_dotgen() {
+fn walk_keeps_pre_n1_dotgen() {
     check(
         "n1_dotgen",
         r##"// premise1 N1: l4_2ph's dotted escaped gen label beside an escaped gen-for `\g ` whose iteration text top.\g[0] is MADE and declares w=5
@@ -316,7 +344,7 @@ module top;
 endmodule
 "##,
         r##"rc=0
-w=4
+w=5
 simulation ended (Finish) at time 2
 warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base
 errors=0 warnings=1 notes=0
@@ -324,14 +352,17 @@ errors=0 warnings=1 notes=0
     );
 }
 
-/// iso_arr: wrong -> loud (IEEE 1800-2017 23.9). The source is the cell text
+/// iso_arr: PRE's answer, kept (owner R7-5, 2026-12-11: B3k's walk is off) ; wrong -> loud by
+/// IEEE 1800-2017 23.9 is B3k k1's move, left to the B1b re-entry.
+/// B3k k1 (6a78e60f): rc=1 | warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base | t.sv:2:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[1].W` [in top.u[1]] | t.sv:2:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[0].W` [in top.u[0]] | errors=2 warnings=1 notes=0
+/// The source is the cell text
 /// crates/testdata/cells/AD/s589__g__c3__iso_arr.sv (md5 99ac91cb) byte for byte ; that cell's
-/// `.expect` is read by no test, so this pin is the gate's only reader of its move.
-/// PRE: rc=0 top.u[1] W=7 | top.u[0] W=7 | simulation ended (Finish) at time 2 | errors=0 warnings=1 notes=0
+/// `.expect` is read by no test, so this pin is the gate's only reader of its output.
+/// PRE (a69aa920 = e863a60f = this build): rc=0 top.u[1] W=7 | top.u[0] W=7 | simulation ended (Finish) at time 2 | errors=0 warnings=1 notes=0
 /// iverilog: t.sv:2: error: Unable to bind wire/reg/memory `W' in `top.u[0]' | t.sv:2: error: Unable to bind wire/reg/memory `W' in `top.u[1]' | 2 error(s) during elaboration.
 /// verilator: %Error: t.sv:2:35: Can't find definition of variable: 'W' | %Error: Exiting due to 1 error(s)
 #[test]
-fn walk_move_iso_arr() {
+fn walk_keeps_pre_iso_arr() {
     check(
         "iso_arr",
         r##"module child (input logic [3:0] p);
@@ -344,16 +375,17 @@ module top;
   initial #2 $finish;
 endmodule
 "##,
-        r##"rc=1
+        r##"rc=0
+top.u[1] W=7
+top.u[0] W=7
+simulation ended (Finish) at time 2
 warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base
-t.sv:2:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[1].W` [in top.u[1]]
-t.sv:2:14: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u[0].W` [in top.u[0]]
-errors=2 warnings=1 notes=0
+errors=0 warnings=1 notes=0
 "##,
     );
 }
 
-/// the twins of the moves, the cells whose walk agrees on both readings, the collisions, the C4 / C5 blocks and frames, and the redeclared inline-task block-local reported from inside its block chain (inline_task_locals.rs, L-2): PRE == POST.
+/// the twins of the moves, the cells whose walk agrees on both readings, the collisions, the C4 / C5 blocks and frames, and the redeclared inline-task block-local reported from inside its block chain (inline_task_locals.rs, L-2): PRE == B3k k1 == this build.
 #[test]
 fn walk_controls_keep_their_answer() {
     let cells: &[(&str, &str, &str)] = &[
@@ -1102,7 +1134,7 @@ errors=1 warnings=1 notes=0
     }
 }
 
-/// a dotted escaped segment some piece of which stops keeps PRE's answer (NP-K2) ; one whose pieces all continue walks to its parent (l4_2ph, c5_2ph): PRE == POST.
+/// a dotted escaped segment: the text step's answer, which B3k k1 kept where some piece stops (NP-K2) and printed too where all its pieces continue (l4_2ph, c5_2ph): PRE == B3k k1 == this build.
 #[test]
 fn walk_keeps_pre_on_a_dotted_scope() {
     let cells: &[(&str, &str, &str)] = &[
@@ -1337,7 +1369,7 @@ errors=0 warnings=1 notes=0
     }
 }
 
-/// a class method's scope stops the walk (K4: lowered at the empty prefix): PRE == POST.
+/// a class method's body is lowered at the empty prefix (K4), where the walk stops: PRE == B3k k1 == this build.
 #[test]
 fn walk_stops_at_a_class_method() {
     let cells: &[(&str, &str, &str)] = &[

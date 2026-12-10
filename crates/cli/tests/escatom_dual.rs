@@ -117,6 +117,8 @@ fn per_q(d: &DualOut) -> BTreeMap<String, (u32, u32, u32)> {
 /// (cell, question, compared, rows) measured on the EA1 build tree (debug build): every pair with
 /// compared > 0 or rows > 0.
 // §5.2 Q-ESCATOM EA1 (build): written from the measured run (debug)
+// §5.2 Q-SCOPEBIND B3k-off (2026-12-11, owner R7-5): WalkStep now compares the walk's TEXT step with the
+// record's step (`walk_next`) ; two rows moved, as this test printed them: c08 (2, 0) -> (4, 4), p09 (10, 0) -> (13, 2)
 const DUAL_PIN: &[(&str, &str, u32, u32)] = &[
     ("av8_bb1", "GenCur", 1, 0),
     ("av8_bb1", "RtnPkg", 4, 4),
@@ -177,7 +179,7 @@ const DUAL_PIN: &[(&str, &str, u32, u32)] = &[
     ("c05", "WalkStep", 1, 0),
     ("c06", "WalkStep", 1, 0),
     ("c07", "WalkStep", 1, 0),
-    ("c08", "WalkStep", 2, 0),
+    ("c08", "WalkStep", 4, 4),
     ("c10", "WalkStep", 1, 0),
     ("c11", "GenCur", 2, 0),
     ("c11", "RtnPkg", 6, 0),
@@ -256,7 +258,7 @@ const DUAL_PIN: &[(&str, &str, u32, u32)] = &[
     ("p07L", "WalkStep", 5, 0),
     ("p07x", "WalkStep", 7, 0),
     ("p08", "WalkStep", 8, 0),
-    ("p09", "WalkStep", 10, 0),
+    ("p09", "WalkStep", 13, 2),
     ("plan2_k5w", "WalkStep", 5, 0),
     ("plan2_mcut_h", "WalkStep", 24, 0),
     ("plan2_mcut_h", "RtnPkg", 3, 0),

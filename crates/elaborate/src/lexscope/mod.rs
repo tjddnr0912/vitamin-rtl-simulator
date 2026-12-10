@@ -55,8 +55,10 @@ use key::{found_text, key_text};
 struct ScopeId(u32);
 
 /// The kind of scope a producer enters (§5.2 Q-SCOPEBIND B3k): the producer knows what it
-/// elaborates, so its entry records it beside the text ; the outward walk reads it
-/// ([`Self::walk_continues`]) instead of the text's spelling.
+/// elaborates, so its entry records it beside the text. No production path reads it: the outward
+/// walk takes the text step (`walk.rs`, owner R7-5 2026-12-11) ; the record's step
+/// ([`Scopes::walk_next`], by [`Self::walk_continues`]) is read by the debug dual `WalkStep` and
+/// the unit tests only.
 #[derive(Clone, Copy)]
 pub(crate) enum ScopeKind {
     Empty,
@@ -102,9 +104,10 @@ impl ScopeKind {
 #[derive(Clone, PartialEq, Eq)]
 struct Atom(String);
 
-/// EA1: what made a scope's segment: a source name (`Atom`), a generate label with its index
-/// (`GenIdx`), a name vita minted (`Mint`), or no producer record (`NoRec`: the empty scope, a
-/// block-local re-entry the interner never saw).
+/// EA1: what made a scope's segment: a source name (`Atom`), a label with its index (`GenIdx`: a
+/// generate label, or an instance array's name for one element, [`Scopes::scope_child_idx`]), a
+/// name vita minted (`Mint`), or no producer record (`NoRec`: the empty scope, a block-local
+/// re-entry the interner never saw).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SegKind {
     Atom,
@@ -1089,9 +1092,11 @@ impl Scopes {
         id
     }
 
-    /// The scope the outward walk passes to after `n` (the scope its producer entered it
-    /// from), or `None` where the walk stops: `n`'s kind stops it (IEEE 23.9) or its own
-    /// segment spells a `.` the walk may not pass.
+    /// The record's step after `n` (§5.2 Q-SCOPEBIND B3k): the scope its producer entered it
+    /// from, or `None` where the record says the search stops: `n`'s kind stops it (IEEE 23.9)
+    /// or its own segment spells a `.` the text walk did not pass. The outward walk does not read
+    /// it (it takes the text step, owner R7-5 2026-12-11): the dual `WalkStep`
+    /// ([`Self::rec_walk_continues`]) and the unit tests do.
     fn walk_next(&self, n: &ScopeId) -> Option<ScopeId> {
         let node = &self.nodes[n.0 as usize];
         (node.kind.walk_continues() && !node.dot_blocks).then(|| node.parent.clone())
@@ -1099,7 +1104,7 @@ impl Scopes {
 
     /// A segment that holds `.` (an escaped name) and some `.`-piece of which is not a
     /// generate (`[`), `$itask$`, `$func$` or `$blk$` piece: the text walk stopped inside
-    /// such a segment, so the node walk stops at its scope (NP-K2: PRE's answer kept).
+    /// such a segment, so the record's step stops at its scope (NP-K2: PRE's answer kept).
     fn dot_blocks(seg: &str) -> bool {
         seg.contains('.')
             && seg.split('.').any(|p| {
@@ -1185,15 +1190,16 @@ impl Scopes {
             .is_some_and(|d| d.seg.kind != SegKind::NoRec && !d.seg.ambiguous)
     }
 
-    /// Q-A1's record answer: does the outward walk continue past node `n`, by its kind alone
-    /// (`None`: no record, or ambiguous).
+    /// Q-A1's record answer: does the record's step continue past node `n` ([`Self::walk_next`]:
+    /// its kind and its own segment ; `None`: no record, or ambiguous). The dual compares it with
+    /// the text step the walk takes (owner R7-5, 2026-12-11).
     fn rec_walk_continues(&self, n: &ScopeId, reads: &mut ReadSet) -> Option<bool> {
         self.nodes
             .get(n.0 as usize)
             .filter(|_| self.rec_ok(n))
-            .map(|d| {
+            .map(|_| {
                 reads.read_node(n);
-                d.kind.walk_continues()
+                self.walk_next(n).is_some()
             })
     }
 
