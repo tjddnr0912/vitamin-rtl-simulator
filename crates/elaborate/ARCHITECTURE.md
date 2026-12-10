@@ -1,0 +1,41 @@
+# Elaborate Architecture & Invariants
+
+Elaborate lowers parsed HDL AST into deterministic `sim-ir` plus sidecar metadata consumed by `sim-engine`. Rules already enforced mechanically by Rust tests (`crates/elaborate/tests/structure_ratchet.rs`, `tests/*_home.rs`, `crates/hdl-ast/tests/range_rules_home.rs`) are not restated here.
+
+## Canonical Homes (Single Source of Truth)
+
+Compute or query domain properties through their canonical module instead of adding ad hoc match arms or re-deriving in consumers:
+
+| Domain Concept | Canonical Home |
+|---|---|
+| Declaration type facts | `hdl_ast::DataType` (`hdl-ast/src/lib.rs`) |
+| Range bounds, width, direction, offset | `hdl-ast/src/range_rules.rs` (`RangeFacts`) |
+| System functions & shared value/width rules | `hdl-ast/src/{sysfn,value_rules}.rs`, `elaborate/src/value/{mod,arms,chains,lanes}.rs` |
+| Bound constants | `elaborate/src/bound/{mod,read,write,undo,frame}.rs` |
+| Parse-time literal & constant provenance | `hdl_ast::LitOrigin` (`hdl-ast/src/lib.rs`), `hdl-parser::ConstEntry` |
+| Write extents & driver positions | `elaborate/src/wext.rs` (`WriteView`) |
+
+Where an unbuilt canonical record is needed by a reader, decline or wait on the prerequisite record rather than duplicating partial inference at call sites. Keep consumer evaluation order identical when migrating per-site helpers into a shared record.
+
+## Width, Sign, and Context Evaluation
+
+- **IEEE §11.8.2 two-pass semantics.** Context-determined operands evaluate at `max(context_width, max(self_determined_widths))`; signedness is determined over the operands of the enclosing context, not folded modulo early at leaves.
+- **Self-determined islands.** Explicit casts `N'(e)`, concatenation members, shift counts, exponents, select indices, and system-function arguments re-enter as their own independent regions; comparisons evaluate both operands in a shared region sized to the wider operand.
+- **Provenance and domain gates.** Keep bit-vector domains strictly separate from `real` and `string` before opening any width context. Never lose signedness when crossing a width boundary; decline explicitly when sign or width cannot be established rather than defaulting.
+- **Unknown x/z preservation.** A constant fold encountering unresolved `x`/`z` states must preserve the unknown plane rather than collapsing `x` to `0` or masquerading as a 2-state value.
+- **Declared domain over default literal.** Determine a declaration's value domain from its declaration specifier (respecting explicit 2-state types vs 4-state `logic`), falling back to initializer shape only when the declaration is untyped.
+
+## Declines, Defaults, and Shared Folds
+
+- **Decline propagation audit.** Adding a `None`/decline arm to a shared fold is never a no-op: trace every caller to verify whether `None` triggers an honest error or falls through silently to a default value or stale arm.
+- **Single-mention lowering.** When desugaring assignments, ternary sign extensions, casts, or conversions for expressions that may contain user calls or `$random`, never duplicate an operand evaluation unless proven side-effect-free. Prefer single-mention primitives when `ir_bits_of` guarantees a declared operand width.
+- **Three-valued index constness.** Distinguish (1) provably constant indices (safe to fold), (2) provably runtime-live indices (must go runtime or refuse if unsupported), and (3) unresolved/mixed (preserve existing safe path).
+- **Structural exclusions over value mirrors.** When a widening fast path or constant fold cannot handle general nodes, exclude unsupported shapes structurally by AST kind rather than duplicating partial value logic.
+
+## Scope, Binding, Ownership, and Order
+
+- **Lexical chain vs generate phases.** Name resolution must follow the source lexical chain (local block → subroutine frame → enclosing generate/module → importing package/exports → compilation unit) without silently falling back to a caller's scope when lowering imported or package routine text.
+- **Three block-local lifetimes.** Before hoisting a block-local declaration into a flattened carrier, audit declaration visibility, inner/outer shadowing, and sibling leak/reuse across sequential and concurrent blocks.
+- **Generate-phase state discipline.** Scratch elaboration passes at foreign prefixes or generate arms must restore every modified table atomically on exit (or operate over pure snapshots). Never rely on phase-dependent name-keyed maps across generate unrolling without binding identity.
+- **Read/write parity.** Every storage redirection, masking rule, slice offset, or member layout adjustment applied to reads must be checked and aligned on lvalue write targets (`lvalue.rs`, port bindings, continuous assigns, and deferred hierarchical writes).
+- **Shadow sets per binder.** Construct visible shadow sets from what each binder actually declares (ports, imports, enum labels, locals, instances, formals, return variable) rather than inspecting whatever happens to sit under a flat map key.

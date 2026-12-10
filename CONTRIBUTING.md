@@ -6,8 +6,8 @@ to respect, and the workflow for pushing it.
 
 The method behind the rules — the correct-or-loud ladder, the census and
 adversarial-review procedure — is in
-[docs/ENGINEERING_RULES.md](docs/ENGINEERING_RULES.md). Read it before
-implementing.
+[docs/METHOD.md](docs/METHOD.md) (with crate invariants in
+`crates/*/ARCHITECTURE.md`). Read it before implementing.
 
 ## Toolchain
 
@@ -71,7 +71,8 @@ skips `crates/cli/tests/*.rs`, which CI lints.
 
 CI runs the same nextest command with `--no-fail-fast`, then
 `cargo test --doc --workspace --locked`, because nextest does not run doctests.
-The test count and run time are in the fact table in [README.md](README.md). The skipped
+CI runs the workspace nextest suite and doctests across Linux, macOS and RHEL 9;
+see [README.md](README.md) (`Project facts`). The skipped
 tests are the `#[ignore]`d performance probes in `crates/sim-engine/tests/perf_baseline.rs` and
 `crates/cli/tests/perf_call_regime.rs` — data, not gates.
 
@@ -139,7 +140,7 @@ on; both crates deny clippy's `undocumented_unsafe_blocks`. CI's clippy compiles
 `frontend.rs`; `jit.rs` is checked only with the feature on
 (`cargo clippy -p sim-engine --features jit --locked -- -D warnings`). A new site
 changes this table and the lint configuration in the same commit, with its reason.
-One future site is ruled: DPI-C (ROADMAP §3.a ⑮) will load a user's shared library
+One future site is ruled: DPI-C (ROADMAP §7 rows 61–62) will load a user's shared library
 in-process through an isolated crate with audited `unsafe`, and it joins this table only
 after a review of its own.
 
@@ -328,12 +329,11 @@ pull request, and needs one approval. Force-pushing to `main` is not permitted.
 | `crates/hdl-ast/src/range_rules.rs` | the range record `RangeFacts` and every rule over a pair of bounds (count, width, direction, offset, position), a declaration kind's difference a named `Lane`; `tests/range_rules_home.rs` fails on such a rule spelled elsewhere. Elaborate builds the record with `range_facts` or `range_facts_if` (the lsb folded only once the msb folded), or `range_facts_pair` (both folded first) only at the sites that test pins |
 | `examples/` | four runnable designs used by the manual |
 | `bench/` | the workload corpus and its runner; upstream RTL is cloned at a pinned commit, never redistributed |
-| [`docs/ENGINEERING_RULES.md`](docs/ENGINEERING_RULES.md) | the canonical method: the accuracy ladder, census and review procedure |
+| [`docs/METHOD.md`](docs/METHOD.md) | the canonical method: accuracy ladder, census, review and testing rules (`crates/*/ARCHITECTURE.md` holds crate invariants) |
 | [`docs/preview/`](docs/preview/) | the design specifications |
 | [`docs/manual/`](docs/manual/) | the user manual |
-| [`docs/ROADMAP.md`](docs/ROADMAP.md) | every open work item, one line each (id, title, link, status or slot when it has one); each item's text in its detail doc in [`docs/roadmap/`](docs/roadmap/README.md), which gives the format |
-| [`docs/REMAINING_WORK.md`](docs/REMAINING_WORK.md) | the one-screen snapshot and the queue |
-| [`docs/history/`](docs/history/) | completed work, the development log, review documents and dated plans |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | goal chains, order rules (`O1–O9`, `K1–K10`) and active queue; item specs in [`docs/roadmap/`](docs/roadmap/README.md) and [`docs/backlog/`](docs/backlog/) |
+| [`docs/history/`](docs/history/) | completed work, historical archives, review documents and dated plans |
 | [`docs/README.md`](docs/README.md) | the documentation map |
 
 ## Platforms

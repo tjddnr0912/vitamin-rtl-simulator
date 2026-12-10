@@ -249,8 +249,7 @@ Beyond the manual:
 - [`CHANGELOG.md`](CHANGELOG.md) — what changed between releases.
 - [`docs/README.md`](docs/README.md) — the map of the rest of the documentation.
 - [`docs/preview/`](docs/preview/) — the design specifications.
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) and
-  [`docs/REMAINING_WORK.md`](docs/REMAINING_WORK.md) — the open engineering items.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — open engineering items toward G1 (correct-or-loud SV simulator) and G2 (AI-agent observability rail).
 - [`bench/README.md`](bench/README.md) — the workload corpus and its runner.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — toolchain, gates and workflow.
 

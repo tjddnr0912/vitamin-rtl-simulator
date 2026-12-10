@@ -18,10 +18,20 @@ any of them.
 | | Path | Kind | Answers |
 |---|---|---|---|
 | 1 | [manual/](manual/) | Current | how to use the simulator — install, CLI, supported language, system tasks, limits, error codes. Chapters `000`–`007`, in order |
-| 2 | [REMAINING_WORK.md](REMAINING_WORK.md) | Current | one screen: what stands between HEAD and the two goals, and what is queued next |
-| 3 | [ROADMAP.md](ROADMAP.md) | Current | every open item, by section — silent-wrong defects, loud-to-supported promotions, performance, observability; one line per item (id, title, link, status or slot when it has one), each item's text in its detail doc in [roadmap/](roadmap/README.md), cut into bullets only at the text's own top-level sentence ends and `; ` |
-| 4 | [ENGINEERING_RULES.md](ENGINEERING_RULES.md) | Current | how work is done here: the correct-or-loud ladder, the census and review method, and the rule each lesson produced. Read before implementing |
-| 5 | [PROBE_CATALOG.md](PROBE_CATALOG.md) | Current | pre-existing defects a review measured outside a slice's fix path, one row each with repro and oracle values |
+| 2 | [ROADMAP.md](ROADMAP.md) | Current | goal chains, order rules (`O1–O9`, `K1–K10`), active queue ([roadmap/](roadmap/README.md)) and consolidated backlogs ([backlog/](backlog/)) |
+| 3 | [METHOD.md](METHOD.md) | Current | how work is done here: the accuracy ladder, census, review and testing method (crate invariants in `crates/*/ARCHITECTURE.md`) |
+| 4 | [IEEE_CHECKLIST.md](IEEE_CHECKLIST.md) | Current | clause-by-clause IEEE 1800 / 1364 coverage checklist |
+| 5 | [PROBE_CATALOG.md](PROBE_CATALOG.md) | Current | pre-existing defects measured outside a slice's fix path, structured with repro and oracle values |
+
+### Roadmap, Goals & Consolidated Backlogs
+
+| Path | Kind | Contents |
+|---|---|---|
+| [roadmap/goals/](roadmap/goals/) | Current | one goal specification per goal (`G-EH1` through `G-EL2`) |
+| [roadmap/active/](roadmap/active/) | Current | normalized specs for rows on active goal chains |
+| [backlog/frozen-silent-wrong.md](backlog/frozen-silent-wrong.md) | Current | consolidated frozen silent-wrong catalog entries (`§2`, `§2-N`, `§2-R`) |
+| [backlog/loud-promotions.md](backlog/loud-promotions.md) | Current | consolidated honest-loud promotion items (`§0`, `§3`, `§4`, `§5.b`, `§6`, `§7`, `§8`) |
+| [backlog/dormant-and-offchain.md](backlog/dormant-and-offchain.md) | Current | dormant and off-chain items grouped by `K1–K10` triggers |
 
 ### The user manual
 
@@ -98,7 +108,7 @@ be checked against how the number was produced.
 |---|---|---|
 | [study/01-interpreted-vs-compiled.md](study/01-interpreted-vs-compiled.md) | Current | the performance axis, and where vitamin sits on it |
 | [study/02-v1-native-coverage.md](study/02-v1-native-coverage.md) | Current | terminology — census, coverage, mutation — and the native backend's coverage |
-| [study/03-workload-corpus.md](study/03-workload-corpus.md) | Current | the ten corpus workloads — eight third-party, two first-party — their oracles, and what they found |
+| [study/03-workload-corpus.md](study/03-workload-corpus.md) | Current | the fifteen corpus workloads, their oracles, and what they found |
 
 ## History
 
@@ -109,6 +119,7 @@ Nothing in it should be read as a statement about HEAD.
 |---|---|
 | [history/README.md](history/README.md) | the index of everything below |
 | [history/ROADMAP_ARCHIVE.md](history/ROADMAP_ARCHIVE.md) | pointer: where completed-slice records (`§4.5.N`, `§5.1-<id>`) are kept in git |
+| [history/ENGINEERING_RULES_ARCHIVE.md](history/ENGINEERING_RULES_ARCHIVE.md) | frozen historical rulebook archived on 2026-12-09 (superseded by [METHOD.md](METHOD.md) and `crates/*/ARCHITECTURE.md`) |
 | [history/reviews/](history/reviews/) | review documents received from outside, preserved verbatim. Their internal links point at the reviewer's own repository and do not resolve here |
 | [history/research-log/](history/research-log/) | the raw research output behind the reference notes |
 
