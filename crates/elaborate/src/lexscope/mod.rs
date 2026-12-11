@@ -247,11 +247,12 @@ pub(crate) struct Scopes {
 /// One of the three scalar marks of [`Scopes`] (LS3b): a scope remembered beside the current
 /// one, written and read only through the `mark_*` entries.
 pub(crate) enum Mark {
-    /// The module instance being elaborated (`inst_prefix`).
+    /// The module instance being elaborated (`mark_inst` ; the Elaborator's `inst_prefix` until LS3b).
     Inst,
-    /// The scope the routine tables were collected in (`tf_decl_scope`).
+    /// The scope the routine tables were collected in (`mark_tf_decl` ; the Elaborator's
+    /// `tf_decl_scope` until LS3b).
     TfDecl,
-    /// The scope `decl_pos` describes (`decl_pos_scope`).
+    /// The scope `decl_pos` describes (`mark_decl_pos` ; the Elaborator's `decl_pos_scope` until LS3b).
     DeclPos,
 }
 

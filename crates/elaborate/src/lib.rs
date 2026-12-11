@@ -827,17 +827,20 @@ struct Elaborator<'s> {
     modport_readonly: KeyedSet,
 
     // ── v3 hierarchy state ──
-    // `cur_prefix` is the dotted instance path of the instance currently being
-    // lowered ("tb", then "tb.dut", …). The symbol table is keyed by the FQ name
-    // `cur_prefix + "." + local`, so `tb.q` and `tb.dut.q` never collide. Empty
-    // only transiently (the top is always given its module name as the root path).
+    // `lex` holds the current scope: its private text `cur_prefix` (`lexscope::Scopes`,
+    // an Elaborator field until LS2a) is the dotted instance path of the instance
+    // currently being lowered ("tb", then "tb.dut", …). The symbol table is keyed by
+    // the FQ name `cur_prefix + "." + local` (`Scopes::new_key`), so `tb.q` and
+    // `tb.dut.q` never collide. Empty only transiently (the top is always given its
+    // module name as the root path).
     lex: lexscope::Scopes,
     /// The NAME of the module whose body is being lowered — the key into
     /// [`Self::module_facts`]. Saved/restored around each `elaborate_instance`,
     /// like `cur_prefix`; empty outside a module body (an interface, a package).
     cur_module: String,
     /// Source range of the module or interface whose body is being elaborated — the
-    /// text whose names bind at `inst_prefix`. Saved/restored with `cur_module` around
+    /// text whose names bind at the instance mark (`lexscope::Mark::Inst`, the Elaborator's
+    /// `inst_prefix` until LS3b). Saved/restored with `cur_module` around
     /// each `elaborate_instance` and interface instance, `None` outside both (a package,
     /// `$unit`). A §11.5.1 zero-width claim reads a width only when its text lies here
     /// (`edge_gate.rs`): an imported typedef's or a `$unit` routine's text is folded at
@@ -874,7 +877,8 @@ struct Elaborator<'s> {
     /// call resolver runs at the very END of elaboration, after every module's
     /// `restore_params` has already unbound its labels, so a scoped-and-unwound map
     /// would be empty exactly where the message is written. Keys are instance-scoped
-    /// (`fq`), so an accumulating set cannot answer for a different scope's name, and
+    /// (`Scopes::new_key`, the deleted `fq`'s text), so an accumulating set cannot answer
+    /// for a different scope's name, and
     /// it feeds a message only — never a value, a width, or a fold decision.
     enum_label_types: Keyed<String>,
     /// What the DECL-ORDER pre-pass bound for an enum label, so the pass that runs
@@ -1810,8 +1814,9 @@ struct Elaborator<'s> {
     event_nets: std::collections::BTreeSet<u32>,
     // Per-ProcId instance path for `%m` (P2-11); lockstep with `processes`.
     proc_scopes: Vec<lexscope::Shown>,
-    /// §4.5.440 (§2 🆕 N): per-ProcId INSTANCE path (`display_of(inst_prefix)`, no
-    /// generate scope) — the `%m` prefix of a class method. Parallel to `proc_scopes`.
+    /// §4.5.440 (§2 🆕 N): per-ProcId INSTANCE path (`disp_inst_top()`, the display
+    /// spelling of the instance mark `lexscope::Mark::Inst`, once `display_of(inst_prefix)` ;
+    /// no generate scope) — the `%m` prefix of a class method. Parallel to `proc_scopes`.
     proc_inst_scopes: Vec<lexscope::Shown>,
     // R14 (ROADMAP §3 ⑭): per-ProcId construct kind + source location, lockstep
     // with `processes`; and the same for `cont_assigns`. Reporting only — the

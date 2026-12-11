@@ -291,7 +291,8 @@ const USED_BEFORE_DECL: &str = "is used before it is declared";
 
 /// r17 (round-3 soundness R2-2): a declared function reading a net declared BELOW it,
 /// called from a decl-initializer. `check_decl_precedes_use` is keyed on `decl_pos`,
-/// `decl_pos_scope` and `decl_pos_range`, and the interface window installed none of
+/// the scope mark `Mark::DeclPos` (the Elaborator's `decl_pos_scope` until LS3b) and
+/// `decl_pos_range`, and the interface window installed none of
 /// them, so the gate returned at its range test for every name in an interface body —
 /// vacuous. The cell then printed `R=3 L=100` at exit 0: `later` read as 0, a value
 /// NEITHER oracle produces (iverilog rejects "Check for declaration after use",

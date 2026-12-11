@@ -8,7 +8,7 @@
 //! | `a.expr_kind_matchers.<crate>` | functions that pattern-match 3 or more distinct `ExprKind` variants, per crate, outside `hdl_ast::walk` (the one sanctioned child enumeration) |
 //! | `b.const_option_fns` | `pub(crate) fn` in `elaborate/src/const_*.rs` returning `Option` |
 //! | `c.calls.<name>` | call sites of `const_eval_in_scope`, `const_eval_u32`, `const_self_width` in `elaborate/src` |
-//! | `d.elaborator_string_keyed` | `Elaborator` fields typed `BTreeMap`/`HashMap`/`BTreeSet`/`HashSet` keyed by `String` (or a key store type, `Keyed` / `KeyedSet`, or a keyed frame carrier, `NameSet` / `NameMap`: a private `String`-keyed map / set) |
+//! | `d.elaborator_string_keyed` | `Elaborator` fields typed `BTreeMap`/`HashMap`/`BTreeSet`/`HashSet` keyed by `String` or `RtnKey` (or a key store type, `Keyed` / `KeyedSet`, or a keyed frame carrier, `NameSet` / `NameMap`: a private `String`-keyed map / set ; or a `Bound<…>` around one of these) — `string_keyed` below |
 //! | `e.sim_engine_elaborate_reexports` | items `sim-engine` re-exports with `pub use elaborate::…` |
 //!
 //! The scanner parses every file with `syn` (full syntax), so a comment or a string

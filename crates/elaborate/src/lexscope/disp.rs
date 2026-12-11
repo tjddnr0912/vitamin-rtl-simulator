@@ -25,7 +25,8 @@ impl Elaborator<'_> {
     }
 
     /// `display_prefix` of an arbitrary storage path (§4.5.435: the declaring
-    /// instance of a subroutine, `inst_prefix`).
+    /// instance of a subroutine, the mark [`Mark::Inst`], the Elaborator's `inst_prefix`
+    /// until LS3b).
     fn display_of(&self, prefix: &str) -> String {
         let mut acc = String::new();
         let mut out: Vec<String> = Vec::new();
@@ -55,7 +56,8 @@ impl Elaborator<'_> {
     }
 
     /// §4.5.435: the `%m` scope of the statement being lowered, ABSOLUTE — the
-    /// declaring scope of the enclosing subroutine body (`block_scope_root`) or the
+    /// declaring scope of the enclosing subroutine body (`Scopes::disp_root`, the
+    /// Elaborator's `block_scope_root` until LS2-d) or the
     /// process's own scope, then the named-block chain. Spelled with a leading `.`
     /// so the engine renders it verbatim instead of appending it to the EXECUTING
     /// process's scope (which is the caller's scope inside a task called from a
@@ -66,7 +68,8 @@ impl Elaborator<'_> {
     /// §5.2 row 72 (round 1, differential F3): the process's own scope WITHOUT the
     /// `$blk$<lo>` segments a scoped block-local's block is lowered under. Those are
     /// storage segments, not scopes the design names — the block's label is already in
-    /// `block_scope` — so `%m` in `begin : blk` whose local shadows a module variable
+    /// `Scopes::disp_chain` (`block_scope` until LS2-d) — so `%m` in `begin : blk` whose
+    /// local shadows a module variable
     /// printed `t.$blk$40.blk` where all three oracles print `t.blk` (a run-time
     /// diagnostic's scope is this string too). Storage keys, waveform names and an
     /// elaboration diagnostic's `[in …]` frame keep the segment (ROADMAP §2).
@@ -103,9 +106,9 @@ impl Elaborator<'_> {
     /// times elaborates N times, so one unconnected port in a leaf becomes N
     /// identical warnings; an external report received four of them from three
     /// different instances and could only count them. `cur_prefix` is the
-    /// scope-resolution prefix — the same string `fq()` builds symbol keys from
-    /// — so it is the instance path by construction rather than a second
-    /// spelling of one.
+    /// scope-resolution prefix — the same string `Scopes::new_key` / `Scopes::at_cur`
+    /// build symbol keys from (the deleted `fq`'s text) — so it is the instance path by
+    /// construction rather than a second spelling of one.
     fn cur_context(&self) -> Vec<diag::Frame> {
         if self.lex.cur_prefix_text().is_empty() {
             return Vec::new();
@@ -200,8 +203,8 @@ impl Elaborator<'_> {
         wrap_shown(self.display_prefix())
     }
 
-    /// SHIM: the `%m` path of the module instance being lowered (`inst_prefix`'s display
-    /// spelling, no generate scope).
+    /// SHIM: the `%m` path of the module instance being lowered (the display spelling of
+    /// the mark [`Mark::Inst`], once `inst_prefix` ; no generate scope).
     pub(crate) fn disp_inst_top(&self) -> Shown {
         wrap_shown(self.disp_inst_top_text())
     }

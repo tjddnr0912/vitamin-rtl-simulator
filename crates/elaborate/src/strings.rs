@@ -405,7 +405,8 @@ impl Elaborator<'_> {
     /// (`$sfmt_tmp$<n>` — the leading `$` keeps it collision-proof against user
     /// identifiers, and a `String` net has no VCD `$var` form so the temp is
     /// invisible to dumps). Returns the name so a synthetic `Ident` lvalue/expr
-    /// can reference it (module-scoped via `fq`, like `fresh_sva_reg`).
+    /// can reference it (module-scoped via `add_net`'s `Scopes::new_key`, the deleted `fq`'s
+    /// text, like `fresh_sva_reg`).
     pub(crate) fn fresh_string_temp(&mut self) -> String {
         let name = format!("$sfmt_tmp${}", self.nets.len());
         let nv = ir::NetVar {

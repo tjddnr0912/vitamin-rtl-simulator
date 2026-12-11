@@ -563,8 +563,10 @@ impl Elaborator<'_> {
     /// may see a generate-local scope first (and `with_rtn_decl_scope` lowers a
     /// §27.3 routine's body in that scope with `in_generate_body` already false,
     /// which is why the prefix is tested too). A `cur_prefix` that has moved away
-    /// from `inst_prefix` for any other reason — an interface body, a package
-    /// pre-sweep, a covergroup scope — is not this module's body at all.
+    /// from the instance mark (`Mark::Inst`, the Elaborator's `inst_prefix` until
+    /// LS3b ; tested by `Scopes::cur_is_inst_top_or_synth_below`) for any other
+    /// reason — an interface body, a package pre-sweep, a covergroup scope — is not
+    /// this module's body at all.
     ///
     /// The one accepted extension is a run of SYNTHESIZED scope segments
     /// (`$func$…`, `$blk$…`, a class method's): a subroutine or named-block scope

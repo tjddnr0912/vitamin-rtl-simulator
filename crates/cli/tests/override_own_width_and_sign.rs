@@ -370,12 +370,14 @@ fn every_channel_and_name_position_binds_the_same() {
 /// width did.
 ///
 /// ⚠️ This is why the meta's sign is taken from `const_signed_env` and not
-/// `const_expr_signed`: the latter's `Ident` arm resolves through `fq()` — the current
-/// scope only — where the width walk uses the scope CHAIN. Measured on the sibling
-/// (localparam) lane, an outer `signed [7:0] S8` read from inside a generate block folds
-/// `S8 >>> 1` to 255 while the identical text at module scope folds to −1, both oracles
-/// −1. Asking one env for both answers is what keeps that pre-existing defect (ROADMAP
-/// §2) out of this channel. Both cells below match both oracles.
+/// `const_expr_signed`: when this was written the latter's `Ident` arm resolved through
+/// `fq()` — the current scope only — where the width walk uses the scope CHAIN. Measured
+/// then on the sibling (localparam) lane, an outer `signed [7:0] S8` read from inside a
+/// generate block folded `S8 >>> 1` to 255 while the identical text at module scope folded
+/// to −1, both oracles −1. Asking one env for both answers kept that defect (ROADMAP §2)
+/// out of this channel. The arm has since walked outward (`name_meta`, ROADMAP §5.2 row 1,
+/// `const_expr_signed_scope.rs`) and `fq` is deleted (§5.2 Q-DECLKEY DK1-3). Both cells
+/// below match both oracles.
 #[test]
 fn a_generate_scope_reads_the_outer_declaration_for_width_and_sign() {
     let (o, c) = run("module sub #(parameter P = 1) (); initial $display(\"%m bits=%0d dec=%0d hex=%h\", $bits(P), P, P); endmodule\n\

@@ -222,7 +222,8 @@ fn move_static_scoped(from: RtnTables<'_>, to: RtnTables<'_>) {
 ///   trading a loud cell for a silent-wrong one.
 ///
 /// So the carry is the sibling-to-sibling channel only. Keyed by the parent MODULE
-/// INSTANCE's path (`inst_prefix`, which is `cur_prefix` without the generate-scope
+/// INSTANCE's path (the instance mark `Mark::Inst` the window saved,
+/// `RoutineScope::inst_prefix` — `cur_prefix` without the generate-scope
 /// segments), because that is the scope the pre-slice build shared: a module
 /// instance's routine tables are its own (`instance.rs` step 3.5), so an interface
 /// in `top.a` never saw what an interface in `top.b` framed, while a

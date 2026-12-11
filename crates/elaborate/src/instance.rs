@@ -979,7 +979,8 @@ impl Elaborator<'_> {
         }
 
         // (4) this instance's nets: ANSI ports, then body NetVarDecls (decl order).
-        //     add_net now keys through `fq`, so names become inst_path-prefixed.
+        //     add_net keys through `self.lex.new_key` (the deleted `fq`'s text), so
+        //     names become inst_path-prefixed.
         self.elaborate_ports(&module.ports, wext::DeclScope::Module);
         for item in &module.body {
             if let ast::ModuleItem::NetVar(d) = item {

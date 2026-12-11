@@ -143,7 +143,9 @@ impl Elaborator<'_> {
     /// This is the routine-table twin of `walk_scopes_key` (lexscope/walk.rs), and it is a
     /// separate walk for one reason: `func_table` is MODULE-local (taken and
     /// restored per instance), so its keys are module-relative while `cur_prefix`
-    /// is absolute. The walk therefore runs over `cur_prefix` minus `inst_prefix`
+    /// is absolute. The walk therefore runs over `cur_prefix` minus the instance mark
+    /// (`Mark::Inst`, the Elaborator's `inst_prefix` until LS3b ; `walk_rtn_scopes_text`
+    /// reads it as `mark_text(Mark::Inst)`)
     /// and never crosses an instance boundary — a child instance elaborates with
     /// its own tables, so there is nothing outside this module to reach.
     ///
@@ -522,7 +524,8 @@ impl Elaborator<'_> {
         }
         let mut out = names.clone();
         for key in self.pkg_var_aliases.keys_text() {
-            // Keys are `self.fq(name)`, so only the aliases bound at the CURRENT scope
+            // Keys are `self.lex.new_key(name)` (`<cur>.<name>`, the deleted `fq`'s
+            // text), so only the aliases bound at the CURRENT scope
             // are this scope's bare names (a nested instance's alias is not visible
             // here by bare name).
             let bare = match key.rsplit_once('.') {

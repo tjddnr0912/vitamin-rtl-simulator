@@ -50,7 +50,8 @@
 //!   consult of a walk / binder entry, a stack accessor or a K1 class (ii) / (iii) field ;
 //!   a row when the fn names two field / stack sources, or one and a walk entry (A), or two
 //!   walk entries on one reduced first argument (C) ; per row its tier (D: two sources on
-//!   one reduced argument, writes and `fq` excluded) and the hand class (g2b
+//!   one reduced argument, writes and the current-scope key entries `at_cur` / `show_miss`
+//!   excluded, with the deleted `fq`'s spelling) and the hand class (g2b
 //!   composites.tsv).
 //! - H7 the fn-local name collections: every `let` whose declared collection type, or the
 //!   collection its initializer constructs, names `String` or `str`, per (file, fn) with
@@ -77,8 +78,9 @@
 //!   UNIT (walk, DK1, DK3, B3a, B3k, RS1, `-` ; LS2 / LS4 / DK4 re-tagged by §5.2 Q-DECLKEY
 //!   DK1-0, DELTA14 D1, R-F3) are hand columns.
 //! - H5 the name-typed fields with g1's CLASS / CODE and a STORE column (hand).
-//! - HD the display-chain fields' accesses (`block_scope`, `block_scope_root`,
-//!   `cur_class_method`): read / write / init.
+//! - HD the display-chain fields' accesses (`Scopes`' `disp_chain`, `disp_root`,
+//!   `disp_method` since LS2-d ; `DISPLAY_FIELDS` also takes the Elaborator's names before it,
+//!   `block_scope`, `block_scope_root`, `cur_class_method`): read / write / init.
 //! - HK the producers' scope kinds: per fn the `cur_prefix` writes (H3's sites), the
 //!   `with_scope` calls and the `elaborate_instance` calls, KIND a hand column.
 //!

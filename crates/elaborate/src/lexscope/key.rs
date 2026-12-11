@@ -11,7 +11,8 @@
 //! all (the WINDOW below is deleted).
 //!
 //! THE FIRST KEY TYPE (sub-unit DK1-2a): a [`NewKey`] is the key a declaration is stored under,
-//! formed by [`Scopes::new_key`] from the current scope (`fq`'s text, the same bytes) and by
+//! formed by [`Scopes::new_key`] from the current scope (`<cur_prefix>.<local>`, or `local` at the
+//! empty scope: the bytes the deleted `fq` gave) and by
 //! nothing else ; its text is private. It reaches a store through the `_new` entries of
 //! [`Keyed`] / [`KeyedSet`] (each the std verb on the key's own String: the same map operation),
 //! leaves as message text only through [`key_show`], and meets a text operation only inside this
@@ -99,7 +100,8 @@ impl<V> Default for Keyed<V> {
 pub(crate) struct NewKey(String);
 
 impl super::Scopes {
-    /// The key `local` is declared under in the current scope: `fq`'s text, typed.
+    /// The key `local` is declared under in the current scope: `<cur_prefix>.<local>`, or `local`
+    /// at the empty scope (the text the deleted `fq` gave), typed.
     pub(crate) fn new_key(&self, local: &str) -> NewKey {
         if self.cur_prefix.is_empty() {
             NewKey(local.to_string())
@@ -113,7 +115,8 @@ impl super::Scopes {
         self.new_key(&k.0)
     }
 
-    /// The key a read of `local` in the current scope probes: `fq`'s text, typed (DK1-3).
+    /// The key a read of `local` in the current scope probes: [`Self::new_key`]'s text (the
+    /// deleted `fq`'s), typed (DK1-3).
     pub(crate) fn at_cur(&self, local: &str) -> AtKey {
         if self.cur_prefix.is_empty() {
             AtKey(local.to_string())
@@ -123,7 +126,8 @@ impl super::Scopes {
     }
 
     /// `local` as a message names it in the current scope (the key a read of it probes, or would
-    /// have probed): `fq`'s text as display text ; no key is formed (DK1-3).
+    /// have probed): [`Self::new_key`]'s text (the deleted `fq`'s) as display text ; no key is
+    /// formed (DK1-3).
     pub(crate) fn show_miss(&self, local: &str) -> Shown {
         if self.cur_prefix.is_empty() {
             Shown(local.to_string())

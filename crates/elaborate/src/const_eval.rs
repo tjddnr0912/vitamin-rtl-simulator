@@ -488,9 +488,11 @@ impl Elaborator<'_> {
                 raw,
                 origin: _,
             } => literal::int_literal_shape(raw, *kind).is_some_and(|(_, s)| s),
-            // Resolve with the OUTWARD scope walk (`name_meta`), not `fq` — the same
-            // resolver the env twin `const_signed_env` (`const_fn_width.rs`) already
-            // uses. `fq` keys only the CURRENT prefix, so inside a generate block a
+            // Resolve with the OUTWARD scope walk (`name_meta`), not the current scope's
+            // key alone (`self.lex.at_cur(..)`, once `fq`, deleted at §5.2 Q-DECLKEY
+            // DK1-3) — the same resolver the env twin `const_signed_env`
+            // (`const_fn_width.rs`) already uses. That key names only the CURRENT
+            // prefix, so inside a generate block a
             // genvar or an outer-scope signed param (both bound under the enclosing
             // prefix) missed the lookup and this arm answered UNSIGNED, making
             // `generate for (g…) localparam L = g - 20;` fold 4294967276 and

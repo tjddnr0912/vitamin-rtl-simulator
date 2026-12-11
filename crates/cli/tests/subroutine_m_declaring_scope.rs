@@ -7,8 +7,9 @@
 //! recursion `top.f.f.f`, a task called from another task `top.b.a`, a function
 //! called from a generate loop `top.gl[0].f` — iverilog 13.0 and verilator 5.050
 //! print `top.t` / `top.f` / `top.a` / `top.f` for all of them. Elaborate now roots
-//! the recorded scope chain at the declaring instance (`block_scope_root`, an
-//! absolute `.top.t…` string) for an inlined body, and `func_names` carries the
+//! the recorded scope chain (an absolute `.top.t…` string) at the declaring instance
+//! (`lexscope::Scopes`'s `disp_root`, the Elaborator's `block_scope_root` until LS2-d)
+//! for an inlined body, and `func_names` carries the
 //! frame's own `<inst>.<name>`; the engine renders either verbatim.
 //!
 //! Every value here was measured on iverilog 13.0 AND verilator 5.050 (43 cells);

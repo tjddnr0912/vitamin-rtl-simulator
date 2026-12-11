@@ -513,13 +513,15 @@ impl<'s> Elaborator<'s> {
                     // singleton generate scope stores (`[in top.g[0]]` beside
                     // `m=top.g`) — vita contradicting itself on one statement.
                     // Byte-identical where there is nothing to add: with no
-                    // `block_scope_root` and an empty `block_scope`,
+                    // `disp_root` and an empty `disp_chain` (`lexscope::Scopes`, the
+                    // Elaborator's `block_scope_root` / `block_scope` until LS2-d),
                     // `scope_chain_abs()` is `.{display_prefix()}`, and `display_of`
                     // is the identity on a path with no singleton `[0]` segment.
                     //
                     // ⚠️ The class-method arm must stay FIRST: `class_lower` sets
-                    // `block_scope_root = Some("")` alongside `cur_class_method`, so
-                    // keying on the root instead would undo §4.5.441.
+                    // `disp_root = Some("")` (`disp_root_swap_empty`) alongside
+                    // `disp_method` (`disp_class_method_swap`), so keying on the root
+                    // instead would undo §4.5.441.
                     instance: self.stmt_loc_instance(),
                 },
             );
