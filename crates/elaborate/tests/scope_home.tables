@@ -2004,10 +2004,13 @@ iface_inst.rs	elaborate_iface_instances	scope_carry	LOCAL:parent#2	1
 instance.rs	elaborate_instance	scope_carry	LOCAL:parent_prefix#2	1
 == W12_SCOPEQ
 # W12_SCOPEQ (LS4 ; PLAN7 LS4, DELTA6 W12, DELTA13 D3:199): the scope-question entries of lexscope — each a bool over the
-# text its site tested before, no entry returning text — with the site it took and its deleting unit (B3k replaces the entry
-# with the record's answer). The seventh of W12's seven, var_init.rs:419-423 (X7 is_here), is no entry: it is a test inside
+# text its site tested before, no entry returning text — with the site it took and its deleting unit (B3r, since the B3k note
+# below, replaces the entry with the record's answer). The seventh of W12's seven, var_init.rs:419-423 (X7 is_here), is no entry: it is a test inside
 # flush_block_local_inits' body, inside lexscope since LS3b-2 (its HSEG rows carry UNIT B3k). W12: this list may only fall.
 # §5.2 Q-SCOPEBIND B3k (2026-12-01, PLAN-B3K1 3.1 (d), M1): the six entries' deleting unit B3k -> B3r (B3k builds the record and switches the walk only ; B3r switches these askers and W6's is_here to it), with the W12 test's literal
+# §5.2 Q-SCOPEBIND B3k-off (owner R7-5, 2026-12-11): B3k's walk switch is undone — the outward walk (lexscope/walk.rs walk_out_from)
+# takes the text step again and reads no record ; the record is still built, and its step (Scopes::walk_next) is read by the debug
+# dual WalkStep and lexscope's unit tests only. The six entries and their deleting unit B3r are unchanged by it.
 entry	item	site	deleting
 cur_frame_routine_is_any	Scopes::cur_frame_routine_is_any	frames_call/emit.rs emit_dyn_formal_markers_nested (d1, PLAN7 G5 b2)	B3r
 cur_is_inst_top_or_synth_below	Scopes::cur_is_inst_top_or_synth_below	expr_size_hier.rs hier_leaf_scope (LS3b-1, DELTA13 D3)	B3r

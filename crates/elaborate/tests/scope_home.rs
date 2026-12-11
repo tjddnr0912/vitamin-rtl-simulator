@@ -1,14 +1,16 @@
-//! The scope censuses of §5.2 Q-LEXSCOPE (unit LS1, parts 1 to 4), as home tests: fourteen
-//! syntax censuses of `crates/elaborate/src/**/*.rs`, each computed by `syn` (full) and
-//! compared with a pinned table. The tables live in ONE data file beside this one,
-//! `scope_home.tables` (moved there in part 2, when this file passed ~4500 lines with them
-//! inline), a section per table ; each table's note there names its rule and its source.
+//! The scope censuses of §5.2 Q-LEXSCOPE (unit LS1, parts 1 to 4, and the units after it that
+//! added a table), as home tests: syntax censuses of `crates/elaborate/src/**/*.rs`, each
+//! computed by `syn` (full) and compared with a pinned table. The tables live in ONE data
+//! file beside this one, `scope_home.tables` (moved there in part 2, when this file passed
+//! ~4500 lines with them inline), a section per table ; each table's note there names its rule
+//! and its source, and a table that pins counts pins them in its `<NAME>_COUNTS` section
+//! there (this header does not restate them).
 //! A census row is keyed by (file, fn): `fn` is the
 //! enclosing fn's name, nested fns joined by `::`, a method by its own name (no impl
 //! type), a second fn of the same key in one file suffixed `#2`. Items under
 //! `#[cfg(test)]` and out-of-line `#[cfg(test)] mod` files are not read.
 //!
-//! - H2 the statement walkers (63 = 62 by syntax + `select_scope.rs` `blocks`, a HAND row
+//! - H2 the statement walkers (the rows by syntax + `select_scope.rs` `blocks`, a HAND row
 //!   whose pinned calls are checked): every fn whose own patterns name `ast::Stmt::Block` /
 //!   `Fork`, or that calls `for_each_nested_stmt`, or that descends a carrier through a
 //!   walker it calls, and the descent itself; per row its class, the `ast::Stmt` variants
@@ -17,7 +19,8 @@
 //!   catch-all, and three hand columns: the catch-all KIND (g2b catchalls.tsv, 37), the
 //!   reader MODEL (g2b readers.tsv, 40) and the reader's ROLE (g3 askers.tsv's class for
 //!   the 29 askers, DELTA D1's kind for the 9 LEXICAL readers, BINDER for 2).
-//! - H3 the writes of `Elaborator::cur_prefix` (25 sites): per (file, fn) the write forms
+//! - H3 the writes of the current scope's text `cur_prefix` (`Scopes`' field since LS2a, read
+//!   as below): per (file, fn) the write forms
 //!   (`mem::replace` / `mem::take` / `mem::swap` of `&mut <recv>.cur_prefix`, another
 //!   `&mut`, an assignment, a mutating method, a struct-literal field) and the sites they
 //!   make: an opener (`replace` / `take` / `swap`), a struct literal, and one site per fn
@@ -43,7 +46,7 @@
 //!   local closure that reads a walk's FOUND key (a `DeclKey`: `found_key_closure`) is a FOUND
 //!   row of its own (entry column `<name>()`), so the stores of each found-key copy of a
 //!   closure pair (E1.4: edge_gate.rs `other_kind`, held.rs `refused`) are pinned (R-H8 (g)).
-//! - H6c the composites (103): g2b's census_g2b rule — per fn, in source order, every
+//! - H6c the composites: g2b's census_g2b rule — per fn, in source order, every
 //!   consult of a walk / binder entry, a stack accessor or a K1 class (ii) / (iii) field ;
 //!   a row when the fn names two field / stack sources, or one and a walk entry (A), or two
 //!   walk entries on one reduced first argument (C) ; per row its tier (D: two sources on
@@ -58,30 +61,31 @@
 //! Part 2 (a second visitor, `Pass2`, reads a macro as g3's census did: a `matches!` with
 //! its guard, else the arguments as an expression list, else the first expression):
 //!
-//! - HM the mints of scope-qualified text (386 = 375 by syntax + 11 derived-fn rows, HAND):
+//! - HM the mints of scope-qualified text (the rows by syntax + the derived-fn rows, HAND):
 //!   a mint fn call, a `format!` / `write!` glue literal, `.join(".")`, a separator push,
 //!   a `cur_prefix.clone()` ; a mint inside a `matches!` guard counts (strings.rs). TAG
 //!   (hand) = key / scope / segment / display / spelling.
-//! - HS the key scans (32 = 30 by syntax + 2 HAND): an iteration over a `String`-keyed
+//! - HS the key scans (the rows by syntax + HAND rows): an iteration over a `String`-keyed
 //!   map / set field of `Elaborator` (the store set, HS_STORES, is itself computed and
 //!   pinned) ; KIND and ENTRY (the disposition, g4 entries.tsv) are hand columns.
-//! - HH the current-prefix reads (59): a probe of a store whose key is an `fq` mint, role
+//! - HH the current-prefix reads: a probe of a store whose key is a current-scope read key
+//!   (`<recv>.at_cur(..)` ; the rule still takes the deleted `fq`'s spelling), role
 //!   whole / composite. It PINS today's sites ; it does not close the door: a read through
 //!   a key the syntax does not see as minted from `cur_prefix` is not counted.
-//! - HSEG the segment-text tests (99): a text test whose literal holds `.` `$` `[` `::`, any
+//! - HSEG the segment-text tests: a text test whose literal holds `.` `$` `[` `::`, any
 //!   `strip_prefix`, a non-literal prefix / suffix test, `is_gen_scope_segment` ; TAG and
 //!   UNIT (walk, DK1, DK3, B3a, B3k, RS1, `-` ; LS2 / LS4 / DK4 re-tagged by §5.2 Q-DECLKEY
 //!   DK1-0, DELTA14 D1, R-F3) are hand columns.
-//! - H5 the name-typed fields (215) with g1's CLASS / CODE and a STORE column (hand).
+//! - H5 the name-typed fields with g1's CLASS / CODE and a STORE column (hand).
 //! - HD the display-chain fields' accesses (`block_scope`, `block_scope_root`,
 //!   `cur_class_method`): read / write / init.
-//! - HK the producers' scope kinds: per fn the `cur_prefix` writes (H3's 25 sites), the
+//! - HK the producers' scope kinds: per fn the `cur_prefix` writes (H3's sites), the
 //!   `with_scope` calls and the `elaborate_instance` calls, KIND a hand column.
 //!
 //! Part 3 (a third walk, `HfWalk`, with positions as statement paths, and a path pass,
 //! `HfFlow`, over each opener's block):
 //!
-//! - HF the shape of each `cur_prefix` write site (H3's 25, plan8 H3 / H5): per site the
+//! - HF the shape of each `cur_prefix` write site (H3's, plan8 H3 / H5): per site the
 //!   form, the saved binding, the ARG tokens, the opener's block and statement, each
 //!   restore's and re-point's position, whether every restore sits in the opener's block,
 //!   the exits between the opener and the last restore (leaving the region or local),
@@ -132,7 +136,8 @@
 //!   SINK) with a count, SINK as HBR's ; a LOCAL sink (a carry bound by `let`) is pinned 0.
 //! - HSHOW / HCALL (§5.2 Q-DECLKEY DK4) the calls outside lexscope, by (file, fn, entry) with a
 //!   count, of `key_show` / `show_miss` (HSHOW: every display site, wherever its Shown goes) and
-//!   of `hit_clk_refused` / `snapshot` (HCALL: 0 and 9) ; a row with no site is STALE.
+//!   of `hit_clk_refused` / `snapshot` and the wrappers `side_snapshot` / `side_restore`
+//!   (HCALL) ; a row with no site is STALE.
 //! - HKT (§5.2 Q-DECLKEY DK4) the key types and stores of lexscope/key.rs by shape (fields,
 //!   attributes), every trait impl for one of them, and every `zn!` line with its trait list.
 //!
@@ -153,7 +158,8 @@
 //! The tables' sources (the oracle of each pin, W/scopebind): g1 walkers.tsv, g2b
 //! catchalls.tsv / readers.tsv / composites.tsv / census.locals.tsv / REPORT.txt, g3
 //! askers.tsv / REPORT.txt K5, plan3 walk_sites.txt, u0 t2/T2.txt, plan4 DELTA.txt D1,
-//! at main 87e48d99 ; every census number equals its source's there. Part 2's: g1
+//! read at main 87e48d99, where every census number equalled its source's (later units move
+//! a table with the code they change). Part 2's: g1
 //! fields.tsv, g3 mints.tsv / scans.tsv / k4_reads.tsv / fields_keyed.tsv /
 //! name_keyed_fields.txt, g4 REPORT.txt (OWED-a, -d, -k, -r) and c/entries.tsv, plan6
 //! DELTA6.txt F1 F2 F5 ; where one differs from the code the code is pinned (LS1 part 2's

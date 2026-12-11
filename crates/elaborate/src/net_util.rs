@@ -470,7 +470,7 @@ impl Elaborator<'_> {
     }
 
     /// Gap B (round-5): register a function/task's body-local `typedef enum` labels
-    /// as integer constants under the CURRENT scope (`self.cur_prefix`), returning a
+    /// as integer constants under the CURRENT scope (`self.lex.new_key(..)`), returning a
     /// save-list for `restore_params` to unwind afterwards. Mirrors the module-scope
     /// enum-label loop (3c) exactly: an explicit `LABEL = expr` const-folds (and
     /// resets the running counter to `expr+1`); an implicit label takes the counter.

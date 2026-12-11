@@ -2048,7 +2048,7 @@
 * oracles: verilator compile killed (`%Error: Verilator threw signal 9. Suggest trying --debug --gdbbt`) on h64 and on the twin: no oracle has a value.
 * witness: tk_lcl64 (b4) reaches it through tasks, no function: `task automatic e0; begin e1; e1; end endtask` … `task automatic e64; integer i; i = 1; endtask`, `always begin x = #1 ~x; n = n + 1; if (n > 2) e0; end`: PRE W3056 `END 1 y=0 q=0`, POST native killed at 20 s, 7 MB, no fatal
 
-### `B8-COMMENTS` — false and stale comment lines batch 7 left, batch 8's first comment unit (`—` · state: `batch 8, unit 1`)
+### `B8-COMMENTS` — false and stale comment lines batch 7 left, batch 8's first comment unit (`—` · state: `done in batch 8, unit 1`)
 * slot: batch 8's first unit, comments and docs only, named at batch 7's landing (main's rulings R7-2 and R7-6, 2026-12-11): not fixed on batch 7's tip, because a `crates/` change would have moved the tip under the running boundary verify; each line below is re-read at §4.5.656's tip (`590ddadc`), and the unit re-reads it at its own base
 * F-1 (soundness lens): `crates/elaborate/src/lexscope/body.rs:5-9` says the record "is read by the debug-only certifies of `block_local/certify.rs` and by nothing else" and "holds no name index"; at the tip it holds `index: NameIndex<'a>` (`body.rs:48`) and the B1a dual closures read it (e.g. `block_local/gate.rs:531`)
 * F-4 (soundness lens): `crates/elaborate/src/lexscope/key.rs:1-3` says every `Elaborator` field keyed by a declaration's dotted key is a `Keyed` map or a `KeyedSet`; `lib.rs:1093` `defparams: ScopeKeyed<Vec<DefparamOverride>>` is keyed `format!("{}.{}", s.cur_prefix, name)` (`lexscope/mod.rs:1435-1441`); no production reader

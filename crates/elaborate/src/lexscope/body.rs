@@ -2,11 +2,15 @@
 //! a process or subroutine body (a carrier, with its parent carrier) and every `NetVarDecl` it
 //! declares, borrowed from the parsed tree, in visit order.
 //!
-//! The record is read by the debug-only certifies of `block_local/certify.rs` and by nothing
-//! else: each of the four lexical collectors (`collect_block_local_decls_spanned`,
+//! The record is read in a debug build only, from two places. The certifies of
+//! `block_local/certify.rs`: each of the four lexical collectors (`collect_block_local_decls_spanned`,
 //! `gather_nested_block_locals`, `gather_auto_block_locals`, `decl_scopes`) is a view of it
 //! (`agrees_*`), and a derive-serde traversal of the same body counts the same declarations and
-//! carriers (`agrees_total`). It holds no name index and no lowering decision.
+//! carriers (`agrees_total`). And the record side of the B1a dual hooks (`Elaborator::dual_seen`,
+//! whose release build evaluates neither closure): its answers (`guard_pre`, `guard_root`,
+//! `guard_stmts`, `declares_stmts_k01`, `flat_exact_*`) read the name index the record holds
+//! (`index: NameIndex`, filled by `index_names` at the end of each root constructor). It holds no
+//! lowering decision.
 //!
 //! THE DESCENT is its own: one `match` over every `ast::Stmt` variant with every field named and
 //! no rest pattern, entering every statement-typed field in field order — the assertion action

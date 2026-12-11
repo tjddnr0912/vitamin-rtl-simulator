@@ -189,7 +189,9 @@ pub(crate) fn collect_block_local_decls(s: &ast::Stmt, out: &mut Vec<ast::NetVar
 ///
 /// The bare-name key is exactly what made two same-named sibling block-locals inside
 /// one subroutine share a net (`hoist_inline_task_locals` / `reserve_frame_block_locals`
-/// both key on `self.fq(&decl.name.name)` under ONE per-subroutine segment). The
+/// both probe a declarator by its bare name under the current scope —
+/// `self.lex.at_cur(&decl.name.name)` against `self.symbols`, in `hoist_one_inline_local` /
+/// `reserve_block_local_decl` — under ONE per-subroutine segment). The
 /// reservers need the declaring block to reproduce the `$blk$<lo>` segment the
 /// Logic-phase `Stmt::Block` arm wraps the body in; the CHAIN — not just the declaring
 /// span — because that arm nests its segments, so a decl two levels down sits at

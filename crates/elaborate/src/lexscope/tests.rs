@@ -686,8 +686,9 @@ fn fb_walk_continues_table() {
     }
 }
 
-/// The walk's step: a continuing kind passes to its parent ; a stopping kind, or a blocking
-/// dotted segment, stops.
+/// The record's step (`Scopes::walk_next`, which the outward walk does not read: it takes the
+/// text step, owner R7-5): a continuing kind passes to its parent ; a stopping kind, or a
+/// blocking dotted segment, stops.
 #[test]
 fn fb_walk_steps_to_the_parent() {
     let mut s = Scopes::new();

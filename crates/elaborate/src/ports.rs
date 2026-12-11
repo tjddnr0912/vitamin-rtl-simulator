@@ -358,9 +358,10 @@ impl Elaborator<'_> {
 
     // ── port wiring (parent expr ↔ child port net) ─────────────────
     /// Emit one cont-assign per CONNECTED port. Called from inside the child
-    /// instance, where `self.cur_prefix == child_path`; the connection expr must
-    /// be lowered in the PARENT scope, so we temporarily swap the prefix back to
-    /// `parent_prefix` around each connection lowering.
+    /// instance, where the current scope (`self.lex`) is the child's path; the connection
+    /// expr must be lowered in the PARENT scope, so we temporarily re-enter the carried
+    /// `parent_prefix: &ScopeRef` (`self.lex.scope_swap`, undone by `scope_restore`)
+    /// around each connection lowering.
     ///
     /// Direction wiring (doc-04):
     ///  - INPUT  : child port net DRIVEN by the parent expr  → `child_port = parent_expr`

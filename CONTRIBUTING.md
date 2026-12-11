@@ -257,8 +257,13 @@ from the `--help` text.
   pattern-match 3+ `ExprKind` variants outside `hdl_ast::walk` (per crate — a new
   expression walker filters `Expr::for_each_child` instead), the `pub(crate)` `Option`
   functions in `elaborate/src/const_*.rs`, the call sites of `const_eval_in_scope` /
-  `const_eval_u32` / `const_self_width`, the `String`-keyed map and set fields of
-  `Elaborator`, and `sim-engine`'s `pub use elaborate::` items. A rise fails; a fall fails
+  `const_eval_u32` / `const_self_width`, the fields of `Elaborator` whose type is named,
+  by its last path segment, a `BTreeMap` / `HashMap` / `BTreeSet` / `HashSet` with a `String`
+  or `RtnKey` first type argument, a key store (`Keyed` / `KeyedSet`), a keyed frame carrier
+  (`NameSet` / `NameMap`) or a `Bound<…>` around one of these (`string_keyed` in the test) —
+  so a `ScopeKeyed` (a private `BTreeMap<String, V>`) or a map behind any other wrapper is not
+  counted, and wrapping a map in one lowers the count as removing it does — and
+  `sim-engine`'s `pub use elaborate::` items. A rise fails; a fall fails
   with "lower the baseline to N" — set that key in `tests/structure_ratchet.baseline` in
   the same commit, and never raise one.
 - `crates/sim-engine/tests/backend_equiv.rs` asserts the three executors produce

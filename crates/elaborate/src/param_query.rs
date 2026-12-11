@@ -583,14 +583,14 @@ impl Elaborator<'_> {
             return None;
         }
         let w = self.const_self_width(top, &envw)?;
-        // ⚠️ `const_signed_env`, not `const_expr_signed`. The latter's `Ident` arm
-        // resolves through `self.fq()` — the CURRENT scope only — where both
-        // `const_self_width` and this map walk the scope chain. Measured: with a
-        // signed `S8` declared at module scope, `localparam K = S8 >>> 1` inside a
-        // `generate if (1) begin:gb` folds to 255 while the identical text at
-        // module scope folds to −1, and both oracles say −1 in both places. Taking
-        // the sign from the same env the width came from is what stops this slice
-        // inheriting that (pre-existing, recorded in ROADMAP §2) defect.
+        // ⚠️ `const_signed_env`, not `const_expr_signed`: the sign is taken from the
+        // same env the width came from (`envw` first, then `name_meta`'s outward walk),
+        // where `const_expr_signed`'s `Ident` arm reads `name_meta` alone. Measured
+        // when that arm still read the CURRENT scope only: with a signed `S8` declared
+        // at module scope, `localparam K = S8 >>> 1` inside a `generate if (1)
+        // begin:gb` folded to 255 while the identical text at module scope folded to
+        // −1, and both oracles say −1 in both places ; that arm walks outward through
+        // `name_meta` now (`const_eval.rs`).
         (w > 0).then(|| (w, self.const_signed_env(top, &envw)))
     }
 

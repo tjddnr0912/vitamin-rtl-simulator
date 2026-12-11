@@ -2,9 +2,11 @@
 //! `begin…end` block-locals — split out of `frames_reserve.rs`, which is over the
 //! 1000-line policy already.
 //!
-//! The one thing this file exists to get right: a block-local's frame slot is keyed by
-//! `self.fq(&decl.name.name)`, so two same-named sibling block-locals coalesced onto
-//! ONE slot. They are reserved under the declaring block's `$blk$<lo>` segment instead
+//! The one thing this file exists to get right: a block-local's frame slot is found by
+//! its bare name under the current scope (`self.lex.at_cur(&decl.name.name)` probing
+//! `self.symbols`, `reserve_block_local_decl`), so under one per-subroutine scope two
+//! same-named sibling block-locals would coalesce onto ONE slot. They are reserved under
+//! the declaring block's `$blk$<lo>` segment instead
 //! — the same segments the Logic-phase `Stmt::Block` arm (`stmt_main.rs`) lowers the
 //! block body in, reproduced by `block_local_scope_prefix` from the span chain
 //! `collect_block_local_decls_spanned` carries.

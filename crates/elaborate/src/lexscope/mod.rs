@@ -77,9 +77,10 @@ pub(crate) enum ScopeKind {
 }
 
 impl ScopeKind {
-    /// Whether the outward search of a name continues past a scope of this kind (IEEE
-    /// 1800-2017 23.9: up to a module, interface, program or checker boundary ; a generate
-    /// block, a named block and a routine are passed through). A class method stops.
+    /// Whether the record's step ([`Scopes::walk_next`]) continues past a scope of this kind
+    /// (IEEE 1800-2017 23.9: up to a module, interface, program or checker boundary ; a generate
+    /// block, a named block and a routine are passed through). A class method stops. The outward
+    /// walk does not read it (it takes the text step, `walk.rs`, owner R7-5 2026-12-11).
     pub(crate) fn walk_continues(self) -> bool {
         match self {
             ScopeKind::GenLoopIter
@@ -175,8 +176,9 @@ impl SegRec {
 }
 
 /// The record of one interned scope (§5.2 Q-SCOPEBIND B3k): its first producer's kind, the
-/// scope current at that entry, and whether its own segment spells a `.` the walk may not
-/// pass ([`Scopes::dot_blocks`]).
+/// scope current at that entry, and whether its own segment spells a `.` at which the record's
+/// step ([`Scopes::walk_next`]) stops ([`Scopes::dot_blocks`]). The outward walk's own step
+/// reads none of it (its debug dual `WalkStep` does).
 #[derive(Clone)]
 struct Node {
     kind: ScopeKind,
@@ -1044,7 +1046,7 @@ impl Scopes {
         let id = match self.ids.get(text) {
             Some(id) => {
                 let id = id.clone();
-                // What a record answer reads of a scope's kind: whether the outward walk passes
+                // What a record answer reads of a scope's kind: whether the record's step passes
                 // it, whether it is a singleton generate block, whether it is a frame routine (a
                 // Definition and the RootInstance of one module share a text and agree here).
                 let kind_read = |k: ScopeKind| {

@@ -1,8 +1,14 @@
 //! The declaration-key stores (§5.2 Q-DECLKEY, sub-unit DK1-1): every Elaborator field keyed by a
 //! declaration's dotted key is a [`Keyed`] map or a [`KeyedSet`] — the same `BTreeMap` /
 //! `BTreeSet` as before, held privately, so the iteration order is the key text's order it
-//! always was. No text reaches a store from outside this module: every entry takes a key type
-//! or no key at all (the WINDOW below is deleted).
+//! always was — but one: `defparams` (`ScopeKeyed<Vec<DefparamOverride>>`, `lib.rs`) is a
+//! `ScopeKeyed` (`lexscope/mod.rs`, a private `BTreeMap<String, V>`), its slot keyed `<cur>.<name>`
+//! by `ScopeKeyed::entry_under_cur` (`format!("{}.{}", s.cur_prefix, name)`, the defparam path's
+//! first segment under the current scope, the name taken as text) and taken back at the instance's
+//! scope (`take_at`, `instance.rs`) or drained as display text (`drain_keys_shown`, `driver.rs`). It
+//! takes none of the key types below ; the rest of this header is about `Keyed` / `KeyedSet`. No
+//! text reaches one of those from outside this module: every entry takes a key type or no key at
+//! all (the WINDOW below is deleted).
 //!
 //! THE FIRST KEY TYPE (sub-unit DK1-2a): a [`NewKey`] is the key a declaration is stored under,
 //! formed by [`Scopes::new_key`] from the current scope (`fq`'s text, the same bytes) and by
