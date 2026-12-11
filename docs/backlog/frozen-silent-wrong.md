@@ -2009,6 +2009,38 @@
 * oracles: 1 oracle (verilator) + hand-IEEE; iverilog does not run concurrent assertion items
 * status: OPEN
 
+#### `esc-label-iteration-collide` — an escaped gen-if label `\g[1] ` is read as the gen-for `\g ` iteration 1 · **OPEN**
+* symptom: a generate-if block labelled with the escaped identifier `\g[1] ` beside a generate-for block labelled `\g ` makes the same scope text as the loop's iteration 1, so a read of `\g[1] .v` takes the iteration's `v`; rc 0, silently wrong
+* witness: f06, `for (genvar i = 0; i < 2; i++) begin : \g int v = 10 + i; end` and `if (1) begin : \g[1] int v = 99; … end`, `$display("%0d %0d", \g [1].v, \g[1] .v)`: PRE (batch 6's binary) = POST (§4.5.656's tip) `top.\g[1][0] v=99 w=4` / `11 11` rc 0
+* oracles: iverilog 13.0 = verilator 5.054 `top.g[1] v=99 w=4` / `11 99`
+* IEEE 1800-2017 §5.6.1 (the backslash and the terminating white space are not part of the identifier), §27.4 (a loop generate block's instance names)
+* note (2026-12-11, batch 7's differential lens N4, local run log): the root is the one §5.2 Q-SCOPEBIND's B1b re-entry names, one scope text standing for two scopes; the `[0]` text the escaped gen-if label gets is §2 esc-genif-label-suffix
+* status: OPEN
+
+#### `esc-genif-label-suffix` — `%m` of an escaped-label gen-if scope gains a `[0]` suffix · **OPEN**
+* symptom: the scope of a generate-if block whose label is an escaped identifier holding `[`…`]` prints with an extra `[0]` (and the backslash, §5.2 Q-ESCSCOPE's half) in `%m`
+* witness: e14, `if (1) begin : \g[1] int k = w + 1; initial #1 $display("%m k=%0d w=%0d", k, w); end`: PRE = POST (§4.5.656's tip) `top.\g[1][0] k=1 w=5` rc 0; iverilog 13.0 `top.g[1] k=1 w=5`, verilator 5.054 `top.g[1] k=6 w=5` (the `k` split is initializer order, IEEE §10.5 leaves it open)
+* witness: f13, `if (1) begin : \x[0] sub u[1:0] (); … end`: PRE = POST `top.\x[0][0] w=2`, `top.\x[0][0].u[1].g w=9`, `top.\x[0][0].u[0].g w=9`; iverilog 13.0 and verilator 5.054 `top.x[0] w=2`, `top.x[0].u[0].g w=9`, `top.x[0].u[1].g w=9`
+* IEEE 1800-2017 §5.6.1, §21.2.1.6
+* note (2026-12-11, batch 7's differential lens N11, local run log): the root of §2 esc-label-iteration-collide's silent value; the backslash is §5.2 Q-ESCSCOPE's, the `[0]` suffix had no entry
+* status: OPEN
+
+#### `collide-inst-genfor-accept` — an instance `\u[1] ` beside a gen-for `\u ` reads the parent's variable · **OPEN**
+* symptom: an instance named with the escaped identifier `\u[1] ` beside a generate-for block labelled `\u ` makes the same scope text as the loop's iteration 1, and the child module's bare name `w` binds the parent's `w`; IEEE forbids a variable search past a module boundary, so this is an illegal accept at rc 0
+* witness: f16 (the instance first) and f17 (the loop first), `module sub; initial #1 $display("%m w=%0d", w); endmodule` instantiated as `sub \u[1] ();` in a `top` with `int w = 7;` and `for (genvar i = 0; i < 2; i++) begin : \u … end`: PRE = POST (§4.5.656's tip) `top.\u[1] w=7` rc 0 in both orders
+* oracles: iverilog 13.0 `t.sv:2: error: Unable to bind wire/reg/memory `w' in `top.u[1]'`; verilator 5.054 `%Error: t.sv:2:45: Can't find definition of variable: 'w'`
+* IEEE 1800-2017 §23.9 ("If the item is a variable, it shall stop at a module boundary")
+* note (2026-12-11, batch 7's differential lens N6 and NB-1, local run log): the same root as §5.2 Q-SCOPEBIND's B3k park (one scope text for two scopes); the same design without the loop is refused
+* status: OPEN
+
+#### `root-genscope-text-accept` — a root module named as another root's generate scope reads that root's variable · **OPEN**
+* symptom: a root module whose escaped name `\top.g[0] ` is the scope text of the generate block `g` of the root `\top` binds the bare name `w` to `\top`'s variable; an illegal accept at rc 0
+* witness: x09b, `module \top ; int w = 42; if (1) begin : g initial #1 $display("top.g w=%0d", w); end initial #2 $finish; endmodule` then `module \top.g[0] ; initial #1 $display("root g0 w=%0d", w); endmodule`: PRE = POST (§4.5.656's tip) W3057 (auto-top selected 2 roots) and `top.g w=42` / `root g0 w=42` rc 0
+* oracles: iverilog 13.0 `t.sv:10: error: Unable to bind wire/reg/memory `w' in `top.g[0]'`; verilator 5.054 `%Warning-MULTITOP` and `%Error: t.sv:10:40: Can't find definition of variable: 'w'`
+* IEEE 1800-2017 §23.9
+* note (2026-12-11, §5.2 Q-SCOPEBIND's B3k fix round, local run log): with B3k's walk on, the same cell was refused twice (E3010 `\top.g[0].w`); the walk is off at §4.5.656, so PRE's accept stands, and its fix needs scope identity beyond text (the B1b re-entry)
+* status: OPEN
+
 ### Delays / events
 
 #### `① auto-local-fork-delay` — a loop-body `automatic` read by a `fork` arm's delay takes the last value · **OPEN**

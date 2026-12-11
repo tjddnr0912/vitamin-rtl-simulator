@@ -1998,7 +1998,7 @@
 * PRE 79814020 and main's e0888973 alike
 * face (2026-11-19, batch 6, §5.2 Q-LOSSYSPELL's premise judge 2): a fill and a sized x literal assigned to an enum variable: p8b_enumstr, `typedef enum logic [69:0] { E0 = 70'd0, E1 = 70'd1 } e_t;`, `e = 'x; ec = 70'bx;`: vita 54bc2791 rc 0 `A e=xxxxxxxxxxxxxxxxxx ec=xxxxxxxxxxxxxxxxxx...`; verilator 5.054 `%Error-ENUMVALUE: t.sv:5:9: Implicit conversion to enum 'enum t.e_t' from 'logic' (IEEE 1800-2023 6.19.3)` and `%Error-ENUMVALUE: t.sv:5:18: Implicit conversion to enum 'enum t.e_t' from 'logic[69:0]' (IEEE 1800-2023 6.19.3)`; iverilog 13.0 `t.sv:5: error: This assignment requires an explicit cast.` (twice); the same cell's string assignments are §3.b string-integral-assign-no-cast
 
-## K8 — Hygiene, hardening & performance (6)
+## K8 — Hygiene, hardening & performance (7)
 
 ### `Q-PKCAP` — the packed dimension product has no net-width cap (memory blow-up) (`—`)
 * slot: a crash: D10 machine hazard
@@ -2047,6 +2047,20 @@
 * oracles: iverilog and sv2v → iverilog killed at 8 s, flat 5 MB, no output
 * oracles: verilator compile killed (`%Error: Verilator threw signal 9. Suggest trying --debug --gdbbt`) on h64 and on the twin: no oracle has a value.
 * witness: tk_lcl64 (b4) reaches it through tasks, no function: `task automatic e0; begin e1; e1; end endtask` … `task automatic e64; integer i; i = 1; endtask`, `always begin x = #1 ~x; n = n + 1; if (n > 2) e0; end`: PRE W3056 `END 1 y=0 q=0`, POST native killed at 20 s, 7 MB, no fatal
+
+### `B8-COMMENTS` — false and stale comment lines batch 7 left, batch 8's first comment unit (`—` · state: `batch 8, unit 1`)
+* slot: batch 8's first unit, comments and docs only, named at batch 7's landing (main's rulings R7-2 and R7-6, 2026-12-11): not fixed on batch 7's tip, because a `crates/` change would have moved the tip under the running boundary verify; each line below is re-read at §4.5.656's tip (`590ddadc`), and the unit re-reads it at its own base
+* F-1 (soundness lens): `crates/elaborate/src/lexscope/body.rs:5-9` says the record "is read by the debug-only certifies of `block_local/certify.rs` and by nothing else" and "holds no name index"; at the tip it holds `index: NameIndex<'a>` (`body.rs:48`) and the B1a dual closures read it (e.g. `block_local/gate.rs:531`)
+* F-4 (soundness lens): `crates/elaborate/src/lexscope/key.rs:1-3` says every `Elaborator` field keyed by a declaration's dotted key is a `Keyed` map or a `KeyedSet`; `lib.rs:1093` `defparams: ScopeKeyed<Vec<DefparamOverride>>` is keyed `format!("{}.{}", s.cur_prefix, name)` (`lexscope/mod.rs:1435-1441`); no production reader
+* F-5 (soundness lens): five comments name a field or fn batch 7 moved or deleted: `net_util.rs:473` and `ports.rs:361` (`self.cur_prefix`), `frames_blocal.rs:6`, `param_query.rs:587` and `block_local/mod.rs:192` (`self.fq(..)`), all under `crates/elaborate/src/`
+* F-6 (soundness lens): `CONTRIBUTING.md:256-261` says `structure_ratchet.rs` counts "the `String`-keyed map and set fields of `Elaborator`"; the ratchet does not count a `ScopeKeyed` (a private `BTreeMap<String, V>`), and its baseline fell 85 → 83 → 81 by wrapping four maps, not by removing them
+* F-7 (soundness lens): `crates/elaborate/tests/scope_home.rs` head notes state LS1-era counts in the present tense: `:1-9` "fourteen syntax censuses" (53 tests at the tip), `:61` HM "(386 = …)" (278), `:68` HH "(59)" (39), `:75` H5 "(215)" (194), `:84` H3's "25" (29 sites), `:135` "(HCALL: 0 and 9)" (4 entries, 11 sites), `:156` "at main 87e48d99"
+* agy2 finding 1: `crates/elaborate/src/lexscope/tests.rs:689-690`, `fb_walk_steps_to_the_parent`'s doc says "The walk's step"; since §4.5.656 it is the record's step (`walk_next`), which the outward walk does not read
+* agy2 finding 2: `crates/elaborate/src/lexscope/mod.rs:177-179`, `struct Node`'s doc says the segment spells a `.` "the walk may not pass ([`Scopes::dot_blocks`])"; the outward walk no longer reads `dot_blocks`
+* agy2 finding 3: `crates/elaborate/src/lexscope/mod.rs:1047-1048` (and `ScopeKind::walk_continues` at `:80-82`) say what "the outward walk" passes; the outward walk no longer reads `walk_continues`, only the record's step does
+* agy2 finding 4: `crates/elaborate/tests/scope_home.tables:2007,2010`, the `W12_SCOPEQ` header notes "(B3k replaces the entry with the record's answer)" and "B3k builds the record and switches the walk only" carry no note of §4.5.656's walk-off
+* not in the unit: F-8 (the `SegKind::GenIdx` doc) was fixed by §4.5.656's tip itself (`lexscope/mod.rs:107-110` names an instance array's element); F-9 is a B1b prerequisite, not a comment (§5.2 Q-SCOPEBIND)
+* oracle: none (comments; the unit is bytes-equal)
 
 ## K9 — Loud forms with no real-design witness (5)
 

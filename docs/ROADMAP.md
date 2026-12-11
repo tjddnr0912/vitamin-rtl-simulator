@@ -24,7 +24,7 @@ vitamin is complete on real designs when every design in the 23-design real-desi
 
 ### State
 
-2026-12-09: Goal `G-EH1` is current. Batch 6 landed on `main` (§4.5.655: `Q-WEXTPOS` alone, structure only). Batch 7 (`batch7`) holds built scope-binding records (`Q-LEXSCOPE`, `Q-DECLKEY`, `Q-RTNSCOPE`, `Q-LEXWALK`, `Q-ESCATOM`, `Q-SCOPEBIND` B1-0/B3k/B1a; `B1b` parked) and awaits boundary review before landing on `main`.
+2026-12-11: Goal `G-EH1` is current. Batch 7 landed on `main` (§4.5.656): `Q-SCOPEBIND`'s scope records (`Q-LEXSCOPE`, `Q-DECLKEY`, `Q-RTNSCOPE`, `Q-LEXWALK`, B1-0, B3k with its walk off, B1a, `Q-ESCATOM`), structure only, every output equal to batch 6's; `Q-SCOPEBIND`'s B1b stays parked. Next is batch 8: its first unit is the comment unit `B8-COMMENTS` ([K8](backlog/dormant-and-offchain.md)), its first chain row is taken by `O1` at its entry. Open owner choices (not decided): u9 shape A or B; a name-resolution row, "one binding per identifier, fixed at the AST" (593 sites, 183 tables, 85 files by the census in `Q-SCOPEBIND`), ahead of B1b; pos narrowing.
 
 ### Order rules
 
@@ -69,7 +69,7 @@ Active goal `G-EH1`:
 
 | # | id | title | state |
 |---|---|---|---|
-| 1 | Q-SCOPEBIND | [Bind declarations and names strictly by lexical source scopes](roadmap/active/Q-SCOPEBIND.md) | BUILT |
+| 1 | Q-SCOPEBIND | [Bind declarations and names strictly by lexical source scopes](roadmap/active/Q-SCOPEBIND.md) | PARKED B1b (records landed, §4.5.656) |
 | 2 | Q-MDRVMIX | [Reject overlapping partial and mixed drivers on packed variables](roadmap/active/Q-MDRVMIX.md) | PARKED Q-SCOPEBIND |
 | 3 | Q-FILLCTX | [Unify unsized-fill context width and non-bit target classification](roadmap/active/Q-FILLCTX.md) | OPEN |
 | 4 | Q-LOSSYSPELL | [Record lossy constant-producer spellings once per design](roadmap/active/Q-LOSSYSPELL.md) | PARKED Q-FILLCTX |

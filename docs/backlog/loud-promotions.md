@@ -2019,6 +2019,92 @@ _Section notes:_
 * oracles: 3 oracles
 * status: OPEN
 
+#### `upward-routine-name` — a task or function of an enclosing module called by its bare name is E3010 · **OPEN**
+* symptom: a child module calling, by its bare name, a function or task the child does not declare but an enclosing module does is refused E3010, where IEEE continues the search of a task or function name past the module boundary; loud; PRE == POST
+* witness: e05, `module sub; initial #1 $display("%m f=%0d", f(3)); endmodule` under `module top; function int f(int a); return a + 100; endfunction sub u(); … endmodule`: PRE (batch 6's binary) = POST (§4.5.656's tip) `error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: call to undeclared function `f` [in top.u]`; iverilog 13.0 `top.u f=103`
+* witness: e04 (an instance-array element, `[in top.u[1]]` and `[in top.u[0]]`), e06 / e07 (a task `tk`: `call to undeclared task `tk``; iverilog `n=2` / `n=1`), e38 (an element under a generate block, `[in top.g.u[1]]`; iverilog `top.g.u[0] f=201`), s2_fn_one (an `automatic` function; iverilog `top.u f=4`): each PRE = POST
+* oracles: iverilog 13.0 runs every cell; verilator 5.054 refuses every one (`%Error: t.sv:2:45: Can't find definition of task/function: 'f'`), against IEEE
+* IEEE 1800-2017 §23.8.1, §23.9 ("if the item is a task, function, named block, or generate block, it continues to search higher level modules until found")
+* note (2026-12-11, batch 7's differential lens N1 and soundness lens F-10, local run log): outside §5.2 Q-SCOPEBIND's B3k walk (the plain-instance twins e05 / e07 are refused the same); `IEEE_CHECKLIST.md`'s 23.8.1 line records no status
+* status: OPEN
+
+#### `upward-module-name-ref` — an upward name led by an enclosing module's name (`b.i`) is E3010 · **OPEN**
+* symptom: an upward hierarchical name whose first component is the module name of an enclosing instance (`b.i` read inside an instance of `c` under an instance of `b`) is refused E3010; loud; PRE == POST
+* witness: c22, `module c; initial #1 $display("%m bi=%0d", b.i); endmodule module b; int i = 61; c kid(); endmodule module top; b mid(); … endmodule`: PRE = POST (§4.5.656's tip) `error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared hierarchical name `b.i` (no such cross-instance net or parameter)`; iverilog 13.0 = verilator 5.054 `top.mid.kid bi=61`
+* witness: c02, IEEE §23.8's own example: PRE = POST W3057 (auto-top selected 2 roots, `a` and `d`) and `undeclared hierarchical write target `b.i` (no such cross-instance net)` three times; iverilog 13.0 = verilator 5.054 `1 5 2 6 2 2 4 8`
+* IEEE 1800-2017 §23.8
+* note (2026-12-11, batch 7's differential lens N2, local run log): `IEEE_CHECKLIST.md` checks §23.8; this entry is a counterexample to that box, which this landing does not change
+* status: OPEN
+
+#### `class-method-module-scope` — a class method reading the enclosing module's variable or task is E3010 · **OPEN**
+* symptom: a method of a class declared inside a module that reads the module's variable or calls the module's task by its bare name is refused E3010 under the class method's minted scope; loud; PRE == POST
+* witness: a20, `module top; int mval = 9; class C; int k = 2; function int f(); return k + mval; endfunction endclass …`: PRE = POST (§4.5.656's tip) `error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `$class$C$f.mval` [in $class$C$f]`; iverilog 13.0 = verilator 5.054 `f=11`
+* witness: a45 (a task `note` called from a class task: `call to undeclared task `note` [in $class$K$run]`; both oracles `hits=7`), e36 (in an instance-array element: `$class$K$g.mv`; both oracles `top.u[0] g=13`, `top.u[1] g=13`), s2_cls (both oracles `get=6`): each PRE = POST
+* oracles: 2 oracles
+* note (2026-12-11, batch 7's differential lens N3 and soundness lens, local run log): the name a refusal prints is the minted `$class$…` scope, not the user's
+* status: OPEN
+
+#### `esc-inst-array-name-collide` — an instance array `\u ` beside an instance `\u[1] ` is E3009 redeclared · **OPEN**
+* symptom: an instance array named with the escaped identifier `\u ` and a separate instance named `\u[1] ` make one scope text, so the second is refused as a redeclaration; loud; PRE == POST
+* witness: f07, `sub #(1) \u [1:0] (); sub #(5) \u[1] ();` with `$display("%0d %0d", \u [1].s, \u[1] .s)`: PRE = POST (§4.5.656's tip) `error[VITA-E3009] E-ELAB-UNSUPPORTED: net/variable `top.\u[1].s` redeclared (duplicate declaration) [in top.\u[1]]`; iverilog 13.0 = verilator 5.054 `1 5`
+* IEEE 1800-2017 §5.6.1
+* note (2026-12-11, batch 7's differential lens N5, local run log): one scope text for two scopes, the root §5.2 Q-SCOPEBIND's B1b re-entry names
+* status: OPEN
+
+#### `empty-positional-arg` — an empty positional argument `f(,2)` taking a default is E2002 · **OPEN**
+* symptom: a call that leaves a positional argument empty so it takes its default (`f(,2)`) is refused at parse; loud; PRE == POST
+* witness: a17, `function automatic int f(int a = x, int b = x + 1);` called `f()`, `f(1)`, `f(,2)`: PRE = POST (§4.5.656's tip) `error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected expression, found ','`; iverilog 13.0 = verilator 5.054 `f()=45` / `f()=78 f(1)=18 f(,2)=72`
+* IEEE 1800-2017 §13.5.3 (its example `fun( , "yes" );`)
+* note: batch 7's differential lens N7, local run log
+* status: OPEN
+
+#### `pkg-scoped-class-type` — a package-scoped class type `p::C a;` in a module is E2002 · **OPEN**
+* symptom: a variable declared with a package-scoped class type (`p::C a;`) in a module is refused at parse; loud; PRE == POST
+* witness: h16, `package p; class C; int v = 5; … endclass endpackage` and in `top` a class `C` of its own, `p::C a; C b;`: PRE = POST (§4.5.656's tip) `error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected identifier, found '::'` (and two follow-on E2002); iverilog 13.0 = verilator 5.054 `5 12`
+* IEEE 1800-2017 §26.3
+* note: batch 7's differential lens N8, local run log
+* status: OPEN
+
+#### `fn-body-wildcard-import` — `import p::*;` inside a function body is E2002 · **OPEN**
+* symptom: a package import declaration inside a function body is refused at parse; loud; PRE == POST
+* witness: h21, `function automatic int f(int a); import p::*; return pf(a) + K; endfunction` with a module `int K = 100;`: PRE = POST (§4.5.656's tip) `error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected statement, found keyword 'import'`; iverilog 13.0 = verilator 5.054 `f=9 K=100`
+* IEEE 1800-2017 §26.3
+* note: batch 7's differential lens N9, local run log
+* status: OPEN
+
+#### `gen-block-enum-labels` — an enum typedef declared in a gen-for block: its labels are E3010 · **SPLIT**
+* symptom: the labels of an enum typedef declared inside a generate-for block are refused as undeclared names; loud; PRE == POST
+* witness: h22, `for (genvar i = 0; i < 2; i++) begin : g typedef enum int {A2 = 10 + i, B2} f_t; f_t v = B2; … end`: PRE = POST (§4.5.656's tip) `error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.g[0].B2` [in top.g[0]]` (and `top.g[1].B2`)
+* oracles split: iverilog 13.0 refuses (`t.sv:5: error: Unable to bind wire/reg/memory `B2' in `top.g[0]'`); verilator 5.054 `top.g[0] v=11` / `top.g[1] v=12` / `w=2`
+* IEEE 1800-2017 §6.19
+* note: batch 7's differential lens N10, local run log
+* status: SPLIT
+
+#### `gen-if-wildcard-import-cond` — a gen-if condition reading a wildcard-imported string parameter is refused · **OPEN**
+* symptom: a generate-if condition in a module that reads a string `localparam` its package import (`import p::*;`) makes visible is refused E3010; loud; PRE == POST
+* witness: slc_ia3_one, `package p; localparam X = "a"; endpackage module m; import p::*; if (X == "a") begin : g1 … end else begin : h1 … end endmodule` under `module t; localparam int X = 5; m u (); endmodule`: PRE = POST (§4.5.656's tip) `error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: generate-if condition is not a constant: undefined name `X` is not a constant [in t.u]`
+* witness: slc_ia3, the same with `m u[1:0] ();`: PRE = POST twice `generate-if condition is not a constant: a condition that holds a string literal reads only a parameter declared once in the module, outside every `generate` region and block, as an `int`, an `integer` or a type with a packed range; it does not read `X` [in t.u[1]]` (and `[in t.u[0]]`)
+* oracles: iverilog 13.0 = verilator 5.054 `G1 then t.u[0].g1` / `G1 then t.u[1].g1`
+* IEEE 1800-2017 §26.3
+* note (2026-12-11, batch 7's soundness lens F-2 and main's ruling R7-1, local run log): with §5.2 Q-SCOPEBIND's B3k walk on, slc_ia3 printed the scalar's text (`undefined name `X``), refusing no design PRE accepted; the walk is off at §4.5.656 and both texts are PRE's; the root (a generate-if condition does not see a wildcard import) is pre-existing
+* status: OPEN
+
+#### `gen-scope-hier-real-param` — a gen-for block's real localparam read as `g[0].R` is E3010 · **OPEN**
+* symptom: a `real` localparam declared in a generate-for block, read from the module by its hierarchical name `g[0].R`, is refused E3010; loud; PRE == POST
+* witness: gp1, `parameter real R = 1.5;` and `for (genvar i = 0; i < 2; i++) begin : g localparam real R = 2.5 + i; … end` with `$display(… g0R=%0.1f", …, g[0].R)`: PRE = POST (§4.5.656's tip) `error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared hierarchical name `g[0].R` (no such cross-instance net or parameter)`
+* oracles: iverilog 13.0 `g0R=2.5`; verilator 5.054 `g0R=1.5` (it reads the module's `R`, wrong by IEEE)
+* IEEE 1800-2017 §23.6, §27.6
+* note: batch 7's soundness lens F-3, local run log
+* status: OPEN
+
+#### `child-init-use-location` — an undeclared name in a child's net initializer is reported at the instantiation · **OPEN**
+* symptom: a child module's net declaration initializer reading a name the child does not declare (the parent's net) is refused, rightly, but at the parent's instantiation line, not at the use; loud; PRE == POST
+* witness: ia8_one, `module sub; wire [7:0] q = w + 8'd1; … endmodule` (the use at line 3, column 18) under `module top; wire [7:0] w = 8'd5; sub u (); … endmodule` (the instantiation at line 8): PRE = POST (§4.5.656's tip) `t.sv:8:7: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u.w` [in top.u]`
+* oracles: iverilog 13.0 `t.sv:3: error: Unable to bind wire/reg/memory `w' in `top.u'`; verilator 5.054 `%Error: t.sv:3:18: Can't find definition of variable: 'w'`
+* IEEE 1800-2017 §23.9 (the refusal is right; its location is the defect)
+* note: batch 7's soundness lens F-11, local run log
+* status: OPEN
+
 ### 3.c Intentionally loud (not gaps)
 
 > Shapes refused on purpose, each with its reason (a rule, a split, a documented choice); not gaps, not queued.
