@@ -31,7 +31,8 @@ pub enum PreTag {
     Q097,
     /// `eval_ctx` ternary: the ELSE arm's realness.
     Q098,
-    /// `eval_ctx` ternary: the ternary node's own realness.
+    /// `eval_ctx` ternary: the realness of the arm being taken (the arm closure's
+    /// argument, `*then_e` or `*else_e`).
     Q099,
     /// `eval_binary_ctx` arithmetic arm: the left operand's realness.
     Q100,
