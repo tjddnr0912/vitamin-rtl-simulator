@@ -189,6 +189,7 @@ mod systask;
 mod tables;
 mod toplevel;
 mod value;
+mod value_shape;
 mod var_init;
 pub mod wext;
 mod wide_param_range;

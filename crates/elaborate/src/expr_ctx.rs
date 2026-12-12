@@ -1,6 +1,7 @@
 //! expression context width — split out of the original `elaborate` lib.rs (mechanical move).
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 /// Does `e` carry a fill AND lower WITHOUT CONSULTING ANY SCOPE?
 ///
@@ -558,21 +559,12 @@ impl Elaborator<'_> {
         })
     }
 
-    /// `e`'s self width, but only when it can be TRUSTED — the one spelling of the
-    /// §4.5.320/321 guard. Elaborate's own mirror (`ir_bits_of`) is the answer, and
-    /// the canonical rule is the check on it: `None` from the mirror means the width
-    /// is unknown here (a placeholder / string-producing / array-reduction rhs), and
-    /// a canonical answer that DISAGREES means the mirror fabricated one. (A class
-    /// field used to be the measured instance — it lowers to a 32-bit handle net —
-    /// until `ir_bits_of` began reading the same `class_field_widths` sidecar the
-    /// canonical rule reads; the check stays for any other disagreement.)
-    /// Resizing or sealing on either is a rung down the ladder — measured in both
-    /// directions in §4.5.320 — so a caller that gets `None` must keep its pre-slice
-    /// behavior rather than guess.
+    /// `e`'s self width, but only when it can be TRUSTED. Q-SHAPE: the body lives
+    /// in `value_shape.rs`; this old name stays as a delegation through its compat
+    /// tag until every outside call names its own tag (S3A deletes it).
     pub(crate) fn trusted_self_width(&mut self, e: u32) -> Option<u32> {
-        let known = self.ir_bits_of(e)?;
-        let canon = self.canonical_self_width(e).map(|s| s.width);
-        canon.is_none_or(|c| c == known).then_some(known)
+        self.canon_answer(e)
+            .trusted_pre(PreTag::CompatTrustedSelfWidth)
     }
 
     // ── const + expr helpers (single arena append points) ──────────
@@ -1173,175 +1165,10 @@ impl Elaborator<'_> {
         id
     }
 
-    /// Self-determined width of an already-lowered expr (mirrors the engine's
-    /// width table rules over the partial arena). `None` ⇒ loud at the caller.
+    /// Self-determined width of an already-lowered expr. Q-SHAPE: the body lives
+    /// in `value_shape.rs`; this old name stays as a delegation through its compat
+    /// tag until every outside call names its own tag (S3A deletes it).
     pub(crate) fn ir_bits_of(&self, eid: u32) -> Option<u32> {
-        let e = self.exprs.get(eid as usize)?;
-        Some(match e {
-            ir::Expr::Const { val } => self.consts.get(*val as usize)?.width.max(1),
-            ir::Expr::Signal { net, .. } => {
-                // A CLASS-FIELD read is `Signal{net: <32-bit HANDLE>, word: Some(fid)}`;
-                // its own width is in the `class_field_widths` sidecar, which is what
-                // the engine's width table and `canonical_self_width` read. Answering
-                // the handle's 32 here made `trusted_self_width` see a disagreement and
-                // decline for every class-field read (ROADMAP §2 F7).
-                if let Some(&(w, _)) = self.class_field_widths.get(&eid) {
-                    return Some(w.max(1));
-                }
-                // A hierarchical placeholder: the width its declaration walk
-                // recorded (`hier_leaf_shape.rs`), verified at resolution.
-                if let Some(h) = self.hier_placeholder_shape.get(&eid) {
-                    return Some(h.width);
-                }
-                let nv = self.nets.get(*net as usize)?;
-                // review F1: a String handle's table width is 0 — `.max(1)`
-                // made `$bits(s)` a silent 1. Dynamic length ⇒ loud at site.
-                if nv.kind == ir::NetKind::String {
-                    return None;
-                }
-                nv.width.max(1)
-            }
-            ir::Expr::Select { width, kind, .. } => match kind {
-                ir::SelKind::Bit => 1,
-                // direct Const OR the synthesized `Add(Sub(msb,lsb),1)` width
-                // tree (mirrors the engine's shallow width-edge fold).
-                _ => self.width_edge_u32(*width)?,
-            },
-            ir::Expr::Concat { parts } => {
-                let mut s: u64 = 0;
-                for &p in parts {
-                    s += self.ir_bits_of(p)? as u64;
-                }
-                u32::try_from(s).ok()?
-            }
-            ir::Expr::Replicate { count, value } => {
-                let c = self.width_edge_u32(*count)? as u64;
-                let vw = self.ir_bits_of(*value)? as u64;
-                u32::try_from(c * vw).ok()?
-            }
-            ir::Expr::Unary { op, operand } => match op {
-                ir::UnOp::Plus | ir::UnOp::Minus | ir::UnOp::BitNot => self.ir_bits_of(*operand)?,
-                _ => 1, // reductions / LogNot
-            },
-            ir::Expr::Binary { op, lhs, rhs } => {
-                use ir::BinOp::*;
-                match op {
-                    Add | Sub | Mul | Div | Mod | BitAnd | BitOr | BitXor | BitXnor => {
-                        self.ir_bits_of(*lhs)?.max(self.ir_bits_of(*rhs)?)
-                    }
-                    // power / shifts: width = LEFT operand (IEEE Table 11-21); the
-                    // RHS (exponent / shift amount) is self-determined.
-                    Pow | Shl | Shr | AShl | AShr => self.ir_bits_of(*lhs)?,
-                    _ => 1, // comparisons / case(z/x) / logical
-                }
-            }
-            ir::Expr::Ternary { then_e, else_e, .. } => {
-                self.ir_bits_of(*then_e)?.max(self.ir_bits_of(*else_e)?)
-            }
-            // ⓑ-breadth (v17): with-clause iterator carries its own width.
-            ir::Expr::ArrayItem { width, .. } => (*width).max(1),
-            ir::Expr::SysFunc { which, args } => {
-                use ir::SysFuncId as F;
-                match which {
-                    F::Time | F::Realtime | F::Itor | F::BitsToReal | F::RealToBits
-                    // v18: `.atoreal()` → 64-bit real.
-                    | F::StrAtoreal
-                    // v19: N6 real-math (§20.8.2) — all return 64-bit real.
-                    | F::Ln
-                    | F::Log10
-                    | F::Exp
-                    | F::Sqrt
-                    | F::Pow
-                    | F::Floor
-                    | F::Ceil
-                    | F::Sin
-                    | F::Cos
-                    | F::Tan
-                    | F::Asin
-                    | F::Acos
-                    | F::Atan
-                    | F::Atan2
-                    | F::Hypot
-                    | F::Sinh
-                    | F::Cosh
-                    | F::Tanh
-                    | F::Asinh
-                    | F::Acosh
-                    | F::Atanh => 64,
-                    // v34: `TwoState` keeps its operand's width.
-                    F::Signed | F::Unsigned | F::TwoState => {
-                        let a = *args.first()?;
-                        self.ir_bits_of(a)?
-                    }
-                    // v34: the real→int conversion is a 128-bit signed integer.
-                    F::RealToInt => 128,
-                    F::Clog2
-                    | F::Rtoi
-                    | F::DynSize
-                    | F::AssocNum
-                    | F::AssocFirst
-                    | F::AssocNext
-                    | F::AssocLast
-                    | F::AssocPrev
-                    | F::Random
-                    | F::Urandom
-                    | F::UrandomRange
-                    | F::CountOnes
-                    | F::Stime
-                    | F::Fopen
-                    | F::TestPlusargs
-                    | F::ValuePlusargs
-                    | F::StrLen
-                    | F::StrCmp
-                    // v9 file-read family + $dist_* + $cast: all return `int`.
-                    | F::Fgets
-                    | F::Fscanf
-                    | F::Sscanf
-                    | F::Fread
-                    | F::Feof
-                    | F::Fgetc
-                    | F::Ungetc
-                    | F::DistUniform
-                    | F::DistNormal
-                    | F::DistExponential
-                    | F::DistPoisson
-                    | F::DistChiSquare
-                    | F::DistT
-                    | F::DistErlang
-                    | F::Cast
-                    // v18: string→int conversions — all `int`.
-                    | F::StrAtoi
-                    | F::StrAtohex
-                    | F::StrAtooct
-                    | F::StrAtobin => 32,
-                    F::AssocExists | F::OneHot | F::OneHot0 | F::IsUnknown => 1,
-                    F::StrGetC => 8,
-                    // element-typed pops / dynamic-length string producers /
-                    // element-typed array reductions — width is the element
-                    // (handle) type, not a SysFunc-intrinsic constant.
-                    F::QPopBack
-                    | F::QPopFront
-                    | F::Sformatf
-                    | F::StrSubstr
-                    | F::StrToUpper
-                    | F::StrToLower
-                    | F::StrCast
-                    | F::ArrSum
-                    | F::ArrProduct
-                    | F::ArrAnd
-                    | F::ArrOr
-                    | F::ArrXor
-                    // v37: a `$readmem*` target marker is not a value.
-                    | F::ReadmemAssocTarget => return None,
-                }
-            }
-            // A user function call's width is its declared return width (so a fill
-            // sibling — `case(f8()) '1:`, `x == f16()` — sizes to it, not 32).
-            // A hierarchical call placeholder reads its recorded return width.
-            ir::Expr::Call { func, .. } => match self.hier_placeholder_shape.get(&eid) {
-                Some(h) => h.width,
-                None => self.func_metas.get(*func as usize)?.ret_width.max(1),
-            },
-        })
+        self.value_shape(eid).bits.pre(PreTag::CompatIrBitsOf)
     }
 }

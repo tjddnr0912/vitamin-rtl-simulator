@@ -11,6 +11,7 @@ extern crate self as sim_ir;
 mod analysis;
 pub mod mw;
 mod names;
+pub mod pretag;
 pub mod realness;
 pub mod selfwidth;
 pub use analysis::{

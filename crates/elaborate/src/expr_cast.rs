@@ -1,6 +1,7 @@
 //! casts — split out of the original `elaborate` lib.rs (mechanical move).
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 /// `(width, signed, two_state)` of a primitive casting type — the ONE table shared
 /// by the lowering ([`Elaborator::lower_prim_cast`]) and the integer const domain
@@ -694,44 +695,20 @@ impl Elaborator<'_> {
         })
     }
 
-    /// True when the cast operand is real-valued. Reuses the IR `expr_is_real` for
-    /// the common shapes, and additionally recognizes a user real-returning function
-    /// call REACHABLE through the real-propagating positions (unary `+/-`, real
-    /// arithmetic, ternary, parens) — the IR `Call` node carries no real flag, so
-    /// `expr_is_real` alone mis-treats `int'(real_fn())` / `int'(-real_fn())` as
-    /// integral (a bit-reinterpret) instead of routing through the real→int round
-    /// path. The engine itself evaluates the real arithmetic correctly (the return
-    /// net is `NetKind::Real`); only this elaborate routing decision needs the call.
+    /// True when the cast operand is real-valued. Q-SHAPE: the body lives in
+    /// `value_shape.rs`; this old name stays as a delegation through its compat
+    /// tag until every outside call names its own tag (S2A deletes it).
     pub(crate) fn cast_operand_is_real(&self, operand: &ast::Expr, eid: u32) -> bool {
-        self.expr_is_real(eid) || self.ast_has_real_call(operand)
+        self.cast_shape(operand, eid)
+            .real
+            .pre(PreTag::CompatCastOperandIsReal)
     }
 
-    /// Static real-ness of an already-lowered ExprId (for §6.2 illegality gates
-    /// and the §4.1a format-string check).
-    ///
-    /// The RULE lives in `sim_ir::realness` because the ENGINE needs the same
-    /// answer — §11.8.1 makes the integral-to-real conversion boundary
-    /// self-determined, so the engine has to know a binary is REAL before it
-    /// evaluates either operand, and a second spelling of "what is real" is how
-    /// the two crates drift. This is the elaborate-side driver: it recurses,
-    /// because its arena is still growing while it lowers.
+    /// Static real-ness of an already-lowered ExprId. Q-SHAPE: the body lives in
+    /// `value_shape.rs`; this old name stays as a delegation through its compat
+    /// tag until every outside call names its own tag (S2A deletes it).
     pub(crate) fn expr_is_real(&self, eid: u32) -> bool {
-        if self.hier_shape(eid).is_some_and(|h| h.real) {
-            return true;
-        }
-        let cx = ir::realness::RealnessCtx {
-            exprs: &self.exprs,
-            consts: &self.consts,
-            nets: &self.nets,
-            real_elem_dyn_nets: &self.real_elem_dyn_nets,
-            func_ret_is_real: &|f: u32| {
-                self.func_metas
-                    .get(f as usize)
-                    .and_then(|m| self.nets.get((m.base_net + m.return_slot) as usize))
-                    .is_some_and(|n| matches!(n.kind, ir::NetKind::Real))
-            },
-        };
-        ir::realness::expr_is_real_node(&cx, &|id| self.expr_is_real(id), eid)
+        self.value_shape(eid).real.pre(PreTag::CompatExprIsReal)
     }
 
     /// §4.1a STATIC gate: walk the literal format string, pair each conversion

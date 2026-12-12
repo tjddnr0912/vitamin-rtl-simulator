@@ -62,8 +62,11 @@ impl WidthTable {
         self.read_alias = table;
         self.read_alias_word = words;
     }
+    /// Static real-ness of `eid` from the memo — the ONE read of the `real`
+    /// field. `tag` names the read (Q-SHAPE): it is not stored, not counted and
+    /// not branched on, so the answer is the memo's, whatever the tag.
     #[inline]
-    pub(crate) fn is_real(&self, eid: u32) -> bool {
+    pub(crate) fn real_pre(&self, eid: u32, _tag: sim_ir::pretag::PreTag) -> bool {
         self.real[eid as usize]
     }
     #[inline]

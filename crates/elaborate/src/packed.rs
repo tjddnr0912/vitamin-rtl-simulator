@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::array_geom::IndexDomain;
+use sim_ir::pretag::PreTag;
 
 /// Internal-bit select direction for an indexed part-select `[base ± width]`.
 /// On a DESCENDING net the source-index direction equals the internal-bit
@@ -400,173 +401,14 @@ impl Elaborator<'_> {
     }
 
     /// THE canonical §5.4.1/§5.5 self-width/self-signedness of an
-    /// already-lowered ExprId — the very answer `sim-engine`'s `WidthTable`
-    /// will compute for it, class-field sidecar and declared function return
-    /// included. `None` = NOT YET KNOWABLE (see below), which every caller must
-    /// keep distinct from "unsigned". The index seal was the first caller; the
-    /// size/primitive cast asks the same question about its operand
-    /// (`cast_operand_signed`), which is why the name is no longer index-shaped.
-    ///
-    /// ⚠️ `self_width_of` asserts a POST-ORDER arena (`child < parent`), and this
-    /// DOES run over slots holding a clone-installed back-edge — measured, six
-    /// times in one design, from inside `resolve_deferred_hier_sel`. It survives
-    /// only because every node the hierarchical read builders install is a
-    /// `Signal` or a `Select`, and the rule treats both as LEAVES (it never asks
-    /// for the child width of a `Signal`'s word or of a `Select`'s base/offset).
-    /// The safety is incidental, not structural: a builder that ever installs a
-    /// `Concat`/`Binary`/`$signed` top node turns that assert into a panic.
+    /// already-lowered ExprId. Q-SHAPE: the body lives in `value_shape.rs`; this
+    /// old name stays as a delegation through its compat tag until every outside
+    /// call names its own tag (S3A deletes it).
     pub(crate) fn canonical_self_width(
         &mut self,
         eid: u32,
     ) -> Option<sim_ir::selfwidth::SelfWidth> {
-        // NOT YET KNOWABLE is not the same answer as UNSIGNED, and conflating
-        // them is a silent-wrong. A hierarchical reference lowers to a
-        // PLACEHOLDER — `Signal{net: POISON_NET}` / `Call{func: POISON_FID}` —
-        // patched to the real net/callee only after every instance exists. Ask
-        // the canonical rule about one of those and it reads a net that is not
-        // there, falls back to 1-bit unsigned, and the seal zero-extends an
-        // index that is about to become signed −1: `mg[u.k]` on
-        // `reg [7:0] mg[-3:2]` went from the oracle's `aa` to `x` plus an E4002
-        // (correct-support → loud-wrong, a rung DOWN the ladder). So say
-        // `None` and let the seal decline, exactly as it did before §4.5.309 —
-        // unless the placeholder's declared shape was recorded when it was
-        // created (`hier_leaf_shape.rs`): then `fill` answers from the record,
-        // and `mg[u.k]` selects `9f` as both oracles do (s15 m_idx2).
-        //
-        // The question is about THIS index's subtree, so it is asked of the
-        // subtree. An earlier version scanned the whole arena prefix `0..=eid`,
-        // which is a superset — and it made the answer depend on unrelated
-        // statement ORDER: `$display(u.k); $display(mz[bg]);` declined and went
-        // loud while the same two lines swapped came out correct, because the
-        // hierarchical read had not been pushed yet. The walk is the same
-        // `_`-free shape as `index_is_repeatable`.
-        // The MEMO is a different question and keeps the older, coarser guard.
-        // It is a prefix `Vec`, so an entry is only sound once every id below it
-        // is final; a placeholder anywhere in the prefix makes the whole tail
-        // provisional. When that happens this index is still answerable — its
-        // own subtree is clean, checked above — so it is answered WITHOUT the
-        // cache rather than declined, which is what removed the statement-order
-        // dependence the earlier prefix-only guard had.
-        let mut i = self.selfw_scan as usize;
-        let last = eid as usize;
-        let mut prefix_final = true;
-        while i <= last {
-            if self.is_unshaped_placeholder(i as u32, &self.exprs[i]) {
-                self.selfw_scan = i as u32;
-                // Defensive, and measured to be a no-op: nothing at or above a
-                // live placeholder can have been cached, because a placeholder
-                // is created when its id is FRESH, so every id above it was
-                // answered later — and any such answer had to walk past this
-                // very scan.
-                self.selfw_cache.truncate(i);
-                prefix_final = false;
-                break;
-            }
-            i += 1;
-        }
-        if prefix_final {
-            self.selfw_scan = i as u32;
-        }
-        // Only now ask about THIS index's subtree — and only when the prefix scan
-        // says there is a live placeholder at all. The subtree lies inside
-        // `0..=eid` (post-order; the only children above a parent are clone
-        // installs, which are never placeholders), so a clean prefix proves a
-        // clean subtree and the walk can be skipped entirely. That matters: the
-        // walk runs per indexed select, and paying it in every design — none of
-        // which has a hierarchical reference — measured +6% on a 12000-select
-        // elaboration.
-        if !prefix_final
-            && self.with_seen(eid as usize, |me, seen, gen| {
-                me.index_has_placeholder(eid, seen, gen)
-            })
-        {
-            return None;
-        }
-        // Past that scan the whole prefix is resolved, and a resolved expr is
-        // never rewritten, so these entries are final and the cache makes a
-        // design with many indexed selects pay for the fill once in total
-        // rather than once per select.
-        let metas = &self.func_metas;
-        let call_ret = move |f: u32| metas.get(f as usize).map(|m| (m.ret_width, m.ret_signed));
-        let ctx = sim_ir::selfwidth::ExprCtx {
-            exprs: &self.exprs,
-            consts: &self.consts,
-            nets: &self.nets,
-        };
-        let fill = |sw: &mut Vec<sim_ir::selfwidth::SelfWidth>, i: u32| {
-            let s = if let Some(&(w, sg)) = self.class_field_widths.get(&i) {
-                sim_ir::selfwidth::SelfWidth {
-                    width: w.max(1),
-                    signed: sg,
-                }
-            } else if let Some(h) = self.hier_placeholder_shape.get(&i) {
-                // A hierarchical placeholder with a recorded shape answers it; the
-                // resolution pass refuses a net/function that differs, so the
-                // cached entry stays the answer after the patch.
-                sim_ir::selfwidth::SelfWidth {
-                    width: h.width,
-                    signed: h.signed,
-                }
-            } else {
-                sim_ir::selfwidth::self_width_of(ctx, &call_ret, sw, i)
-            };
-            if (i as usize) < sw.len() {
-                sw[i as usize] = s;
-            } else {
-                sw.push(s);
-            }
-            s
-        };
-        if prefix_final {
-            let mut sw = std::mem::take(&mut self.selfw_cache);
-            let mut out = sw.get(eid as usize).copied();
-            for i in sw.len() as u32..=eid {
-                out = Some(fill(&mut sw, i));
-            }
-            self.selfw_cache = sw;
-            return out;
-        }
-        // PROVISIONAL prefix: the cache cannot be kept, but recomputing the whole
-        // `0..=eid` range per index is quadratic — a design with one hierarchical
-        // read before 3000 indexed selects went 0.08 s to 0.40 s, and 12000 of
-        // them to 34 s. Only this index's own SUBTREE is needed, and it is clean
-        // (checked above), so the scratch buffer is filled at the subtree's ids
-        // in post-order and everything else is left alone. Same rule, same
-        // driver — just fewer entries.
-        let mut scratch = std::mem::take(&mut self.selfw_scratch);
-        if scratch.len() <= last {
-            scratch.resize(
-                last + 1,
-                sim_ir::selfwidth::SelfWidth {
-                    width: 1,
-                    signed: false,
-                },
-            );
-        }
-        let mut seen = std::mem::take(&mut self.selfw_seen);
-        if seen.len() <= last {
-            seen.resize(last + 1, 0);
-        }
-        self.selfw_seen_gen = self.selfw_seen_gen.wrapping_add(1);
-        if self.selfw_seen_gen == 0 {
-            // Wrap: every stamp would alias generation 0, so clear once.
-            seen.iter_mut().for_each(|s| *s = 0);
-            self.selfw_seen_gen = 1;
-        }
-        let gen = self.selfw_seen_gen;
-        let mut order = Vec::new();
-        let ok = self.collect_subtree_postorder(eid, &mut order, &mut seen, gen);
-        self.selfw_seen = seen;
-        if !ok {
-            self.selfw_scratch = scratch;
-            return None;
-        }
-        let mut out = None;
-        for id in order {
-            out = Some(fill(&mut scratch, id));
-        }
-        self.selfw_scratch = scratch;
-        out
+        self.canon_answer(eid).pre(PreTag::CompatCanonicalSelfWidth)
     }
 
     /// A CONSTANT index's integer value, interpreted with its own signedness —
@@ -936,7 +778,7 @@ impl Elaborator<'_> {
     /// element at exit 0 — and only when an unrelated hierarchical read appeared
     /// earlier in the file, since that is what puts this path in play at all.
     /// An incomplete walk therefore declines the seal rather than guessing.
-    fn collect_subtree_postorder(
+    pub(crate) fn collect_subtree_postorder(
         &self,
         eid: u32,
         out: &mut Vec<u32>,
@@ -1006,7 +848,11 @@ impl Elaborator<'_> {
     /// walk without stamps costs `O(paths)`, not `O(nodes)` — seven levels of
     /// `m1[X][X]` in a 1.6 kB source, elaborating in under half a second, was
     /// enough to exhaust a million-node budget and silently drop the seal.
-    fn with_seen<R>(&mut self, upto: usize, f: impl FnOnce(&Self, &mut [u32], u32) -> R) -> R {
+    pub(crate) fn with_seen<R>(
+        &mut self,
+        upto: usize,
+        f: impl FnOnce(&Self, &mut [u32], u32) -> R,
+    ) -> R {
         let mut seen = std::mem::take(&mut self.selfw_seen);
         // Sized to the WHOLE arena, not to the index root. Three of the four
         // walks follow BACK-EDGES — a child id ABOVE its parent, which
@@ -1035,7 +881,7 @@ impl Elaborator<'_> {
         out
     }
 
-    fn index_has_placeholder(&self, eid: u32, seen: &mut [u32], gen: u32) -> bool {
+    pub(crate) fn index_has_placeholder(&self, eid: u32, seen: &mut [u32], gen: u32) -> bool {
         // ITERATIVE, with no depth cap. A recursion cap here is not a guard, it
         // is a CLIFF: this walk runs on every seal in every design, and failing
         // closed at depth 64 silently dropped every seal §4.5.308/309/310 added

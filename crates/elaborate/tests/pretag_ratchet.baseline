@@ -1,0 +1,43 @@
+# PreTag ratchet baseline (tests/pretag_ratchet.rs ; Q-SHAPE). Every line is pinned both ways:
+# a tag, in-body call or delegation added or removed in the source fails until this file says
+# the same in the same change.
+#
+# tag <V>: a PreTag variant, declared in crates/sim-ir/src/pretag.rs and used by exactly one
+# production read. S1A: 12 = 7 engine reads (sim-engine eval/eval_core.rs, through
+# WidthTable::real_pre) + 5 compat tags (the old-name delegations below).
+tag Q097
+tag Q098
+tag Q099
+tag Q100
+tag Q101
+tag Q102
+tag Q103
+tag CompatExprIsReal
+tag CompatCastOperandIsReal
+tag CompatIrBitsOf
+tag CompatTrustedSelfWidth
+tag CompatCanonicalSelfWidth
+#
+# inbody <caller body> <callee body> <ordinal>: a call among the five private bodies in
+# crates/elaborate/src/value_shape.rs (untagged by design ; 13 calls).
+inbody pre_cast_operand_is_real pre_expr_is_real 1
+inbody pre_expr_is_real pre_expr_is_real 1
+inbody pre_trusted_self_width pre_irbits 1
+inbody pre_trusted_self_width pre_canonical_self_width_answer 1
+inbody pre_irbits pre_irbits 1
+inbody pre_irbits pre_irbits 2
+inbody pre_irbits pre_irbits 3
+inbody pre_irbits pre_irbits 4
+inbody pre_irbits pre_irbits 5
+inbody pre_irbits pre_irbits 6
+inbody pre_irbits pre_irbits 7
+inbody pre_irbits pre_irbits 8
+inbody pre_irbits pre_irbits 9
+#
+# delegation <old name>: an old projection name still defined in production code, as a one-line
+# delegation through its compat tag. S2A deletes the two realness ones, S3A the three width ones.
+delegation expr_is_real
+delegation cast_operand_is_real
+delegation ir_bits_of
+delegation trusted_self_width
+delegation canonical_self_width

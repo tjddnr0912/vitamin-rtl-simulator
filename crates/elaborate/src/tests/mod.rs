@@ -15,6 +15,7 @@ mod inst_v3;
 mod lexwalk;
 mod lit_origin;
 mod proc_v2;
+mod value_shape;
 
 // ── a collecting LogSink (interior mutability: emit takes &self) ──
 #[derive(Default)]

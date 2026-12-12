@@ -1,6 +1,7 @@
 //! split part of `eval` (mechanical move).
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 /// 64-bit window of `plane` at an arbitrary BIT offset (two-word funnel; bits
 /// beyond the slice read as 0). §A word化 helper, 2026-06-11.
@@ -693,9 +694,10 @@ impl<N: NetReader + ?Sized> EvalCtx<'_, N> {
                 // made `(sel ? 1.0 : (s+s)) - (s+s)` answer −16 for both oracles' 0
                 // (it used to cancel only because BOTH sides were wrong the same
                 // way). Converting here makes the static rule true of the value.
-                let real_node = self.wt.is_real(*then_e) || self.wt.is_real(*else_e);
+                let real_node = self.wt.real_pre(*then_e, PreTag::Q097)
+                    || self.wt.real_pre(*else_e, PreTag::Q098);
                 let arm = |id: u32| -> Value {
-                    if real_node && !self.wt.is_real(id) {
+                    if real_node && !self.wt.real_pre(id, PreTag::Q099) {
                         return Value::from_f64(self.eval(id).to_f64().unwrap_or(0.0));
                     }
                     self.eval_ctx(id, w, eff_signed)
@@ -877,7 +879,7 @@ impl<N: NetReader + ?Sized> EvalCtx<'_, N> {
                 // width table) and not read off the evaluated values: deciding it
                 // afterwards would mean evaluating the operands twice in the mixed
                 // case, which draws `$random` twice and moves the RNG sequence.
-                if self.wt.is_real(lhs) || self.wt.is_real(rhs) {
+                if self.wt.real_pre(lhs, PreTag::Q100) || self.wt.real_pre(rhs, PreTag::Q101) {
                     let l = self.eval(lhs);
                     let r = self.eval(rhs);
                     return self.arith(op, &l, &r);
@@ -960,16 +962,17 @@ impl<N: NetReader + ?Sized> EvalCtx<'_, N> {
                 // slice's own rule disagreed with itself inside one design —
                 // `1.0 + (-s)` read `-s` at 4 bits while `1.0 > (-s)` read it at
                 // 64, and the `if` built on the comparison took the wrong branch.
-                let (l, r) = if self.wt.is_real(lhs) || self.wt.is_real(rhs) {
-                    (self.eval(lhs), self.eval(rhs))
-                } else {
-                    let cmp_w = self.wt.width(lhs).max(self.wt.width(rhs));
-                    let pair_signed = self.wt.signed(lhs) && self.wt.signed(rhs);
-                    (
-                        self.eval_ctx(lhs, cmp_w, pair_signed),
-                        self.eval_ctx(rhs, cmp_w, pair_signed),
-                    )
-                };
+                let (l, r) =
+                    if self.wt.real_pre(lhs, PreTag::Q102) || self.wt.real_pre(rhs, PreTag::Q103) {
+                        (self.eval(lhs), self.eval(rhs))
+                    } else {
+                        let cmp_w = self.wt.width(lhs).max(self.wt.width(rhs));
+                        let pair_signed = self.wt.signed(lhs) && self.wt.signed(rhs);
+                        (
+                            self.eval_ctx(lhs, cmp_w, pair_signed),
+                            self.eval_ctx(rhs, cmp_w, pair_signed),
+                        )
+                    };
                 let bit = match op {
                     CaseEq | CaseNe => self.case_eq(op, &l, &r),
                     Eq | Ne => self.log_eq(op, &l, &r),
