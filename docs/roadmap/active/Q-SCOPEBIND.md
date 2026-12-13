@@ -1,6 +1,6 @@
 # `Q-SCOPEBIND` — a name is bound to a declaration the source's scopes do not give it
 
-- **Goal:** G-EH1 · **Rank:** ① F · **State:** PARKED (B1b; the records landed on `main`, §4.5.656, batch 7, 2026-12-11; re-entry behind an open owner choice)
+- **Goal:** G-EH1 · **Rank:** ① F · **State:** PARKED Q-NAMERES (B1b; the records landed on `main`, §4.5.656, batch 7, 2026-12-11; B1b re-enters after §5.2 Q-NAMERES's slices S0–S8)
 
 ## Purpose
 
@@ -46,3 +46,5 @@
 * the census of text-keyed name lookups that decides the size of a structural row "one binding per identifier, fixed at the AST" before any block-visibility flip returns (owner, 2026-12-07; taken at batch 7's B1a tip, local run log): 1012 lookup sites in `crates/elaborate/src`, 419 scope-aware and 593 not; moving the 593 touches 183 distinct tables, 245 functions and 85 files. Two reviews re-read samples of it: 15 of 35 and 2 of 35 sampled not-scope-aware rows were scope-aware (most of them a two-level package key), and 31 rows of `lexscope/` marked scope-aware were bare text; the totals above are the census's own, not re-measured
 * B1b prerequisite (named 2026-12-11, batch 7's soundness lens F-9): `expr` in `lexscope/body.rs` opens the `with` carrier before it records the expression's own leaves, and hdl-ast's leaf walk yields an array method's receiver as a leaf of that expression, so the receiver's use is recorded in the iterator's scope (IEEE 1800-2017 §7.12: "The scope for the iterator_argument is the with expression"); a module array named `item` in `item.sum() with (item * 2)` binds its receiver to the implicit iterator. Only debug-only dual checks read it today; B1b would read it, so it is fixed before B1b re-enters. Not executed (no debug-profile cell ran it)
 * re-entry, open (owner choices at batch 8's entry, not decided here): whether a structural row "one binding per identifier, fixed at the AST" (the census above) goes ahead of B1b; until it is decided this row stays PARKED and §5.2 Q-MDRVMIX and row 24 wait behind it
+* re-entry, decided (owner, 2026-12-11; the line above, kept as written): the structural row "one binding per identifier, fixed at the AST" goes ahead of B1b as §5.2 Q-NAMERES, designed read-only in batch 8, and B1b re-enters after its slices S0–S8; u9 shape A or B and pos narrowing stay B1b's own questions, decided at its re-entry; Q-NAMERES heads batch 9 (owner, 2026-12-12); B1b's prerequisite F-9 above is Q-NAMERES's slice S0
+* slot (2026-12-13, batch 8's landing, §4.5.657): nothing of this row moved in batch 8 (its comment unit B8-COMMENTS corrected comment lines only); §5.2 Q-MDRVMIX also waits on §5.2 Q-NETBIND, after Q-NAMERES (owner, 2026-12-12)

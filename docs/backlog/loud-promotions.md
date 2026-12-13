@@ -1122,6 +1122,7 @@ _Section notes:_
 * size × element bits, pinned by hand
 * oracles: no oracle
 * status: OPEN
+* witness (2026-12-13, batch 8's differential lens, re-sighted; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): g29 `int q[] = new[6]; $bits(q)` PRE `BF4 32`, iverilog 13.0 `BF4 1`, verilator 5.054 `%Error-UNSUPPORTED: t.sv:9:25: Unsupported: $bits for dynamic array`; hand-IEEE 192 (§20.6.2, ieee1800-2017.txt:27411–27414)
 
 #### `pkg-type-param-import` — an explicit import of a package `parameter type` is refused · **DO-NOT-START**
 * symptom: explicit `import p::PT;` of a `parameter type` is E3009
@@ -2104,6 +2105,18 @@ _Section notes:_
 * IEEE 1800-2017 §23.9 (the refusal is right; its location is the defect)
 * note: batch 7's soundness lens F-11, local run log
 * status: OPEN
+
+#### `real-in-packed-pattern-refused` — a real value in a packed-struct assignment pattern is refused as a size cast · **LOUD**
+* witness: g11_packed_pattern_real_elem (`typedef struct packed { logic [7:0] a; logic [7:0] b; } p_t;`, `r = 3.6`; `p = '{a: r, b: 2.4};`, `p = '{r + 1, -1.5};`, `p = '{default: r};`; PRE = batch 7's binary `7b472bd3`, POST = §4.5.657's tip `c6115da5`): PRE = POST rc 1 `t.sv:6:5: error[VITA-E3009] E-ELAB-UNSUPPORTED: size cast is not defined on a real operand (use int'/longint') [in top]`, twice for line 6 and twice for line 7
+* oracles: verilator 5.054 `PP1 0402`, `PP2 05fe`, `PP3 0404`; iverilog 13.0 `t.sv:6: syntax error`; 1 oracle
+* note: batch 8's boundary differential review lens-diff F-D6; legal code refused, so loud, not silent
+* status: LOUD
+
+#### `hier-struct-member-refused` — a member of a child's struct variable through a hierarchical name is refused · **LOUD**
+* witness: c09_struct_param_typedef (`sub #(.W(6)) u();`, in `sub`: `typedef struct packed { logic [W-1:0] a; logic [2*W-1:0] b; } s_t; s_t s;`; `u.s.a + 1`, `u.s.b`, `$bits(u.s.a)`, `{u.s.b, u.s.a}`; PRE = batch 7's binary `7b472bd3`, POST = §4.5.657's tip `c6115da5`): PRE = POST rc 1 ``t.sv:7:31: error[VITA-E3009] E-ELAB-UNSUPPORTED: $bits of hierarchical `u.s.a`: not a net or parameter with a static width (a string has none; an unknown name is one)`` and ``t.sv:6:5: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared hierarchical name `u.s.a` (no such cross-instance net or parameter)`` (and the same E3010 for `u.s.b` at lines 6 and 8)
+* oracles: iverilog 13.0 = verilator 5.054 `SP1 3f001 18`, `SP2 00000040 001`, `SP3 6`, `SP4 0007f`; 2 oracles
+* note: batch 8's boundary differential review lens-diff F-D7; the whole `u.s` and `$bits(u.s)` (line 5) are not refused
+* status: LOUD
 
 ### 3.c Intentionally loud (not gaps)
 

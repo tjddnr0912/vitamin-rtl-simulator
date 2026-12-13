@@ -469,6 +469,8 @@
 * note: Q-DECLTYPE's S12 leaves `let` formals out (`LetDecl` formals are names only), each fill moves values, so it stays this row's
 * note (2026-11-19, §5.2 Q-LOSSYSPELL's grounding F7, a correction of the T′ line above, kept as filed): `LetDecl` is at `hdl-ast/src/lib.rs:485` at bcd5afec (line drift only; the two `sva_seq.rs` lines stand)
 * note (2026-11-19, D-RETIRE of Q-LOSSYSPELL.md): §5.2 Q-LOSSYSPELL's `let_any` bit (any `let` declaration) retires when this row and §2 let-fill are both right
+* cure row c-LETFORMAL (owner, 2026-12-12: filed, outside §5.2 Q-SHAPE; about 4 h as a cast, 2 h as a refusal); Q-SHAPE's plan 3 witnesses (each pinned in its home lane, PRE == POST at batch 8's boundary): g9_let_typed_width PRE `A f=32 bf=8`, hand-IEEE `A f=0 bf=4` (§11.12), iverilog 13.0 `t.sv:6: sorry: let declarations (f) are not currently supported.`, verilator 5.054 `%Error-UNSUPPORTED: t.sv:6:9: Unsupported: let typed ports`; c8_let_typed_formal PRE `A h1=1.000000 h2=1.500000`, hand-IEEE `1.500000` each, both oracles refuse
+* note (2026-12-13, batch 8's landing, a correction of the line above "typed sequence and property formals ... are E3010 today and stay", kept as filed): at batch 7's binary typed property formals are accepted and run with a wrong value (Q-SHAPE's plan 3: g7, n4b, n7; K6 c-SVAFORMAL)
 
 ### `Q-TPCARRIER` — type parameters are carried by parse-time stand-in names (`① F` · state: `PARKED`)
 * slot: PARKED 2026-10-29 behind Q-WITHREAL, Q-PARAM2STATE (both halves), Q-LETCAST and Q-2STINVSEL, its door rows
@@ -576,7 +578,7 @@
 * then the wide half (LP, st1, two compares under `\|\|`: S9)
 * pins: held cells `generate_case_and_wildcard_prerequisites.rs`
 
-## K3 — Constant, select & index value rules (26)
+## K3 — Constant, select & index value rules (28)
 
 ### `Q-RANGEMASK` — interpreter formals and locals with unfoldable ranges are not masked (`①`)
 * an interpreter formal or body local whose declared range does not fold binds its value unmasked: `const_decl_wsign` declines a bound holding a call (its recursion guard) or an x, `envw` records width 0, "no masking": `h(input logic [gk:0] a)` over `gk = 2`, `h(8'hFF)`: fr_known, lr_known `ff`, iverilog, sv2v, verilator `07`
@@ -599,7 +601,7 @@
 * slot: row 29's prerequisite with Q-IDXVALUE
 * slot: shared flatten `elaborate/src/array_geom.rs`, `packed.rs`: file-overlap check at start
 * an index is re-typed by the flatten it is lowered into: `flatten_word` / `flatten_word_eids` (`elaborate/src/array_geom.rs`) put every unpacked or packed index under synthesized 32-bit UNSIGNED constants (the bound guard `dim_guard`, the coordinate `dim_coord`, the stride `Mul` / `Add`), which IEEE 1800-2017 §11.6.1 / §11.8.2 make the operands' context
-* `seal_index_unsigned` (`packed.rs:737`) protects only a narrow signed REPEATABLE index (sign-extended) or a provably unsigned one (`{1'b0, e}`).
+* `seal_index_unsigned` (`packed.rs:579`) protects only a narrow signed REPEATABLE index (sign-extended) or a provably unsigned one (`{1'b0, e}`).
 * Two halves, measured on PRE 719e37d2: (a) a narrower signed index zero-extends and `/` runs unsigned — sx01 `logic [1:0][15:2] b; logic signed [3:0] s = -1; b[s + 2] = 14'h3fff;` `R 0000000`, iverilog = sv2v = verilator `R fffc000`
 * sx02 `b[s + 2][5] = 1` `R 0000000`, sv2v = verilator `R 0020000`
 * sx03 reads `R xxxx xx x`, sv2v = verilator `R 0f25 09 0`
@@ -679,7 +681,7 @@
 ### `Q-IDXVALUE` — a select offset's value is read four different ways (`①`)
 * slot: row 29's full form waits on it
 * slot: `packed.rs`: file-overlap check at start, lane 2's Q-TPCARRIER edits it
-* CLASS — a select offset's VALUE is read four ways: the store by value in the signed `i32` domain (`offset_of_index_value`, `sim-engine/src/eval/mod.rs:162`), the read path as `to_u64` → `i64::try_from` (`eval/binops.rs:705` `eval_select`; `native_eval/exec_vm.rs:603` and `:749`), the `[N:0]` seal as an UNSIGNED 32-bit carrier (`extend_to`, `elaborate/src/packed.rs:224`, from `seal_narrow_signed_index` `:1536`), and `Value::to_i128_signed` (`value.rs:509`), which drops a negative signed value of 129 bits or more and reads a positive one with bit 127 set as negative (`:513-514`).
+* CLASS — a select offset's VALUE is read four ways: the store by value in the signed `i32` domain (`offset_of_index_value`, `sim-engine/src/eval/mod.rs:162`), the read path as `to_u64` → `i64::try_from` (`eval/binops.rs:705` `eval_select`; `native_eval/exec_vm.rs:603` and `:749`), the `[N:0]` seal as an UNSIGNED 32-bit carrier (`extend_to`, `elaborate/src/packed.rs:224`, from `seal_narrow_signed_index` `:1382`), and `Value::to_i128_signed` (`value.rs:509`), which drops a negative signed value of 129 bits or more and reads a positive one with bit 127 set as negative (`:513-514`).
 * Cells: P1 `longint k = -1; rd = q[k +: 2]` reads `rd=xx` where iverilog = sv2v `1x` (the write is right)
 * N2a `$signed(64'hFFFF_FFFF_FFFF_FFFF) +: 2` / `65'sh1_FFFF_FFFF_FFFF_FFFF +: 2` read `xx`, iverilog `1x`
 * P2 `logic signed [15:0] k = -1; r[k +: 2] = 2'b11;` writes nothing (`r=0000`, iverilog = sv2v `r=0001`; 8- and 31-bit `k`, `k = -2` with `+: 3`, and a constant narrow signed sum on a `[N:0]` net the same)
@@ -689,10 +691,11 @@
 * an offset of 2^32 or more aliases modulo 2^32 (`eval_select`'s `src_idx as u32`): `logic [15:8] v8 = 8'hA5; localparam longint L = 64'sd4294967305; … v8[L:L-1]` reads `01` (bits 9:8) and `t8[M6:L6]` (M6 = 2^32+1, L6 = 2^32, `logic [7:0] t8`) reads `01`, where IEEE and iverilog = sv2v read `xx`, and a run-time `longint k = 64'sd4294967305; v8[k -: 2]` reads `01` (IEEE `xx`; iverilog = sv2v alias an indexed select too, and read `01` for the constant `v8[L -: 2]`, which vita reads `xx`)
 * iverilog and sv2v refuse or mis-read every cell of 129 bits or more (`sorry: part selects straddling the start of signal`, a vvp syntax error), verilator refuses them (`Value too wide for 32-bits`)
 * the member twin reads the same: `h.a[q]` (`logic [63:0] q = 64'd4294967305`, member `logic [15:8] a`) reads `0` like the plain `v[q]` (iverilog = sv2v `0`; IEEE x), PRE 9d60771d
-* a narrow signed index that `seal_narrow_signed_index` (`packed.rs:1536`) hands over raw because it is not repeatable (a class field, a call) is read unsigned at its own width by a vector bit-select (row 29 r3 lens-sound F2; PRE 719e37d2, local run log): z01 `logic [15:0] v = 16'h8001; c.f = -4'sd1; r = v[c.f];` `R 1`, iverilog `R x` (verilator `R 1`)
+* a narrow signed index that `seal_narrow_signed_index` (`packed.rs:1382`) hands over raw because it is not repeatable (a class field, a call) is read unsigned at its own width by a vector bit-select (row 29 r3 lens-sound F2; PRE 719e37d2, local run log): z01 `logic [15:0] v = 16'h8001; c.f = -4'sd1; r = v[c.f];` `R 1`, iverilog `R x` (verilator `R 1`)
 * z03 `r = v[f4(-1)]` (`f4` returns `logic signed [3:0]`) `R 1`, iverilog = sv2v `R x`
 * a write through it lands on element 1: z02_wh_vcf `logic [15:0][7:0] b; b[v[c.f]] = 8'hff;` `R 0000000000000000000000000000ff00` = verilator, iverilog `R 00000000000000000000000000000000` (IEEE 1800-2017 §11.5.1: v[-1] is x, §7.4.6: the write is ignored)
 * z05 `logic [7:0] m [16]; m[v[f4(-1)]] = 8'hff;` `R 00 ff` = verilator, iverilog = sv2v `R 00 00`
+* witness (2026-12-13, batch 8's boundary reviews; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): s07_class_field_fill (Q-SHAPE S1A's soundness review P-2): PRE `B xx fe` with E4002, iverilog = verilator `B 4e fe`; c06n_signed_sum_index (the differential lens's F-D2; `logic [7:0] mg [-3:2]`, `logic signed [3:0] k = -4'sd2`, `ii = -1`): `mg[k + 1]`, `mg[k + k]` PRE `Q3 xx xx` with E4002, iverilog `Q3 2f xx`, verilator `Q3 2f 00`; `mg[k + 32'sd1]` `Q4 xx` and `mg[k + ii]` `Q7 xx`, iverilog = verilator `Q4 2f`, `Q7 2d`; the same class in that lens's g15 (IS2, IS6), c06 (HI4) and c06m, and agy's d115
 
 ### `Q-VMSELSHIFT` — debug build panics on a select read partly below the vector (`①`)
 * slot: after Q-IDXVALUE
@@ -874,6 +877,22 @@
 * source: local run log parts 1 and 3, premise/REPORT.txt K5, K9; §2 bits-hier-placeholder
 * note (2026-11-20, batch 6): Q-WEXTPOS's stand-down flag is built in batch 6 (adf7656e, `WextRecords::provisional`; on main since batch 6 landed, §4.5.655), design-wide by design (Q-WEXTPOS.md, NB-1); the line above's "loud under Q-MDRVMIX's rule" waits on that row, parked again 2026-11-20 behind §5.2 Q-SCOPEBIND
 
+### `Q-PARSEFOLD` — parse-time constant readers fold without IEEE context: one fold home (structural) (`①` · state: `filed`)
+* the parse-time constant readers of `hdl-parser` (63 census rows; 54 in 11 families: declared dims, parameter values, enum labels, packed-struct member selects, member-array indices, multi-dimensional packed selects, generate indices, next / prev steps, array-query dimensions, class specialization arguments, pattern defaults) fold sub-expressions in private lanes (`const_lit` Decimal-only, `try_const_index` i64, `lit_u32`, `plain_int` / `plain_dec`, `literal_element`, `index_literal`, `const_lit_enum`, `arg_render` spelling) and map them with ad-hoc rules (`low_u32_clamped`, `rem_euclid`, one-sided `md_select_desc`); the respell builders embed self-determined trees into 32-bit offset arithmetic; only `try_const_index_w` follows §11.6.1 / §11.8.1
+* census: c-ENUM plan 3's reader table (two methods; agy's 58 rows all matched; local run log)
+* fix (c-ENUM plan 3 option A): one home `Parser::fold_ctx(e, FoldCtx{SelfDet | Assign{w, signed} | Cast{w, signed}}) -> Option<ConstVal{pat, w, signed}>` on the cw two-step; IEEE domain helpers in `range_rules` (bit / part select in / partial / out / reversed per §11.5.1, `int unsigned` step per §10.8, replication count); every row routed; embeds take the folded typed index
+* first readers: §2 `enum-step-negative`, `member-psel-decimal-oob`, `md-param-index-sized-arith`, `enum-label-wrong-size`, `md-param-reversed-sized-select`; c-ENUM plan 3's NOT PROMISED constant-position typing (e16 L1 L2, e16c, p2e); plan 2's 10 user-sized refusals (r01_h r02_h r03_h r03b_h r06_h r07_h r08_h r08b_h r14b_h r15b_h)
+* twin: `Q-LITLANE` (elaborate `const_eval_u32`, the same root on the elaborate side); overlaps rows 23 (op sets), 24 (`struct_sel.rs:724` / `877` / `915`), 46
+* estimate 42-56 h for the row (c-ENUM plan 3, section 6) plus its boundary census of refusal → value moves (c-ENUM's premise round 2 counted sweep R1 54 / R2 26 / R3 3 / R4 11 / REFUSE_INDEX 3 units, rcells 132 lines)
+* owner (2026-12-13): c-ENUM (§5.2 Q-SHAPE's cure row for enum methods, §2 enum-method-width) failed three consecutive premise rounds on one class, parse-time constant readers that fold without IEEE context, and is parked on this row; filed as a structural row; its chain position is OPEN, decided at batch 9's entry; filing alone starts nothing (O8)
+
+### `c-ARRQUERY` — array queries and `$bits` over a parameter's packed dimensions fold at a wrong width (`①` · state: `next`)
+* cure row (owner, 2026-12-12: c-ENUM, c-ARRQUERY and c-PASTLET now; about 6 h), outside §5.2 Q-SHAPE; Q-SHAPE's plan 3 witnesses (batch 7's binary; each pinned in Q-SHAPE's home lane, PRE == POST at batch 8's boundary):
+* g10_md_left_query (`$left` on a multi-dimensional packed parameter, `hdl-ast/src/range_rules.rs:799`): PRE `A bl=2 l=1`, verilator 5.054 `A bl=32 l=1`, iverilog 13.0 `t.sv:5: sorry: packed array parameters are not supported yet.`
+* g11_md_left_high_bound_param (a bound from a typed localparam, `range_rules.rs:799-802`): PRE `A bl=2 bh=32 h=1`, verilator `A bl=32 bh=32 h=1`, iverilog the same sorry
+* g12_bits_typedef_param_fold (`$bits` folding `[N-1:0]` to N, `range_rules.rs:830`): PRE `A bt=8 bbt=4`, iverilog = verilator `A bt=8 bbt=32`
+* not started: c-ENUM, the first of the three, is parked on `Q-PARSEFOLD` above (owner, 2026-12-13); this row's order against it is the owner's
+
 ## K4 — Scope and binding of names (16)
 
 ### `Q-CLSRET` — a class-typed function return is treated as one bit (`① S`)
@@ -924,6 +943,8 @@
 * source: local run log G1, local run log P6
 * face (2026-11-19, batch 6, §5.2 Q-LOSSYSPELL's premise judge 1, the class parameter's type dropped at the declaration, `hdl-parser` `classes.rs`; PRE == POST): b2_classparam, `class C #(parameter logic [7:0] P = 'x, parameter logic [7:0] K = 8'd1)` with `$bits(P)`, `$bits(K)` and `{P, 4'b0000}`: vita 54bc2791 rc 0 `A wp=1 wk=8 cp=0000000x0000`; verilator 5.054 --binary `A wp=8 wk=8 cp=000000000000`; iverilog 13.0 `t.sv:2: syntax error` / `t.sv:2: error: Invalid module item.`
 * face: b3_classctl (same directory), `parameter logic [7:0] P = 1, Q = 9'h1FF, R = 8'b1x01_0000` and a specialization `C #(8'b0000_1z01, 4'd5) d`: vita rc 0 `A wp=32 cq=ff0 vr=1x010000 dvr=1x010000 dwp=8`; verilator `A wp=8 cq=ff0 vr=10010000 dvr=10010000 dwp=8`; iverilog the same syntax errors; a class specialization whose actual spells `?` is §2 class-param-collide
+* cure row c-CLASSPARAM (owner, 2026-12-12: filed, outside §5.2 Q-SHAPE; about 12 h with a format move); Q-SHAPE's plan 3 witnesses (batch 7's binary; each pinned in Q-SHAPE's home lane, PRE == POST at batch 8's boundary): g2_class_param_default PRE `A p=31 b=8 r=1.000000`, verilator 5.054 `A p=15 b=4 r=1.500000`, iverilog 13.0 `t.sv:5: syntax error`; g3_class_member_range PRE `A bm=31 bcm=31`, verilator `A bm=15 bcm=15`; n8_class_typed_param PRE `A p=31 b=8 r=1.000000 u=31 bu=8`, verilator `A p=15 b=4 r=1.500000 u=31 bu=8`
+* face (2026-12-13, c-ENUM's premise round 3 N-6; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST, re-run at batch 8's landing): the parser reads a class value parameter's declared type and keeps none (`hdl-parser/src/classes.rs:258-262`: `net_var_kind`, `opt_signed` and `opt_range` are consumed and only `r.is_some()` is used; then `ClassParam { name, default }`): p3c4_cls_default_hand, `class K #(int W = 2'h3)`: PRE `Q4 w=3 b=2 s=2`, verilator `Q4 w=3 b=32 s=6`, iverilog `t.sv:8: syntax error`
 
 ### `Q-CLSPROPLSB` — a class property with a non-zero LSB is selected as if declared from bit 0 (`①`)
 * symptom: a class property with a non-zero LSB is selected as if declared `[w-1:0]`: `class K; logic [15:8] vv = 8'hA5;` and `vv[9:8] vv[15] vv[1:0] vv[1]` in a method print `xx x 01 0` where IEEE 1800-2017 §11.5.1 (ieee1800-2017.txt:12351–12353, 12384–12388) gives `01 1 xx x`
@@ -1032,13 +1053,14 @@
 * `canonical_self_width` reads this arm, Q-PKRDLSB's F-W
 * a real receiver is outside §7.12.3's "array of integral values" (:7186), which vita already refuses for a fixed real array (`static_array_method.rs:107`) and accepts for `real d[]`
 * fix: realness (and self width) of a with-clause reduction from its with-expression, `item` real iff the receiver's elements are — a side set both drivers build (no frozen type) or a field on `Expr::ArrayItem` (SchemaHash, format_version) — then the casts route by the claim with no new code
+* witness (2026-12-13, batch 8's differential lens, re-sighted; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): f05 `b.sum() with (int'(item))` PRE `AR2 2 2`, verilator 5.054 `AR2 2 18`, iverilog 13.0 `t.sv:6: syntax error`
 
 ### `Q-XNONINT` — x-condition `?:` bit-merges string/real arms (`② S` · state: `PARKED`)
 * slot: PARKED behind Q-WITHREAL, 2026-10-28: r2 lens-diff F1 BLOCKING, PLAN2 stop rules S12 / S7'
 * slot: its r2 patch stays in W, `local run log`, and r3 keeps the `merge_ambiguous` hunks keyed on plain realness, dropping `WidthTable::trusted_real`
 * slot: its real half — the string half takes slot 13 after row 74
 * slot: Q-WITHREAL parked 2026-10-29 behind row 74 and Q-LOCSTALE, so the real half waits on Q-WITHREAL → row 74
-* a `?:` whose condition is x / z bit-merges a string or real result (`sim-engine/src/eval/eval_core.rs:706–711`, `Tri::Unknown` → `merge_x` whatever the type), where IEEE 1800-2017 §11.4.11 (ieee1800-2017.txt:11914–11917, 11964–11971) returns an arm when the arms are equivalent and Table 7-1's default otherwise (`""`, 0.0): real `c = 1'bx; rr = c ? ra: ra` (ra = 1.5) prints `4609434218613702656.000000` (1.5's bits read as an integer), iverilog 13.0 = sv2v → iverilog = verilator 5.052 `1.500000` (also `c ? 1.5: 1.5`, and z; the PROBE_CATALOG ENG-1c row)
+* a `?:` whose condition is x / z bit-merges a string or real result (`sim-engine/src/eval/eval_core.rs:708–713`, `Tri::Unknown` → `merge_x` whatever the type), where IEEE 1800-2017 §11.4.11 (ieee1800-2017.txt:11914–11917, 11964–11971) returns an arm when the arms are equivalent and Table 7-1's default otherwise (`""`, 0.0): real `c = 1'bx; rr = c ? ra: ra` (ra = 1.5) prints `4609434218613702656.000000` (1.5's bits read as an integer), iverilog 13.0 = sv2v → iverilog = verilator 5.052 `1.500000` (also `c ? 1.5: 1.5`, and z; the PROBE_CATALOG ENG-1c row)
 * string (no 4-state oracle: iverilog refuses the arm types or aborts in `eval_vec4.c:1360`, verilator is 2-state; hand IEEE) `v = "QQ"; r = c ? v: "PP"` `[PP] 2` (hand `[] 0`), `v = "PP"; r = c ? v: s2` `[] 0` (hand `[PP] 2`), `c ? v: s3.substr(0,1)` `[P] 1`
 * 87 of 126 x-lines with a string-valued arm wrong over 19 legal arm kinds, no `$sformatf` involved
 * PRE 9d60771d, every lane
@@ -1046,11 +1068,15 @@
 * declaration-typed pairs with no string value (`c ? P: LQ`, PRE `[PP] 2`, hand `[] 0`) stay for Q-STRTERN
 * NOTE: 28 IEEE-illegal integral-arm x-lines (`c ? v: 16'h5050`, `16'("PP")`, a `logic [15:0]` variable, `c ? $sformatf(..): 8'h41`) change from the bit merge to `""` with no oracle (silent → silent; refusing them is Q-STRTERN's P-5)
 * row 26's arm axis (X1, F-Q2) is this row
+* witness (2026-12-13, batch 8's boundary reviews; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST on every cell): the bit merge reaches more shapes
+  * s09_tern_real_xz_mix (the soundness lens's F-7; `r = 2.5; i = -3; w = 70'h3f_ffff_ffff_ffff_fff0; sb = -8'sd5; c = 1'bx; k = 2'bz1;`): `(c ? r : i) + 1` PRE `A 0.000000`, iverilog 13.0 `A 1.000000`, verilator 5.054 `A -2.000000`, hand-IEEE 1.0; `(c ? r : i) > 0.0` `B 1` (both oracles `0`); `c ? (sb + r) : (w - 1)` `C 4611686018427387904.000000` (iverilog `0.000000`, verilator `1180591620717411303424.000000`); `k[1] ? r : sb` `H 4612811918334230528.000000` (iverilog `0.000000`, verilator `-5.000000`); IEEE 1800-2017 §11.4.11 (ieee1800-2017.txt:11914–11917, 11964–11971)
+  * s02_tern_real_x (Q-SHAPE S1A's soundness review P-1): PRE `C z=4611686018427387904.000000`, `D z=4613937818241073152.000000`, `F z=4611686018427387904.000000`; iverilog C `0.000000`, D `3.000000`, F `0.000000`; verilator C `12.000000`, D `3.000000`, F `-4.000000`
+  * the differential lens, re-sighted: a04 `c=1'bx; c ? r1 : i` `X3 4503599627370496.000000` (iverilog `X3 0.000000`, verilator `X3 4.000000`), `c2 = 2'b0x; c2 ? r1 : r1` `X6 4609434218613702656.000000` (both `1.500000`), `c ? 1.0 : 1.0` `X7 4607182418800017408.000000` (both `1.000000`); c13, a hierarchical arm, `c ? u.r : u.r` `-4615063718147915776.000000` (both `-1.250000`) and `(c ? u.r : u.k) > 1` `HT5 x` (iverilog `0`, verilator `1`); e03 `c=1'bz; c ? 2.0 : 2` `4611686018427387904.000000` (both `2.000000`); e10 NT5 `4612811918334230528.000000` (both `2.500000`); e11, a continuous assign, WA3 `9007199254740992.000000` (iverilog `0.000000`, verilator `9.000000`); agy's differential review d099 and d111 (outputs in the local run log)
 
 ### `Q-INLITEM` — an inlined function inside a `with` clause shares the caller's `item` (`①` · state: `parked`)
 * slot: after Q-WITHREAL, its residue
 * slot: parked with it
-* a static straight-line function inlined inside a `with` clause shares the caller's iterator with its own `with` clauses: the actual's ExprId is bound into the callee body (`elaborate/src/inline_fn.rs:735–737` `self.subst.push((p.name.name.clone, bound))`) and the engine reads `item` from the innermost ACTIVE fold (`sim-engine/src/eval/eval_core.rs:636–638`), so the caller's `item` is read under the callee's fold.
+* a static straight-line function inlined inside a `with` clause shares the caller's iterator with its own `with` clauses: the actual's ExprId is bound into the callee body (`elaborate/src/inline_fn.rs:735–737` `self.subst.push((p.name.name.clone, bound))`) and the engine reads `item` from the innermost ACTIVE fold (`sim-engine/src/eval/eval_core.rs:637–639`), so the caller's `item` is read under the callee's fold.
 * witness: Over `real rd[] = '{1.5, 2.5}`, `int id[] = '{10, 20}`, `function real f(real x); f = id.sum with (item + x); endfunction`: `rd.sum with (f(item))` 120.0 (hand IEEE 68.0; `f(1.5)` alone 33.0 = hand)
 * a body local `t = x * 2.0` 180.0 (76.0)
 * a locator `rd.find_index with (f(item) > 34.0)` `'{0, 1}` (`'{1}`)
@@ -1465,7 +1491,7 @@
 * silent wrong on PRE
 * PRE 79814020 and main's e0888973 alike
 
-## K6 — Engine and process semantics (41)
+## K6 — Engine and process semantics (43)
 
 ### `Q-LOCSTALE` — an array locator whose `with` reads a variable returns every index (native) (`①`)
 * slot: engine, native lane
@@ -1541,6 +1567,7 @@
 * IEEE 1800 §11.12, §16.9.3
 * fix: type the register from the argument's resolved expression
 * source: ENG-1b r2 lens-diff N1 = lens-sound N3 (F1_let_0arg_wide, F1_let_0arg_signed, F1_let_stable_wide, LET_wide_plain_vs_past, LT_let_wide, LT_let_signed, LT_let_real, LT_let_real_rose), r2 lens-diff N2 (F1_let_gen_vs_outer_net, F1_let_gen_vs_outer_lp)
+* cure row c-PASTLET (owner, 2026-12-12: next, outside §5.2 Q-SHAPE; about 3 h): g13_past_of_let, `$past` of a `let` name (`elaborate/src/sva_prop.rs:975-981`): PRE `FAIL t=1 | FAIL t=3 | FAIL t=5 | FAIL t=7`, verilator 5.054 `DONE`, iverilog 13.0 `t.sv:9: sorry: let declarations (l) are not currently supported.` (pinned in Q-SHAPE's home lane, PRE == POST at batch 8's boundary)
 
 ### `ENG-3` — implicit sensitivity at longest-static-prefix granularity (`① F`)
 * slot: after Q-IDXVALUE, Q-MDCONSTOFF, 70 and Q-PARAM2STATE
@@ -1814,7 +1841,19 @@
 * status: silent-wrong, pre-existing (PRE 92805863)
 * source: local run log G1, local run log P6
 
-## K7 — Accepted though IEEE forbids & driver checks (21)
+### `Q-ROSEASC` — `$rose` of an ascending-range vector misses the rise of its least significant bit (`①`)
+* x1_rose_ascending (Q-SHAPE plan 3's incidental value defect, outside that row; PRE = batch 7's binary, POST = §4.5.657's tip; re-run at batch 8's landing, PRE == POST): `logic [0:3] x`, `x` from `4'b0000` to `4'b0001` at t=2 and to `4'b1001` at t=6, `assert property (@(posedge clk) !$rose(x))`: PRE `DONE` only, verilator 5.054 `ROSE t=3` then `DONE`, iverilog 13.0 `t.sv:9: sorry: concurrent_assertion_item not supported. Try -gno-assertions or -gsupported-assertions to turn this message off.`
+* IEEE 1800-2017 §16.9.3: `$rose` is true when the least significant bit of the expression changed to 1; for `logic [0:3]` that is `x[3]`
+* site: `elaborate/src/sva_decl.rs:103` (`$rose(x) → (~prev_x[0] & x[0])`); the plan's `x[0]` hypothesis predicted `ROSE t=7`, and PRE prints no ROSE line at all, so the mechanism is not determined
+
+### `c-SVAFORMAL` — a typed property formal does not take its declared type (`①` · state: `filed`)
+* cure row (owner, 2026-12-12: filed, outside §5.2 Q-SHAPE; about 12 h with a format move); Q-SHAPE's plan 3 witnesses (batch 7's binary; each pinned in Q-SHAPE's home lane, PRE == POST at batch 8's boundary); iverilog 13.0 refuses each with a syntax error
+* g7_sva_bare_typed_formal: PRE `P-PASS pb t=5 | P-PASS pu t=5`, verilator 5.054 `FAIL pb t=5 | P-PASS pu t=5`
+* n4b_prop_typed_formal (a typed `int` formal holds 2; the untyped control compares 1.5 > 1.2): PRE `FAIL pa t=5 | P-PASS pu t=5`, verilator `P-PASS pa t=5 | P-PASS pu t=5`
+* n7_prop_typed_width: PRE `FAIL pw t=5 | FAIL pb t=5 | P-PASS pu t=5`, verilator `P-PASS pw t=5 | P-PASS pb t=5 | P-PASS pu t=5`
+* IEEE 1800-2017 §16.8.1 (ieee1800-2017.txt:17366–17370); K2 Q-LETCAST's line "are E3010 today and stay" is corrected there
+
+## K7 — Accepted though IEEE forbids & driver checks (25)
 
 ### `Q-HIERE3001` — a hierarchical call over an initialized variable is a false multi-driver error (`①`)
 * slot: after 75
@@ -1998,7 +2037,26 @@
 * PRE 79814020 and main's e0888973 alike
 * face (2026-11-19, batch 6, §5.2 Q-LOSSYSPELL's premise judge 2): a fill and a sized x literal assigned to an enum variable: p8b_enumstr, `typedef enum logic [69:0] { E0 = 70'd0, E1 = 70'd1 } e_t;`, `e = 'x; ec = 70'bx;`: vita 54bc2791 rc 0 `A e=xxxxxxxxxxxxxxxxxx ec=xxxxxxxxxxxxxxxxxx...`; verilator 5.054 `%Error-ENUMVALUE: t.sv:5:9: Implicit conversion to enum 'enum t.e_t' from 'logic' (IEEE 1800-2023 6.19.3)` and `%Error-ENUMVALUE: t.sv:5:18: Implicit conversion to enum 'enum t.e_t' from 'logic[69:0]' (IEEE 1800-2023 6.19.3)`; iverilog 13.0 `t.sv:5: error: This assignment requires an explicit cast.` (twice); the same cell's string assignments are §3.b string-integral-assign-no-cast
 
-## K8 — Hygiene, hardening & performance (7)
+### `Q-REALCASEEQ` — `===` / `!==` with a real operand is accepted (`①`)
+* f10_compare_case_eq_real (the differential lens's F-D4; `real r; int i; r = 1.0; i = 1; $display("CE %0d", r === i);`) (batch 8's boundary differential reviews; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): rc 0 `CE 1`; iverilog 13.0 `t.sv:5: error: === operator may not have REAL or STRING operands.`; verilator 5.054 accepts, `CE 1`
+* d015_real_caseeq_wildcard (agy's F-1; `real r = 3.0; int k = 3;` `(r === k), (r !== 4)`): `D015 1 1`; iverilog the `===` error and `t.sv:5: error: !== operator may not have REAL or STRING operands.`; verilator `D015 1 1`; agy's d101 (`r0 === vx`) the same
+* IEEE 1800-2017 Table 11-1 (ieee1800-2017.txt:11374–11375): `=== !==` take "Any except real and shortreal"
+* site (agy's F-1): `elaborate/src/expr_main.rs:1545-1572` `binary_real_operand_route` refuses Mod, Pow, the bitwise and the shift operators on a real and falls through `_ => {}` for the case equalities; the constant fold's face is K5 Q-REALSPLIT's rl_caseeq witness
+
+### `Q-REALPACKMEMB` — a `real` member of a packed struct is accepted (`①`)
+* d13_real_in_packed_refuse (the differential lens's F-D3; `typedef struct packed { real r; logic [3:0] a; } bad_t; bad_t b; initial $display("%h", b);`) (batch 8's boundary differential reviews; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): rc 0 `xx`; iverilog 13.0 `t.sv:2: error: Member r of packed struct/union must be packed.`; verilator 5.054 `%Error: t.sv:2:32: Unpacked data type 'real' in packed struct/union (IEEE 1800-2023 7.2.1)`
+* IEEE 1800-2017 §7.2.1 (ieee1800-2017.txt:5989–5990): "Only packed data types and the integer data types ... shall be legal in packed structures."
+
+### `Q-STREAMBITS` — `$bits` of an uncast streaming concatenation is accepted (`①`)
+* f04_stream_width (the differential lens's F-D5; `logic [7:0] a; logic [3:0] b;` `$bits({>>{a, b})`) (batch 8's boundary differential reviews; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): rc 0 `ST4 12`; g21b_stream_rhs the same form, `SU9 16`; iverilog 13.0 `t.sv:5: sorry: Streaming concatenation not supported.`; verilator 5.054 `%Error: t.sv:8:32: Streaming concatenation cannot be used in an implicitly cast context (IEEE 1800-2023 11.4.14)` (g21b: `t.sv:10:32`)
+* IEEE 1800-2017 §11.4.14 (ieee1800-2017.txt:12134–12138): "It shall be an error to use a streaming_concatenation as an operand in an expression without first casting it to a bit-stream type."
+
+### `Q-STREAMNARROW` — a stream assigned to a narrower fixed-size target is truncated with no error (`①`)
+* d143_stream_wide_and_slice (agy's F-2; `logic [7:0] a = 8'hAB, b = 8'hCD, c = 8'hEF; logic [15:0] narrow_dst;` `narrow_dst = {>>{a, b, c};`) (batch 8's boundary differential reviews; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): rc 0 `D143 abcdef00 cdef efcdab` (`cdef`), no warning but the timescale default; verilator 5.054 `%Warning-WIDTHTRUNC: t.sv:8:16: Target fixed size variable (16 bits) is narrower than the stream (24 bits) (IEEE 1800-2023 11.4.14)`; iverilog 13.0 `t.sv:7: sorry: Streaming concatenation not supported.`
+* IEEE 1800-2017 §11.4.14 (ieee1800-2017.txt:12143–12144): "If the target represents a fixed-size variable that is narrower (has fewer bits) than the stream, an error shall be generated."
+* site (agy's F-2): `elaborate/src/stream_concat.rs:246-250` (`pad_stream_rhs`) returns the stream unchanged when `lv_width <= stream_width`
+
+## K8 — Hygiene, hardening & performance (8)
 
 ### `Q-PKCAP` — the packed dimension product has no net-width cap (memory blow-up) (`—`)
 * slot: a crash: D10 machine hazard
@@ -2060,6 +2118,16 @@
 * agy2 finding 3: `crates/elaborate/src/lexscope/mod.rs:1047-1048` (and `ScopeKind::walk_continues` at `:80-82`) say what "the outward walk" passes; the outward walk no longer reads `walk_continues`, only the record's step does
 * agy2 finding 4: `crates/elaborate/tests/scope_home.tables:2007,2010`, the `W12_SCOPEQ` header notes "(B3k replaces the entry with the record's answer)" and "B3k builds the record and switches the walk only" carry no note of §4.5.656's walk-off
 * not in the unit: F-8 (the `SegKind::GenIdx` doc) was fixed by §4.5.656's tip itself (`lexscope/mod.rs:107-110` names an instance array's element); F-9 is a B1b prerequisite, not a comment (§5.2 Q-SCOPEBIND)
+* oracle: none (comments; the unit is bytes-equal)
+* landed (2026-12-13): batch 8's unit 1 (`050ebe17`) and unit 1b (`783c6b4f`), on `main` with §4.5.657, comments and docs only; the comment lines batch 8 left are `B9-COMMENTS` below
+
+### `B9-COMMENTS` — comment lines batch 8 left false or stale, batch 9's comment unit (`—` · state: `batch 9`)
+* slot: batch 9's comment unit, named at batch 8's landing: §4.5.657's landing commit is docs only, so a `crates/` comment waits; each line is read at §4.5.657's tip (`be0d34cb`) and the unit re-reads it at its own base
+* F-1 (batch 8's soundness lens): `crates/sim-ir/src/pretag.rs:34-35`, `Q099`'s doc "the realness of the arm being taken (the arm closure's argument, `*then_e` or `*else_e`)" (F-S1's correction) is not exact at an x / z condition, where both arms are evaluated and merged (`sim-engine/src/eval/eval_core.rs:708-713`)
+* F-9 (soundness lens, from agy's F1 and F2): `crates/elaborate/src/lexscope/body.rs:9-12` lists `declares_stmts_k01` among the answers that "read the name index the record holds (`index: NameIndex`...)"; `body.rs:1773-1780` reads `BodyDecls::of(st).names`, never `index`; `crates/elaborate/tests/scope_home.rs:6-7` says the header "does not restate" the pinned counts, and the same header restates them at `:44-45` ("Pinned: 51 sites outside the family, 1 `walk_rtn_scopes`, 10 `hier_resolve`, 1 `decl_probe_key`")
+* F-8 (soundness lens), the one line cite under `crates/`: `crates/elaborate/tests/scope_surface.fixtures:751` `# CARD: the text as bits (S-VECBOOL, elaborate/src/packed.rs:2310)` names `packed_split`, at `packed.rs:2156` since S1A; F-8's six cites under `docs/` are corrected by §4.5.657's docs commit
+* not in the unit: F-2 (the S1A spec's sentence naming three AST-domain answerers where at least 40 exist) is in the row's local spec, not in the repository; `docs/roadmap/active/Q-SHAPE.md`'s scope line states the domain
+* not in the unit, a separate slot (owner, 2026-12-12: not batch 8): `rustdoc -D broken_intra_doc_links` on `elaborate` reported 35 unresolved intra-doc links at 40 sites (2026-12-11, on batch 8's build tree; not in the gate; the count at batch 7's base was not measured, and it is not re-measured at §4.5.657)
 * oracle: none (comments; the unit is bytes-equal)
 
 ## K9 — Loud forms with no real-design witness (5)

@@ -1,6 +1,6 @@
 # Elaborate Architecture & Invariants
 
-Elaborate lowers parsed HDL AST into deterministic `sim-ir` plus sidecar metadata consumed by `sim-engine`. Rules already enforced mechanically by Rust tests (`crates/elaborate/tests/structure_ratchet.rs`, `tests/*_home.rs`, `crates/hdl-ast/tests/range_rules_home.rs`) are not restated here.
+Elaborate lowers parsed HDL AST into deterministic `sim-ir` plus sidecar metadata consumed by `sim-engine`. Rules already enforced mechanically by Rust tests (`crates/elaborate/tests/structure_ratchet.rs`, `tests/pretag_ratchet.rs`, `tests/*_home.rs`, `crates/hdl-ast/tests/range_rules_home.rs`) are not restated here.
 
 ## Canonical Homes (Single Source of Truth)
 
@@ -14,6 +14,8 @@ Compute or query domain properties through their canonical module instead of add
 | Bound constants | `elaborate/src/bound/{mod,read,write,undo,frame}.rs` |
 | Parse-time literal & constant provenance | `hdl_ast::LitOrigin` (`hdl-ast/src/lib.rs`), `hdl-parser::ConstEntry` |
 | Write extents & driver positions | `elaborate/src/wext.rs` (`WriteView`) |
+| Realness and width of a lowered expression (the five value-shape projections) | `elaborate/src/value_shape.rs` (`value_shape`, `cast_shape`, `canon_answer`; each read outside it names a `PreTag` at `.pre(tag)` / `.trusted_pre(tag)`) |
+| Shared IR rules: static realness, self-determined width, the read tags | `sim-ir/src/{realness,selfwidth}.rs`, `sim-ir/src/pretag.rs` (`PreTag`: a name only, outside `SimIr` and the schema hash) |
 
 Where an unbuilt canonical record is needed by a reader, decline or wait on the prerequisite record rather than duplicating partial inference at call sites. Keep consumer evaluation order identical when migrating per-site helpers into a shared record.
 
@@ -29,6 +31,7 @@ Where an unbuilt canonical record is needed by a reader, decline or wait on the 
 
 - **Decline propagation audit.** Adding a `None`/decline arm to a shared fold is never a no-op: trace every caller to verify whether `None` triggers an honest error or falls through silently to a default value or stale arm.
 - **Single-mention lowering.** When desugaring assignments, ternary sign extensions, casts, or conversions for expressions that may contain user calls or `$random`, never duplicate an operand evaluation unless proven side-effect-free. Prefer single-mention primitives when `ir_bits_of` guarantees a declared operand width.
+  Note (§5.2 Q-SHAPE): `ir_bits_of` is a one-line delegation to the value-shape record since S1A; S3A deletes it, and the guarantee is then the record's width exit read under its own tag.
 - **Three-valued index constness.** Distinguish (1) provably constant indices (safe to fold), (2) provably runtime-live indices (must go runtime or refuse if unsupported), and (3) unresolved/mixed (preserve existing safe path).
 - **Structural exclusions over value mirrors.** When a widening fast path or constant fold cannot handle general nodes, exclude unsupported shapes structurally by AST kind rather than duplicating partial value logic.
 

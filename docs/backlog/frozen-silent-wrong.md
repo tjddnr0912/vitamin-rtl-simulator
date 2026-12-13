@@ -182,6 +182,7 @@
   * compare PAIR and WHOLE (§12.5) in the bit domain, decide where they agree, else i64, else no match, never refuse
   * residue: a label no bit fold reads (`case (6'sh30) W6'(P8)`), and an unbound label, which must refuse, not take no match (§4.5.592's round-3 replay reached this skip: R3q, 🆕 V)
   * pins: held `generate_case_and_wildcard_prerequisites.rs`
+* witness (2026-12-12, c-ENUM's plan 3; PRE = batch 7's binary, POST = §4.5.657's tip; re-run at batch 8's landing, PRE == POST): k08l_gencase_label_hand, `localparam int Q = -2; case (Q) 70'sh3ffffffffffffffffe: ... default: ... endcase`: PRE `K8 c1=default` at exit 0, iverilog 13.0 and verilator 5.054 `K8 c1=hit` — a sized label over 64 bits holding a negative value is skipped (elaborate `const_eval_i64_lit` declines bits above 63, the `generate.rs` label scan); the scrutinee twin k08h is loud (E3010) and both oracles hit; c-ENUM's plan 3 kept enum methods in PRE form at generate-case labels, so the row adds no method-form instance
 
 #### `🆕 U` — a genvar, enum label or narrow import over a wide constant reads the wide value · **BLOCKED**
 * the wide→narrow half (U-b; §4.5.591 closed the import half): a genvar (and its generate-routine replay), an enum label (module, package, a bare generate region) or an explicit narrow import (over a wildcard or `$unit` >64-bit constant) rebinds `params` and leaves the key's >64-bit / string entry, which `bare_ident_route` and `wide_name_bits` read first (A1D `i=18446744073709551625 K=9`, B2D `E1=18446744073709551616 K=0`, Egr, Iwn_val `P=18446744073709551625 K=9`, Icue_wn, Ghr, Gnr_fn; 3 oracles `i=0 K=0` / `i=1 K=1`, `E1=1 K=1`, `P=3 K=3`)
@@ -365,6 +366,8 @@
 * no T-stage row
 * 2 oracles
 * OPEN
+* witness (2026-12-12, §5.2 Q-SHAPE's plan 3, batch 7's binary; pinned in Q-SHAPE's home lane, PRE == POST at batch 8's boundary): g1_enum_method_width PRE `A b1=32 b2=32 b3=2 y=00 z=18`, iverilog 13.0 = verilator 5.054 `A b1=2 b2=2 b3=2 y=88 z=18`; agy's batch 8 differential review re-sighted it (d082)
+* cure row c-ENUM (owner, 2026-12-12: now, about 5 h; outside Q-SHAPE): PARKED (owner, 2026-12-13) after three consecutive premise failures on one class, parse-time constant readers that fold without IEEE context, on the structural row K3 `Q-PARSEFOLD`; nothing of it is on `main`; its premise rounds filed §2 enum-step-negative, member-psel-decimal-oob, md-param-index-sized-arith, enum-label-wrong-size and md-param-reversed-sized-select
 
 #### `Width probe` — the width probe runs diagnostics and serializes the dead node · **WALL**
 * runs diagnostics and serializes the dead node (E3009 ×2)
@@ -414,6 +417,7 @@
 * make loud
 * 2 oracles
 * OPEN
+* witness (2026-12-13, batch 8's differential lens, re-sighted; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): g27 `$signed(r)` rc 0 `-3`; iverilog 13.0 `t.sv:5: error: The argument to $signed must be a vector type.`; verilator 5.054 `%Error: t.sv:5:29: Expected integral input to SIGNED`
 
 #### `Nested cast` — an outer cast's context stops at an inner node · **OPEN**
 * context stops at an inner node (`64'(-16'(u16))`)
@@ -789,6 +793,45 @@
 * note: BIND-2 plan F4 and batch 4 lens-sound N-S4b (c29, k1 pinned as PRE prints in `frame_pins.rs`; k1 is BIND-2a's named killer of M2); PRE = POST, not batch 4's
 * status: OPEN
 
+#### `enum-step-negative` — a decimal `next(-1)` / `prev(-1)` steps one label back · **OPEN**
+* cause: `x.next(-1)` / `x.prev(-1)` with a decimal step: the parse-time step is read as a signed i64 (`hdl-parser/src/expr_primary.rs:269` `const_lit`) and wrapped by `rem_euclid` (`enums.rs:164-168`), so −1 steps one label back
+* witness: c1_next_neg_dec (`y1 = x.next(-1); y2 = x.next(s.first); y3 = x.prev(-1); y4 = x.next(x.last + x.last);` on `{A, B, C}` from A, `s.first` = −1 of a `logic signed [1:0]` enum; PRE = batch 7's binary `7b472bd3`, POST = §4.5.657's tip `c6115da5`, re-run at batch 8's landing): PRE = POST `N1 y1=2 y2=2 y3=1 y4=1`
+* oracles: iverilog 13.0 `N1 y1=0 y2=0 y3=0 y4=1`; verilator 5.054 compile killed at 300 s; 1 oracle + IEEE
+* IEEE 1800-2017 §6.19.5.3: `function enum next( int unsigned N = 1 );`; the step is a subroutine input, an assignment-like context (§10.8: "The passing of a value to a subroutine input, output, or inout port"), so −1 is 2^32−1
+* note: c-ENUM's premise round 2 (2026-12-12); cause home K3 `Q-PARSEFOLD`; c-ENUM's plan 3 kept PRE here (its step argument is a PRE-form position); c-ENUM is parked on Q-PARSEFOLD (owner, 2026-12-13)
+* status: OPEN
+
+#### `member-psel-decimal-oob` — a member part-select with negative or ≥ 2^32 decimal bounds reads in-range bits · **OPEN**
+* cause: `hdl-parser/src/struct_sel.rs:724` folds the bounds with `const_lit` (i64) and maps them with `range_rules::low_u32_clamped` (`m.min(l).max(0) as u32`) and `PartSelectSub.width_u32` (`(m - l).unsigned_abs() as u32 + 1`), so an out-of-range select lands on real bits
+* witness: c3_psel_neg_dec (`s_t s = 8'h5a`; `s.f[-1:-2]`, `s.f[4294967297:4294967296]` on a `logic [3:0]` member; PRE = batch 7's binary `7b472bd3`, POST = §4.5.657's tip `c6115da5`, re-run at batch 8's landing): PRE = POST `P3 a=01 b=01`
+* oracles: iverilog 13.0 `P3 a=xx b=xx`; verilator 5.054 `%Error: t.sv:4:61: Value too wide for 32-bits expected`; 1 oracle + IEEE
+* IEEE 1800-2017 §11.5.1: "A part-select that addresses a range of bits that are completely out of the address bounds of the vector, packed array, packed structure, parameter or concatenation, or a part-select that is x or z shall yield the value x when read and shall have no effect on the data stored when written."
+* note: the write twins (`struct_sel.rs:877`, `:915`) check bounds and refuse: read side only; cause home K3 `Q-PARSEFOLD`; near row 24 (member part-selects, PARKED)
+* status: OPEN
+
+#### `md-param-index-sized-arith` — a sized-arithmetic index into a multi-dimensional packed parameter is widened · **OPEN**
+* cause: the select lowering embeds the raw index into 32-bit offset arithmetic (`hdl-parser/src/packed_md.rs:297-375`, the `range_rules` respell builders with `LitFold = const_lit`), so the self-determined 2-bit sum (0) is computed as 4 and reads `P[8]`
+* witness: c5_mdparam_off (`localparam logic [2:0][3:0] P = 12'h321`, `P[1][2'sh3 + 2'h1]`; PRE = batch 7's binary `7b472bd3`, POST = §4.5.657's tip `c6115da5`, re-run at batch 8's landing): PRE = POST `C5 p=1`
+* oracles: verilator 5.054 `C5 p=0`; iverilog 13.0 `t.sv:2: sorry: packed array parameters are not supported yet.`; 1 oracle + IEEE
+* IEEE 1800-2017 §11.5.1: "Each of these expressions shall be evaluated in a self-determined context."; §11.8.1: "The sign and size of any self-determined operand are determined by the operand itself and independent of the remainder of the expression."
+* note: the same embedding sits under `remap_pv_idx` (`scope.rs:162-184`), `struct_sel.rs:695` and `guarded_offset` (`structs/member_array.rs:677-695`): narrow run-time arithmetic indexes there UNVERIFIED; elaborate twin K3 `Q-IDXSIGNCTX`; cause home K3 `Q-PARSEFOLD`
+* status: OPEN
+
+#### `enum-label-wrong-size` — a sized enum label whose size differs from the base is accepted and mis-read · **OPEN**
+* witness: c8_wide_u64lit (`typedef enum logic [69:0] {A = 64'h8000_0000_0000_0000, B}`; PRE = batch 7's binary `7b472bd3`, POST = §4.5.657's tip `c6115da5`, re-run at batch 8's landing): PRE = POST `H8 f=18000000000000000 l=8000000000000001`
+* oracles: iverilog 13.0 `Enumeration name A has an incorrectly sized constant.`; verilator 5.054 `H8 f=008000000000000000 l=008000000000000001`; 1 oracle refuses + IEEE, verilator accepts
+* IEEE 1800-2017 §6.19: "If the integer value expression is a sized literal constant, it shall be an error if the size is different from the enum base type, even if the value is within the representable range."
+* note: k03h_label_signed_hand (`typedef enum logic signed [3:0] {Q0 = 2'h2, Q1}`, re-run at batch 8's landing): PRE = POST `K3 q=2 n=-2` (the label table reads `2'h2` at its own 2 bits by the base sign, `hdl-parser/src/const_fold.rs` `const_lit_enum`, while the stored value is 2), iverilog `t.sv:5: error: Enumeration name Q0 has an incorrectly sized constant.`, verilator `K3 q=2 n=3`; fix: refuse as iverilog (correct-or-loud), a K7 neighbour (accepted though IEEE forbids); cause home K3 `Q-PARSEFOLD` (the label cast, §6.19)
+* status: OPEN
+
+#### `md-param-reversed-sized-select` — a reversed sized select of a multi-dimensional packed parameter reads x digits · **OPEN**
+* cause: `hdl-parser/src/packed_md.rs:332` reads the bounds with `const_lit` (Decimal only) and declines the sized form, so the reversed-select refusal never fires and the lowering embeds the raw bounds
+* witness: r04_md_rev_h (`parameter logic [2:0][3:0] P = 12'h321`, `$display("R4 v=%h", P[2'h0:2'h2])`; PRE = batch 7's binary `7b472bd3`, POST = §4.5.657's tip `c6115da5`, re-run at batch 8's landing, whole output files equal): PRE = POST `R4 v=` and 4194304 hex digits, 4194303 `x` then `3` (counted at batch 8's landing; c-ENUM's filing text said "4194304 x digits")
+* oracles: no oracle on the sized form: verilator 5.054 `R4 v=xx3` on the method form `P[x.first:x.last]`, iverilog 13.0 no line (packed array parameters unsupported); IEEE
+* IEEE 1800-2017 §11.5.1: "The first expression shall address a more significant bit than the second expression."
+* note: the decimal form `P[0:2]` is refused (E2002 "a range select in the dimension's own direction ...", r04_md_rev_dec), and so is the method form (r04_md_rev_m); c-ENUM's plan 2 fixed it in its slice S1b, plan 3 has none; cause home K3 `Q-PARSEFOLD`
+* status: OPEN
+
 ### Index sealing
 
 #### `queue-dyn-index-unsealed` — a signed index into a queue or dynamic array is read unsigned · **OPEN**
@@ -943,6 +986,7 @@
 * A declined declaration walk keeps the leaf width (negative LSB, generate / upward instance, `u.P`)
 * 2 oracles
 * OPEN
+* witness (2026-12-13, agy's batch 8 differential review F-6; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): an instance array, d063_inst_array_hier_ref (`elem63 u_arr [0:3] ();` with `logic signed [4:0] s5 = -5'sd3`; `logic [7:0] tbl [-4:3]`; `tbl[u_arr[1].s5]`): PRE `D063 xx 1 5.50` with E4002, iverilog 13.0 = verilator 5.054 `D063 21 1 5.50`; the same review re-sighted d060 and d062
 
 #### `local-stream-justify` — a local stream into a wider target right-justifies · **OPEN**
 * A local stream into a wider target right-justifies (§11.4.14.3 left)
@@ -961,6 +1005,13 @@
 * witness: k1r_lit64 `function [63:0] fb(input [31:0] x); fb = g * x + $bits(x); endfunction` beside `fc`, the same with `$countones(x)`, `g = 32'hFFFFFFFF`, `$display("K1lit64 bits=%h cnt=%h", fb(32'hFFFFFFFF), fc(32'hFFFFFFFF));`: PRE 56c997be `K1lit64 bits=0000000000000021 cnt=fffffffe00000021` rc 0
 * oracles: iverilog and verilator `K1lit64 bits=fffffffe00000021 cnt=fffffffe00000021`
 * note: found by SYS-1a's build, kept byte-equal there (structure only); `$countones` maps to an id and keeps the context
+* status: OPEN
+
+#### `inline-real-slot` — an inlined function's real formal, local or return holds an integral value · **OPEN**
+* cause: per batch 8's differential review agy F-3, the inline binder keeps a slot that is not a bit vector as its operand (`elaborate/src/inline_bind.rs:69-71`) and the fold's slot routing (`inline_fold.rs:97`, `:111`) does not carry realness
+* witness: d023_user_static_realfn (`function real f_half(input int k); real loc; loc = k; f_half = loc / 2;`, `function real f_pass(input real x); f_pass = x / 2;`, `r1 = f_half(5); r2 = f_pass(5);`; PRE = batch 7's binary `7b472bd3`, POST = §4.5.657's tip `c6115da5`): PRE = POST `D023 2.0000 2.0000 2`
+* oracles: iverilog 13.0 = verilator 5.054 `D023 2.5000 2.5000 3`; 2 oracles
+* note: Q-SHAPE's plan 3 measured the same family (2026-12-12; each cell a pinned cell of Q-SHAPE's home lane, PRE = POST at batch 8's boundary): c1_inline_real_ret PRE `A x1=1.000000 x2=1.500000 x3=3.000000 x4=0.000000 x5=1.000000 x6=1.000000 x7=1.500000`, iverilog = verilator `A x1=1.500000 x2=1.500000 x3=3.500000 x4=-0.250000 x5=1.500000 x6=1.500000 x7=1.500000`; c6 `A y1=1.000000 y2=1.500000 y3=1.000000 y4=1.500000` (oracles 1.5 each); p02_inline_real_local `a=-1.000000 b=-1.000000 c=-1.000000 d=15.000000 e=1.000000` (oracles `a=15 b=1 c=15 d=15 e=1`); p03_inline_real_value `r1=1.000000 r2=1.500000 r3=1.000000 r4=1.500000 v1=2 v2=4` (oracles `r*=1.5 v1=4 v2=4`); its cure row is c-INLINESLOT (filed by the owner, 2026-12-12; about 10 h), outside §5.2 Q-SHAPE
 * status: OPEN
 
 ### Real
@@ -1018,6 +1069,14 @@
 * witness: bc1c, the pattern: vita PRE == fix H's tip `rc=0: a0=18446744073709551616.0 a1=18446744073709551616.0`; iverilog `rc=0: a0=1.000000 a1=15.000000`
 * witness: r2d_pack4b, the port and the formal: vita on fix H's tip `rc=0: PORT rp1=1.84467e19 rp2=1.84467e19 FUNC r1=-1.000000 r2=-1.000000` (PRE not run separately, the same code); iverilog `rc=0: PORT rp1=1.000000 rp2=15.000000 FUNC r1=1.000000 r2=15.000000 r3=1.000000 r4=15.000000`
 * cause (the report's): `arrays/pattern.rs` takes `elem_width` from the element net's width (64 for a real), `ports.rs` takes `pw = n.width`, `frames_call/emit.rs` takes `fw = 64`; none goes through the fill funnel; doors of §5.2 Q-FILLCTX
+* status: OPEN
+
+#### `hier-real-call-cast` — a sized cast of a real-returning hierarchical call converts the real's bits · **OPEN**
+* cause: per batch 8's differential review agy F-5, the cast record's realness (`elaborate/src/value_shape.rs:175-177` `pre_cast_operand_is_real`: the lowered node's realness or a call the AST names real) misses a real-returning hierarchical call
+* witness: c05m_hier_real_fn_cast (`module sub; function real f(input int x); return x / 2.5; endfunction`, instance `u`, `i = 4`; M1 `int'(u.f(i))`, M5 `longint'(u.f(i))`, M6 `byte'(u.f(9))`; PRE = batch 7's binary `7b472bd3`, POST = §4.5.657's tip `c6115da5`): PRE = POST `M1 -1717986918`, `M5 4609884578576439706`, `M6 -51`; the same cell's `int'(u.f(i) + 0.0)`, `$rtoi(u.f(i))`, `j = u.f(i)` and the local twin `int'(f2(i))` read `2`, `1`, `2`, `2`, as the oracles do
+* oracles: iverilog 13.0 = verilator 5.054 `M1 2`, `M5 2`, `M6 4`; 2 oracles
+* IEEE 1800-2017 §6.12.2: a real converted to an integral type is rounded
+* note: batch 8's boundary differential reviews, lens-diff F-D1 (c05m) and agy F-5 (d059_fwd_hier_func_call, `int'(u_late.fn_r())` of a forward `automatic real` hierarchical function: PRE = POST `0`, iverilog = verilator `4`; the same cell's index `arr[u_late.fn_s5()]` reads `xx` with E4002 where both read `32`, K3 Q-IDXVALUE / §2 declined-decl-walk); §2 hier-real-call-inline is the inline face
 * status: OPEN
 
 ### Ranges / bounds / selects
@@ -1078,6 +1137,7 @@
 * An unsized constant operand of a concatenation is accepted: `localparam logic [47:0] L = { 4'hA, 1 };` is `000a00000001`, = sv2v and verilator 5.052, where iverilog 13.0 refuses ("Concatenation operand \"'sd1\" has indefinite width."), IEEE 1800-2017 §11.4.12 (ieee1800-2017.txt:11976) makes it illegal
 * leniency, recorded (row 40 plan b_unsz_ctl; the string twin is §3 string-concat-unsized)
 * OPEN
+* witness (2026-12-13, batch 8's differential lens, re-sighted; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): b02 `b = {1, 2'b01}` rc 0 `00000101`; iverilog 13.0 `t.sv:4: error: Concatenation operand "'sd1" has indefinite width.`; verilator 5.054 `%Warning-WIDTHCONCAT` and `00000101`
 
 #### `fill-in-replication` — a fill in a constant replication's value list declines the concat · **OPEN**
 * A fill in a constant replication's value list declines the concatenation: `localparam int I = 3; localparam logic [15:0] L = { 4'hA, {(4-I){'1}}, 8'h5C };` is E3009 "the concatenation `{…}` has no constant-fold arm", iverilog 13.0 = sv2v = verilator 5.052 `A v=155c` (b_fill_n; b_fill_z the zero-count twin, `0a5c`)
@@ -1254,6 +1314,7 @@
 * typed keys are cast and immune (their variable must have the key type)
 * oracles: verilator + hand-IEEE §7.8.4, §7.9.8
 * status: OPEN
+* witness (2026-12-13, batch 8's differential lens, re-sighted; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): g08m `int c[byte]; c[200] = 5; c.exists(-56)` PRE `K1 1 0 1`, verilator 5.054 `K1 1 1 1`; `c[-56]` PRE `K2 0` with W4020, verilator `K2 5`; iverilog 13.0 does not compile it; IEEE 1800-2017 §7.8.4 (ieee1800-2017.txt:6697–6698)
 
 #### `assoc-copy-key-types` — a copy between associative arrays of different key types is accepted · **OPEN**
 * A whole-array copy between two keyword-atom associative arrays of different key types is accepted and copies the keys as stored (q6_copy_leg `[int]` to `[byte]`: `A n=2 b5=1 b300=2 b44=0 ex300=1`, the `[byte]` array holding key 300)

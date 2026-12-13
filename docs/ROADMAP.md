@@ -24,7 +24,7 @@ vitamin is complete on real designs when every design in the 23-design real-desi
 
 ### State
 
-2026-12-11: Goal `G-EH1` is current. Batch 7 landed on `main` (§4.5.656): `Q-SCOPEBIND`'s scope records (`Q-LEXSCOPE`, `Q-DECLKEY`, `Q-RTNSCOPE`, `Q-LEXWALK`, B1-0, B3k with its walk off, B1a, `Q-ESCATOM`), structure only, every output equal to batch 6's; `Q-SCOPEBIND`'s B1b stays parked. Next is batch 8: its first unit is the comment unit `B8-COMMENTS` ([K8](backlog/dormant-and-offchain.md)), its first chain row is taken by `O1` at its entry. Open owner choices (not decided): u9 shape A or B; a name-resolution row, "one binding per identifier, fixed at the AST" (593 sites, 183 tables, 85 files by the census in `Q-SCOPEBIND`), ahead of B1b; pos narrowing.
+2026-12-13: Goal `G-EH1` is current. Batch 8 landed on `main` (§4.5.657): the comment unit `B8-COMMENTS` and `Q-SHAPE`'s first slice S1A (the five value-shape projections answer from one module behind named reads), structure only, every output equal to batch 7's. `Q-FILLCTX` is parked on `Q-SHAPE` (owner, 2026-12-12) and the cure row c-ENUM on the structural row `Q-PARSEFOLD` ([K3](backlog/dormant-and-offchain.md); owner, 2026-12-13); nothing of c-ENUM is on `main`. Next is batch 9: `Q-NAMERES` heads it ("one binding per identifier, fixed at the AST"; `Q-SCOPEBIND`'s B1b re-enters after its slices S0–S8), `Q-NETBIND` after it (owner, 2026-12-12); `Q-SHAPE`'s next slices are S2A and S3A (their place in batch 9 against `Q-NETBIND` is cut at batch 9's entry). Open owner items (not decided): `Q-PARSEFOLD`'s chain position (at batch 9's entry); the halt rule's wording, Order rules O4 (three consecutive premise failures of any class) against the agent rules of 2026-12-12 (three consecutive design-blocking failures; a clerical-only failure is fixed by list edits that main verifies); the 35 unresolved rustdoc intra-doc links of `elaborate` (a separate slot, not batch 8; [K8](backlog/dormant-and-offchain.md)).
 
 ### Order rules
 
@@ -69,15 +69,18 @@ Active goal `G-EH1`:
 
 | # | id | title | state |
 |---|---|---|---|
-| 1 | Q-SCOPEBIND | [Bind declarations and names strictly by lexical source scopes](roadmap/active/Q-SCOPEBIND.md) | PARKED B1b (records landed, §4.5.656) |
-| 2 | Q-MDRVMIX | [Reject overlapping partial and mixed drivers on packed variables](roadmap/active/Q-MDRVMIX.md) | PARKED Q-SCOPEBIND |
-| 3 | Q-FILLCTX | [Unify unsized-fill context width and non-bit target classification](roadmap/active/Q-FILLCTX.md) | OPEN |
-| 4 | Q-LOSSYSPELL | [Record lossy constant-producer spellings once per design](roadmap/active/Q-LOSSYSPELL.md) | PARKED Q-FILLCTX |
-| 5 | 24 | [Support packed-struct member part-selects with named bounds (EH1 cut)](roadmap/active/24.md) | PARKED Q-LOSSYSPELL |
-| 6 | Q-OVRXPLANE | [Preserve x/z unknown plane on typed parameter overrides](roadmap/active/Q-OVRXPLANE.md) | OPEN |
-| 7 | Q-LITLANE | [Fix signed literal lane & constant select-bound direction (`Q-SELBOUND`)](roadmap/active/Q-LITLANE.md) | OPEN |
-| 8 | 29 | [Support nested element selects on write targets (page half)](roadmap/active/29.md) | PARKED Q-LOSSYSPELL |
-| 9 | 31 | [Run VeeR EH1 `hello_world` from unmodified RTL with oracle agreement](roadmap/active/31.md) | WAITS 24, 29 |
+| 1 | Q-NAMERES | [Give every identifier one binding, fixed at the AST (B1b's re-entry)](roadmap/active/Q-NAMERES.md) | OPEN (heads batch 9) |
+| 2 | Q-SCOPEBIND | [Bind declarations and names strictly by lexical source scopes](roadmap/active/Q-SCOPEBIND.md) | PARKED Q-NAMERES (B1b; records landed, §4.5.656) |
+| 3 | Q-NETBIND | [One binder per net: flip each name question with its whole input closure](roadmap/active/Q-NETBIND.md) | OPEN (after Q-NAMERES) |
+| 4 | Q-MDRVMIX | [Reject overlapping partial and mixed drivers on packed variables](roadmap/active/Q-MDRVMIX.md) | PARKED Q-SCOPEBIND, Q-NETBIND |
+| 5 | Q-SHAPE | [Answer a value's width and realness from one record behind named reads](roadmap/active/Q-SHAPE.md) | OPEN S2A, S3A (S1A landed, §4.5.657) |
+| 6 | Q-FILLCTX | [Unify unsized-fill context width and non-bit target classification](roadmap/active/Q-FILLCTX.md) | PARKED Q-SHAPE |
+| 7 | Q-LOSSYSPELL | [Record lossy constant-producer spellings once per design](roadmap/active/Q-LOSSYSPELL.md) | PARKED Q-FILLCTX |
+| 8 | 24 | [Support packed-struct member part-selects with named bounds (EH1 cut)](roadmap/active/24.md) | PARKED Q-LOSSYSPELL |
+| 9 | Q-OVRXPLANE | [Preserve x/z unknown plane on typed parameter overrides](roadmap/active/Q-OVRXPLANE.md) | OPEN |
+| 10 | Q-LITLANE | [Fix signed literal lane & constant select-bound direction (`Q-SELBOUND`)](roadmap/active/Q-LITLANE.md) | OPEN |
+| 11 | 29 | [Support nested element selects on write targets (page half)](roadmap/active/29.md) | PARKED Q-LOSSYSPELL |
+| 12 | 31 | [Run VeeR EH1 `hello_world` from unmodified RTL with oracle agreement](roadmap/active/31.md) | WAITS 24, 29 |
 
 Next goal `G-PATTGEN` (ready after `G-EH1`; rows share active specs in `roadmap/active/`):
 

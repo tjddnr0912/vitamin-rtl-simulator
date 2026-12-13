@@ -29,3 +29,4 @@
 * waits on: nothing landed is missing; what the record holds per producer, and whether R6.2's other producers join it (Q-VALRULES.md:67–69), is this row's plan
 * note (2026-11-19, the grounding's F1): "24.md:49–56" above is 24.md:54–57 at bcd5afec
 * note (2026-11-19): the status line as filed, replaced by the head block's state: "* status: OPEN (no plan yet)"
+* slot (2026-12-13, batch 8's landing, §4.5.657): §5.2 Q-FILLCTX is parked on §5.2 Q-SHAPE (owner, 2026-12-12), whose S1A landed structure only in batch 8; this row's wait is unchanged (Q-FILLCTX), one row further back

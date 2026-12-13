@@ -12,6 +12,7 @@
 ## Executor Parity & Conversion Funnel
 
 - **Shared semantics, opt-in specialization.** Keep one canonical definition for semantic conversions (4-state → 2-state, `real` ↔ integral rounding/saturation, string coercion, `$rtoi`). When adding specialized `native` or `native_eval` fast paths, gate non-vacuity explicitly and verify byte-identical equivalence (`tests/backend_equiv.rs`) plus `--backend` flip parity (`--backend interp` / `--backend bytecode`) before landing.
+- **One reader of static realness (`width.rs`).** `WidthTable::real_pre(eid, tag)` is the only read of the width table's `real` field; each caller names a `sim_ir::pretag::PreTag`, and `crates/elaborate/tests/pretag_ratchet.rs` pins the single read.
 - **Single-evaluation side-effect discipline.** Never evaluate side-effecting operands (subroutines, `$random`, I/O tasks) twice inside synthesized conversion or conditional expressions.
 - **Product-shape isolation (`--no-default-features`).** Features gated under `oracle` or `jit` must never leak into the default single-executor build; honest-loud refusals when `oracle` is disabled must fail cleanly rather than falling back silently.
 

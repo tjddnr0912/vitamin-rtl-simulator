@@ -146,7 +146,9 @@ information be added without touching the frozen golden.
 `sim-ir` depends on no HDL and no backend. It also holds the rules that both elaborate and
 the engine must agree on — the self-determined width rule, static real-ness, the multi-word
 limb kernels, the system-task and system-function name tables — as single definitions, so a
-second spelling cannot drift from the first. The narrower its surface, the cheaper an
+second spelling cannot drift from the first. It also names the reads of a value's shape:
+`pretag.rs`'s `PreTag` is the tag each read of realness or width outside elaborate's value-shape
+record names, a name only, held by no `SimIr` type. The narrower its surface, the cheaper an
 executor is to add or replace.
 
 `sim-engine` owns the event-driven kernel: the time model, the region cascade, delta
