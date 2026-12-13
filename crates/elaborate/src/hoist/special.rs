@@ -133,7 +133,7 @@ impl Elaborator<'_> {
         shape_children(e).iter().any(|c| self.has_rhs_only_call(c))
     }
 
-    /// Is EVERY such call in `e` in a position [`hoist_rhs_only`] rewrites — i.e. reached
+    /// Is EVERY such call in `e` in a position [`Self::hoist_rhs_only`] rewrites — i.e. reached
     /// through unconditionally-evaluated children only? False ⇒ the caller stands down and
     /// the call keeps its existing `E3009` (correct-or-loud), never a partial rewrite.
     fn rhs_only_hoistable(&self, e: &ast::Expr) -> bool {
@@ -308,7 +308,7 @@ impl Elaborator<'_> {
                 .any(|e| self.has_rhs_only_call(e))
     }
 
-    /// One-expression form of [`rhs_only_hoist_ok_seq`].
+    /// One-expression form of [`Self::rhs_only_hoist_ok_seq`].
     pub(crate) fn rhs_only_hoist_ok(&self, e: &ast::Expr) -> bool {
         self.rhs_only_hoist_ok_seq(&[e])
     }

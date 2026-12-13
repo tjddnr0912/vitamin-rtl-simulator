@@ -108,8 +108,8 @@ impl Parser<'_, '_> {
     }
 
     /// Parse a module instantiation, given the already-consumed `module_name`.
-    /// Grammar:  module_name [ #(param_overrides) ] inst_body {, inst_body} ;
-    /// where     inst_body = inst_name [unpacked_dims] ( port_connections )
+    /// Grammar:  `module_name [ #(param_overrides) ] inst_body {, inst_body} ;`
+    /// where     `inst_body = inst_name [unpacked_dims] ( port_connections )`
     ///
     /// Disambiguation: the caller reaches a bare ident at module-item position
     /// only after every keyword-led item is ruled out; in V2005 module scope a
@@ -231,7 +231,7 @@ impl Parser<'_, '_> {
         });
     }
 
-    /// One instance: inst_name [unpacked_dims] ( port_connections )
+    /// One instance: `inst_name [unpacked_dims] ( port_connections )`
     pub(crate) fn parse_instance_item(&mut self) -> InstanceItem {
         let start = self.cur_span();
         let name = self.ident().unwrap_or(Ident {

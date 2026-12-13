@@ -70,7 +70,7 @@ pub mod worklib;
 /// output must not depend on the harness's own command line.
 #[derive(Debug, Clone, Default)]
 pub struct Invocation {
-    /// The process argv — argv[0] by basename, then the arguments exactly as
+    /// The process argv — `argv[0]` by basename, then the arguments exactly as
     /// they arrived (post-shell-expansion, pre-filelist-expansion). This is
     /// what the Makefile really ran, including the multicall subcommand token
     /// when one was used (`vita velab …`).

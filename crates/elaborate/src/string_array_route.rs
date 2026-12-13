@@ -313,7 +313,7 @@ impl Elaborator<'_> {
     ///
     /// Pattern element k targets the declared index walking from the LEFT bound toward
     /// the right (IEEE §10.9.1), per dim — so a DESCENDING declaration is NOT `min+k`:
-    /// `string s[3:1] = '{"a1","b2","c3"}` fills s[3]="a1", s[2]="b2", s[1]="c3"
+    /// `string s[3:1] = '{"a1","b2","c3"}` fills `s[3]="a1"`, `s[2]="b2"`, `s[1]="c3"`
     /// (iverilog-confirmed).
     ///
     /// The returned pairs are ordered by ASCENDING NORMALIZED (row-major, `idx-min` per

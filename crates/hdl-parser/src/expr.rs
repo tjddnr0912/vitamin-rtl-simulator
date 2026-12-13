@@ -290,7 +290,7 @@ impl Parser<'_, '_> {
         self.expr_postfix()
     }
 
-    /// primary, then postfix loop: [idx]/[m:l]/[b+:w]; call(args) handled in primary.
+    /// primary, then postfix loop: `[idx]`/`[m:l]`/`[b+:w]`; call(args) handled in primary.
     pub(crate) fn expr_postfix(&mut self) -> Expr {
         let mut e = self.expr_primary();
         // IEEE 1800-2017 §11.5.1: a bit/part select applies to a NET or VARIABLE, i.e.

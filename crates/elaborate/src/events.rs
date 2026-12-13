@@ -101,7 +101,7 @@ impl Elaborator<'_> {
 
     /// N1: lower a NON-BLOCKING intra-assignment event control
     /// `lhs <= [repeat(n)] @(ev) rhs` (IEEE 1800 §9.4.5). The twin of
-    /// [`lower_intra_event_assign`], but the process must NOT block: the RHS — and
+    /// [`Self::lower_intra_event_assign`], but the process must NOT block: the RHS — and
     /// any LHS index — are captured NOW, then a detached `fork … join_none` helper
     /// waits for the event `n` times and performs the NBA write of the captured
     /// value, while the parent continues immediately. `repeat(0)` degenerates to a

@@ -697,7 +697,7 @@ impl Elaborator<'_> {
         self.lower_string_method_expr_handle(handle, method, args)
     }
 
-    /// G1: [`lower_string_method_expr`] over a PRE-LOWERED string handle — a string-net
+    /// G1: [`Self::lower_string_method_expr`] over a PRE-LOWERED string handle — a string-net
     /// `Signal`, a frame string-FORMAL slot `Signal` (a 1-bit wire whose frame slot
     /// holds the materialized string, read via the engine's `handle_str_bytes` eval
     /// fallback), or a literal string `Const`. Lets a string method on a formal / inline

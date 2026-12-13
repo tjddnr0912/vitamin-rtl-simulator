@@ -135,7 +135,7 @@ impl Elaborator<'_> {
     }
 }
 
-/// Every child of `e` that [`shape`] models, flattened in evaluation order. The two AST
+/// Every child of `e` that [`super::general::shape`] models, flattened in evaluation order. The two AST
 /// rewriters ([`Elaborator::hoist_inout_general`]'s plain rebuild and
 /// [`Elaborator::subst_pre_call_reads`]) both feed this list to [`rebuild`], so neither can
 /// visit a child the other misses.

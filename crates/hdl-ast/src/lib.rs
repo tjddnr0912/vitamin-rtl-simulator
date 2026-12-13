@@ -312,7 +312,7 @@ pub struct AnsiPort {
     pub dir: PortDir,
     /// The port's data type ([`DataType::new_port`]): kind `Implicit` ⇒ no net/var
     /// keyword (default wire), `range` the FIRST/outer packed dim, `packed_dims()` the
-    /// ADDITIONAL ones (`[3:0][7:0]` ⇒ range=[3:0], packed=[[7:0]]).
+    /// ADDITIONAL ones (`[3:0][7:0]` ⇒ `range=[3:0]`, `packed=[[7:0]]`).
     pub dtype: DataType,
     pub name: Ident,
     /// UNPACKED dims, written AFTER the name: `output logic [7:0] o [4]`
@@ -717,8 +717,8 @@ pub enum ParamType {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
 pub struct NetVarDecl {
     /// The declaration's data type ([`DataType::new_net`]): kind, effective sign,
-    /// `range` the packed/vector [msb:lsb] (the FIRST/outer packed dim) and
-    /// `packed_dims()` the ADDITIONAL ones (`logic [3:0][7:0]` ⇒ packed=[[7:0]]).
+    /// `range` the packed/vector `[msb:lsb]` (the FIRST/outer packed dim) and
+    /// `packed_dims()` the ADDITIONAL ones (`logic [3:0][7:0]` ⇒ `packed=[[7:0]]`).
     pub dtype: DataType,
     /// IEEE §6.1.3 net declaration delay (`wire #3 w = a;` / `wire #(2,3) w = a;`).
     /// Applies to EVERY net-declaration-assignment in this decl, identical to a

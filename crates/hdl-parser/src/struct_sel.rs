@@ -427,7 +427,7 @@ impl Parser<'_, '_> {
     }
 
     /// N3 (write): is `lv` an `arr[i]` element-select whose base is a record-ARRAY var?
-    /// The LVALUE twin of [`record_array_member_base`].
+    /// The LVALUE twin of [`Self::record_array_member_base`].
     pub(crate) fn record_array_lval_base(&self, lv: &Lvalue) -> bool {
         if let Lvalue::BitSelect { base, .. } = lv {
             if let Lvalue::Ident(p) = base.as_ref() {
@@ -442,13 +442,13 @@ impl Parser<'_, '_> {
 
     /// N3 (write): parse `arr[i].field = …` (cursor at `.`) → a PART-SELECT lvalue on
     /// the dyn element at the field's packed offset — the WRITE twin of
-    /// [`parse_record_array_member`]. The engine deposits the field bits with a
+    /// [`Self::parse_record_array_member`]. The engine deposits the field bits with a
     /// read-modify-write on the element (`dyn_write`). A whole-field write of a
     /// non-zero-LSB member is fine (the field occupies packed bits `[off, off+w)`
     /// regardless of its declared LSB), but a member SUB-select (`arr[i].f[a:b] = …`)
     /// needs a `dbase` remap this path does not do → correct-or-LOUD.
     /// §4.5.190 (write): is `lv` an `arr[i]` element-select whose base is a
-    /// PACKED-STRUCT 1-D array var? The LVALUE twin of [`struct_1d_array_member_base`].
+    /// PACKED-STRUCT 1-D array var? The LVALUE twin of [`Self::struct_1d_array_member_base`].
     pub(crate) fn struct_1d_array_lval_base(&self, lv: &Lvalue) -> bool {
         if let Lvalue::BitSelect { base, .. } = lv {
             if let Lvalue::Ident(p) = base.as_ref() {

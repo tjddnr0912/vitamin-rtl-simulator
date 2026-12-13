@@ -317,7 +317,7 @@ impl Elaborator<'_> {
         }
     }
 
-    /// `pkg::NAME` twin of the `Ident` arm of [`Self::ast_ctx_signed`], mirroring the
+    /// `pkg::NAME` twin of the `Ident` arm of [`Self::ctx_signed_impl`], mirroring the
     /// `PkgScoped` arm of `lower_expr` in ITS order (real → string → wide →
     /// numeric → package variable). A whole unpacked package array is an error
     /// there, so it is `None` here.
@@ -352,7 +352,7 @@ impl Elaborator<'_> {
     }
 
     /// What a chain of `[i]` selects down to a bare name denotes — see the
-    /// `BitSelect` arms of [`Self::ast_ctx_signed`] and
+    /// `BitSelect` arms of [`Self::ctx_signed_impl`] and
     /// [`Self::size_ctx_self_width`]. `k` selects on a name with `d` unpacked
     /// dimensions: `k > d` is a BIT (of the element, or of a plain vector / a
     /// constant: `d == 0`), `k == d` an ELEMENT, `k < d` a sub-array (not a
@@ -493,7 +493,7 @@ impl Elaborator<'_> {
 
     /// The SELF-DETERMINED width (IEEE §11.6.1, Table 11-21) of a size-cast
     /// operand, answered at the AST — over exactly the leaf kinds
-    /// [`Self::ast_ctx_signed`] resolves, and with each leaf's width taken from
+    /// [`Self::ctx_signed_impl`] resolves, and with each leaf's width taken from
     /// the same table the lowering materializes it from (`NetVar.width`,
     /// `const_param_expr_w`'s meta/value rule, a wide const's own width). `None`
     /// wherever a width would be a guess (a select with non-constant bounds, a

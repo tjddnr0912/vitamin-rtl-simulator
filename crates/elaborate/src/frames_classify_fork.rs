@@ -199,7 +199,7 @@ impl Elaborator<'_> {
     /// Stage-1 fork-in-frame admission for a suspendable task `[lo,hi)` = its frame-local
     /// net range. Walks the task's reachable blocks (following its OWN CFG edges; a `Call`
     /// stays in-function via `ret_bb`) and, for every `Terminator::Fork`, classifies each
-    /// arm with [`classify_one_arm`], folding into the worst verdict. `Loud` short-circuits;
+    /// arm with [`Self::classify_one_arm`], folding into the worst verdict. `Loud` short-circuits;
     /// otherwise the worst of `CaseA`/`CaseB` wins. Called ONCE per task (memoized by the
     /// caller), so multiple forks in one body still cost a single whole-body walk.
     pub(crate) fn fork_arms_self_contained(&self, entry: u32, lo: u32, hi: u32) -> ForkAdmit {

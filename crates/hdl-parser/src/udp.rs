@@ -4,7 +4,7 @@ use super::*;
 
 impl Parser<'_, '_> {
     /// Combinational User-Defined Primitive (IEEE 1364 §29), DESUGARED in the parser
-    /// (mirroring [`parse_gate_primitive`]) into a synthetic ordinary [`ModuleDecl`].
+    /// (mirroring [`Self::parse_gate_primitive`]) into a synthetic ordinary [`ModuleDecl`].
     /// The module body is one `always @(*)` whose if/else-if cascade realizes the
     /// truth table with iverilog-faithful semantics. (1) Each input column is matched
     /// 4-state-EXACT (`===`), NOT `casez` — a `0`/`1`/`x` column matches only that

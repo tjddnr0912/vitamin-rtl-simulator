@@ -42,7 +42,7 @@ pub(crate) fn coerce_i64_to_width(v: i64, w: u32, signed: bool) -> i64 {
 }
 
 /// IEEE 1800 §11.4.2 / §9.4.5: a `repeat`/replication count whose CONSTANT value
-/// carries X/Z bits evaluates to 0. [`Self::const_eval_in_scope`] is X/Z-blind — it
+/// carries X/Z bits evaluates to 0. [`Elaborator::const_eval_in_scope`] is X/Z-blind — it
 /// returns `None` for an X/Z literal exactly as it does for a genuinely runtime
 /// value — so an intra-assignment count fold must use THIS to distinguish a constant
 /// literal that folded to X/Z (⇒ 0 iterations / immediate write) from a runtime

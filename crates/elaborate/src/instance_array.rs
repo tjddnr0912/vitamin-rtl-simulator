@@ -14,7 +14,7 @@ impl Elaborator<'_> {
     /// v1 cuts (all loud E3009): exactly one constant range; ANSI-port or PORTLESS
     /// child (port widths must fold under the instance's param overrides);
     /// non-interface ports; sliced/shared conns must be plain identifiers
-    /// (part-select synthesis needs the parent net's declared [msb:lsb]).
+    /// (part-select synthesis needs the parent net's declared `[msb:lsb]`).
     pub(crate) fn elaborate_instance_array(
         &mut self,
         child: &ast::ModuleDecl,

@@ -5,7 +5,7 @@
 //! visible inside this module alone, so a write outside `crate::bound` does not
 //! compile. The compiler, not a grep, lists the writers: they are the moved funnel
 //! bodies and the one-statement primitives of `write.rs`, the declaration tail
-//! [`Elaborator::bind_decl`], and the undo lanes of `undo.rs`. Nothing here changes
+//! [`crate::Elaborator::bind_decl`], and the undo lanes of `undo.rs`. Nothing here changes
 //! what is written, when, or in which order: each primitive is the statement its call
 //! site spelled and returns what `insert` / `remove` returned.
 //!
@@ -14,7 +14,7 @@
 //! | field | value | absent means | lifetime |
 //! |---|---|---|---|
 //! | `params` | `i64` | not an integral constant here (a > 64-bit value is never here) | unwound at the scope's exit (U1) |
-//! | `param_meta` | `(width, signed)` | value-inferred (32 / 64 / real) | kept (META-STALE: [`Elaborator::bind_decl`] never removes) ; U2, U5-U8 put it back |
+//! | `param_meta` | `(width, signed)` | value-inferred (32 / 64 / real) | kept (META-STALE: [`crate::Elaborator::bind_decl`] never removes) ; U2, U5-U8 put it back |
 //! | `param_range` | [`DeclRange`] | zero-LSB raw offset, or not a declared fact (two meanings) | cleared by the value funnel ; unwound with the value |
 //! | `hier_param_range` | [`DeclRange`] | as `param_range` | HIER-IMMORTAL: written and cleared with `param_range`, never unwound |
 //! | `hier_params` | `i64` | no hierarchical read | HIER-IMMORTAL ; a real twin publishes here at generate scope only |
@@ -30,10 +30,10 @@
 //!
 //! # W: the writers (write.rs)
 //!
-//! - The value funnel, moved verbatim: [`Elaborator::bind_param_value`] (clears both
-//!   ranges and the guessed mark, then binds), [`Elaborator::unbind_param`] (clears the
-//!   local range only), [`Elaborator::bind_param_range`] (set or clear both ranges),
-//!   [`Elaborator::bind_wide_param`].
+//! - The value funnel, moved verbatim: [`crate::Elaborator::bind_param_value`] (clears both
+//!   ranges and the guessed mark, then binds), [`crate::Elaborator::unbind_param`] (clears the
+//!   local range only), [`crate::Elaborator::bind_param_range`] (set or clear both ranges),
+//!   [`crate::Elaborator::bind_wide_param`].
 //! - One-statement primitives, each one map verb: `set_meta` / `clear_meta`,
 //!   `set_range_raw` / `clear_range_raw` (no hierarchical twin: the package lane),
 //!   `publish_hier`, `set_real` / `clear_real`, `set_str`, `set_wide_raw`
@@ -41,7 +41,7 @@
 //!   leaves the range: lane RTN-RAW-REMOVE).
 //! - Two write orders, kept as two named sequences:
 //!   - DECL-ORDER (module body, generate scope, header): hier copy, meta if `Some`,
-//!     RANGE FOLD, value, range, guessed test -> [`Elaborator::bind_decl`]. The range
+//!     RANGE FOLD, value, range, guessed test -> [`crate::Elaborator::bind_decl`]. The range
 //!     fold runs with the hier copy and the meta written and the value not (the
 //!     declaration window, reachable at the generate scope), and the guessed test runs
 //!     after the value write cleared the old mark; both are closures run at those

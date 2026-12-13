@@ -835,7 +835,7 @@ impl Elaborator<'_> {
     /// `hi − 26` = 5). Direction, not LSB, is what `norm_offset_for_range` needs.
     ///
     /// Reads the SAME `p.dtype.range` as [`Self::param_decl_width`].
-    /// [`Self::param_decl_range`] told whether this declaration's DEFAULT is what binds.
+    /// `default_binds` tells [`Self::param_decl_range_opt`] whether this declaration's DEFAULT binds.
     ///
     /// ⚠️ The distinction is §6.20.2's, and it is the same one `param_decl_width_opt`
     /// draws: a width taken from a self-determined INITIALIZER (a concatenation of

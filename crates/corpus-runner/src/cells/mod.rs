@@ -22,7 +22,7 @@
 //! re-pinned and cannot be lost silently.
 //!
 //! Two subcommands. `cells pin` reads the preserved captures, admits the cells whose
-//! oracles agree ([`admit`]), runs each twice under the binary it is given, and writes
+//! oracles agree ([`mod@admit`]), runs each twice under the binary it is given, and writes
 //! `MANIFEST.txt` and `MANIFEST.excluded.tsv` — after [`guard`] has compared them with
 //! the manifest already there and every regression-direction move is named. `cells
 //! run` grades every manifest cell against a binary. Nothing else writes the manifest.

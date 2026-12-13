@@ -1518,7 +1518,7 @@ impl<'t, 's> Parser<'t, 's> {
         });
     }
 
-    /// Like [`error`] but reports at an explicit `span` (e.g. a node parsed earlier).
+    /// Like [`Self::error`] but reports at an explicit `span` (e.g. a node parsed earlier).
     fn error_at(&mut self, span: Span, expected: &'static str) {
         if self.errors.len() < self.error_limit {
             self.errors.push(ParseError {

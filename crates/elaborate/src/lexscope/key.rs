@@ -11,7 +11,7 @@
 //! all (the WINDOW below is deleted).
 //!
 //! THE FIRST KEY TYPE (sub-unit DK1-2a): a [`NewKey`] is the key a declaration is stored under,
-//! formed by [`Scopes::new_key`] from the current scope (`<cur_prefix>.<local>`, or `local` at the
+//! formed by [`super::Scopes::new_key`] from the current scope (`<cur_prefix>.<local>`, or `local` at the
 //! empty scope: the bytes the deleted `fq` gave) and by
 //! nothing else ; its text is private. It reaches a store through the `_new` entries of
 //! [`Keyed`] / [`KeyedSet`] (each the std verb on the key's own String: the same map operation),
@@ -20,16 +20,16 @@
 //! left). No key is made from text.
 //!
 //! THE READ KEY (sub-unit DK1-3): an [`AtKey`] is the key a READ of a name probes, formed by
-//! [`Scopes::at_cur`] (the current scope: the same bytes as [`Scopes::new_key`]'s), since DK1-4b-1 by
+//! [`super::Scopes::at_cur`] (the current scope: the same bytes as [`super::Scopes::new_key`]'s), since DK1-4b-1 by
 //! the scope walk (`walk.rs`: the candidate each scope level hands `hit`) and since DK1-5a by
-//! [`Scopes::key_under`] (a carried scope) and [`key_in`] (a member under a read key) ; its constructor is lexscope-wide
+//! [`super::Scopes::key_under`] (a carried scope) and [`key_in`] (a member under a read key) ; its constructor is lexscope-wide
 //! (the `pub(super)` field), not this file's: the count of AtKey constructions per lexscope file is pinned
 //! (scope_home HKC). No AtKey is formed outside the module. It reaches a
 //! store only through the `_at` entries (a read: no `_new` entry takes it) and its text does not leave the
 //! module (L9 `at_text`, the counted bridge, is deleted since §5.2 Q-DECLKEY DK3-a: its last reader, the
 //! alias loop of an interface port, moved in as `alias_iface_port`) ; inside the module the walk MOVES the candidate its `hit`
 //! accepted into the [`DeclKey`] it returns (DK1-4b-2: the text is moved, not read out). A message that
-//! names what such a read would have probed takes [`Scopes::show_miss`]'s display text: no key is formed
+//! names what such a read would have probed takes [`super::Scopes::show_miss`]'s display text: no key is formed
 //! for it.
 //!
 //! THE FOUND KEY (sub-unit DK1-4b-2): a [`DeclKey`] is what a walk returns — the candidate [`AtKey`] its
@@ -93,7 +93,7 @@ impl<V> Default for Keyed<V> {
 
 /// A declaration key formed to DECLARE a name in the current scope (DK1-2a): the current scope's
 /// text, `.`, the local name — or the local name alone under the empty scope. Made only by
-/// [`Scopes::new_key`] ; no `Display`, `Deref`, `Borrow`, `From` or `Into` (ZN in `mod.rs`), so a
+/// [`super::Scopes::new_key`] ; no `Display`, `Deref`, `Borrow`, `From` or `Into` (ZN in `mod.rs`), so a
 /// NewKey's text reaches a store only through the `_new` entries (no window is left since DK3-b).
 #[must_use]
 #[derive(Clone)]
@@ -153,9 +153,9 @@ pub(super) fn key_text(k: &NewKey) -> &str {
 }
 
 /// The key a READ probes (DK1-3): the current scope's text, `.`, the local name — or the local name
-/// alone under the empty scope. Made by [`Scopes::at_cur`], by the walk (`walk.rs`, DK1-4b-1: each
+/// alone under the empty scope. Made by [`super::Scopes::at_cur`], by the walk (`walk.rs`, DK1-4b-1: each
 /// candidate it hands `hit`, one scratch re-written per scope level) and, since DK1-5a, by
-/// [`Scopes::key_under`] (under a carried scope, `mod.rs`) and [`key_in`] (a member under a read key) ;
+/// [`super::Scopes::key_under`] (under a carried scope, `mod.rs`) and [`key_in`] (a member under a read key) ;
 /// the field is `pub(super)`, so the
 /// constructor door is the whole of `lexscope`, not this file (scope_home HKC pins the constructions per
 /// lexscope file). No `Clone`, `Display`, `Debug`, `Deref`, `Borrow`, `From` or `Into` (ZN in `mod.rs`),

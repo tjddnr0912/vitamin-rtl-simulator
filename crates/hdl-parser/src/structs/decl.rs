@@ -59,7 +59,7 @@ impl Parser<'_, '_> {
     }
 
     /// G6B: the module/interface/program-body twin of
-    /// [`try_block_unpacked_struct_decl`] — a scalar `[pkg::]T k;` at module scope
+    /// [`Self::try_block_unpacked_struct_decl`] — a scalar `[pkg::]T k;` at module scope
     /// desugars to N member `NetVarDecl`s pushed as `ModuleItem::NetVar`. Cold and
     /// non-inlined so its locals don't enlarge the body-loop frame (depth_guard).
     /// Module-scope needs no block-scope snapshot: `var_unpacked_struct` is cleared

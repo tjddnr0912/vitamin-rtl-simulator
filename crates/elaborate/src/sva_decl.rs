@@ -98,10 +98,10 @@ impl Elaborator<'_> {
     /// synthesized prev-registers, registering each prev-reg + its `prev <=
     /// signal` NBA in `regs` (one prev-reg per distinct signal, shared). The
     /// argument must be a simple signal; anything else is a loud E3009.
-    ///   $past(x)   → prev_x                (value one clock ago)
-    ///   $stable(x) → (prev_x === x)        (no change, full 4-state)
-    ///   $rose(x)   → (~prev_x[0] & x[0])   (LSB 0→1)
-    ///   $fell(x)   → ( prev_x[0] & ~x[0])  (LSB 1→0)
+    ///   $past(x)   → `prev_x`               (value one clock ago)
+    ///   $stable(x) → `(prev_x === x)`       (no change, full 4-state)
+    ///   $rose(x)   → `(~prev_x[0] & x[0])`  (LSB 0→1)
+    ///   $fell(x)   → `( prev_x[0] & ~x[0])` (LSB 1→0)
     pub(crate) fn rewrite_sampled(&mut self, e: &ast::Expr, regs: &mut SvaRegs) -> ast::Expr {
         let sp = e.span;
         match &e.kind {

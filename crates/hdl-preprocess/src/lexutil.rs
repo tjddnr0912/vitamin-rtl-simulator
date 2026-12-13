@@ -208,10 +208,10 @@ pub fn preprocess_with(
 /// Preprocess MULTIPLE command-line source files as ONE compilation unit (G12).
 ///
 /// Each source is registered as its OWN [`SourceFileEntry`] (FileId 0..N) — exactly
-/// how `\`include` registers a file — so every segment carries its own FileId and
+/// how `` `include `` registers a file — so every segment carries its own FileId and
 /// diagnostics resolve to the correct per-file name + local line, instead of the old
 /// pre-concatenation that named `sources[0]` with a cumulative global line. Macros /
-/// `\`define`s and the `\`ifdef stack persist ACROSS files (shared compilation unit),
+/// `` `define ``s and the `` `ifdef `` stack persist ACROSS files (shared compilation unit),
 /// preserving the concatenation's cross-file visibility. `sources` = (display-name,
 /// text) pairs in command-line order. With a single source this is byte-identical to
 /// [`preprocess_str`]. Out-of-band (the SourceMap is not in the frozen `.vu`), so no
