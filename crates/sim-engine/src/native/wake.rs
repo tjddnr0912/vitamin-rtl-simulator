@@ -62,7 +62,7 @@ use crate::native::dirty::ChangedNet;
 pub struct WakeTable {
     /// net → [(edge kind, process)] for statically edge-sensitive processes.
     net_to_edge: Vec<Vec<(EdgeKind, u32)>>,
-    /// net → [process] for statically LEVEL-sensitive processes (`always @(a)`,
+    /// net → `[process]` for statically LEVEL-sensitive processes (`always @(a)`,
     /// `always @(a or b)`). The engine wakes these through the waiter `retain`
     /// (pass (b)) rather than the edge map, and the gate found the omission on
     /// its first run: a level-sensitive design woke one process on the engine

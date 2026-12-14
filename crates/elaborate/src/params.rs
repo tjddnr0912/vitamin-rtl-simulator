@@ -174,7 +174,7 @@ impl Elaborator<'_> {
     }
 
     /// [`Self::param_decl_width_unoverridden`] restricted to DECLARED provenance — the
-    /// `(width, signed)` twin of what `param_decl_range` records, and the only meta the
+    /// `(width, signed)` twin of what `param_decl_range_opt` records, and the only meta the
     /// wide bit domain may resize against.
     ///
     /// ⚠️ The unrestricted wrapper is NOT interchangeable here even on the decline path

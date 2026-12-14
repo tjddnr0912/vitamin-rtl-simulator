@@ -748,7 +748,7 @@ fn reach() -> bool {
 +         self.names.is_empty()
 +     }
 == NS23
-# CARD: the text as bits (S-VECBOOL, elaborate/src/packed.rs:2310)
+# CARD: the text as bits (S-VECBOOL, elaborate/src/packed.rs:2156)
 @@ lexscope/mod.rs
 + pub(crate) fn ns23() -> Vec<bool> {
 +     Vec::new()

@@ -6,7 +6,7 @@
 //! `codegen` in run.json counts process BODIES: whether the tier-2 compiler
 //! could emit code for a body at all. A body can report `able 1/1` while every
 //! evaluation of its right-hand sides runs the generic tree walk, because the
-//! COMPILED lane is entered per EXPRESSION by [`super::compile_why`] — and until
+//! COMPILED lane is entered per EXPRESSION by [`crate::native::wprog::compile_why`] — and until
 //! this module existed that function returned a bare `None` at ~45 sites and
 //! nothing counted them. This is the reporting table that closes that gap: the
 //! boundary between the compiled lane and the generic walk, named.
@@ -16,7 +16,7 @@
 //! exactly where `compile` returned `None`, in the same order, having emitted
 //! the same ops. The vocabulary is CLOSED and the keys are STABLE — run.json
 //! consumers may pin them — so a new decline site names an existing key or adds
-//! one to [`ALL`].
+//! one to [`crate::native::wprog::why::ALL`].
 //!
 //! ## The unit
 //!

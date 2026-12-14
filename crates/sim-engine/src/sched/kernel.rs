@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// [P7b] `Scheduler` is the interpreter's implementation of the body↔kernel ABI:
+/// `[P7b]` `Scheduler` is the interpreter's implementation of the body↔kernel ABI:
 /// each method forwards to the inherent method of the same purpose (the `k_*` prefix
 /// keeps the trait surface distinct from the inherent one, so there is no shadowing).
 /// The statement executor (`exec::compute_effect`/`apply_effect`) drives the

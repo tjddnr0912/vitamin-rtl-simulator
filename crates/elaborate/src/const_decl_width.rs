@@ -53,7 +53,7 @@ impl Elaborator<'_> {
     /// * `walk_scopes_key` over the same combined set, so a shadowing net wins here
     ///   exactly as it does in the value lookup;
     /// * a `param_range` entry must EXIST — that map is the one that answers "is this
-    ///   width a DECLARED fact?" (`param_decl_range` records only a declared range or a
+    ///   width a DECLARED fact?" (`param_decl_range_opt` records only a declared range or a
     ///   declared type/literal), unlike `param_meta`, where widths INFERRED from a
     ///   folded value sit next to declared ones;
     /// * `param_meta`'s width must AGREE with it, which is what proves the SIGN comes

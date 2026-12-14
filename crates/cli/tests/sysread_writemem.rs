@@ -152,7 +152,7 @@ fn writememh_default_base_nonzero_index() {
 /// exit, so the mutant appends to `body` forever. Measured the hard way — that
 /// mutation ran twice through the full battery and took the machine to ~33 GB
 /// RSS and a userspace-watchdog kernel panic. Score this row with a bounded
-/// runner, never by waiting for the suite (LOOPROMPT §4).
+/// runner, never by waiting for the suite (the per-test cap in `.config/nextest.toml`).
 #[test]
 fn writemem_on_tier_3_matches_iverilog() {
     let n = NEXT.fetch_add(1, Ordering::Relaxed);

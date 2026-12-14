@@ -41,11 +41,11 @@ pub enum EdgeKind {
     AnyEdge,
 }
 
-/// [SD1] vvp 1-bit flag bitset; newtype so the schema shape is distinct from a bare u8.
+/// `[SD1]` vvp 1-bit flag bitset; newtype so the schema shape is distinct from a bare u8.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
 pub struct ProcFlags(pub u8);
 
-/// [SD4] The four IEEE 1364 regions a PROCESS can be queued in.
+/// `[SD4]` The four IEEE 1364 regions a PROCESS can be queued in.
 ///
 /// ⚠️ This is not "the regions vitamin has" — it is the part of the region model
 /// that rides the FROZEN IR, which is why it is four. Three more are implemented
@@ -69,7 +69,7 @@ pub enum RegionTag {
     Monitor,
 }
 
-/// [SD5] closed 6-variant set of process-suspend conditions.
+/// `[SD5]` closed 6-variant set of process-suspend conditions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
 pub enum WakeCond {
     Edge { net: u32, kind: sim_ir::EdgeKind },
@@ -80,7 +80,7 @@ pub enum WakeCond {
     Join { join_ref: u32 },
 }
 
-/// [SD4] region stored explicitly (never re-derived → keeps logic out of the hash).
+/// `[SD4]` region stored explicitly (never re-derived → keeps logic out of the hash).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
 pub struct WakeKey {
     pub cond: sim_ir::WakeCond,
@@ -88,7 +88,7 @@ pub struct WakeKey {
     pub tie_break: u32,
 }
 
-/// [SD2] integer-indexed call frame (not a native call stack).
+/// `[SD2]` integer-indexed call frame (not a native call stack).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
 pub struct Frame {
     pub return_pc: u32,
@@ -98,7 +98,7 @@ pub struct Frame {
     pub is_automatic: bool,
 }
 
-/// [SD1] vvp two-set fork/join port.
+/// `[SD1]` vvp two-set fork/join port.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
 pub struct JoinState {
     pub parent: Option<u32>,
@@ -280,7 +280,7 @@ pub enum SysFuncId {
     QPopFront,
     /// assoc `.exists(key)` (v5; args = [handle, key]).
     AssocExists,
-    /// assoc `.num()` (v5; args = [handle]).
+    /// assoc `.num()` (v5; args = `[handle]`).
     AssocNum,
     /// assoc `.first(k)` (v6; args = [handle, key-VAR Signal]). Side-effecting
     /// (writes the ref key argument) — legal only as the DIRECT rhs of a
@@ -334,9 +334,9 @@ pub enum SysFuncId {
     /// string `.substr(i, j)` (v7; args = [handle, i, j]) — inclusive byte
     /// range; empty string on invalid range (IEEE §6.16.8).
     StrSubstr,
-    /// string `.toupper()` (v7; args = [handle]) — ASCII-mapped copy.
+    /// string `.toupper()` (v7; args = `[handle]`) — ASCII-mapped copy.
     StrToUpper,
-    /// string `.tolower()` (v7; args = [handle]).
+    /// string `.tolower()` (v7; args = `[handle]`).
     StrToLower,
     /// String lexicographic compare (v7; args = [a, b]) — signed <0/0/>0 like
     /// C `strcmp`. Backs both the `.compare()` method and string relational
@@ -608,7 +608,7 @@ pub enum SysTaskId {
     DumpLimit,
     /// dyn array `= new[n]` / `new[n](src)` (v5; args = [handle, n (, src)]).
     DynNew,
-    /// dyn/queue/assoc `.delete()` — whole-object clear (v5; args = [handle]).
+    /// dyn/queue/assoc `.delete()` — whole-object clear (v5; args = `[handle]`).
     DynDelete,
     /// queue `.push_back(v)` (v5; args = [handle, v]).
     QPushBack,
@@ -624,13 +624,13 @@ pub enum SysTaskId {
     QDeleteIdx,
     /// `$fclose(fd)` (v7).
     Fclose,
-    /// `$fdisplay(fd, fmt, args...)` (v7) — fd is args[0]; fmt/args split
+    /// `$fdisplay(fd, fmt, args...)` (v7) — fd is `args[0]`; fmt/args split
     /// follows the print family (fmt = first STRING-LITERAL arg after fd).
     Fdisplay,
     /// `$fwrite(fd, fmt, args...)` (v7) — `Fdisplay` without the newline.
     Fwrite,
     /// `$sformat(dest, fmt, args...)` (v7) — renders into the dest VAR
-    /// (string net or packed); dest is args[0].
+    /// (string net or packed); dest is `args[0]`.
     Sformat,
     /// `$readmemb(file, mem[, start[, finish]])` (v7).
     ReadmemB,

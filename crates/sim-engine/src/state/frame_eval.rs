@@ -193,7 +193,7 @@ impl<'a> SimState<'a> {
     /// its own arguments' bytes instead of the rendered text. The gate is gone; the conversion to the destination's width lives at
     /// the write funnel (`coerce_str_to_packed`), where the module path has always
     /// had it.
-    /// A3-iii: [`SimState::frame_rhs_value`] against an ALTERNATE net store.
+    /// A3-iii: `nets` runs this against an ALTERNATE net store.
     ///
     /// S3a's precondition was that an admitted subroutine body names NO net
     /// outside its own window, and the argument was exact: this `&self` executor

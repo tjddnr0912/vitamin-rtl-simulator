@@ -33,9 +33,9 @@ impl Elaborator<'_> {
     /// §4.5.217 (round-19 follow-on): the (effective signedness, self-determined width)
     /// of a `?:` arm, for the definite-arm coercion-safety gate. Resolves a single-segment
     /// Ident to its SCOPED net and a single-segment CALL to its function's declared return
-    /// type — unlike `ast_ctx_signed`, which is indeterminate on a call, yet a call arm is
+    /// type — `ctx_signed_impl` answers a call only under `consts`, yet a call arm is
     /// the whole reason the split runs. Mirrors the IEEE §11.6.1 / §11.8.1 self-width and
-    /// signedness rules of `ast_expr_self_width` + `ast_ctx_signed` in one walk. `None`
+    /// signedness rules of `ast_expr_self_width` + `ctx_signed_impl` in one walk. `None`
     /// (unknown ident/call, string/real/handle net, package/method ref, unfoldable select,
     /// `real` return) ⇒ the arm is treated as NOT coercion-safe (loud), never a guess.
     pub(crate) fn arm_coercion_info(&self, e: &ast::Expr) -> Option<(bool, u32)> {

@@ -803,7 +803,7 @@ impl SimState<'_> {
         self.class_field_read_with(self, net, field)
     }
 
-    /// A2-i: [`class_field_read`] against the CALLER's store — see
+    /// A2-i: [`Self::class_field_read`] against the CALLER's store — see
     /// [`SimState::handle_id_with`] for why the handle read is the part that
     /// had to move. Everything below the handle is `class_heap` and
     /// `class_layouts`, which both kernels borrow, so nothing else routes.
@@ -851,7 +851,7 @@ impl SimState<'_> {
         self.class_field_write_with(self, c, field, piece)
     }
 
-    /// A2-i: [`class_field_write`] against the CALLER's store. Only the HANDLE
+    /// A2-i: [`Self::class_field_write`] against the CALLER's store. Only the HANDLE
     /// read routes (see [`SimState::handle_id_with`]); the resize, the 2-state
     /// coercion and the heap store below are store-independent.
     pub(crate) fn class_field_write_with<N: crate::eval::NetReader + ?Sized>(

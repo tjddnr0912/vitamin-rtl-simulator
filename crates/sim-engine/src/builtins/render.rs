@@ -609,7 +609,7 @@ pub(crate) fn time_digits_shift(digits: &str, shift: i64, prec: usize) -> String
 /// packed value renders its NUL-stripped byte form (8'h6E → "n").
 /// OBS-3: a `$vita_stage("label", vals…)` call — a no-op `Display` intercepted by
 /// StmtId. Pure no-op unless `+STAGE_TRACE` armed `stage_enabled`; then append a
-/// `stage.jsonl` line `{v,t,kind:"stage",label,idx,vals[]}` — arg[0] is the label
+/// `stage.jsonl` line `{v,t,kind:"stage",label,idx,vals[]}` — `arg[0]` is the label
 /// (string), args[1..] are the values (each formatted like `$display %0d`, as JSON
 /// strings so x/z is representable). NEVER prints (a stage is a structured record).
 ///

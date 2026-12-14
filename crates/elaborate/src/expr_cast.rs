@@ -106,7 +106,7 @@ impl Elaborator<'_> {
                 // (`8'(a*b)`, `6'(a<<1)`), N is the context for the WHOLE operation, so
                 // the arithmetic must run at N bits (`lower_size_ctx`), not at the
                 // operands' self-width then resize (which lost the carry). The sign of
-                // every leaf follows the operand's overall sign (`ast_ctx_signed`); if
+                // every leaf follows the operand's overall sign (`ctx_signed_impl`); if
                 // that can't be resolved here the fill-only path is kept (no regression).
                 let e = match (
                     Self::is_size_ctx_operation(operand),

@@ -675,7 +675,7 @@ pub(crate) fn readmem<N: crate::eval::NetReader + ?Sized>(
 /// v9 `$writememb/h(file, mem[, start[, finish]])` — the write-side mirror of
 /// `readmem`, iverilog-pinned: the FIRST line is ALWAYS the literal
 /// `// 0x00000000` header (it never reflects the base/start); each element is
-/// one line (every line incl the last ends '\n'); the optional (start[,finish])
+/// one line (every line incl the last ends '\n'); the optional `(start[,finish])`
 /// is an inclusive declared-index window, descending when finish < start; an
 /// out-of-range start/finish is non-fatal (a warning, the file is NOT created,
 /// the sim continues); hex uses per-nibble X/Z compression, bin is per-bit

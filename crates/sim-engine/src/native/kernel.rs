@@ -290,7 +290,7 @@ pub(crate) struct NativeKernel<'i, 'a, 'b> {
     /// the delta loop are 4c-2.
     pub(crate) nba: Vec<NbaUpdate>,
     pub(crate) nba_seq: u64,
-    /// Per-delta scratch for [`crate::native::run::propagate`], and for the
+    /// Per-delta scratch for `crate::native::run::propagate` (private there), and for the
     /// `settle_cont_assigns` fixpoint's visit list.
     ///
     /// ⚠️ These are here for ONE reason and it is measured: `propagate` runs once per

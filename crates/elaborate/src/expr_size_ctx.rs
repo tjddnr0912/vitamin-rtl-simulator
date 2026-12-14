@@ -415,7 +415,7 @@ impl Elaborator<'_> {
                 };
             }
             // …and the package twin, in the SAME order the `PkgScoped` arms of
-            // `ast_ctx_signed` / `size_ctx_self_width` use: a wide package
+            // `ctx_signed_impl` / `size_ctx_self_width` use: a wide package
             // parameter lives in its own side map, and reading `pkg_consts`
             // alone made a bit of one decline (round-6: `2'(pk::WP[95] + …)`).
             ast::ExprKind::PkgScoped { pkg, name } => {
@@ -726,7 +726,7 @@ impl Elaborator<'_> {
     /// context-determined operator structure so each leaf is widened to `n` BEFORE the
     /// operation (so `8'(a*b)` multiplies two 8-bit operands = 45, not a 4-bit 13). The
     /// operand-vs-shift-amount / self-determined split mirrors `lower_expr_ctx`; `ext`
-    /// (the whole operand's sign, from `ast_ctx_signed`) governs every leaf's extension.
+    /// (the whole operand's sign, from `ctx_signed_impl`) governs every leaf's extension.
     /// PRIVATE on purpose: the `size_cast_real_reported` invariant requires every
     /// entry to go through [`Self::lower_size_ctx_entry`], which saves and restores
     /// the flag. A `pub(crate)` caller could set it with nothing to restore it, and
@@ -938,8 +938,8 @@ impl Elaborator<'_> {
     /// a shift / a bitwise op, none of which are in that predicate's `Binary` arm.
     ///
     /// ⚠️ SCOPE: this covers every operand the size-context lowering BUILDS, not
-    /// every real that can reach a cast. When `ast_ctx_signed` cannot resolve a leaf
-    /// (a real param, a real literal, a function return, `$realtime`, `$sqrt`) the
+    /// every real that can reach a cast. When `ctx_signed_impl` cannot resolve a leaf
+    /// (a real param, a real literal, a `real` function return, `$realtime`, `$sqrt`) the
     /// cast arm never enters `lower_size_ctx` at all, and if the operator is also
     /// outside `expr_is_real`'s `Binary` arm the cast is still silent —
     /// `4'(RP ^ '0)` measures at exit 0 where iverilog refuses. That class is
@@ -973,7 +973,7 @@ impl Elaborator<'_> {
     /// syntactic guard to keep in step with the AST.
     pub(crate) fn size_ctx_route(&self, e: &ast::Expr) -> Option<(bool, Option<u32>)> {
         // ONE gate for both walks. An operand holding an opaque leaf keeps the
-        // pre-slice SIGN (see `ast_ctx_signed`) and the pre-slice EVALUATION
+        // pre-slice SIGN (see `ctx_signed_impl`) and the pre-slice EVALUATION
         // WIDTH (`None` ⇒ `n`): the width walk sizes a select from its own
         // `[msb:lsb]` without looking at the base, so `4'(s8 - u.v[0+:4])`
         // measured 8 and evaluated wider than the pre-slice `n` over a

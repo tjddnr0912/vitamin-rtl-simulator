@@ -142,7 +142,7 @@ pub(crate) fn resize_word(v: u64, u: u64, from_w: u32, to_w: u32, signed: bool) 
     (v & m, u & m)
 }
 
-/// [C3] Bit-plane word store for a [`Value`]: **inline** for the ≤128-bit case (two
+/// `[C3]` Bit-plane word store for a [`Value`]: **inline** for the ≤128-bit case (two
 /// `u64` words, NO heap allocation — the overwhelmingly common RTL width), spilling to a
 /// `Vec` only for >128 bits. Once the bit-serial net I/O + shift paths were word-ized,
 /// profiling showed `Value` heap allocation became the single dominant cost (~25-30%):

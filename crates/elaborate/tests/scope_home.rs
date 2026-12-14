@@ -41,8 +41,8 @@
 //!   `walk_out_from`), by (file, fn, entry, hit text) with a count ; the hit text is what
 //!   the hit argument probes in source order (a field of `self` / `me`, a `hit_*` method,
 //!   a local closure `name()`, a local table) and the hit SET expands each `hit_*` method
-//!   and local closure to the fields it probes. Pinned: 51 sites outside the family, 1
-//!   `walk_rtn_scopes`, 10 `hier_resolve`, 1 `decl_probe_key`. Since §5.2 Q-DECLKEY DK1-4b-2 a
+//!   and local closure to the fields it probes. `H6_COUNTS` pins the site counts (outside the
+//!   family, `walk_rtn_scopes`, `hier_resolve`, `decl_probe_key`). Since §5.2 Q-DECLKEY DK1-4b-2 a
 //!   local closure that reads a walk's FOUND key (a `DeclKey`: `found_key_closure`) is a FOUND
 //!   row of its own (entry column `<name>()`), so the stores of each found-key copy of a
 //!   closure pair (E1.4: edge_gate.rs `other_kind`, held.rs `refused`) are pinned (R-H8 (g)).

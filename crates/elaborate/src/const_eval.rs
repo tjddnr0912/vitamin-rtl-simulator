@@ -1854,7 +1854,7 @@ impl Elaborator<'_> {
 
     /// The SIGNEDNESS a parameter read materializes with — the ONE spelling, used by
     /// the lowering ([`Self::const_param_expr_w`], which builds the const) and by the
-    /// size-cast classifier (`ast_ctx_signed`, which decides how every leaf of the
+    /// size-cast classifier (`ctx_signed_impl`, which decides how every leaf of the
     /// cast operand is extended). Two spellings would let the classifier extend a leaf
     /// one way while the lowering builds it the other.
     ///

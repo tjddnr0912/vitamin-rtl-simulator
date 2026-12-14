@@ -112,7 +112,7 @@ fn park_dyn_in(st: &crate::SimState<'_>, frames: &mut [FrameRec]) {
     }
 }
 
-/// Inverse of [`park_frame_dyn`]. Tolerant: an empty park list is a no-op, so a call
+/// Inverse of [`park_dyn_in`]. Tolerant: an empty park list is a no-op, so a call
 /// during normal in-frame execution costs nothing.
 fn unpark_dyn_in(st: &crate::SimState<'_>, frames: &mut [FrameRec]) {
     let Some(top) = frames.last_mut() else {

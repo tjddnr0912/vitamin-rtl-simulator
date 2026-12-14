@@ -243,9 +243,6 @@ pub(crate) use systask::*;
 pub use tables::*;
 pub use toplevel::instantiated_names;
 pub(crate) use toplevel::*;
-/// Public entry point. Returns `Some(SimIr)` iff no hard error was emitted;
-/// every error path still produces valid placeholder arena edges so the partial
-/// IR is never structurally broken (the result is simply discarded on error).
 /// A recorded declaration-time pre-size: `(owner rank path, lvalue, new[n])`.
 pub(crate) type PresizeEntry = (Vec<u32>, ast::Lvalue, ast::Expr);
 /// A recorded block-local initializer: `(declaration offset, owner rank path, lvalue, rhs)`.

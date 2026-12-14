@@ -668,7 +668,7 @@ impl Scheduler<'_, '_> {
     /// activation, never a recycled-slot predecessor (§16.4). An ACTION renders
     /// its text NOW (reach-time arg values, §16.4.3) and enqueues/REPLACES it for
     /// region maturation.
-    /// A8-b: [`Scheduler::try_defer`] against an ALTERNATE net store.
+    /// A8-b: `nets` runs this against an ALTERNATE net store.
     ///
     /// ⭐ ONE line of this function is store-bound and it is the RENDER — §16.4.3
     /// says a deferred action's text is produced at REACH, with the argument

@@ -11,7 +11,7 @@ impl SimState<'_> {
     /// a NESTED task call (`Terminator::Call` in the task body) recurses and writes
     /// its outputs to the CALLING task's frame-local lvalues. `None` ⇒ empty
     /// sidecar (no frame tasks).
-    /// A3-iii: [`SimState::run_task`] against an ALTERNATE net store — the SECOND
+    /// A3-iii: `nets` runs this executor against an ALTERNATE net store — the SECOND
     /// delegated executor, and the one that made this slice's gate narrowing a
     /// silent-wrong until it was threaded too.
     ///

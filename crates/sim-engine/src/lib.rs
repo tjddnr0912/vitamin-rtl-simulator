@@ -211,7 +211,7 @@ pub type RandBound = (u32, u32, bool, i64, i64, bool);
 /// N7-REST B2: one rand field's `dist` weighted distribution — `(field_id, entries)`
 /// where each entry is `(lo, hi, weight)`: a value (lo==hi) or `[lo:hi]` range whose
 /// TOTAL weight is `weight`. `randomize()` weighted-samples the field from these
-/// (then a uniform pick within the chosen entry's [lo,hi]).
+/// (then a uniform pick within the chosen entry's `[lo,hi]`).
 pub type DistField = (u32, Vec<(i64, i64, i64)>);
 
 /// N7-REST B2: a `randc` (cyclic) field — `(field_id, lo, hi)`. `randomize()` draws

@@ -350,7 +350,7 @@ pub trait NetReader {
         None
     }
     /// N7 virtual dispatch: given a method-call site (`call_eid`), its static
-    /// target `static_fid`, and the already-evaluated `args` (args[0] = the
+    /// target `static_fid`, and the already-evaluated `args` (`args[0]` = the
     /// receiver handle's object-id), return the FuncId to actually run. For a
     /// non-virtual site (no sidecar / fakes) this is `static_fid` (the default);
     /// the engine overrides it to index the receiver's runtime-class vtable.

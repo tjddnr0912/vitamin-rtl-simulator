@@ -24,7 +24,7 @@
 //! with a DIFFERENT silent-wrong, which the accuracy ladder forbids outright. The
 //! declared range is already recorded in `param_range` and resolved by
 //! [`Elaborator::param_sel_range`] — the SAME function the runtime lowering
-//! normalizes offsets with, so the two domains cannot drift. (`param_decl_range`
+//! normalizes offsets with, so the two domains cannot drift. (`param_decl_range_opt`
 //! grew the ascending arm for this: `[0:31]` has LSB 0 like `[31:0]` and used to
 //! record nothing at all.)
 //!
@@ -530,7 +530,7 @@ impl Elaborator<'_> {
         // `localparam W = ~8'hCB;` records 32 for an 8-bit value and `W[15:8]` then
         // extracts bits that do not exist (`logic [(W[15:8])+8-1:0] v;` declared a
         // 263-bit net where iverilog declares 1, and PRE agreed with iverilog).
-        // `param_decl_range` answers only for a DECLARED range or a TYPE/LITERAL
+        // `param_decl_range_opt` answers only for a DECLARED range or a TYPE/LITERAL
         // width, so a value-inferred one has no entry and this declines.
         let (dlo, dwidth, asc) = self.param_sel_range(base)?;
         // No sign: a declaration past 64 bits keeps declining here. Extending its i64 by

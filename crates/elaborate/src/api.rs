@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// Public entry point. Returns `Some(SimIr)` iff no hard error was emitted;
+/// every error path still produces valid placeholder arena edges so the partial
+/// IR is never structurally broken (the result is simply discarded on error).
 pub fn elaborate(unit: &ast::SourceUnit, sink: &dyn LogSink) -> Option<ir::SimIr> {
     let (ir, _modes) = elaborate_with_modes(unit, sink);
     ir

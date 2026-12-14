@@ -1246,7 +1246,7 @@ impl Elaborator<'_> {
     /// INFERRED from a folded value are recorded next to declared ones, and measured
     /// `localparam W = 4'hF | 4'h0;` reducing 32 bits where both oracles hold 4 —
     /// picking the opposite generate branch at exit 0. `param_range` is the map that
-    /// answers "is this width a DECLARED fact?" (`param_decl_range` records only a
+    /// answers "is this width a DECLARED fact?" (`param_decl_range_opt` records only a
     /// declared range or a declared type/literal), and the value stored beside it is
     /// coerced to that width at binding, so the pair is canonical. Measured on the
     /// exact counterexample: with the range declared, `localparam logic [3:0] W = A<<4;`
