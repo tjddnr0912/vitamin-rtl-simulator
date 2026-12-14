@@ -145,7 +145,7 @@ impl Elaborator<'_> {
         // `8484d609`, iverilog `ffffd609`. A SIGNED actual WIDENED into the formal
         // needs a sign-fill bit, which is a second mention, so it keeps the
         // pre-slice tail below (a recorded residue).
-        if let Some(rw) = self.trusted_self_width(eid) {
+        if let Some(rw) = self.canon_answer(eid).trusted_pre(PreTag::Q051) {
             if duplicated_downstream
                 && (rw >= w || !self.expr_self_signed(eid))
                 && !self.expr_is_repeatable(eid)
@@ -160,7 +160,7 @@ impl Elaborator<'_> {
                 return sized;
             }
         }
-        if self.trusted_self_width(eid).is_none()
+        if self.canon_answer(eid).trusted_pre(PreTag::Q052).is_none()
             || (duplicated_downstream && !self.expr_is_repeatable(eid))
         {
             // ㊀ pre-slice tail, verbatim: without a trustworthy actual width — or
@@ -171,7 +171,7 @@ impl Elaborator<'_> {
             // own sign.
             // `resize_inline_assign` re-derives the same width internally and takes
             // its own un-sealed branch when it is untrustworthy.
-            let rw = self.ir_bits_of(eid).unwrap_or(w);
+            let rw = self.value_shape(eid).bits.pre(PreTag::Q053).unwrap_or(w);
             let out = if rw >= w {
                 eid
             } else {
@@ -209,7 +209,10 @@ impl Elaborator<'_> {
         // ⚠️ `trusted_self_width` is `Some` here — the guard immediately above
         // returns when it is not — so `rw` is a DECLARED width and not a fabricated
         // 32.
-        let rw = self.trusted_self_width(eid).unwrap_or(w);
+        let rw = self
+            .canon_answer(eid)
+            .trusted_pre(PreTag::Q054)
+            .unwrap_or(w);
         if net_kind_is_two_state(kind) && rw > 0 && w > rw && self.expr_may_be_unknown(eid) {
             let actual_signed = self.expr_self_signed(eid);
             let low = self.two_state_once(eid);

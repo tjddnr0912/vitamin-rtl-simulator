@@ -5,6 +5,7 @@
 //! call emitters, and the small shared helpers stay here.
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 mod args;
 mod emit;
@@ -17,7 +18,12 @@ impl Elaborator<'_> {
         let tmp = match self.cur_discard {
             Some(d) => d,
             None => {
-                let w = self.ir_bits_of(call).unwrap_or(32).max(1);
+                let w = self
+                    .value_shape(call)
+                    .bits
+                    .pre(PreTag::Q096)
+                    .unwrap_or(32)
+                    .max(1);
                 self.fresh_ia_tmp(w)
             }
         };

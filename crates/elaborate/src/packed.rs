@@ -400,17 +400,6 @@ impl Elaborator<'_> {
         )
     }
 
-    /// THE canonical §5.4.1/§5.5 self-width/self-signedness of an
-    /// already-lowered ExprId. Q-SHAPE: the body lives in `value_shape.rs`; this
-    /// old name stays as a delegation through its compat tag until every outside
-    /// call names its own tag (S3A deletes it).
-    pub(crate) fn canonical_self_width(
-        &mut self,
-        eid: u32,
-    ) -> Option<sim_ir::selfwidth::SelfWidth> {
-        self.canon_answer(eid).pre(PreTag::CompatCanonicalSelfWidth)
-    }
-
     /// A CONSTANT index's integer value, interpreted with its own signedness —
     /// `None` for a non-constant, an x/z-bearing constant (which must keep
     /// landing on the out-of-range sentinel), a non-numeric literal, or one
@@ -579,7 +568,7 @@ impl Elaborator<'_> {
     pub(crate) fn seal_index_unsigned(&mut self, raw_off: u32, domain: IndexDomain) -> u32 {
         // `None` — an unresolved hierarchical reference below this index — declines,
         // because the width rule would answer from a fabricated 1-bit net (§4.5.309).
-        let Some(sw) = self.canonical_self_width(raw_off) else {
+        let Some(sw) = self.canon_answer(raw_off).pre(PreTag::Q069) else {
             return raw_off;
         };
         // A PACKED element offset keeps the pre-§4.5.310 emission for the
@@ -601,7 +590,7 @@ impl Elaborator<'_> {
         // Only the width PIN survives for packed, which is what §4.5.308 put here
         // and what `decl_range_norm::unpacked_dimension_index_is_sealed_too` holds.
         if domain == IndexDomain::PackedElem {
-            return match self.canonical_self_width(raw_off) {
+            return match self.canon_answer(raw_off).pre(PreTag::Q070) {
                 // A SIGNED narrow index gets the self-determination half of the
                 // seal here too. Only the 32-bit TRUNCATION is an array-word
                 // rule; evaluating the index at the width the user wrote is not,
@@ -1113,9 +1102,10 @@ impl Elaborator<'_> {
                 if !matches!(kind, ir::SelKind::Bit | ir::SelKind::PartConst) {
                     return true;
                 }
-                let (Some(bw), Some(off)) =
-                    (self.ir_bits_of(*base), self.const_of_expr_u32(*offset))
-                else {
+                let (Some(bw), Some(off)) = (
+                    self.value_shape(*base).bits.pre(PreTag::Q071),
+                    self.const_of_expr_u32(*offset),
+                ) else {
                     return true;
                 };
                 let sw = match kind {
@@ -1244,7 +1234,7 @@ impl Elaborator<'_> {
         //   first version of this shipped, and the reason the seal used to
         //   DECLINE signed indices outright. Declining was honest but left four
         //   classes wrong; asking the canonical rule closes them.
-        let sw = self.canonical_self_width(raw_off)?;
+        let sw = self.canon_answer(raw_off).pre(PreTag::Q072)?;
         let signed = sw.signed;
         if !signed && !self.unsigned_seal_admitted(raw_off) {
             return None;
@@ -1379,7 +1369,7 @@ impl Elaborator<'_> {
             }
             return raw_off;
         }
-        let Some(sw) = self.canonical_self_width(raw_off) else {
+        let Some(sw) = self.canon_answer(raw_off).pre(PreTag::Q073) else {
             return raw_off;
         };
         if !sw.signed || sw.width >= 32 {

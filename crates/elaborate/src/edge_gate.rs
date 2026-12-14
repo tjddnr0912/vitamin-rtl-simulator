@@ -42,6 +42,7 @@
 //! a dead branch or an auto-elaborated root module is decided, or refused, like any other.
 
 use super::*;
+use sim_ir::pretag::PreTag;
 use sim_ir::selfwidth::{EdgeFault, WIDTH_MAX};
 
 /// Which constant edge a funnel built — the noun the refusal names.
@@ -1105,7 +1106,7 @@ impl Elaborator<'_> {
         if !self.target_undecided(lv) {
             return self.ir_lvalue_width(lv);
         }
-        let Some(r) = self.trusted_self_width(rhs_id) else {
+        let Some(r) = self.canon_answer(rhs_id).trusted_pre(PreTag::Q005) else {
             self.push_use(
                 Measure::Target(lv.clone()),
                 Need::Assumed(1),
@@ -1113,7 +1114,10 @@ impl Elaborator<'_> {
             );
             return 1;
         };
-        let signed = self.canonical_self_width(rhs_id).is_none_or(|sw| sw.signed);
+        let signed = self
+            .canon_answer(rhs_id)
+            .pre(PreTag::Q006)
+            .is_none_or(|sw| sw.signed);
         if signed || self.region_needs_width(rhs_id) {
             self.push_use(
                 Measure::Target(lv.clone()),
@@ -1194,7 +1198,7 @@ impl Elaborator<'_> {
     /// The decided width of a measure, once every edge is decided.
     fn measure_width(&self, m: &Measure) -> Option<u64> {
         match m {
-            Measure::Expr(eid) => self.ir_bits_of(*eid).map(u64::from),
+            Measure::Expr(eid) => self.value_shape(*eid).bits.pre(PreTag::Q007).map(u64::from),
             Measure::Target(lv) => {
                 let mut total: u64 = 0;
                 for c in &lv.chunks {

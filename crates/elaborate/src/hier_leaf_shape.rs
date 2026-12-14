@@ -25,6 +25,7 @@
 //! `verify_hier_call_shape`), so an entry is never a silent guess.
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 /// The declared shape of one hierarchical placeholder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,7 +134,7 @@ impl Elaborator<'_> {
         let Some(s) = self.hier_shape(eid) else {
             return;
         };
-        let w = self.ir_bits_of(built);
+        let w = self.value_shape(built).bits.pre(PreTag::Q047);
         let sg = self.expr_self_signed(built);
         if w != Some(s.width) || sg != s.signed {
             let got = match w {

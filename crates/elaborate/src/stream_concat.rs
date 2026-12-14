@@ -36,6 +36,7 @@
 //! The result is `$bits(operand)` bits wide and unsigned, which is what a `Concat`
 //! of the slices is on its own — no width or sign is asserted anywhere below.
 use super::*;
+use sim_ir::pretag::PreTag;
 
 /// The marker name the parser emits for `{<<N{…}}` — defined once in `hdl-ast` so
 /// producer and consumer cannot drift. It is in vita's reserved `$__vita_` namespace,
@@ -85,7 +86,11 @@ impl Elaborator<'_> {
     ) -> bool {
         is_stream_rhs(rhs)
             && self.subtree_hier_leaves(rhs_id) == (true, false)
-            && self.ir_bits_of(rhs_id).is_some_and(|w| w != ctx_w)
+            && self
+                .value_shape(rhs_id)
+                .bits
+                .pre(PreTag::Q084)
+                .is_some_and(|w| w != ctx_w)
     }
 
     pub(crate) fn error_stream_inline_store(&mut self) {
@@ -148,7 +153,7 @@ impl Elaborator<'_> {
         // `trusted_self_width` is the canonical "may I rely on this width" gate
         // (§4.5.320/321): `None` means unknown HERE — a string, an array view, a
         // class handle — and guessing one is how a 1-bit net gets declared at exit 0.
-        let Some(width) = self.trusted_self_width(op_id) else {
+        let Some(width) = self.canon_answer(op_id).trusted_pre(PreTag::Q085) else {
             self.error(
                 MsgCode::ElabUnsupported,
                 &format!(
@@ -243,7 +248,7 @@ impl Elaborator<'_> {
         }
         // `None` = the expansion already failed loudly (a placeholder); padding it
         // would only invent a width for a value that has none.
-        let stream_width = self.trusted_self_width(rhs_id)?;
+        let stream_width = self.canon_answer(rhs_id).trusted_pre(PreTag::Q086)?;
         let lv_width = self.stream_target_width(lv, stream_width);
         if lv_width <= stream_width {
             return Some(rhs_id);

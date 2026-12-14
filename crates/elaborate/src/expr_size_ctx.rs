@@ -615,7 +615,7 @@ impl Elaborator<'_> {
                 match self.bare_ident_route(name, e.span) {
                     BareIdentRoute::ArrayItem { width, .. } => Some(width),
                     BareIdentRoute::Subst(eid) => (!self.verbatim_actuals.contains(&eid))
-                        .then(|| self.ir_bits_of(eid))
+                        .then(|| self.value_shape(eid).bits.pre(PreTag::Q038))
                         .flatten(),
                     BareIdentRoute::OutSubst(net) => {
                         if self.net_is_static_array(net) {
@@ -801,7 +801,7 @@ impl Elaborator<'_> {
                     | ast::BinOp::AShr
                     | ast::BinOp::Pow => {
                         let plain = self.lower_ctx_or_plain(e, n);
-                        let w = self.ir_bits_of(plain).unwrap_or(n);
+                        let w = self.value_shape(plain).bits.pre(PreTag::Q039).unwrap_or(n);
                         if n >= w {
                             // context WIDENS (or matches): operands at n, as before.
                             let l = self.lower_size_ctx(lhs, n, ext);
@@ -1115,7 +1115,7 @@ impl Elaborator<'_> {
             use std::io::Write;
             let plain = self.lower_ctx_or_plain(e, n);
             let pw = (!self.value_shape(plain).real.pre(PreTag::Q041))
-                .then(|| self.ir_bits_of(plain))
+                .then(|| self.value_shape(plain).bits.pre(PreTag::Q042))
                 .flatten();
             let cwd = std::env::current_dir()
                 .map(|d| d.display().to_string())
@@ -1194,7 +1194,9 @@ impl Elaborator<'_> {
         // Every other widthless leaf (a `string` net, a leaf this walk cannot
         // resolve) declines there too and keeps the fabricated 32.
         let w = self
-            .ir_bits_of(x)
+            .value_shape(x)
+            .bits
+            .pre(PreTag::Q043)
             .or_else(|| {
                 (!self.has_opaque_leaf(e))
                     .then(|| self.size_ctx_self_width(e))

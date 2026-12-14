@@ -462,7 +462,12 @@ impl Elaborator<'_> {
             );
             return self.placeholder_expr();
         }
-        let Some(w) = self.ir_bits_of(base).filter(|&w| w > 0) else {
+        let Some(w) = self
+            .value_shape(base)
+            .bits
+            .pre(PreTag::Q045)
+            .filter(|&w| w > 0)
+        else {
             self.error(
                 MsgCode::ElabUnsupported,
                 "$countbits operand has an unresolved width",
@@ -573,7 +578,7 @@ impl Elaborator<'_> {
                 // General expression: lower it (dead arena nodes — the arg is
                 // not evaluated at runtime) and fold its self-determined width.
                 let eid = self.lower_expr(arg);
-                self.ir_bits_of(eid)
+                self.value_shape(eid).bits.pre(PreTag::Q046)
             })
             .filter(|&n| n > 0);
         match n {

@@ -119,7 +119,11 @@ impl Elaborator<'_> {
                         // is a new node whose width the mirror still
                         // cannot read — record it like a verbatim actual, or the cast
                         // classifier fabricates 32 for it (`16'(y + 0)` printed `xxxx`).
-                        if self.trusted_self_width(rhs_id0).is_none() {
+                        if self
+                            .canon_answer(rhs_id0)
+                            .trusted_pre(PreTag::Q061)
+                            .is_none()
+                        {
                             self.verbatim_actuals.insert(out);
                         }
                         out

@@ -17,8 +17,9 @@
 //! expression id is known.
 //!
 //! A tag here is only the argument every exit takes (no exit reads it). The
-//! realness tests name a production read's tag (`Q002`, `Q010`): S2A deleted
-//! the realness compat tags; the width tests still name the width compat tags.
+//! tests name a production read's tag of the exit's kind (realness `Q002`,
+//! `Q010`; width `Q028`, canonical `Q069`, trusted `Q024`): S2A deleted the
+//! realness compat tags and S3A the width ones.
 use super::*;
 use sim_ir::pretag::PreTag;
 
@@ -89,7 +90,7 @@ fn bits_exit_answers_the_self_determined_width() {
     }); // {wide, 8'd5}
     let lt = binary(&mut el, ir::BinOp::Lt, wide, byte);
     let s = signal(&mut el, net(ir::NetKind::String, 0, false)); // `string`
-    let tag = PreTag::CompatIrBitsOf;
+    let tag = PreTag::Q028;
     assert_eq!(el.value_shape(wide).bits.pre(tag), Some(100));
     assert_eq!(el.value_shape(byte).bits.pre(tag), Some(8));
     assert_eq!(el.value_shape(cat).bits.pre(tag), Some(108));
@@ -125,7 +126,7 @@ fn canonical_exit_answers_width_and_signedness() {
         parts: vec![byte, s16],
     });
     let r = el.real_const_expr("1.5");
-    let tag = PreTag::CompatCanonicalSelfWidth;
+    let tag = PreTag::Q069;
     let sw = |width, signed| Some(sim_ir::selfwidth::SelfWidth { width, signed });
     assert_eq!(el.canon_answer(byte).pre(tag), sw(8, false));
     assert_eq!(el.canon_answer(s16).pre(tag), sw(16, true));
@@ -145,7 +146,7 @@ fn trusted_exit_answers_only_an_agreed_width() {
         parts: vec![wide, byte],
     });
     let s = signal(&mut el, net(ir::NetKind::String, 0, false));
-    let tag = PreTag::CompatTrustedSelfWidth;
+    let tag = PreTag::Q024;
     assert_eq!(el.canon_answer(wide).trusted_pre(tag), Some(100));
     assert_eq!(el.canon_answer(cat).trusted_pre(tag), Some(108));
     assert_eq!(el.canon_answer(s).trusted_pre(tag), None);
@@ -153,7 +154,7 @@ fn trusted_exit_answers_only_an_agreed_width() {
 
 // ── laziness (NB-11): a record holds inputs, never an answer ────────────────────
 
-/// `canonical_self_width` steps a memo (`selfw_scan`, `selfw_cache`,
+/// The canonical exit steps a memo (`selfw_scan`, `selfw_cache`,
 /// `selfw_seen_gen`); a record that answered when it was BUILT would step it
 /// early, or twice. So: building and dropping records leaves the memo exactly
 /// where it was, and one exit steps it once, to the values this fixture fixes.
@@ -187,7 +188,7 @@ fn building_a_record_evaluates_nothing() {
     );
 
     // one canonical exit: the clean-prefix path scans 0..=2 and caches 3 entries
-    let got = el.canon_answer(c).pre(PreTag::CompatCanonicalSelfWidth);
+    let got = el.canon_answer(c).pre(PreTag::Q069);
     assert_eq!(
         got,
         Some(sim_ir::selfwidth::SelfWidth {

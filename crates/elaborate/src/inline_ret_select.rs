@@ -503,7 +503,7 @@ impl Elaborator<'_> {
                 "with a real value the inline fold cannot convert",
                 scope,
             ));
-        } else if self.trusted_self_width(v0).is_none() {
+        } else if self.canon_answer(v0).trusted_pre(PreTag::Q066).is_none() {
             return Some(self.refuse_ret_select(
                 fname,
                 "with a value whose width is not known here",
@@ -528,7 +528,7 @@ impl Elaborator<'_> {
                 self.push_expr(ir::Expr::Const { val: cid })
             }
         };
-        if self.trusted_self_width(base) != Some(w) {
+        if self.canon_answer(base).trusted_pre(PreTag::Q067) != Some(w) {
             return Some(self.refuse_ret_select(
                 fname,
                 "after a write whose width is not known here",

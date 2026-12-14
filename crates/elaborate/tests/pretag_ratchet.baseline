@@ -3,22 +3,38 @@
 # the same in the same change.
 #
 # tag <V>: a PreTag variant, declared in crates/sim-ir/src/pretag.rs and used by exactly one
-# production read. S2A: 58 = 48 elaborate realness reads (Q002..Q093, each a `.real.pre(tag)`
-# of value_shape / cast_shape) + 7 engine reads (sim-engine eval/eval_core.rs, through
-# WidthTable::real_pre) + 3 compat tags (the old-name width delegations below).
+# production read. S3A: 103 = 48 elaborate realness reads (each a `.real.pre(tag)` of
+# value_shape / cast_shape) + 48 elaborate width reads (each a `.bits.pre(tag)` of value_shape
+# or a `.pre(tag)` / `.trusted_pre(tag)` of canon_answer ; Q001..Q096 together) + 7 engine reads
+# (Q097..Q103, sim-engine eval/eval_core.rs, through WidthTable::real_pre). No compat tag is left.
+tag Q001
 tag Q002
+tag Q003
+tag Q004
+tag Q005
+tag Q006
+tag Q007
+tag Q008
+tag Q009
 tag Q010
 tag Q011
 tag Q012
 tag Q013
 tag Q014
+tag Q015
+tag Q016
+tag Q017
 tag Q018
 tag Q019
+tag Q020
 tag Q021
 tag Q022
 tag Q023
+tag Q024
+tag Q025
 tag Q026
 tag Q027
+tag Q028
 tag Q029
 tag Q030
 tag Q031
@@ -28,32 +44,65 @@ tag Q034
 tag Q035
 tag Q036
 tag Q037
+tag Q038
+tag Q039
 tag Q040
 tag Q041
+tag Q042
+tag Q043
 tag Q044
+tag Q045
+tag Q046
+tag Q047
 tag Q048
 tag Q049
 tag Q050
+tag Q051
+tag Q052
+tag Q053
+tag Q054
 tag Q055
+tag Q056
 tag Q057
+tag Q058
 tag Q059
 tag Q060
+tag Q061
 tag Q062
 tag Q063
 tag Q064
 tag Q065
+tag Q066
+tag Q067
 tag Q068
+tag Q069
+tag Q070
+tag Q071
+tag Q072
+tag Q073
 tag Q074
 tag Q075
+tag Q076
 tag Q077
+tag Q078
 tag Q079
+tag Q080
 tag Q081
+tag Q082
+tag Q083
+tag Q084
+tag Q085
+tag Q086
 tag Q087
 tag Q088
+tag Q089
 tag Q090
 tag Q091
 tag Q092
 tag Q093
+tag Q094
+tag Q095
+tag Q096
 tag Q097
 tag Q098
 tag Q099
@@ -61,9 +110,6 @@ tag Q100
 tag Q101
 tag Q102
 tag Q103
-tag CompatIrBitsOf
-tag CompatTrustedSelfWidth
-tag CompatCanonicalSelfWidth
 #
 # inbody <caller body> <callee body> <ordinal>: a call among the five private bodies in
 # crates/elaborate/src/value_shape.rs (untagged by design ; 13 calls).
@@ -82,8 +128,5 @@ inbody pre_irbits pre_irbits 8
 inbody pre_irbits pre_irbits 9
 #
 # delegation <old name>: an old projection name still defined in production code, as a one-line
-# delegation through its compat tag. S2A deleted the two realness ones; S3A deletes the three
-# width ones.
-delegation ir_bits_of
-delegation trusted_self_width
-delegation canonical_self_width
+# delegation through its compat tag. None is left: S2A deleted the two realness ones and S3A the
+# three width ones, so any of the five old names defined in production code fails R5.

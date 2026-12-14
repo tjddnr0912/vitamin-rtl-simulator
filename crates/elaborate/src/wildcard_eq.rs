@@ -26,7 +26,11 @@ impl Elaborator<'_> {
         // A fill pattern (`'1`/`'x`/…) sizes to the LHS width, like a case
         // label (§11.6 — mirrors `lower_case_label`).
         let rhs_id = if expr_contains_fill(rhs) {
-            let w = self.ir_bits_of(lhs_id).unwrap_or(32);
+            let w = self
+                .value_shape(lhs_id)
+                .bits
+                .pre(PreTag::Q089)
+                .unwrap_or(32);
             self.lower_expr_ctx(rhs, w)
         } else {
             self.lower_expr(rhs)
@@ -203,7 +207,7 @@ impl Elaborator<'_> {
         ne: bool,
     ) -> u32 {
         let unsized_xz = self.unsized_xz_lits.contains(&pat_id);
-        let Some(aw) = self.ir_bits_of(lhs_id) else {
+        let Some(aw) = self.value_shape(lhs_id).bits.pre(PreTag::Q094) else {
             self.error(
                 MsgCode::ElabUnsupported,
                 "wildcard equality (==?/!=?, or an `inside` element with x/z bits) \
@@ -219,7 +223,7 @@ impl Elaborator<'_> {
         // `/`, `%`, a narrower signed sub-operand), not only into an extension. So a
         // signed pattern asks the left operand's sign whatever the two widths are.
         let both_signed = if cv.signed {
-            match self.canonical_self_width(lhs_id) {
+            match self.canon_answer(lhs_id).pre(PreTag::Q095) {
                 Some(s) => s.signed,
                 None => {
                     self.error(

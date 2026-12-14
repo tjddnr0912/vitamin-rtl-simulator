@@ -337,7 +337,7 @@ impl Elaborator<'_> {
             // Width and signedness of every participant, from the engine's own table.
             let mut shape: Vec<(ast::Span, sim_ir::selfwidth::SelfWidth, bool, bool)> = Vec::new();
             for (e, id, _) in all.clone() {
-                let Some(sw) = self.canonical_self_width(id) else {
+                let Some(sw) = self.canon_answer(id).pre(PreTag::Q003) else {
                     return refuse(e.span, NOT_KNOWN);
                 };
                 let operator = self.inside_operator(e, id);
@@ -349,7 +349,7 @@ impl Elaborator<'_> {
             // `case (f(-1)) 4'sb1111:` with `function int f` is 0 on PRE where both
             // oracles print 1.
             let e_sw = shape[0].1;
-            match self.ir_bits_of(eid) {
+            match self.value_shape(eid).bits.pre(PreTag::Q004) {
                 Some(w) if w == e_sw.width => {}
                 _ => return refuse(scrutinee.span, NOT_KNOWN),
             }

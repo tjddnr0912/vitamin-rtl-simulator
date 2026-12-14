@@ -292,7 +292,7 @@ impl Elaborator<'_> {
     /// but an array REDUCTION can: `8'(q.sum())` on a `byte signed q[$]` goes
     /// `000000fd` → `fffffffd`.
     fn cast_operand_signed(&mut self, e: u32) -> Option<bool> {
-        self.canonical_self_width(e).map(|sw| sw.signed)
+        self.canon_answer(e).pre(PreTag::Q015).map(|sw| sw.signed)
     }
 
     /// The sign to EXTEND a cast operand by, and the sign the cast INHERITS.
@@ -383,8 +383,8 @@ impl Elaborator<'_> {
     /// with it fabricated it returns exactly what it returned before the seal.
     pub(crate) fn lower_size_cast(&mut self, e: u32, n: u32) -> u32 {
         self.release_hier_call_for_widening_cast(e, n);
-        let known_w = self.ir_bits_of(e);
-        let canon_w = self.canonical_self_width(e).map(|s| s.width);
+        let known_w = self.value_shape(e).bits.pre(PreTag::Q016);
+        let canon_w = self.canon_answer(e).pre(PreTag::Q017).map(|s| s.width);
         let w = known_w.unwrap_or(32);
         // The width is TRUSTWORTHY when `ir_bits_of` answered and the canonical
         // rule does not contradict it. Both halves are load-bearing: `None` is a
@@ -490,7 +490,7 @@ impl Elaborator<'_> {
         }
         // integral operand: resize to the target width (sign-extend per the
         // OPERAND's sign), coerce X/Z for 2-state, then stamp the target sign.
-        let w_known = self.ir_bits_of(e);
+        let w_known = self.value_shape(e).bits.pre(PreTag::Q020);
         let w = w_known.unwrap_or(32);
         // The 2-state coercion is `TwoState` (x/z→0, the operand's width and sign),
         // which names its operand ONCE — the engine walks the DAG as a TREE, so a

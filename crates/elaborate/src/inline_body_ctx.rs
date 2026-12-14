@@ -277,7 +277,9 @@ impl Elaborator<'_> {
                 // resolver, that `lower_size_leaf` takes. Offered only where the
                 // lowering itself declined, so a trusted width always wins.
                 let ast_w = self
-                    .ir_bits_of(id)
+                    .value_shape(id)
+                    .bits
+                    .pre(PreTag::Q056)
                     .is_none()
                     .then(|| {
                         (!self.has_opaque_leaf(e))
@@ -324,7 +326,7 @@ impl Elaborator<'_> {
         if ctx == 0 || self.value_shape(e).real.pre(PreTag::Q057) || self.ir_expr_is_string(e) {
             return e;
         }
-        let Some(w) = self.trusted_self_width(e).or(ast_w) else {
+        let Some(w) = self.canon_answer(e).trusted_pre(PreTag::Q058).or(ast_w) else {
             return e;
         };
         if w >= ctx {

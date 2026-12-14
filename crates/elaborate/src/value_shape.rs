@@ -9,10 +9,10 @@
 //! | entry | record | exit | answers like |
 //! |---|---|---|---|
 //! | `value_shape(eid)` | `ValueShape` | `.real.pre(tag)` | `expr_is_real(eid)` (deleted in S2A) |
-//! | `value_shape(eid)` | `ValueShape` | `.bits.pre(tag)` | `ir_bits_of(eid)` |
+//! | `value_shape(eid)` | `ValueShape` | `.bits.pre(tag)` | `ir_bits_of(eid)` (deleted in S3A) |
 //! | `cast_shape(operand, eid)` | `CastShape` | `.real.pre(tag)` | `cast_operand_is_real(operand, eid)` (deleted in S2A) |
-//! | `canon_answer(eid)` | `CanonAnswer` | `.pre(tag)` | `canonical_self_width(eid)` |
-//! | `canon_answer(eid)` | `CanonAnswer` | `.trusted_pre(tag)` | `trusted_self_width(eid)` |
+//! | `canon_answer(eid)` | `CanonAnswer` | `.pre(tag)` | `canonical_self_width(eid)` (deleted in S3A) |
+//! | `canon_answer(eid)` | `CanonAnswer` | `.trusted_pre(tag)` | `trusted_self_width(eid)` (deleted in S3A) |
 //!
 //! and every exit takes a [`PreTag`], the name of that read. There is no
 //! tag-less exit. `pre` is the value the moved body returns at that point: no
@@ -22,10 +22,10 @@
 //! the cast operand, the elaborator borrow) and never an answer. Building one
 //! evaluates nothing; its exit evaluates exactly the one body the replaced call
 //! evaluated, at that point, once. The canonical / trusted exits take the
-//! elaborator `&mut` like the replaced calls did: `canonical_self_width`
-//! advances its prefix memo (`selfw_scan` / `selfw_cache` / `selfw_seen_gen`)
-//! and relies on post-order evaluation, so an answer computed early or twice
-//! would not be the same sequence of memo steps.
+//! elaborator `&mut` like the replaced calls did: the canonical body
+//! `pre_canonical_self_width_answer` advances its prefix memo (`selfw_scan` /
+//! `selfw_cache` / `selfw_seen_gen`) and relies on post-order evaluation, so an
+//! answer computed early or twice would not be the same sequence of memo steps.
 //!
 //! The tag is a name only: no exit branches on it, stores it or counts it.
 //! `tests/pretag_ratchet.rs` pins the tag set, the calls among the five bodies
@@ -41,7 +41,7 @@ pub(crate) struct ValueShape<'e, 's> {
     /// Realness of the expression: `.pre(tag)` answers as `pre_expr_is_real`.
     pub(crate) real: RealPre<'e, 's>,
     /// Self-determined width over the partial arena: `.pre(tag)` answers as
-    /// `ir_bits_of`.
+    /// `pre_irbits`.
     pub(crate) bits: BitsPre<'e, 's>,
 }
 
@@ -90,7 +90,8 @@ impl RealPre<'_, '_> {
 }
 
 impl BitsPre<'_, '_> {
-    /// `pre` = what `ir_bits_of` answers for this expression now.
+    /// `pre` = what the width body `pre_irbits` answers for this expression
+    /// now.
     #[inline]
     pub(crate) fn pre(self, _tag: PreTag) -> Option<u32> {
         self.el.pre_irbits(self.eid)
@@ -107,14 +108,15 @@ impl CastRealPre<'_, '_, '_> {
 }
 
 impl CanonAnswer<'_, '_> {
-    /// `pre` = what `canonical_self_width` answers for this expression now
-    /// (the memo steps included).
+    /// `pre` = what the canonical body `pre_canonical_self_width_answer`
+    /// answers for this expression now (the memo steps included).
     #[inline]
     pub(crate) fn pre(self, _tag: PreTag) -> Option<sim_ir::selfwidth::SelfWidth> {
         self.el.pre_canonical_self_width_answer(self.eid)
     }
 
-    /// `pre` = what `trusted_self_width` answers for this expression now.
+    /// `pre` = what the trusted body `pre_trusted_self_width` answers for this
+    /// expression now.
     #[inline]
     pub(crate) fn trusted_pre(self, _tag: PreTag) -> Option<u32> {
         self.el.pre_trusted_self_width(self.eid)

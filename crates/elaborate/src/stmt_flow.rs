@@ -546,7 +546,7 @@ impl Elaborator<'_> {
         {
             return scrut_id;
         }
-        let Some(w) = self.ir_bits_of(scrut_id) else {
+        let Some(w) = self.value_shape(scrut_id).bits.pre(PreTag::Q076) else {
             return scrut_id; // no width to give the capture net
         };
         if w == 0 {
@@ -626,7 +626,7 @@ impl Elaborator<'_> {
         let Some((_, w)) = self.size_ctx_route(e) else {
             return false;
         };
-        w.or_else(|| self.ir_bits_of(id))
+        w.or_else(|| self.value_shape(id).bits.pre(PreTag::Q078))
             .is_some_and(|sw| sw < common)
     }
 
@@ -716,7 +716,7 @@ impl Elaborator<'_> {
             let common = tests
                 .iter()
                 .flat_map(|(ids, _)| ids.iter().copied())
-                .filter_map(|i| self.ir_bits_of(i))
+                .filter_map(|i| self.value_shape(i).bits.pre(PreTag::Q080))
                 .fold(scrut_w, u32::max);
             if common > scrut_w {
                 // The selector only moves when it is the thing without a width; a sized
@@ -763,7 +763,7 @@ impl Elaborator<'_> {
             let common = tests
                 .iter()
                 .flat_map(|(ids, _)| ids.iter().copied())
-                .filter_map(|i| self.ir_bits_of(i))
+                .filter_map(|i| self.value_shape(i).bits.pre(PreTag::Q082))
                 .fold(scrut_w, u32::max);
             let collective_signed = self.expr_self_signed(scrut_id0)
                 && tests
@@ -1228,7 +1228,7 @@ impl Elaborator<'_> {
                 // the COUNT and off the counter, which must stay signed 32-bit so a
                 // negative count still runs the body zero times.
                 let raw_count = self.lower_expr(count);
-                let count_id = match self.canonical_self_width(raw_count) {
+                let count_id = match self.canon_answer(raw_count).pre(PreTag::Q083) {
                     Some(sw) if sw.width < 32 && !sw.signed => {
                         let pad = self.const_u32_expr(0, 32 - sw.width);
                         self.push_expr(ir::Expr::Concat {

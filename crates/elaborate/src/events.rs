@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::const_level_header::event_term_text;
+use sim_ir::pretag::PreTag;
 
 /// hdl-ast `Edge` → sim-ir `EdgeKind`. A bare signal (`NoEdge`) in an
 /// edge-classified or level list arms on `AnyEdge`.
@@ -271,7 +272,12 @@ impl Elaborator<'_> {
     /// Capture an index/offset ExprId NOW into a fresh temp; return a `Signal` read
     /// of that temp (for use in the deferred lvalue rebuild).
     pub(crate) fn capture_index_now(&mut self, b: &mut ProcessBuilder, e: u32) -> u32 {
-        let w = self.ir_bits_of(e).unwrap_or(32).max(1);
+        let w = self
+            .value_shape(e)
+            .bits
+            .pre(PreTag::Q008)
+            .unwrap_or(32)
+            .max(1);
         let tmp = self.fresh_ia_tmp(w);
         let sid = self.push_stmt(ir::Stmt::BlockingAssign {
             lhs: whole_net_lvalue(tmp),
@@ -945,7 +951,11 @@ impl Elaborator<'_> {
     /// sources). ROADMAP §3.b `level-select-var-index`.
     pub(crate) fn level_select_net(&mut self, e: &ast::Expr) -> Option<u32> {
         let rhs = self.lower_expr(e);
-        let w = self.ir_bits_of(rhs).filter(|&w| w > 0)?;
+        let w = self
+            .value_shape(rhs)
+            .bits
+            .pre(PreTag::Q009)
+            .filter(|&w| w > 0)?;
         let mut reads = std::collections::BTreeSet::new();
         let mut calls = Vec::new();
         self.collect_expr_reads_calls(rhs, &mut reads, &mut calls);

@@ -30,6 +30,7 @@
 //! variant and is not converted (ROADMAP §2).
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 /// The folded key type of one associative-array handle net.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,7 +166,7 @@ impl Elaborator<'_> {
             );
             return self.placeholder_expr();
         }
-        let Some(sw) = self.canonical_self_width(key) else {
+        let Some(sw) = self.canon_answer(key).pre(PreTag::Q001) else {
             // A width not knowable yet (a hierarchical placeholder with no recorded
             // shape).
             self.error(

@@ -505,8 +505,10 @@ impl Elaborator<'_> {
         if self.ir_expr_is_string(e) {
             return e;
         }
-        let trusted = self.trusted_self_width(e);
-        let rw = trusted.or_else(|| self.ir_bits_of(e)).unwrap_or(w);
+        let trusted = self.canon_answer(e).trusted_pre(PreTag::Q024);
+        let rw = trusted
+            .or_else(|| self.value_shape(e).bits.pre(PreTag::Q025))
+            .unwrap_or(w);
         let trusted_w = trusted.is_some();
         // The extension direction still comes from the old mirror — deliberately,
         // and NOT because the canonical rule is unreachable here. A frame
@@ -557,14 +559,6 @@ impl Elaborator<'_> {
             which,
             args: vec![resized],
         })
-    }
-
-    /// `e`'s self width, but only when it can be TRUSTED. Q-SHAPE: the body lives
-    /// in `value_shape.rs`; this old name stays as a delegation through its compat
-    /// tag until every outside call names its own tag (S3A deletes it).
-    pub(crate) fn trusted_self_width(&mut self, e: u32) -> Option<u32> {
-        self.canon_answer(e)
-            .trusted_pre(PreTag::CompatTrustedSelfWidth)
     }
 
     // ── const + expr helpers (single arena append points) ──────────
@@ -1083,7 +1077,12 @@ impl Elaborator<'_> {
         if self.value_shape(sibling).real.pre(PreTag::Q027) {
             return 0;
         }
-        base.max(self.ir_bits_of(sibling).unwrap_or(32))
+        base.max(
+            self.value_shape(sibling)
+                .bits
+                .pre(PreTag::Q028)
+                .unwrap_or(32),
+        )
     }
 
     /// Does `lower_expr`'s `Binary` arm send this comparison down a route whose
@@ -1167,12 +1166,5 @@ impl Elaborator<'_> {
         // an edge over it is never decided (`edge_gate.rs`)
         self.error_placeholders.insert(id);
         id
-    }
-
-    /// Self-determined width of an already-lowered expr. Q-SHAPE: the body lives
-    /// in `value_shape.rs`; this old name stays as a delegation through its compat
-    /// tag until every outside call names its own tag (S3A deletes it).
-    pub(crate) fn ir_bits_of(&self, eid: u32) -> Option<u32> {
-        self.value_shape(eid).bits.pre(PreTag::CompatIrBitsOf)
     }
 }
