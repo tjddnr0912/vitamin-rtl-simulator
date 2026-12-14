@@ -1,7 +1,8 @@
 //! §5.2 Q-LEXWALK: the certifies on hand-built bodies, for the two slots no parser site fills
 //! (S1 (b): `For.init` / `For.step` hold an assignment, never a Block), and one hand-built design
 //! for the slot no other gate test fills (`DeferredAssert.then_s`, R-LW5) ; each name's spans are
-//! its own (N9: >= 2 distinct spans per compared view).
+//! its own (N9: >= 2 distinct spans per compared view) ; and Q-NAMERES S0 (F-9): the receiver of a
+//! `with` array method binds outside the implicit iterator (IEEE 1800-2017 7.12).
 
 use crate::Elaborator;
 use hdl_ast as ast;
@@ -1144,4 +1145,64 @@ fn sb_ht_route_every_pinned_route_by_a_computed_value() {
             SbRoot::B(b) => Elaborator::certify_body(b, "route", k),
         }
     }
+}
+
+/// S0 F-9 probe (IEEE 1800-2017 §7.12: "The scope for the iterator_argument is the with expression"):
+/// `n = <recv>.sum() with (item)` in a function `g`, `<recv>` declared outside it.
+fn s0_fn(mk: &mut Mk, recv: &str) -> ast::FunctionDef {
+    let flo = mk.tick();
+    let blo = mk.tick();
+    let slo = mk.tick();
+    let lhs = ast::Lvalue::Ident(mk.path(&["n"]));
+    let elo = mk.tick();
+    let recv = mk.path(&[recv]);
+    let method = mk.id("sum");
+    let with_expr = mk.var(&["item"]);
+    let rhs = mk.ex(
+        elo,
+        ast::ExprKind::ArrayMethodWith(Box::new(ast::ArrayMethodWithExpr {
+            recv,
+            method,
+            iter_var: None,
+            with_expr,
+        })),
+    );
+    let st = ast::Stmt::Blocking {
+        lhs,
+        delay: None,
+        event: None,
+        rhs,
+        span: mk.close(slo),
+    };
+    let body = mk.sb_carrier(blo, false, None, Vec::new(), vec![st]);
+    mk.func(flo, "g", Vec::new(), Vec::new(), Vec::new(), body)
+}
+
+#[test]
+fn s0_with_receiver_binds_outside_the_iterator() {
+    let mut mk = Mk(7000);
+    let g = s0_fn(&mut mk, "item");
+    let ctl = s0_fn(&mut mk, "q");
+    for (k, f) in [&g, &ctl].into_iter().enumerate() {
+        Elaborator::certify_function(f, k);
+        Elaborator::certify_body(&f.body, "s0", k);
+    }
+    let rec = crate::lexscope::BodyDecls::of_function(&g);
+    assert_eq!(
+        rec.flat_exact_routine(),
+        None,
+        "S0-A: the receiver `item` binds outside g, not the implicit iterator"
+    );
+    let r2 = crate::lexscope::BodyDecls::of(&g.body);
+    assert_eq!(
+        r2.flat_exact_rtn(&g.ports, &g.body_decls, &g.body_enums, Some(&g.name)),
+        None,
+        "S0-B: the same over of(body) with g's header"
+    );
+    let c = crate::lexscope::BodyDecls::of_function(&ctl);
+    assert_eq!(
+        c.flat_exact_routine(),
+        Some(()),
+        "S0-C control: the with expression's `item` binds the iterator"
+    );
 }

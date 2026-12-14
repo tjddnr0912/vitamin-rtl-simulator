@@ -25,7 +25,9 @@
 //!   - its CARRIER: the innermost carrier frame of the stack — `Stmt::Block`, `Stmt::Fork`,
 //!     `Stmt::ConcurrentAssert` (Sva), the `Expr` whose kind is `ArrayMethodWith` (With, the
 //!     expression's span) and a root `FunctionDef` / `TaskDef` (Body) — each carrier's chain key the
-//!     (kind, lo, hi) of every carrier from the root down to it.
+//!     (kind, lo, hi) of every carrier from the root down to it ; an `Ident` below the
+//!     `ArrayMethodWithExpr` fields `recv` and `method` takes the With carrier's parent instead
+//!     (IEEE 1800-2017 7.12: the iterator's scope is the `with` expression), as the record's walk.
 //!
 //! It also counts the `ArrayMethodWithExpr` frames whose `iter_var` serializes as none (the implicit
 //! `item`, IEEE 1800-2017 §7.12). A frame keeps its serde form, its type and variant name and the
@@ -276,6 +278,22 @@ impl Counter {
     fn innermost_ucarrier(&self) -> Option<usize> {
         self.frames.last().and_then(|f| f.uin)
     }
+    /// The use-side carrier of a frame or ident opening now: under an `ArrayMethodWithExpr`'s
+    /// `recv` or `method` field, the With carrier's parent (IEEE 1800-2017 7.12: the scope of the
+    /// iterator argument is the `with` expression, not the receiver or the method name) ; else
+    /// `innermost_ucarrier`.
+    fn ucarrier_here(&self) -> Option<usize> {
+        match self.frames.last() {
+            Some(t)
+                if t.form == Form::Struct
+                    && t.ty == "ArrayMethodWithExpr"
+                    && (t.key == "recv" || t.key == "method") =>
+            {
+                t.uin.and_then(|c| self.ucarriers[c].2)
+            }
+            _ => self.innermost_ucarrier(),
+        }
+    }
     /// The frame below the top, skipping sequence / option / tuple frames (named "").
     fn named_below(&self, depth: usize) -> Option<&SerFrame> {
         self.frames
@@ -362,7 +380,7 @@ impl Counter {
         if form == Form::Struct && ty == "Ident" {
             f.ident = Some(self.open_ident());
         }
-        f.uin = f.ucarrier.or_else(|| self.innermost_ucarrier());
+        f.uin = f.ucarrier.or_else(|| self.ucarrier_here());
         self.frames.push(f);
     }
     /// The route to a `Stmt` frame about to open: the named frames from the nearest enclosing `Stmt`
@@ -452,7 +470,7 @@ impl Counter {
             pos = (g.ty, variant, g.field());
             break;
         }
-        let carrier = self.innermost_ucarrier();
+        let carrier = self.ucarrier_here();
         self.idents.push(IdentAcc {
             spelling: String::new(),
             span: None,

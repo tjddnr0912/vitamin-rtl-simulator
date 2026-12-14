@@ -1923,7 +1923,8 @@ lexscope/body.rs	BodyDecls::data_type	0be93a97a9afc8870d0b7c7f7271bc4df7cb8f9ce8
 lexscope/body.rs	BodyDecls::delay	ff2a771ea5e35bb86f5b657300cb280e08e3041bb338c610fb0c8fe435b1219b
 lexscope/body.rs	BodyDecls::dim	7116084695e76ddd9330a94e9b92f347db9799afe30fe13b94e137c5ee969d52
 lexscope/body.rs	BodyDecls::empty	e8625312ae932c0cb259e6eb7c4a4e68dcb878dd811c154978fa74fefd4b5a70
-lexscope/body.rs	BodyDecls::expr	982c499e6fef7bcd27cbb100e29dc5f5dc8b0d056b2f597d5bf51b8ad1dc2bf6
+# §5.2 Q-NAMERES S0 (2026-12-14, F-9): BodyDecls::expr re-pinned: a `with` array method's receiver and method leaves row under the outer carrier, the iterator and the with expression under the With carrier (IEEE 1800-2017 7.12)
+lexscope/body.rs	BodyDecls::expr	81ea948bd969ea97893c1d7bfc3fdebe443329fcb026df76503844faed17764b
 lexscope/body.rs	BodyDecls::lvalue_leaves	8ee9d6f041e2fad59249e0b0d886c26863380626a6909c3c5efe7fa9ddb9920b
 lexscope/body.rs	BodyDecls::name_row	0ef67549e3cdb6beb71f27abfa73120e0666e20cdb27994b2042b69da1c89810
 lexscope/body.rs	BodyDecls::net_var_decl	6ca6cf718234158a851c94074f00c31431126f1cc3b1c3e9c8c0e58117d9fd07

@@ -27,7 +27,9 @@
 //!     its carrier, its position and `in_descent` ; and the implicit `item` of a `with` clause that
 //!     names no iterator (IEEE 1800-2017 7.12), a row with no leaf.
 //! A carrier of the use side is a `begin … end`, a `fork … join`, a concurrent assertion (Sva), an
-//! array method's `with` expression (With) or a routine definition (Body). An expression is entered
+//! array method's `with` expression (With: its iterator, its `with` expression and that
+//! expression's children ; the receiver and the method name row under the carrier outside it, 7.12)
+//! or a routine definition (Body). An expression is entered
 //! by `Expr::for_each_child` and its own name leaves by `Expr::for_each_name_leaf` (hdl-ast's
 //! walk.rs, the one place that knows an `ExprKind`'s fields) ; a `DataType`, whose fields are
 //! private to hdl-ast, by `walk::data_type_parts` alone. The use side is read by C-USES and
@@ -928,8 +930,10 @@ impl<'a> BodyDecls<'a> {
     }
 
     /// An expression: its own name leaves (hdl-ast's leaf fn), then its children. The `with`
-    /// expression of an array method opens a With carrier over its leaves and children ; an
-    /// absent iterator is the implicit `item`.
+    /// expression of an array method opens a With carrier over its iterator leaf, its `with`
+    /// expression and its children ; the receiver and the method name stay under the outer carrier
+    /// (IEEE 1800-2017 7.12: the scope of the iterator argument is the `with` expression). An absent
+    /// iterator is the implicit `item`.
     fn expr(&mut self, e: &'a ast::Expr, cx: &Cx) {
         let mut leaves: Vec<(IdentPos, NameLeaf<'a>)> = Vec::new();
         e.for_each_name_leaf(|pos, leaf| leaves.push((pos, leaf)));
@@ -952,15 +956,22 @@ impl<'a> BodyDecls<'a> {
         };
         for (pos, leaf) in leaves {
             let decl = pos == IdentPos::ArrayMethodWithExprIterVar;
+            let here = if pos == IdentPos::ArrayMethodWithExprRecv
+                || pos == IdentPos::ArrayMethodWithExprMethod
+            {
+                cx
+            } else {
+                &inner
+            };
             match leaf {
-                NameLeaf::Ident(i) if decl => self.name_row(NameKind::WithIter, i, pos, &inner),
-                NameLeaf::Ident(i) => self.use_ident(i, pos, &inner),
-                NameLeaf::Path(p) => self.use_path(p, pos, &inner),
+                NameLeaf::Ident(i) if decl => self.name_row(NameKind::WithIter, i, pos, here),
+                NameLeaf::Ident(i) => self.use_ident(i, pos, here),
+                NameLeaf::Path(p) => self.use_path(p, pos, here),
                 NameLeaf::Absent => self.names.push(NameRow {
                     kind: NameKind::WithIter,
                     leaf: None,
-                    at: inner.up,
-                    in_descent: inner.live,
+                    at: here.up,
+                    in_descent: here.live,
                 }),
             }
         }
