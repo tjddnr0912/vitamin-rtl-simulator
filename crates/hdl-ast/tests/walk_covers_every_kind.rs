@@ -126,7 +126,7 @@ fn table() -> Vec<Row> {
         ),
         row(
             K::PkgScoped {
-                pkg: id("pkg"),
+                pkg: Box::new(id("pkg")),
                 name: id("p"),
             },
             &[],

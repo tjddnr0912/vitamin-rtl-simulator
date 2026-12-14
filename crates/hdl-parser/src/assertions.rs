@@ -422,7 +422,7 @@ impl Parser<'_, '_> {
             antecedent,
             implication_kind,
             consequent,
-            consequent_clock,
+            consequent_clock: consequent_clock.map(Box::new),
             pass,
             fail,
             prop_expr,

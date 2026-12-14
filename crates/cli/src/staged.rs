@@ -223,7 +223,7 @@ pub(crate) fn run_velab_lib_gated(
     // still `velab`. Twin of the plain `velab` call in `pipeline.rs` — dropping it
     // silently elaborated the declared defaults at `errors=0`.
     let (ir, sc) = elaborate::elaborate_located_params(
-        &merged,
+        &mut merged,
         sink,
         &merged_exp,
         &merged_prec,

@@ -621,7 +621,8 @@ pub(crate) fn run_vita_str_gated(
     // `--obs-dir` is set; the Instant read is cheap and never affects output).
     let obs_start = std::time::Instant::now();
     // ── preprocess → lex → parse (shared front-end) ─────────────────────────
-    let Some(((unit, rt, _inc), smap)) = frontend_sources_mapped(sources, sink, &pre_opts_of(opts))
+    let Some(((mut unit, rt, _inc), smap)) =
+        frontend_sources_mapped(sources, sink, &pre_opts_of(opts))
     else {
         return EXIT_USER_ERROR;
     };
@@ -644,7 +645,7 @@ pub(crate) fn run_vita_str_gated(
     // caused them cannot be found at all.
     let resolver = MapResolver(&smap);
     let (ir, sc) = elaborate::elaborate_located_params(
-        &unit,
+        &mut unit,
         sink,
         &rt.unit_exp,
         &rt.prec_exp,

@@ -427,7 +427,13 @@ impl Mk {
         ));
         let l = self.tick();
         let (pkg, n) = (self.id("pk"), self.id("k1"));
-        args.push(self.ex(l, ast::ExprKind::PkgScoped { pkg, name: n }));
+        args.push(self.ex(
+            l,
+            ast::ExprKind::PkgScoped {
+                pkg: Box::new(pkg),
+                name: n,
+            },
+        ));
         let l = self.tick();
         let (n, a) = (self.id("$sb_fn"), self.var(&["c5"]));
         args.push(self.ex(

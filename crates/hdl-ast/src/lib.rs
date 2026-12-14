@@ -126,8 +126,8 @@ pub struct Ident {
     pub name: String,
     pub span: Span,
     /// Q-NAMERES S1: this occurrence's identity ([`UseId`]). The parser leaves it
-    /// [`UseId::UNNUMBERED`], elaborate's run entry numbers a clone of the unit
-    /// ([`number::number_walk`]), and a node elaborate builds itself is
+    /// [`UseId::UNNUMBERED`], elaborate's run entry numbers the caller's unit in
+    /// place ([`number::number_walk`]), and a node elaborate builds itself is
     /// [`UseId::FORGED`]. Not on the wire (`skip`: a `.vu` load reads it back
     /// UNNUMBERED), out of the schema shape (owner R8-3 (a): the derive drops a
     /// skipped field), and `==` / `Debug` ignore it (hand impls below), so no
@@ -1312,6 +1312,14 @@ pub enum Edge {
 // schema. The grammar §2.7 superset is adopted; parsing of all of these is deferred
 // to PR2 (PR1 only constructs `Block`/`Error`/`Null` via the recovering stub).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
+// Q-NAMERES S1: an explicit one-byte tag. Without it the wider `Ident` (+8, `id`) moved
+// this enum's tag into a String capacity niche, and every `match` on it in the
+// elaborator's evaluators paid a 64-bit decode (COSTATTR Q2). Not on the wire (serde
+// does not read `repr`), not in the schema shape. `ConcurrentAssert.consequent_clock` is
+// boxed so the enum stays 464 bytes with that tag: `ConcurrentAssert` is the widest
+// variant (463 bytes with the tag) ; with the clock inline and `PkgScoped.pkg` inline
+// the enum is 512. The `hdl-ast` test `layout_ratchet` pins the sizes.
+#[repr(u8)]
 pub enum Stmt {
     Blocking {
         lhs: Lvalue,
@@ -1464,7 +1472,7 @@ pub enum Stmt {
         /// `@(c2)` of `@(c1) ante |=> @(c2) cons`. `None` = single-clock (the byte-
         /// identical lowering). `Some(c2)` selects the two-process handoff synthesis
         /// (a c1-clocked sampler + a c2-clocked consumer); only valid with `|=>`.
-        consequent_clock: Option<Sensitivity>,
+        consequent_clock: Option<Box<Sensitivity>>,
         /// Optional action block (slice S11, IEEE 1800 §16.14.1):
         /// `assert property(...) [pass] [else fail]`. `pass` runs on a
         /// non-vacuous success, `fail` (the `else` statement) replaces the
@@ -1850,6 +1858,12 @@ pub struct ArrayMethodWithExpr {
     pub with_expr: Expr,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
+// Q-NAMERES S1: an explicit one-byte tag, as `Stmt` (else rustc hides the tag in a
+// String capacity niche). `PkgScoped.pkg` is boxed so the enum stays 80 bytes with that
+// tag: the widest variant is then `MethodCall` (79 bytes with the tag) ; an inline
+// two-`Ident` `PkgScoped` would make it 88. The `hdl-ast` test `layout_ratchet` pins the
+// sizes.
+#[repr(u8)]
 pub enum ExprKind {
     // literals: raw lexeme + kind; value parse deferred to elaborate.
     IntLit {
@@ -1869,7 +1883,7 @@ pub enum ExprKind {
     }, // includes quotes; unescape deferred
     /// `pkg::name` package-scoped value reference (v7 P2-D).
     PkgScoped {
-        pkg: Ident,
+        pkg: Box<Ident>,
         name: Ident,
     },
     // names

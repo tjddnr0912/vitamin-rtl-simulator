@@ -655,17 +655,17 @@ impl<'s> Elaborator<'s> {
     /// Build the module-name map, pick the top, then recursively flatten the
     /// hierarchy into ONE SimIr. The v1 single-module path is now the special
     /// case `top instantiating nothing` (one Instance, parent None).
-    pub(crate) fn run(&mut self, unit: &ast::SourceUnit) {
-        // Q-NAMERES S1: the ONE numbering point. Every identifier of a clone of the unit
-        // gets its occurrence id (`hdl_ast::number`), the binder records what each
-        // module-instantiation name means, and everything below elaborates the numbered
-        // clone (no borrow of `unit` outlives this call, so the clone is the unit from
-        // here on ; the ids are off the wire and out of every compare, so no output
-        // moves).
-        let mut numbered = unit.clone();
-        let n = hdl_ast::number::number_walk(&mut numbered);
-        self.nr = lexscope::bind_unit(&numbered, n);
-        let unit = &numbered;
+    pub(crate) fn run(&mut self, unit: &mut ast::SourceUnit) {
+        // Q-NAMERES S1: the ONE numbering point. Every identifier of the caller's unit
+        // gets its occurrence id in place (`hdl_ast::number`), the binder records what
+        // each module-instantiation name means, and everything below elaborates that
+        // numbered unit. In place, not on a clone: a clone of the whole unit cost
+        // +65..72 % of S1's elaboration instruction rise and held a second AST
+        // (velab maxrss +51..59 %) (COSTATTR Q3). The ids are off the wire and out of
+        // every compare, so numbering the caller's unit moves no output.
+        let n = hdl_ast::number::number_walk(unit);
+        self.nr = lexscope::bind_unit(unit, n);
+        let unit: &ast::SourceUnit = unit;
         // Before anything lowers: the parser's design-wide record of `inside` used as a
         // name (one per parsed unit; a library compose merges several units).
         self.inside_name_use = unit.items.iter().find_map(|it| match it {

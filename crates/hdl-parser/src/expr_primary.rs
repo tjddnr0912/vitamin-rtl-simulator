@@ -409,7 +409,7 @@ impl Parser<'_, '_> {
         }
         let base = Expr {
             kind: ExprKind::PkgScoped {
-                pkg: path.segments.into_iter().next().unwrap(),
+                pkg: Box::new(path.segments.into_iter().next().unwrap()),
                 name,
             },
             span: start.to(self.prev_span()),

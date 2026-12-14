@@ -1645,7 +1645,7 @@ impl Elaborator<'_> {
                         cons: consequent.clone(),
                         pass: pass.clone(),
                         fail: fail.clone(),
-                        cons_clock: consequent_clock.clone(),
+                        cons_clock: consequent_clock.as_deref().cloned(),
                         prop_expr: prop_expr.clone(),
                         prop_self_name: None,
                         local_vars: local_vars.clone(),

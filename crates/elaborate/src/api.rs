@@ -121,8 +121,10 @@ pub fn elaborate_located(
     roots: Option<&[String]>,
     resolver: Option<&dyn diag::SpanResolver>,
 ) -> (Option<ir::SimIr>, Sidecars) {
+    // Q-NAMERES S1: `elaborate_located_params` numbers the unit in place; this
+    // borrowing entry (AST-only callers, tests) numbers a clone instead.
     elaborate_located_params(
-        unit,
+        &mut unit.clone(),
         sink,
         mod_unit_exp,
         mod_prec_exp,
@@ -138,7 +140,7 @@ pub fn elaborate_located(
 /// `localparam` target, and a value that does not parse are all loud.
 #[allow(clippy::too_many_arguments)]
 pub fn elaborate_located_params(
-    unit: &ast::SourceUnit,
+    unit: &mut ast::SourceUnit,
     sink: &dyn LogSink,
     mod_unit_exp: &std::collections::BTreeMap<String, i8>,
     mod_prec_exp: &std::collections::BTreeMap<String, i8>,

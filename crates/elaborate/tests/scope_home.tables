@@ -1513,15 +1513,15 @@ lexscope/elab.rs	with_gen_singleton_scope	cur_prefix	1	GEN-SINGLETON
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): bind_iface_port's body after the scope swap is shorter by the alias loop (alias_iface_port): restores e8 -> e5
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): driver.rs run's sites sit one statement later (run takes build_module_facts' answer and frame in three statements): s8 -> s9, s10 -> s11
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): driver.rs run site 1 opens with scope_swap_def, flush_block_local_inits with scope_reenter_init (B06) ; with_scope's ARG is its first argument, the kind (B04: the text `seg` is HF_CALLS' / HC_ARGS' at its callers) ; + with_scope_chain (B07)
-# §5.2 Q-NAMERES S1 (2026-12-14): driver.rs run's sites sit four statements later (run numbers a clone of the unit, binds it, and elaborates the clone: `let mut numbered`, `let n`, `self.nr =`, `let unit`): s9 -> s13, s11 -> s15
+# §5.2 Q-NAMERES S1 (2026-12-14, numbering in place 2026-12-15): driver.rs run's sites sit three statements later (run numbers the caller's unit in place, binds it, and re-borrows it shared: `let n`, `self.nr =`, `let unit`): s9 -> s12, s11 -> s14
 file	fn	site	form	bind	arg	block	opener	restores	repoints	same	exits	paths	nest	PLAN8	READ
 cont_array.rs	check_whole_array_sole_writer	1	scope_swap_empty	saved	-	body	s11	e0	&prefix@e1/for/s0	yes	-	end=r1	-	NOT-FIT	-
 cont_var.rs	check_var_cont_assign_sole_writer	1	scope_swap_empty	saved	-	body	s10	e0	&a.prefix@e3/for/s2,&a.prefix@e1/for/s1/then/s1	yes	continue(local)x1	end=r1	-	NOT-FIT	-
 cover_synth.rs	materialize_cover	1	scope_swap	saved_prefix	&cov.scope	s1/for	s0	e0	-	yes	-	end=r1	-	FIT	-
 dead_arm.rs	settle_dead_arm	1	scope_swap	prefix	&d.prefix	s4/for	s2	e0	-	yes	-	end=r1	-	FIT	-
 driver.rs	new	1	init	-	lexscope::Scopes::new()	-	-	-	-	-	-	-	-	CTOR	-
-driver.rs	run	1	scope_swap_def	saved	m.name.name.clone()	s13/for	s0	e0	-	yes	-	end=r1	-	FIT	-
-driver.rs	run	2	scope_swap_pkg	saved	&pm.name.name	s15/for/s1/then/s0/else	s0	e1	-	yes	-	end=r1	-	FIT	-
+driver.rs	run	1	scope_swap_def	saved	m.name.name.clone()	s12/for	s0	e0	-	yes	-	end=r1	-	FIT	-
+driver.rs	run	2	scope_swap_pkg	saved	&pm.name.name	s14/for/s1/then/s0/else	s0	e1	-	yes	-	end=r1	-	FIT	-
 edge_gate.rs	edge_backstop	1	scope_swap_empty	prefix	-	s3/then	s1	e0	-	yes	-	end=r1	-	FIT	-
 frames_reserve.rs	with_rtn_decl_scope	1	scope_swap	saved	&scope	body	s1	e1	-	yes	-	end=r1	dyn:f	FIT	dyn:f is the caller's closure: a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches ; the early `return f(self)` is before the opener
 lexscope/elab.rs	flush_block_local_inits	1	scope_reenter_init	saved	key	s15/for	s0	e0	-	yes	-	end=r1	-	FIT	-

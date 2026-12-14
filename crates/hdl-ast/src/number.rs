@@ -2,8 +2,8 @@
 //! pass, [`number_walk`].
 //!
 //! Every [`Ident`] carries an `id`. The parser builds it [`UseId::UNNUMBERED`] ;
-//! elaborate's run entry numbers a clone of the unit with [`number_walk`] (`0..n` in
-//! walk order) ; a node elaborate builds itself is [`UseId::FORGED`]. The id is not on
+//! elaborate's run entry numbers the caller's unit in place with [`number_walk`] (`0..n`
+//! in walk order) ; a node elaborate builds itself is [`UseId::FORGED`]. The id is not on
 //! the wire (`#[serde(skip)]`), out of the schema shape, and ignored by `Ident`'s `==`
 //! and `Debug`, so numbering moves no output.
 //!

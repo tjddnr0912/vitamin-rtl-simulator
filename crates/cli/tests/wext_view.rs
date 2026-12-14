@@ -171,12 +171,12 @@ impl diag::SpanResolver for Res<'_> {
 /// (`ca_idents` / `proc_idents`), as the lane's `wext-dump` prints it.
 fn view_located(src: &str) -> String {
     let sources = vec![("t.sv".to_string(), src.to_string())];
-    let ((unit, rt, _), smap) =
+    let ((mut unit, rt, _), smap) =
         cli::frontend_sources_mapped(&sources, &Quiet, &hdl_preprocess::PreOpts::default())
             .expect("the front end accepts the design");
     let res = Res(&smap);
     let (ir, sc) = elaborate::elaborate_located_params(
-        &unit,
+        &mut unit,
         &Quiet,
         &rt.unit_exp,
         &rt.prec_exp,

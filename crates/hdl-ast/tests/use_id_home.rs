@@ -132,10 +132,15 @@ fn u1_controls_planted_mutants_fail() {
 // ---------------------------------------------------------------------------------------
 // U2
 
-/// A unit holding 9 `Ident`s, in walk (field) order: import `p`::`x` (2), bind target `t`
-/// (1), checker `chk` (1), port `.a(b.c)` (`a`, `b`, `c` = 3), the instance `i1` (1), and
-/// a second import `q` (1).
-fn unit9() -> SourceUnit {
+/// A unit holding 15 `Ident`s, in walk (field) order: import `p`::`x` (2), bind target `t`
+/// (1), checker `chk` (1), port `.a(b.c)` (`a`, `b`, `c` = 3), the instance `i1` (1), a
+/// second import `q` (1), and module `m` (1) whose module-level `assert property (@(posedge
+/// c1) pk::k |=> @(posedge c2) d)` holds the two boxed holders (`c1`, `pk`, `k`, `d`, `c2` =
+/// 5): `PkgScoped.pkg` (`pk`, a `Box<Ident>`) and `ConcurrentAssert.consequent_clock`
+/// (`c2`, an `Option<Box<Sensitivity>>`). A walk that skips either leaves its `Ident`
+/// UNNUMBERED and the count at 14 (no parsed cell under P-COUNT holds a `|=>`, so this unit
+/// is the consequent clock's only numbering observer).
+fn unit15() -> SourceUnit {
     let id = |n: &str, lo: u32| Ident::new(n.to_string(), sp(lo, lo + 1));
     let conn = PortConn {
         name: id("a", 20),
@@ -160,6 +165,54 @@ fn unit9() -> SourceUnit {
         }],
         span: sp(12, 28),
     };
+    let name = |n: &str, lo: u32| Expr {
+        kind: ExprKind::Ident(HierPath {
+            segments: vec![id(n, lo)],
+            span: sp(lo, lo + 1),
+        }),
+        span: sp(lo, lo + 1),
+    };
+    let posedge = |n: &str, lo: u32| {
+        Sensitivity::List(vec![EventExpr {
+            edge: Edge::Posedge,
+            expr: name(n, lo),
+            iff: None,
+            span: sp(lo - 2, lo + 1),
+        }])
+    };
+    let sva = Stmt::ConcurrentAssert {
+        clock: posedge("c1", 50),
+        disable_iff: None,
+        antecedent: Sequence::Boolean(Expr {
+            kind: ExprKind::PkgScoped {
+                pkg: Box::new(id("pk", 53)),
+                name: id("k", 56),
+            },
+            span: sp(53, 57),
+        }),
+        implication_kind: ImplicationKind::NonOverlap,
+        consequent: Sequence::Boolean(name("d", 66)),
+        consequent_clock: Some(Box::new(posedge("c2", 62))),
+        pass: None,
+        fail: None,
+        prop_expr: None,
+        local_vars: Vec::new(),
+        span: sp(40, 68),
+    };
+    let m = ModuleDecl {
+        is_macromodule: false,
+        name: id("m", 36),
+        params: Vec::new(),
+        ports: PortList::None,
+        body: vec![ModuleItem::Proc(ProceduralBlock {
+            kind: ProcKind::Initial,
+            sensitivity: None,
+            body: Box::new(sva),
+            span: sp(40, 68),
+        })],
+        span: sp(34, 70),
+        nettype_none: false,
+    };
     SourceUnit {
         items: vec![
             TopItem::Import(ImportDecl {
@@ -177,8 +230,9 @@ fn unit9() -> SourceUnit {
                 item: None,
                 span: sp(30, 33),
             }),
+            TopItem::Module(m),
         ],
-        span: sp(0, 33),
+        span: sp(0, 70),
     }
 }
 
@@ -191,20 +245,23 @@ fn ids_of(u: &mut SourceUnit) -> Vec<(String, UseId)> {
 
 #[test]
 fn u2_numbering_is_total_dense_unique_and_clone_stable() {
-    let plain = unit9();
+    let plain = unit15();
     let mut u = plain.clone();
     let before = ids_of(&mut u);
     assert!(before.iter().all(|(_, id)| *id == UseId::UNNUMBERED));
     let n = number_walk(&mut u);
-    assert_eq!(n, 9);
+    assert_eq!(n, 15);
     let after = ids_of(&mut u);
     let names: Vec<&str> = after.iter().map(|(s, _)| s.as_str()).collect();
-    assert_eq!(names, ["p", "x", "t", "chk", "i1", "a", "b", "c", "q"]);
+    assert_eq!(
+        names,
+        ["p", "x", "t", "chk", "i1", "a", "b", "c", "q", "m", "c1", "pk", "k", "d", "c2"]
+    );
     let got: Vec<u32> = after.iter().map(|(_, id)| id.0).collect();
-    assert_eq!(got, (0..9).collect::<Vec<u32>>(), "dense, in walk order");
+    assert_eq!(got, (0..15).collect::<Vec<u32>>(), "dense, in walk order");
     assert!(after.iter().all(|(_, id)| id.is_numbered()));
     let uniq: BTreeSet<u32> = got.iter().copied().collect();
-    assert_eq!(uniq.len(), 9);
+    assert_eq!(uniq.len(), 15);
     // clone-stable
     let mut c = u.clone();
     assert_eq!(ids_of(&mut c), after);
@@ -220,7 +277,7 @@ fn u2_numbering_is_total_dense_unique_and_clone_stable() {
         .all(|(_, id)| *id == UseId::UNNUMBERED));
     // numbering twice gives the same ids
     let mut again = u.clone();
-    assert_eq!(number_walk(&mut again), 9);
+    assert_eq!(number_walk(&mut again), 15);
     assert_eq!(ids_of(&mut again), after);
 }
 

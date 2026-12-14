@@ -698,7 +698,7 @@ pub(crate) fn run_velab_gated(
     // `format_version` bump); recorded in ROADMAP §0 item 14, where `-G` lives.
     let vu_composite = *blake3::hash(&bytes).as_bytes();
 
-    let (unit, unit_exp, prec_exp, global_prec_exp, smap) = match decode_vu_unit(&bytes, sink) {
+    let (mut unit, unit_exp, prec_exp, global_prec_exp, smap) = match decode_vu_unit(&bytes, sink) {
         Ok(x) => x,
         Err(code) => return code,
     };
@@ -716,7 +716,7 @@ pub(crate) fn run_velab_gated(
     // driver installs, so staged elaborate diagnostics carry `file:line:col` too.
     let resolver = crate::frontend::MapResolver(&smap);
     let (ir, sc) = elaborate::elaborate_located_params(
-        &unit,
+        &mut unit,
         sink,
         &unit_exp,
         &prec_exp,

@@ -132,11 +132,11 @@ impl Parser<'_, '_> {
                 if p.segments.len() == 1 && self.local_decl_names.contains(&p.segments[0].name) =>
             {
                 ExprKind::PkgScoped {
-                    pkg: Ident {
+                    pkg: Box::new(Ident {
                         id: hdl_ast::UseId::UNNUMBERED,
                         name: pkg.to_string(),
                         span,
-                    },
+                    }),
                     name: p.segments[0].clone(),
                 }
             }
