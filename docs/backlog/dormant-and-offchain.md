@@ -2127,7 +2127,7 @@
 * F-9 (soundness lens, from agy's F1 and F2): `crates/elaborate/src/lexscope/body.rs:9-12` lists `declares_stmts_k01` among the answers that "read the name index the record holds (`index: NameIndex`...)"; `body.rs:1773-1780` reads `BodyDecls::of(st).names`, never `index`; `crates/elaborate/tests/scope_home.rs:6-7` says the header "does not restate" the pinned counts, and the same header restates them at `:44-45` ("Pinned: 51 sites outside the family, 1 `walk_rtn_scopes`, 10 `hier_resolve`, 1 `decl_probe_key`")
 * F-8 (soundness lens), the one line cite under `crates/`: `crates/elaborate/tests/scope_surface.fixtures:751` `# CARD: the text as bits (S-VECBOOL, elaborate/src/packed.rs:2310)` names `packed_split`, at `packed.rs:2156` since S1A; F-8's six cites under `docs/` are corrected by §4.5.657's docs commit
 * not in the unit: F-2 (the S1A spec's sentence naming three AST-domain answerers where at least 40 exist) is in the row's local spec, not in the repository; `docs/roadmap/active/Q-SHAPE.md`'s scope line states the domain
-* not in the unit, a separate slot (owner, 2026-12-12: not batch 8): `rustdoc -D broken_intra_doc_links` on `elaborate` reported 35 unresolved intra-doc links at 40 sites (2026-12-11, on batch 8's build tree; not in the gate; the count at batch 7's base was not measured, and it is not re-measured at §4.5.657)
+* landed separately (becd4e64, 2026-12-14): elaborate's 35 links repointed; `sim-ir` 12 and `sim-engine` 16 remain unresolved
 * oracle: none (comments; the unit is bytes-equal)
 
 ## K9 — Loud forms with no real-design witness (5)

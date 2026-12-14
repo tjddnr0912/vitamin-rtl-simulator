@@ -57,7 +57,9 @@ load-bearing: without it, feature unification re-enables `oracle` and a
 
 ## The gate
 
-These four must pass before a push.
+These four must pass before a push to `main` or a pull request. An integration
+branch's intermediate push (`batch<N>`) runs its row's narrower checks; the four
+run before the branch lands.
 
 ```sh
 cargo build  --workspace --locked
@@ -140,7 +142,7 @@ on; both crates deny clippy's `undocumented_unsafe_blocks`. CI's clippy compiles
 `frontend.rs`; `jit.rs` is checked only with the feature on
 (`cargo clippy -p sim-engine --features jit --locked -- -D warnings`). A new site
 changes this table and the lint configuration in the same commit, with its reason.
-One future site is ruled: DPI-C (ROADMAP §7 rows 61–62) will load a user's shared library
+One future site is ruled: DPI-C ([loud-promotions.md](docs/backlog/loud-promotions.md) ⑮, §7 rows 61–62) will load a user's shared library
 in-process through an isolated crate with audited `unsafe`, and it joins this table only
 after a review of its own.
 
@@ -151,12 +153,13 @@ any type reachable from it changes the structural root hash.
 
 The container version is `CURRENT_FORMAT_VERSION` in
 `crates/vita-artifact/src/header.rs`; the constant and the comment on it are
-canonical. Three kinds of change touch it, and they cost different amounts:
+canonical. Four kinds of change touch it, and they cost different amounts:
 
 | Change | Consequence |
 |---|---|
 | A field added, removed or reordered in a frozen `sim-ir` type | the root hash flips. Bump `format_version`, re-pin `crates/testdata/sim_ir_canonical.txt` and `sim_ir_registry.ron`, and regenerate every `.velab`, all in the same commit |
 | A staged trailer sidecar appended or its wire shape changed | an artifact wire-shape change. Bump `format_version`; the `SimIr` goldens stay untouched, and old artifacts fail loudly at the header gate rather than mis-decoding |
+| A stored value's meaning changed with no shape change (the v27 class: v27, v35, v36) | Bump `format_version`; the `SimIr` goldens stay untouched, and old artifacts fail loudly at the header gate |
 | An engine-facing side table threaded through `SimOpts` or synthesized during elaboration | out of band. The golden is unaffected and no bump is needed |
 
 Every bump carries a comment on the constant saying what changed and why, so

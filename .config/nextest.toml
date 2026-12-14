@@ -1,4 +1,4 @@
-# cargo-nextest runner config (pinned runner = 0.9.100, see LOOPROMPT §0).
+# cargo-nextest runner config (pinned runner = 0.9.100, as .github/workflows/ci.yml installs it).
 #
 # ⚠️ WHY THIS FILE EXISTS. A mutation that made `$writemem*`'s element loop
 # non-terminating was run through the full suite twice (2026-08-14 and
