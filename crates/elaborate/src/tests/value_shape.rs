@@ -15,6 +15,10 @@
 //! The fixtures are built on a bare `Elaborator::new` (as `post_lowering_append_*`
 //! in `tests/mod.rs` does), with nets and constants appended directly, so each
 //! expression id is known.
+//!
+//! A tag here is only the argument every exit takes (no exit reads it). The
+//! realness tests name a production read's tag (`Q002`, `Q010`): S2A deleted
+//! the realness compat tags; the width tests still name the width compat tags.
 use super::*;
 use sim_ir::pretag::PreTag;
 
@@ -64,7 +68,7 @@ fn real_exit_answers_the_operand_domain() {
     let rn = signal(&mut el, net(ir::NetKind::Real, 64, true)); // `real`
     let add = binary(&mut el, ir::BinOp::Add, i, r); // integer + real
     let lt = binary(&mut el, ir::BinOp::Lt, rn, i); // real < integer
-    let tag = PreTag::CompatExprIsReal;
+    let tag = PreTag::Q002;
     assert!(el.value_shape(r).real.pre(tag));
     assert!(!el.value_shape(i).real.pre(tag));
     assert!(el.value_shape(rn).real.pre(tag));
@@ -102,7 +106,7 @@ fn cast_real_exit_answers_the_operand_domain() {
     let mut el = Elaborator::new(&sink);
     let r = el.real_const_expr("2.5");
     let i = signal(&mut el, net(ir::NetKind::Integer, 32, true));
-    let tag = PreTag::CompatCastOperandIsReal;
+    let tag = PreTag::Q010;
     // `int'(2.5)`: the operand is real
     assert!(el.cast_shape(&dec("2"), r).real.pre(tag));
     // `int'(x)` with `integer x`: the operand is integral and calls nothing

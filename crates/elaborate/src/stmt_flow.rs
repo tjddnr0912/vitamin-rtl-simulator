@@ -1,6 +1,7 @@
 //! statement control flow — split out of the original `elaborate` lib.rs (mechanical move).
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 /// The lvalue a statement writes, when it has one. Exhaustive on purpose (no
 /// `_` arm): V33-8 uses it to decide whether an out-of-range WRITE report can
@@ -536,7 +537,7 @@ impl Elaborator<'_> {
         scrut_span: ast::Span,
         case_span: ast::Span,
     ) -> u32 {
-        if self.expr_is_real(scrut_id)
+        if self.value_shape(scrut_id).real.pre(PreTag::Q075)
             || self.ir_expr_is_string(scrut_id)
             || matches!(
                 self.exprs.get(scrut_id as usize),
@@ -619,7 +620,7 @@ impl Elaborator<'_> {
         if !operator || expr_contains_fill(e) || self.rhs_has_real_domain(e) {
             return false;
         }
-        if self.expr_is_real(id) || self.ir_expr_is_string(id) {
+        if self.value_shape(id).real.pre(PreTag::Q077) || self.ir_expr_is_string(id) {
             return false;
         }
         let Some((_, w)) = self.size_ctx_route(e) else {
@@ -707,7 +708,10 @@ impl Elaborator<'_> {
         // width per label; this skips the collective pass for the same reason.
         // A selector whose width is decided only after the deferred passes lends none:
         // its fill labels are already spelled for the run to size (`lower_case_label`).
-        if any_fill && !self.expr_is_real(scrut_id0) && !self.sibling_undecided(scrut_id0) {
+        if any_fill
+            && !self.value_shape(scrut_id0).real.pre(PreTag::Q079)
+            && !self.sibling_undecided(scrut_id0)
+        {
             let scrut_w = self.sibling_ctx(0, scrut_id0);
             let common = tests
                 .iter()
@@ -754,7 +758,7 @@ impl Elaborator<'_> {
         // extension forced to the collective sign: `case (s8 + q8) 9'h1d7:` (signed
         // operands, an unsigned item) zero-extends to `1d7` in both oracles, where
         // the region's own leaves would say sign-extend.
-        if !self.expr_is_real(scrut_id0) {
+        if !self.value_shape(scrut_id0).real.pre(PreTag::Q081) {
             let scrut_w = self.sibling_ctx(0, scrut_id0);
             let common = tests
                 .iter()

@@ -3,8 +3,57 @@
 # the same in the same change.
 #
 # tag <V>: a PreTag variant, declared in crates/sim-ir/src/pretag.rs and used by exactly one
-# production read. S1A: 12 = 7 engine reads (sim-engine eval/eval_core.rs, through
-# WidthTable::real_pre) + 5 compat tags (the old-name delegations below).
+# production read. S2A: 58 = 48 elaborate realness reads (Q002..Q093, each a `.real.pre(tag)`
+# of value_shape / cast_shape) + 7 engine reads (sim-engine eval/eval_core.rs, through
+# WidthTable::real_pre) + 3 compat tags (the old-name width delegations below).
+tag Q002
+tag Q010
+tag Q011
+tag Q012
+tag Q013
+tag Q014
+tag Q018
+tag Q019
+tag Q021
+tag Q022
+tag Q023
+tag Q026
+tag Q027
+tag Q029
+tag Q030
+tag Q031
+tag Q032
+tag Q033
+tag Q034
+tag Q035
+tag Q036
+tag Q037
+tag Q040
+tag Q041
+tag Q044
+tag Q048
+tag Q049
+tag Q050
+tag Q055
+tag Q057
+tag Q059
+tag Q060
+tag Q062
+tag Q063
+tag Q064
+tag Q065
+tag Q068
+tag Q074
+tag Q075
+tag Q077
+tag Q079
+tag Q081
+tag Q087
+tag Q088
+tag Q090
+tag Q091
+tag Q092
+tag Q093
 tag Q097
 tag Q098
 tag Q099
@@ -12,8 +61,6 @@ tag Q100
 tag Q101
 tag Q102
 tag Q103
-tag CompatExprIsReal
-tag CompatCastOperandIsReal
 tag CompatIrBitsOf
 tag CompatTrustedSelfWidth
 tag CompatCanonicalSelfWidth
@@ -35,9 +82,8 @@ inbody pre_irbits pre_irbits 8
 inbody pre_irbits pre_irbits 9
 #
 # delegation <old name>: an old projection name still defined in production code, as a one-line
-# delegation through its compat tag. S2A deletes the two realness ones, S3A the three width ones.
-delegation expr_is_real
-delegation cast_operand_is_real
+# delegation through its compat tag. S2A deleted the two realness ones; S3A deletes the three
+# width ones.
 delegation ir_bits_of
 delegation trusted_self_width
 delegation canonical_self_width

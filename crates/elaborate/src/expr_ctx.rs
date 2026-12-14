@@ -497,7 +497,7 @@ impl Elaborator<'_> {
     /// it was `xxc3`).
     pub(crate) fn resize_inline_assign(&mut self, e: u32, w: u32, target_signed: bool) -> u32 {
         // real values are not bit-resizable — leave them untouched.
-        if self.expr_is_real(e) {
+        if self.value_shape(e).real.pre(PreTag::Q023) {
             return e;
         }
         // G4: a string ExprId (`$sformatf(...)`, a string local/return) is a heap value,
@@ -901,7 +901,11 @@ impl Elaborator<'_> {
                     // `('1+4'h0) ** (r + '1)` reading 64976 where $pow reads 13071.
                     let (l, r) = if matches!(op, Pow) && expr_contains_fill(lhs) {
                         let r = self.lower_self_det(rhs);
-                        let base_ctx = if self.expr_is_real(r) { 0 } else { ctx };
+                        let base_ctx = if self.value_shape(r).real.pre(PreTag::Q026) {
+                            0
+                        } else {
+                            ctx
+                        };
                         (self.lower_expr_ctx_f2(lhs, base_ctx, f2), r)
                     } else {
                         let l = self.ctx_or_plain_f2(lhs, ctx, f2);
@@ -1076,7 +1080,7 @@ impl Elaborator<'_> {
     /// `2.5 + 1 = 3.5 → 4` says it is. Same trap as `ir_lvalue_width` in §4.5.353,
     /// one level down: at the OPERATOR rather than the assignment.
     pub(crate) fn sibling_ctx(&self, base: u32, sibling: u32) -> u32 {
-        if self.expr_is_real(sibling) {
+        if self.value_shape(sibling).real.pre(PreTag::Q027) {
             return 0;
         }
         base.max(self.ir_bits_of(sibling).unwrap_or(32))
@@ -1123,7 +1127,7 @@ impl Elaborator<'_> {
     /// only in `lower_expr_ungated`, and the `lower_expr_ctx` twin's silence became
     /// reachable the moment a fill-free expression could enter that walk.
     pub(crate) fn check_unary_real_operand(&mut self, irop: ir::UnOp, operand: u32) {
-        if self.expr_is_real(operand)
+        if self.value_shape(operand).real.pre(PreTag::Q029)
             && matches!(
                 irop,
                 ir::UnOp::BitNot

@@ -1,6 +1,7 @@
 //! strings — split out of the original `elaborate` lib.rs (mechanical move).
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 impl Elaborator<'_> {
     /// r19: does `e` mention a HIERARCHICAL (cross-instance) name anywhere?
@@ -964,7 +965,7 @@ impl Elaborator<'_> {
         for p in part_exprs {
             let is_str = self.expr_is_string_ast(p);
             let pid = self.lower_expr(p);
-            let real = self.expr_is_real(pid);
+            let real = self.value_shape(pid).real.pre(PreTag::Q087);
             if real {
                 self.error(
                     MsgCode::ElabUnsupported,

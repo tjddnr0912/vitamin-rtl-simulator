@@ -1,6 +1,7 @@
 //! system tasks — split out of the original `elaborate` lib.rs (mechanical move).
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 /// Count the ARG-CONSUMING conversion specifiers in a `$display`-family format
 /// literal (`$sformatf`-hoist gate, §4.5.127). Scans the raw literal (quotes +
@@ -843,7 +844,7 @@ impl Elaborator<'_> {
             let Some(&e) = arg_ids.get(k + shift) else {
                 continue;
             };
-            let what = if self.expr_is_real(e) {
+            let what = if self.value_shape(e).real.pre(PreTag::Q088) {
                 "real"
             } else if self.ir_expr_is_string(e) {
                 "string"

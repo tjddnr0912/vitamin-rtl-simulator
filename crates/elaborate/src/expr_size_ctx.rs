@@ -4,6 +4,7 @@
 //! ARMS themselves stay there and enter here through `lower_size_ctx_entry`.
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 /// The ONE spelling of the size-cast real refusal. It lived at two sites before
 /// §4.5.317 and the funnel would have made it three.
@@ -950,7 +951,7 @@ impl Elaborator<'_> {
     /// restriction and not a capability gap. (verilator accepts them with a `REALCVT`
     /// warning and computes `4'(r*2)` = `1111`, so PRE was wrong against it too.)
     fn refuse_real_size_operand(&mut self, x: u32) -> u32 {
-        if !self.expr_is_real(x) {
+        if !self.value_shape(x).real.pre(PreTag::Q040) {
             return x;
         }
         if !self.size_cast_real_reported {
@@ -1113,7 +1114,7 @@ impl Elaborator<'_> {
         if let Some(log) = std::env::var_os("VITA_SCW_CHECK") {
             use std::io::Write;
             let plain = self.lower_ctx_or_plain(e, n);
-            let pw = (!self.expr_is_real(plain))
+            let pw = (!self.value_shape(plain).real.pre(PreTag::Q041))
                 .then(|| self.ir_bits_of(plain))
                 .flatten();
             let cwd = std::env::current_dir()

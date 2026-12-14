@@ -1,6 +1,7 @@
 //! special expression forms — split out of the original `elaborate` lib.rs (mechanical move).
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 impl Elaborator<'_> {
     /// The bounding `[lo,hi]` interval of the SINGLE rand field constrained by `e`
@@ -454,7 +455,7 @@ impl Elaborator<'_> {
         let base = self.lower_expr(&args[0]);
         // Integral-only operand (IEEE §20.9) — a real would silently popcount its
         // IEEE-754 storage. Mirror the sibling $countones guard (loud E3009).
-        if self.expr_is_real(base) {
+        if self.value_shape(base).real.pre(PreTag::Q044) {
             self.error(
                 MsgCode::ElabUnsupported,
                 "real operand is not legal for a bit-vector system function",

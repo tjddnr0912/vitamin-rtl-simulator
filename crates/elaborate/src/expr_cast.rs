@@ -34,7 +34,7 @@ impl Elaborator<'_> {
             // signed'(e) / unsigned'(e): PRESERVE width, flip the sign attribute.
             ast::CastTarget::Signing { signed } => {
                 let e = self.lower_expr(operand);
-                if self.cast_operand_is_real(operand, e) {
+                if self.cast_shape(operand, e).real.pre(PreTag::Q010) {
                     self.error(
                         MsgCode::ElabUnsupported,
                         "signed'/unsigned' cast is not defined on a real operand",
@@ -65,7 +65,7 @@ impl Elaborator<'_> {
                     return self.placeholder_expr();
                 };
                 let e = self.lower_expr(operand);
-                if self.cast_operand_is_real(operand, e) {
+                if self.cast_shape(operand, e).real.pre(PreTag::Q011) {
                     self.error(
                         MsgCode::ElabUnsupported,
                         "signed'/unsigned' cast is not defined on a real operand",
@@ -115,7 +115,7 @@ impl Elaborator<'_> {
                     (true, Some((ext, w))) => self.lower_size_ctx_entry(operand, n, ext, w),
                     _ => self.lower_ctx_or_plain(operand, n),
                 };
-                if self.cast_operand_is_real(operand, e) {
+                if self.cast_shape(operand, e).real.pre(PreTag::Q012) {
                     self.error(MsgCode::ElabUnsupported, REAL_SIZE_CAST_MSG);
                     return self.placeholder_expr();
                 }
@@ -156,7 +156,7 @@ impl Elaborator<'_> {
                                 }
                                 _ => self.lower_ctx_or_plain(operand, n as u32),
                             };
-                            if self.cast_operand_is_real(operand, e) {
+                            if self.cast_shape(operand, e).real.pre(PreTag::Q013) {
                                 self.error(MsgCode::ElabUnsupported, REAL_SIZE_CAST_MSG);
                                 return self.placeholder_expr();
                             }
@@ -252,7 +252,7 @@ impl Elaborator<'_> {
             return self.lower_expr(operand);
         }
         let e = self.lower_expr(operand);
-        if self.cast_operand_is_real(operand, e) {
+        if self.cast_shape(operand, e).real.pre(PreTag::Q014) {
             self.error(
                 MsgCode::ElabUnsupported,
                 "`string'(expr)` is not defined on a real operand (IEEE §6.16 converts \
@@ -452,7 +452,7 @@ impl Elaborator<'_> {
         // real target: real'(real)=identity; real'(integral)=$itor.
         if matches!(p, P::Real) {
             let e = self.lower_expr(operand);
-            if self.cast_operand_is_real(operand, e) {
+            if self.cast_shape(operand, e).real.pre(PreTag::Q018) {
                 return e;
             }
             return self.push_expr(ir::Expr::SysFunc {
@@ -485,7 +485,7 @@ impl Elaborator<'_> {
             _ => self.lower_ctx_or_plain(operand, tw),
         };
         // real operand → integral target: round half away from zero, then narrow.
-        if self.cast_operand_is_real(operand, e) {
+        if self.cast_shape(operand, e).real.pre(PreTag::Q019) {
             return self.lower_real_to_int_cast(e, tw, tsigned, t2state);
         }
         // integral operand: resize to the target width (sign-extend per the
@@ -642,7 +642,7 @@ impl Elaborator<'_> {
         // returning `Expr::Call`, and `expr_is_repeatable` refuses a `Call`
         // anyway — so that shape never reached the cast. A real function whose
         // body INLINES to a real `Const` is seen by both.
-        if !self.expr_is_real(eid) {
+        if !self.value_shape(eid).real.pre(PreTag::Q021) {
             return eid;
         }
         // An actual that may only be evaluated once keeps the pre-slice answer.
@@ -695,22 +695,6 @@ impl Elaborator<'_> {
         })
     }
 
-    /// True when the cast operand is real-valued. Q-SHAPE: the body lives in
-    /// `value_shape.rs`; this old name stays as a delegation through its compat
-    /// tag until every outside call names its own tag (S2A deletes it).
-    pub(crate) fn cast_operand_is_real(&self, operand: &ast::Expr, eid: u32) -> bool {
-        self.cast_shape(operand, eid)
-            .real
-            .pre(PreTag::CompatCastOperandIsReal)
-    }
-
-    /// Static real-ness of an already-lowered ExprId. Q-SHAPE: the body lives in
-    /// `value_shape.rs`; this old name stays as a delegation through its compat
-    /// tag until every outside call names its own tag (S2A deletes it).
-    pub(crate) fn expr_is_real(&self, eid: u32) -> bool {
-        self.value_shape(eid).real.pre(PreTag::CompatExprIsReal)
-    }
-
     /// §4.1a STATIC gate: walk the literal format string, pair each conversion
     /// specifier with its positional value-arg, and reject a `%b/%h/%o/%x` (radix)
     /// specifier on a real-typed argument. `%f/%g/%e/%d` on a real are legal.
@@ -739,7 +723,7 @@ impl Elaborator<'_> {
                     if arg_ids
                         .get(argi)
                         .copied()
-                        .is_some_and(|e| self.expr_is_real(e))
+                        .is_some_and(|e| self.value_shape(e).real.pre(PreTag::Q022))
                     {
                         self.error(
                             MsgCode::ElabUnsupported,

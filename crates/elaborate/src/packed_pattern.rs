@@ -17,6 +17,7 @@
 //! vector there, so such a target keeps the refusal.
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 impl Elaborator<'_> {
     /// Record the net just declared as `name` as a `'{default: v}` target whose first
@@ -235,7 +236,7 @@ impl Elaborator<'_> {
     /// An already-lowered inline actual that is a plain packed value: not real, not a
     /// string, and not a read of a net [`Self::plain_packed_net`] refuses.
     fn ir_plain_packed(&self, eid: u32) -> bool {
-        if self.expr_is_real(eid) || self.ir_expr_is_string(eid) {
+        if self.value_shape(eid).real.pre(PreTag::Q074) || self.ir_expr_is_string(eid) {
             return false;
         }
         match self.exprs.get(eid as usize) {

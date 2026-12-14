@@ -2,6 +2,7 @@
 //! (mechanical move).
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 impl Elaborator<'_> {
     /// The real → integral ASSIGNMENT of `e` into a `w`-bit target of sign
@@ -88,8 +89,8 @@ impl Elaborator<'_> {
         // integer type is a separate gap too — this only refuses to make it a
         // DIFFERENT wrong answer.
         let is_real = match ast_actual {
-            Some(a) => self.cast_operand_is_real(a, eid),
-            None => self.expr_is_real(eid),
+            Some(a) => self.cast_shape(a, eid).real.pre(PreTag::Q048),
+            None => self.value_shape(eid).real.pre(PreTag::Q049),
         };
         if is_real {
             // §13.5.3 makes this an ASSIGNMENT to a variable of the formal's
@@ -115,7 +116,7 @@ impl Elaborator<'_> {
             // documents (an integral callee the AST half calls real must not be
             // round-tripped through f64). The repeatable shapes keep the IR-0
             // conversion below, byte-identical.
-            if self.expr_is_real(eid) && !self.expr_is_repeatable(eid) {
+            if self.value_shape(eid).real.pre(PreTag::Q050) && !self.expr_is_repeatable(eid) {
                 return self.real_to_int_store(eid, w, formal_signed);
             }
             return self.coerce_real_actual_to_formal(eid, w, formal_signed);

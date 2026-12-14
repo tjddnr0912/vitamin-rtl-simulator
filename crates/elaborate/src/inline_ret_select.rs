@@ -45,6 +45,7 @@
 //! writes its in-range bits (§11.5.1; iverilog and sv2v, grounding c10, c46).
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 /// The return variable's declared range, folded — what a select write of it is
 /// normalized against. Built in `reduce_function_body` inside the routine's
@@ -494,9 +495,9 @@ impl Elaborator<'_> {
             scope.named_a_reason.set(true);
             return Some(false);
         }
-        let v = if self.expr_is_real(v0) {
+        let v = if self.value_shape(v0).real.pre(PreTag::Q064) {
             self.real_to_int_store(v0, n, false)
-        } else if self.cast_operand_is_real(rhs, v0) {
+        } else if self.cast_shape(rhs, v0).real.pre(PreTag::Q065) {
             return Some(self.refuse_ret_select(
                 fname,
                 "with a real value the inline fold cannot convert",

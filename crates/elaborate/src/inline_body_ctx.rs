@@ -20,6 +20,7 @@
 //! the declared width/sign seal afterwards.
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 impl Elaborator<'_> {
     /// Lower an inline body's `fname = rhs` / `local = rhs` value in the §11.6.1
@@ -198,7 +199,7 @@ impl Elaborator<'_> {
                 }
                 let name = &p.segments[0].name;
                 match self.bare_ident_route(name, e.span) {
-                    BareIdentRoute::Subst(eid) => self.expr_is_real(eid),
+                    BareIdentRoute::Subst(eid) => self.value_shape(eid).real.pre(PreTag::Q055),
                     BareIdentRoute::Real(_) => true,
                     BareIdentRoute::ArrayItem { .. }
                     | BareIdentRoute::Wide(_)
@@ -320,7 +321,7 @@ impl Elaborator<'_> {
         ext: bool,
         ast_w: Option<u32>,
     ) -> u32 {
-        if ctx == 0 || self.expr_is_real(e) || self.ir_expr_is_string(e) {
+        if ctx == 0 || self.value_shape(e).real.pre(PreTag::Q057) || self.ir_expr_is_string(e) {
             return e;
         }
         let Some(w) = self.trusted_self_width(e).or(ast_w) else {

@@ -1,6 +1,7 @@
 //! lower_expr — split out of the original `elaborate` lib.rs (mechanical move).
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 impl Elaborator<'_> {
     // ── expression lowering: post-order arena append, returns ExprId ──
@@ -683,7 +684,7 @@ impl Elaborator<'_> {
                     return eid;
                 }
                 let base_id = self.lower_expr(base);
-                if self.expr_is_real(base_id) {
+                if self.value_shape(base_id).real.pre(PreTag::Q030) {
                     self.error(
                         MsgCode::ElabUnsupported,
                         "bit/part-select not defined on real operand",
@@ -771,7 +772,7 @@ impl Elaborator<'_> {
                     return eid;
                 }
                 let base_id = self.lower_expr(base);
-                if self.expr_is_real(base_id) {
+                if self.value_shape(base_id).real.pre(PreTag::Q031) {
                     self.error(
                         MsgCode::ElabUnsupported,
                         "bit/part-select not defined on real operand",
@@ -871,7 +872,7 @@ impl Elaborator<'_> {
                     return eid;
                 }
                 let base_id = self.lower_expr(base);
-                if self.expr_is_real(base_id) {
+                if self.value_shape(base_id).real.pre(PreTag::Q032) {
                     self.error(
                         MsgCode::ElabUnsupported,
                         "bit/part-select not defined on real operand",
@@ -920,7 +921,10 @@ impl Elaborator<'_> {
                         self.lower_expr(p)
                     })
                     .collect();
-                if part_ids.iter().any(|&p| self.expr_is_real(p)) {
+                if part_ids
+                    .iter()
+                    .any(|&p| self.value_shape(p).real.pre(PreTag::Q033))
+                {
                     self.error(
                         MsgCode::ElabUnsupported,
                         "real may not appear in concatenation (use $realtobits)",
@@ -1119,7 +1123,10 @@ impl Elaborator<'_> {
                 // Concat node. (For a single element this is a 1-part Concat,
                 // kept for shape-uniformity / determinism.)
                 let part_ids: Vec<u32> = value.iter().map(|p| self.lower_expr(p)).collect();
-                if part_ids.iter().any(|&p| self.expr_is_real(p)) {
+                if part_ids
+                    .iter()
+                    .any(|&p| self.value_shape(p).real.pre(PreTag::Q034))
+                {
                     self.error(
                         MsgCode::ElabUnsupported,
                         "real may not appear in concatenation (use $realtobits)",
@@ -1332,7 +1339,9 @@ impl Elaborator<'_> {
                                 | ir::SysFuncId::OneHot
                                 | ir::SysFuncId::OneHot0
                                 | ir::SysFuncId::IsUnknown
-                        ) && arg_ids.iter().any(|&a| self.expr_is_real(a))
+                        ) && arg_ids
+                            .iter()
+                            .any(|&a| self.value_shape(a).real.pre(PreTag::Q035))
                         {
                             self.error(
                                 MsgCode::ElabUnsupported,
@@ -1539,7 +1548,9 @@ impl Elaborator<'_> {
         lhs: u32,
         rhs: u32,
     ) -> Option<u32> {
-        if !(self.expr_is_real(lhs) || self.expr_is_real(rhs)) {
+        if !(self.value_shape(lhs).real.pre(PreTag::Q036)
+            || self.value_shape(rhs).real.pre(PreTag::Q037))
+        {
             return None;
         }
         match irop {

@@ -2,6 +2,7 @@
 //! `inline_fn.rs` (mechanical move).
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 impl Elaborator<'_> {
     /// Fold a straight-line function body. Returns false (caller emits the error)
@@ -95,33 +96,34 @@ impl Elaborator<'_> {
                 // `expr_is_real` cannot see it — must NOT be bit-resized/sign-
                 // stamped; guard with the AST-aware check `lower_prim_cast` uses.
                 let target_bv = !scope.non_bv.contains(&target);
-                let mut rhs_id = if ctx_w > 0 && target_bv && self.expr_is_real(rhs_id0) {
-                    // §10.7 / §6.12.2: a REAL-valued rhs stored into an integral
-                    // target rounds half away from zero, then narrows or extends to
-                    // the target's declared width and takes its sign — the frame
-                    // path's net store does exactly this. Leaving it verbatim kept
-                    // the real value at the rhs's own width: `f = r + x` into
-                    // `[7:0]` with r=1.5, x=254 read back `0100`, both oracles
-                    // `0000`. `RealToInt` names the rhs once, so a call or `$random`
-                    // inside it is evaluated once. Gated on the VALUE-based
-                    // `expr_is_real` for the resolver reason
-                    // `coerce_real_actual_to_formal` documents; a real TARGET keeps
-                    // the verbatim arm below.
-                    self.real_to_int_store(rhs_id0, ctx_w, ctx_signed)
-                } else if ctx_w == 0 || self.cast_operand_is_real(rhs, rhs_id0) {
-                    self.verbatim_actuals.insert(rhs_id0);
-                    rhs_id0
-                } else {
-                    let out = self.resize_inline_assign(rhs_id0, ctx_w, ctx_signed);
-                    // A resize over an UNTRUSTED width (a hierarchical placeholder)
-                    // is a new node whose width the mirror still
-                    // cannot read — record it like a verbatim actual, or the cast
-                    // classifier fabricates 32 for it (`16'(y + 0)` printed `xxxx`).
-                    if self.trusted_self_width(rhs_id0).is_none() {
-                        self.verbatim_actuals.insert(out);
-                    }
-                    out
-                };
+                let mut rhs_id =
+                    if ctx_w > 0 && target_bv && self.value_shape(rhs_id0).real.pre(PreTag::Q059) {
+                        // §10.7 / §6.12.2: a REAL-valued rhs stored into an integral
+                        // target rounds half away from zero, then narrows or extends to
+                        // the target's declared width and takes its sign — the frame
+                        // path's net store does exactly this. Leaving it verbatim kept
+                        // the real value at the rhs's own width: `f = r + x` into
+                        // `[7:0]` with r=1.5, x=254 read back `0100`, both oracles
+                        // `0000`. `RealToInt` names the rhs once, so a call or `$random`
+                        // inside it is evaluated once. Gated on the VALUE-based
+                        // `expr_is_real` for the resolver reason
+                        // `coerce_real_actual_to_formal` documents; a real TARGET keeps
+                        // the verbatim arm below.
+                        self.real_to_int_store(rhs_id0, ctx_w, ctx_signed)
+                    } else if ctx_w == 0 || self.cast_shape(rhs, rhs_id0).real.pre(PreTag::Q060) {
+                        self.verbatim_actuals.insert(rhs_id0);
+                        rhs_id0
+                    } else {
+                        let out = self.resize_inline_assign(rhs_id0, ctx_w, ctx_signed);
+                        // A resize over an UNTRUSTED width (a hierarchical placeholder)
+                        // is a new node whose width the mirror still
+                        // cannot read — record it like a verbatim actual, or the cast
+                        // classifier fabricates 32 for it (`16'(y + 0)` printed `xxxx`).
+                        if self.trusted_self_width(rhs_id0).is_none() {
+                            self.verbatim_actuals.insert(out);
+                        }
+                        out
+                    };
                 // §6.11.1: a 2-state LOCAL drops x/z on the store. Applied after the
                 // resize, so the seal and sign stamp stay underneath; `TwoState`
                 // keeps its operand's width and sign, and names it once.
@@ -166,16 +168,17 @@ impl Elaborator<'_> {
                         scope.named_a_reason.set(true);
                         return false;
                     }
-                    let rhs_id =
-                        if ret_w > 0 && !scope.non_bv.contains(fname) && self.expr_is_real(rhs_id0)
-                        {
-                            // The same real→integral store rule as the Blocking arm.
-                            self.real_to_int_store(rhs_id0, ret_w, ret_signed)
-                        } else if ret_w == 0 || self.cast_operand_is_real(e, rhs_id0) {
-                            rhs_id0
-                        } else {
-                            self.resize_inline_assign(rhs_id0, ret_w, ret_signed)
-                        };
+                    let rhs_id = if ret_w > 0
+                        && !scope.non_bv.contains(fname)
+                        && self.value_shape(rhs_id0).real.pre(PreTag::Q062)
+                    {
+                        // The same real→integral store rule as the Blocking arm.
+                        self.real_to_int_store(rhs_id0, ret_w, ret_signed)
+                    } else if ret_w == 0 || self.cast_shape(e, rhs_id0).real.pre(PreTag::Q063) {
+                        rhs_id0
+                    } else {
+                        self.resize_inline_assign(rhs_id0, ret_w, ret_signed)
+                    };
                     if scope.sel_body && !self.expr_is_repeatable(rhs_id) {
                         return self.refuse_value_not_repeatable(fname, scope);
                     }

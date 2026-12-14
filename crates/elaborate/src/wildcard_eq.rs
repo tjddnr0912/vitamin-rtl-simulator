@@ -9,6 +9,7 @@
 //! being compared in the 4-state domain at full width (ROADMAP queue).
 
 use super::*;
+use sim_ir::pretag::PreTag;
 
 impl Elaborator<'_> {
     /// §11.4.6 `==?`/`!=?` wildcard equality: the RHS PATTERN's x/z bits are
@@ -30,7 +31,9 @@ impl Elaborator<'_> {
         } else {
             self.lower_expr(rhs)
         };
-        if self.expr_is_real(lhs_id) || self.expr_is_real(rhs_id) {
+        if self.value_shape(lhs_id).real.pre(PreTag::Q090)
+            || self.value_shape(rhs_id).real.pre(PreTag::Q091)
+        {
             self.error(
                 MsgCode::ElabUnsupported,
                 "wildcard equality (==?/!=?) is not defined on a real operand",
@@ -84,7 +87,9 @@ impl Elaborator<'_> {
     /// `lower_wildcard_eq` refuses a non-constant pattern. A variable element with no
     /// x/z bit is right either way, which is why this stays `==` rather than loud.
     pub(crate) fn inside_value_cmp(&mut self, lhs_id: u32, el_id: u32) -> Option<u32> {
-        if self.expr_is_real(lhs_id) || self.expr_is_real(el_id) {
+        if self.value_shape(lhs_id).real.pre(PreTag::Q092)
+            || self.value_shape(el_id).real.pre(PreTag::Q093)
+        {
             return None;
         }
         if !self.expr_may_be_unknown(el_id) {

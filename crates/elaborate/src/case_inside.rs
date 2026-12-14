@@ -17,6 +17,7 @@
 
 use super::*;
 use hdl_ast::case_inside::{inside_label, InsideLabel};
+use sim_ir::pretag::PreTag;
 
 /// Is `e` (parentheses stripped) an OPERATOR whose operands take the context width:
 /// unary `+ - ~`, every binary operator except the comparisons and the logical
@@ -290,7 +291,7 @@ impl Elaborator<'_> {
         // 1. Domain and types. m7: verilator fails internally on a real case
         // expression and sv2v → iverilog rejects it, so no tool decides it.
         for (e, id, _) in all.clone() {
-            if self.expr_is_real(id) {
+            if self.value_shape(id).real.pre(PreTag::Q002) {
                 return refuse(e.span, "a `real` operand (no reference tool runs it)");
             }
             if matches!(self.ast_handle_kind(e), HKind::Handle | HKind::Null) {

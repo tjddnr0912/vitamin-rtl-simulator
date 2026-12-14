@@ -322,7 +322,7 @@ impl Elaborator<'_> {
             return zero;
         }
         let id = self.lower_expr(e);
-        if self.expr_is_real(id) {
+        if self.value_shape(id).real.pre(PreTag::Q068) {
             // r19: a real param whose initializer folded EXACTLY to an integer is
             // registered in BOTH `real_param_val` and `params`, but `lower_expr`
             // prefers the real map — so the twin arrives here as a real `Const` and

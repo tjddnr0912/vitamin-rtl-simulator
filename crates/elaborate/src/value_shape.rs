@@ -8,9 +8,9 @@
 //!
 //! | entry | record | exit | answers like |
 //! |---|---|---|---|
-//! | `value_shape(eid)` | `ValueShape` | `.real.pre(tag)` | `expr_is_real(eid)` |
+//! | `value_shape(eid)` | `ValueShape` | `.real.pre(tag)` | `expr_is_real(eid)` (deleted in S2A) |
 //! | `value_shape(eid)` | `ValueShape` | `.bits.pre(tag)` | `ir_bits_of(eid)` |
-//! | `cast_shape(operand, eid)` | `CastShape` | `.real.pre(tag)` | `cast_operand_is_real(operand, eid)` |
+//! | `cast_shape(operand, eid)` | `CastShape` | `.real.pre(tag)` | `cast_operand_is_real(operand, eid)` (deleted in S2A) |
 //! | `canon_answer(eid)` | `CanonAnswer` | `.pre(tag)` | `canonical_self_width(eid)` |
 //! | `canon_answer(eid)` | `CanonAnswer` | `.trusted_pre(tag)` | `trusted_self_width(eid)` |
 //!
@@ -38,7 +38,7 @@ use sim_ir::pretag::PreTag;
 /// Lazy realness / width record of one already-lowered expression. Holds the
 /// expression id and the elaborator borrow; each field is one exit.
 pub(crate) struct ValueShape<'e, 's> {
-    /// Realness of the expression: `.pre(tag)` answers as `expr_is_real`.
+    /// Realness of the expression: `.pre(tag)` answers as `pre_expr_is_real`.
     pub(crate) real: RealPre<'e, 's>,
     /// Self-determined width over the partial arena: `.pre(tag)` answers as
     /// `ir_bits_of`.
@@ -61,7 +61,7 @@ pub(crate) struct BitsPre<'e, 's> {
 /// id, the pair the replaced call passed.
 pub(crate) struct CastShape<'e, 's, 'x> {
     /// Realness of the cast operand: `.pre(tag)` answers as
-    /// `cast_operand_is_real`.
+    /// `pre_cast_operand_is_real`.
     pub(crate) real: CastRealPre<'e, 's, 'x>,
 }
 
@@ -81,7 +81,8 @@ pub(crate) struct CanonAnswer<'e, 's> {
 }
 
 impl RealPre<'_, '_> {
-    /// `pre` = what `expr_is_real` answers for this expression now.
+    /// `pre` = what the realness body `pre_expr_is_real` answers for this
+    /// expression now.
     #[inline]
     pub(crate) fn pre(self, _tag: PreTag) -> bool {
         self.el.pre_expr_is_real(self.eid)
@@ -97,7 +98,8 @@ impl BitsPre<'_, '_> {
 }
 
 impl CastRealPre<'_, '_, '_> {
-    /// `pre` = what `cast_operand_is_real` answers for this operand now.
+    /// `pre` = what the cast realness body `pre_cast_operand_is_real` answers
+    /// for this operand now.
     #[inline]
     pub(crate) fn pre(self, _tag: PreTag) -> bool {
         self.el.pre_cast_operand_is_real(self.operand, self.eid)
