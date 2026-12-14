@@ -102,6 +102,7 @@ impl Parser<'_, '_> {
                 }
                 let t = self.bump().unwrap();
                 let name = Ident {
+                    id: hdl_ast::UseId::UNNUMBERED,
                     name: self.src[t.span.clone()].to_string(),
                     span: Self::sp(&t.span),
                 };
@@ -478,6 +479,7 @@ impl Parser<'_, '_> {
         Expr {
             kind: ExprKind::Ident(HierPath {
                 segments: vec![Ident {
+                    id: hdl_ast::UseId::UNNUMBERED,
                     name: name.to_string(),
                     span,
                 }],

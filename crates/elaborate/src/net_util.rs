@@ -891,9 +891,7 @@ impl Elaborator<'_> {
         let iface_insts: BTreeSet<&str> = body
             .iter()
             .filter_map(|it| match it {
-                ast::ModuleItem::Instance(mi)
-                    if self.ifaces.contains_key(mi.module_name.name.as_str()) =>
-                {
+                ast::ModuleItem::Instance(mi) if self.nr.is_iface(mi.module_name.id) => {
                     Some(mi.instances.iter().map(|i| i.name.name.as_str()))
                 }
                 _ => None,

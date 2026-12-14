@@ -247,6 +247,7 @@ impl Parser<'_, '_> {
         let body = if lbl.continue_used {
             Stmt::Block {
                 label: Some(Ident {
+                    id: hdl_ast::UseId::UNNUMBERED,
                     name: lbl.continue_label,
                     span: start,
                 }),
@@ -394,6 +395,7 @@ impl Parser<'_, '_> {
             return None;
         };
         let synth = Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: format!("__forvar_{}_{}", orig.name, start.lo),
             span: orig.span,
         };
@@ -564,6 +566,7 @@ impl Parser<'_, '_> {
         // (A nested foreach reusing the same index name renames ITS body
         // first, so the outer pass only sees its own occurrences.)
         let synth = Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: format!("__foreach_{}_{}", ivar.name, start.lo),
             span: ivar.span,
         };
@@ -579,6 +582,7 @@ impl Parser<'_, '_> {
         };
         // synthetic status var (unique like the index — same collision rules).
         let stvar = Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: format!("__foreach_st_{}", start.lo),
             span: ivar.span,
         };
@@ -593,6 +597,7 @@ impl Parser<'_, '_> {
             .and_then(|ty| self.decl_record(ty.key))
             .and_then(|ms| ms.first())
             .map(|m0| Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: Self::unpacked_member_net(&arr.name, &m0.name.name),
                 span: arr.span,
             })
@@ -604,6 +609,7 @@ impl Parser<'_, '_> {
                     segments: vec![
                         iter_arr.clone(),
                         Ident {
+                            id: hdl_ast::UseId::UNNUMBERED,
                             name: method.to_string(),
                             span: arr.span,
                         },
@@ -746,6 +752,7 @@ impl Parser<'_, '_> {
             .iter()
             .map(|(id, d)| {
                 let s = Ident {
+                    id: hdl_ast::UseId::UNNUMBERED,
                     name: format!("__foreach_{}_{}", id.name, start.lo),
                     span: id.span,
                 };
@@ -781,6 +788,7 @@ impl Parser<'_, '_> {
         for (lvl, (idx, d)) in synths.iter().enumerate().rev() {
             let innermost = lvl + 1 == n;
             let stvar = Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: format!("__foreach_st{}_{}", lvl, start.lo),
                 span: idx.span,
             };
@@ -791,6 +799,7 @@ impl Parser<'_, '_> {
                         segments: vec![
                             arr.clone(),
                             Ident {
+                                id: hdl_ast::UseId::UNNUMBERED,
                                 name: method.to_string(),
                                 span: arr.span,
                             },

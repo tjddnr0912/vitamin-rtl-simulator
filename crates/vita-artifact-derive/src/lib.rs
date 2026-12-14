@@ -9,6 +9,79 @@ use syn::{
     TypeTuple, Variant,
 };
 
+/// Q-NAMERES S1: `#[derive(UseWalk)]` emits `impl crate::number::UseWalk` visiting
+/// every field in declaration order (the serde order), so hdl-ast's occurrence
+/// numbering walk (`hdl_ast::number::number_walk`) meets every `Ident` serde meets.
+/// hdl-ast only: the impl names `crate::number` and `crate::Ident`. A field whose type
+/// has no `UseWalk` impl is skipped through `crate::number`'s autoref dispatch.
+#[proc_macro_derive(UseWalk)]
+pub fn derive_use_walk(input: TokenStream) -> TokenStream {
+    let ast = parse_macro_input!(input as DeriveInput);
+    let ident = &ast.ident;
+    let body = match &ast.data {
+        Data::Struct(s) => {
+            let calls: Vec<proc_macro2::TokenStream> = match &s.fields {
+                Fields::Named(n) => n
+                    .named
+                    .iter()
+                    .map(|f| {
+                        let m = f.ident.as_ref().unwrap();
+                        quote! { { #[allow(unused_imports)] use crate::number::{WalkNo as _, WalkYes as _}; (&mut crate::number::W(&mut self.#m)).walk(f); } }
+                    })
+                    .collect(),
+                Fields::Unnamed(u) => (0..u.unnamed.len())
+                    .map(|i| {
+                        let m = syn::Index::from(i);
+                        quote! { { #[allow(unused_imports)] use crate::number::{WalkNo as _, WalkYes as _}; (&mut crate::number::W(&mut self.#m)).walk(f); } }
+                    })
+                    .collect(),
+                Fields::Unit => Vec::new(),
+            };
+            quote! { #( #calls )* }
+        }
+        Data::Enum(e) => {
+            let arms: Vec<proc_macro2::TokenStream> = e
+                .variants
+                .iter()
+                .map(|v| {
+                    let vn = &v.ident;
+                    match &v.fields {
+                        Fields::Named(n) => {
+                            let ns: Vec<&syn::Ident> =
+                                n.named.iter().map(|f| f.ident.as_ref().unwrap()).collect();
+                            quote! { #ident::#vn { #( #ns ),* } => { #[allow(unused_imports)] use crate::number::{WalkNo as _, WalkYes as _}; #( (&mut crate::number::W(#ns)).walk(f); )* } }
+                        }
+                        Fields::Unnamed(u) => {
+                            let ns: Vec<syn::Ident> = (0..u.unnamed.len())
+                                .map(|i| syn::Ident::new(&format!("x{i}"), proc_macro2::Span::call_site()))
+                                .collect();
+                            quote! { #ident::#vn ( #( #ns ),* ) => { #[allow(unused_imports)] use crate::number::{WalkNo as _, WalkYes as _}; #( (&mut crate::number::W(#ns)).walk(f); )* } }
+                        }
+                        Fields::Unit => quote! { #ident::#vn => {} },
+                    }
+                })
+                .collect();
+            if arms.is_empty() {
+                quote! {}
+            } else {
+                quote! { match self { #( #arms )* } }
+            }
+        }
+        Data::Union(u) => {
+            return Error::new_spanned(u.union_token, "UseWalk does not support unions")
+                .to_compile_error()
+                .into()
+        }
+    };
+    quote! {
+        impl crate::number::UseWalk for #ident {
+            #[allow(unused_variables, clippy::all)]
+            fn walk_ids(&mut self, f: &mut dyn FnMut(&mut crate::Ident)) { #body }
+        }
+    }
+    .into()
+}
+
 #[proc_macro_derive(SchemaHash, attributes(serde))]
 pub fn derive_schema_hash(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as DeriveInput);
@@ -88,6 +161,9 @@ fn render_struct(s: &DataStruct, children: &mut Vec<String>) -> Result<String, E
         Fields::Named(named) => {
             let mut parts = Vec::new();
             for f in &named.named {
+                if is_serde_skipped(&f.attrs)? {
+                    continue;
+                }
                 let attrs = render_serde_attrs(&f.attrs)?;
                 let name = f.ident.as_ref().unwrap();
                 let texpr = render_type_expr(&f.ty, children)?;
@@ -98,6 +174,9 @@ fn render_struct(s: &DataStruct, children: &mut Vec<String>) -> Result<String, E
         Fields::Unnamed(unnamed) => {
             let mut parts = Vec::new();
             for f in &unnamed.unnamed {
+                if is_serde_skipped(&f.attrs)? {
+                    continue;
+                }
                 let attrs = render_serde_attrs(&f.attrs)?;
                 let texpr = render_type_expr(&f.ty, children)?;
                 parts.push(format!("#[{attrs}]{texpr}"));
@@ -132,6 +211,9 @@ fn render_variant(v: &Variant, children: &mut Vec<String>) -> Result<String, Err
         Fields::Named(named) => {
             let mut parts = Vec::new();
             for f in &named.named {
+                if is_serde_skipped(&f.attrs)? {
+                    continue;
+                }
                 let fattrs = render_serde_attrs(&f.attrs)?;
                 let fname = f.ident.as_ref().unwrap();
                 let texpr = render_type_expr(&f.ty, children)?;
@@ -142,6 +224,9 @@ fn render_variant(v: &Variant, children: &mut Vec<String>) -> Result<String, Err
         Fields::Unnamed(unnamed) => {
             let mut parts = Vec::new();
             for f in &unnamed.unnamed {
+                if is_serde_skipped(&f.attrs)? {
+                    continue;
+                }
                 let fattrs = render_serde_attrs(&f.attrs)?;
                 let texpr = render_type_expr(&f.ty, children)?;
                 parts.push(format!("#[{fattrs}]{texpr}"));
@@ -270,6 +355,14 @@ fn render_full_path(tp: &TypePath) -> String {
         .map(|s| s.ident.to_string())
         .collect::<Vec<_>>()
         .join("::")
+}
+
+/// Owner R8-3 (O1 = a): a field marked `#[serde(skip)]` is not on the wire, so it
+/// leaves the shape — in every field position (struct named / tuple, variant named /
+/// tuple). Its type is not rendered either, so it needs no `SchemaShape`. Before
+/// Q-NAMERES S1 no frozen type had one (the one now is `hdl_ast::Ident::id`).
+fn is_serde_skipped(attrs: &[syn::Attribute]) -> Result<bool, Error> {
+    Ok(render_serde_attrs(attrs)?.split(',').any(|a| a == "skip"))
 }
 
 fn render_serde_attrs(attrs: &[syn::Attribute]) -> Result<String, Error> {

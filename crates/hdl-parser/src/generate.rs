@@ -185,6 +185,7 @@ impl Parser<'_, '_> {
     /// A single genvar identifier for a generate-for init/step (empty-name recovery).
     pub(crate) fn gen_step_ident(&mut self, start: Span) -> Ident {
         self.ident().unwrap_or(Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: String::new(),
             span: start,
         })

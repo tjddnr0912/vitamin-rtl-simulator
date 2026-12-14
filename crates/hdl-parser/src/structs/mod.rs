@@ -497,6 +497,7 @@ impl Parser<'_, '_> {
                     m.dtype.range.clone(),
                 ),
                 name: Ident {
+                    id: hdl_ast::UseId::UNNUMBERED,
                     name: Self::unpacked_member_net(&port.name.name, &m.name.name),
                     span: port.name.span,
                 },
@@ -541,6 +542,7 @@ impl Parser<'_, '_> {
                         out.push(Expr {
                             kind: ExprKind::Ident(HierPath {
                                 segments: vec![Ident {
+                                    id: hdl_ast::UseId::UNNUMBERED,
                                     name: Self::unpacked_member_net(&var, &m.name.name),
                                     span,
                                 }],
@@ -737,6 +739,7 @@ impl Parser<'_, '_> {
         }
         Some(HierPath {
             segments: vec![Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: Self::unpacked_member_net(var, field),
                 span: path.span,
             }],

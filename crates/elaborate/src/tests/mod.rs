@@ -32,6 +32,7 @@ const SP: ast::Span = ast::Span { lo: 0, hi: 1 };
 
 fn ident(name: &str) -> ast::Ident {
     ast::Ident {
+        id: hdl_ast::UseId::UNNUMBERED,
         name: name.to_string(),
         span: SP,
     }

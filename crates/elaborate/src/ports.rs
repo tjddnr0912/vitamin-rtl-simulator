@@ -605,6 +605,7 @@ impl Elaborator<'_> {
                     .into_iter()
                     .map(|pname| {
                         let id = ast::Ident {
+                            id: hdl_ast::UseId::FORGED,
                             name: pname.clone(),
                             span: module.name.span,
                         };

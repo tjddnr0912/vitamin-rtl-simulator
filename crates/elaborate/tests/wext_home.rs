@@ -1853,8 +1853,8 @@ fn h15f_the_statement_fields() {
     let n = |c: &str| H15F.iter().filter(|r| r.4 == c).map(|r| r.3).sum::<usize>();
     assert_eq!(
         (n("OWNED"), n("REF")),
-        (17, 11),
-        "L3: 17 owned, 11 references (§5.2 Q-SCOPEBIND B1-0: + RoutineRef's two)"
+        (17, 12),
+        "L3: 17 owned, 12 references (§5.2 Q-SCOPEBIND B1-0: + RoutineRef's two ; Q-NAMERES S1: the ModuleMap alias is a struct of two fields, + 1)"
     );
 }
 
@@ -3202,7 +3202,9 @@ const H15F: &[(&str, &str, &str, usize, &str, &str)] = &[
     ("H15f:HierBodyWriteCallee.def:FunctionDef", "expr_size_hier.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
     ("H15f:LoopRunsOnce:Stmt", "da/mod.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
     ("H15f:ModuleFacts.body_write_funcs:FunctionDef", "expr_size_hier.rs", "-", 1, "OWNED", "a module's body-writing functions: parsed definitions"),
-    ("H15f:ModuleMap:ModuleDecl", "toplevel.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
+    // Q-NAMERES S1: ModuleMap is a struct (by_name = the old alias's map ; order = the declaration order a record answer picks from)
+    ("H15f:ModuleMap.by_name:ModuleDecl", "toplevel.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
+    ("H15f:ModuleMap.order:ModuleDecl", "toplevel.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
     ("H15f:PendingSva.fail:Stmt", "sva_prop.rs", "-", 1, "OWNED", "an assertion's parsed action statement, lowered in a synthesized body (masked)"),
     ("H15f:PendingSva.pass:Stmt", "sva_prop.rs", "-", 1, "OWNED", "an assertion's parsed action statement, lowered in a synthesized body (masked)"),
     ("H15f:RoutineScope.const_func_table:FunctionDef", "iface_rtn_scope.rs", "-", 1, "OWNED", "a routine scope's tables: parsed definitions"),

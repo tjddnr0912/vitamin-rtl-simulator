@@ -171,6 +171,7 @@ impl Elaborator<'_> {
                 .enumerate()
                 .map(|(i, e)| {
                     let pname = ports.get(i).map(|p| p.name.clone()).unwrap_or(ast::Ident {
+                        id: hdl_ast::UseId::FORGED,
                         name: format!("<positional {i}>"),
                         span: item.span,
                     });

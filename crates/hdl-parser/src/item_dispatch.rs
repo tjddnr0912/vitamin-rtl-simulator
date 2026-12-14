@@ -372,6 +372,7 @@ impl Parser<'_, '_> {
                 return Some(ModuleItem::Error(start));
             }
             let renamed = Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: format!("{ELAB_TASK_PREFIX}{base}"),
                 span: name.span,
             };

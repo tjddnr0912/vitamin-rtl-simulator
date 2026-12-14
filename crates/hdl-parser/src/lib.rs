@@ -1535,6 +1535,7 @@ impl<'t, 's> Parser<'t, 's> {
         if self.is_ident() {
             let t = self.bump().unwrap();
             Some(Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: self.src[t.span.clone()].to_string(),
                 span: Self::sp(&t.span),
             })
@@ -1561,6 +1562,7 @@ impl<'t, 's> Parser<'t, 's> {
         {
             let t = self.bump().unwrap();
             Some(Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: self.src[t.span.clone()].to_string(),
                 span: Self::sp(&t.span),
             })

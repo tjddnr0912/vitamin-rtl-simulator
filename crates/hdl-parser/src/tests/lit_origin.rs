@@ -181,6 +181,7 @@ fn source_survives_substitution() {
     let mut e = Expr {
         kind: ExprKind::Ident(HierPath {
             segments: vec![Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: "N".to_string(),
                 span: name_span,
             }],

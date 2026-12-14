@@ -340,6 +340,7 @@ impl Parser<'_, '_> {
                                 delay: None,
                                 names: vec![DeclName {
                                     name: Ident {
+                                        id: hdl_ast::UseId::UNNUMBERED,
                                         name: Self::unpacked_member_net(&n.name.name, &m.name.name),
                                         span: n.name.span,
                                     },
@@ -445,6 +446,7 @@ impl Parser<'_, '_> {
                                 delay: None,
                                 names: vec![DeclName {
                                     name: Ident {
+                                        id: hdl_ast::UseId::UNNUMBERED,
                                         name: Self::unpacked_member_net(&n.name.name, &m.name.name),
                                         span: n.name.span,
                                     },
@@ -548,6 +550,7 @@ impl Parser<'_, '_> {
                     delay: None,
                     names: vec![DeclName {
                         name: Ident {
+                            id: hdl_ast::UseId::UNNUMBERED,
                             name: Self::unpacked_member_net(&n.name.name, &m.name.name),
                             span: n.name.span,
                         },

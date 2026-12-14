@@ -127,6 +127,7 @@ impl Parser<'_, '_> {
     /// The `shape_param` an AST declaration container copies out of `info`.
     pub(crate) fn carried_shape_param(&self, info: &TypeInfo, span: Span) -> Option<Ident> {
         info.shape_param.as_ref().map(|n| Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: n.clone(),
             span,
         })
@@ -158,6 +159,7 @@ impl Parser<'_, '_> {
         let msg = Self::shape_guard_msg(tname, SHAPE_AXIS_ALL);
         let call = Stmt::SysTaskCall {
             name: Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: "$fatal".to_string(),
                 span,
             },

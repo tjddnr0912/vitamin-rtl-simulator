@@ -133,6 +133,7 @@ impl Parser<'_, '_> {
             {
                 ExprKind::PkgScoped {
                     pkg: Ident {
+                        id: hdl_ast::UseId::UNNUMBERED,
                         name: pkg.to_string(),
                         span,
                     },

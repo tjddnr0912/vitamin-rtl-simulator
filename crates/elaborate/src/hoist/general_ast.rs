@@ -290,7 +290,11 @@ impl Kids {
 pub(crate) fn ident_expr(name: String, span: ast::Span) -> ast::Expr {
     ast::Expr {
         kind: ast::ExprKind::Ident(ast::HierPath {
-            segments: vec![ast::Ident { name, span }],
+            segments: vec![ast::Ident {
+                id: hdl_ast::UseId::FORGED,
+                name,
+                span,
+            }],
             span,
         }),
         span,

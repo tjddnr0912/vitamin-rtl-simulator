@@ -449,6 +449,7 @@ version = "0.2.1"
 dependencies = [
  "postcard",
  "serde",
+ "syn",
  "vita-artifact-derive",
  "vita-schema",
 ]

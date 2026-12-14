@@ -1153,7 +1153,7 @@ impl Elaborator<'_> {
         // late pass (8); the per-item registry guard makes both idempotent.
         for item in &module.body {
             if let ast::ModuleItem::Instance(mi) = item {
-                if self.ifaces.contains_key(mi.module_name.name.as_str()) {
+                if self.nr.is_iface(mi.module_name.id) {
                     self.elaborate_iface_instances(mi, false);
                 }
             }
@@ -1557,13 +1557,15 @@ impl Elaborator<'_> {
         parent_inst: u32,
         map: &ModuleMap<'_>,
     ) {
-        let child = match map.get(mi.module_name.name.as_str()) {
-            Some(&(decl, _)) => decl,
+        // Q-NAMERES S1: the record says what the name instantiates (a module — the
+        // first of its name —, else an interface, else nothing).
+        let child = match self.nr.module(mi.module_name.id, &map.order) {
+            Some(decl) => decl,
             None => {
                 // v5 ⑥ (D): `intf i();` — an interface instance flattens to
                 // plain nets under the instance prefix (no ir::Instance row,
                 // no new IR — spike 2026-06-10).
-                if self.ifaces.contains_key(mi.module_name.name.as_str()) {
+                if self.nr.is_iface(mi.module_name.id) {
                     self.elaborate_iface_instances(mi, true);
                     return;
                 }

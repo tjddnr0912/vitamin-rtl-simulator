@@ -17,6 +17,9 @@ vita-artifact-derive = { path = "../vita-artifact-derive" }
 [dev-dependencies]
 postcard = { workspace = true }   # round-trip AST in unit tests (workspace-pinned;
                                   # avoids a new serde_json tree — verdict L4)
+# tests/use_id_home.rs U3 reads src/lib.rs's types (Q-NAMERES S1: every Ident holder
+# derives UseWalk). Already in the lockfile through vita-artifact-derive.
+syn = { workspace = true }
 
 [lints]
 workspace = true

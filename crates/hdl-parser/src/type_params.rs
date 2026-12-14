@@ -176,6 +176,7 @@ impl Parser<'_, '_> {
                 dtype: DataType::new_param(TypeKind::Implicit, Signing::Implicit, false, None),
                 ty: ParamType::Implicit,
                 name: Ident {
+                    id: hdl_ast::UseId::UNNUMBERED,
                     name: width_name.clone(),
                     span: name.span,
                 },
@@ -188,6 +189,7 @@ impl Parser<'_, '_> {
                 dtype: DataType::new_param(TypeKind::Implicit, Signing::Implicit, false, None),
                 ty: ParamType::Implicit,
                 name: Ident {
+                    id: hdl_ast::UseId::UNNUMBERED,
                     name: shape_name.clone(),
                     span: name.span,
                 },
@@ -384,6 +386,7 @@ impl Parser<'_, '_> {
                     dtype: DataType::new_param(TypeKind::Implicit, Signing::Implicit, false, None),
                     ty: ParamType::Implicit,
                     name: Ident {
+                        id: hdl_ast::UseId::UNNUMBERED,
                         name: n.clone(),
                         span,
                     },
@@ -897,6 +900,7 @@ impl Parser<'_, '_> {
             Some(n) => {
                 out.push(ParamConn::Named {
                     name: Ident {
+                        id: hdl_ast::UseId::UNNUMBERED,
                         name: format!("{}$w", n.name),
                         span: n.span,
                     },
@@ -905,6 +909,7 @@ impl Parser<'_, '_> {
                 });
                 out.push(ParamConn::Named {
                     name: Ident {
+                        id: hdl_ast::UseId::UNNUMBERED,
                         name: format!("{}$s", n.name),
                         span: n.span,
                     },
@@ -915,6 +920,7 @@ impl Parser<'_, '_> {
                     for (suf, v) in [("a", a), ("b", b)] {
                         out.push(ParamConn::Named {
                             name: Ident {
+                                id: hdl_ast::UseId::UNNUMBERED,
                                 name: format!("{}$d{i}{suf}", n.name),
                                 span: n.span,
                             },

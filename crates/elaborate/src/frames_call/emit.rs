@@ -783,6 +783,7 @@ impl Elaborator<'_> {
                         base: Box::new(ast::Expr {
                             kind: ast::ExprKind::Ident(ast::HierPath {
                                 segments: vec![ast::Ident {
+                                    id: hdl_ast::UseId::FORGED,
                                     name: pname.clone(),
                                     span: sp,
                                 }],

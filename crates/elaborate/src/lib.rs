@@ -810,6 +810,11 @@ struct Elaborator<'s> {
     // unit lifetime) + the registry of elaborated interface INSTANCES
     // (FQ path → interface name) consulted by interface-port binding.
     ifaces: BTreeMap<String, ast::ModuleDecl>,
+    /// Q-NAMERES S1: what each module-instantiation name of the unit `run` elaborates
+    /// means (`lexscope/bind.rs`), bound once at `run`'s entry from the numbered unit ;
+    /// the five instantiation reads ask it instead of the two maps' text keys. Empty
+    /// until `run` (an Elaborator built alone reaches no instantiation read).
+    nr: lexscope::Bindings,
     iface_insts: Keyed<String>,
     /// §3.b: the STATIC package routines framed inside an interface instance's
     /// window, carried from one instance to the next sibling of the SAME parent

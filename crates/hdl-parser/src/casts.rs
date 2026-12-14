@@ -145,6 +145,7 @@ impl Parser<'_, '_> {
         let span = self.cur_span();
         CastTarget::Named(HierPath {
             segments: vec![Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: STRING_CAST_NAME.to_string(),
                 span,
             }],

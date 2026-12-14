@@ -246,6 +246,7 @@ impl Parser<'_, '_> {
             signed = signed || self.opt_signed().unwrap_or(false);
         }
         let name = self.ident().unwrap_or_else(|| Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: String::new(),
             span: self.cur_span(),
         });
@@ -293,6 +294,7 @@ impl Parser<'_, '_> {
             self.eat_lifetime_static(); // §13.3 explicit `static` — the default
         }
         let name = self.ident().unwrap_or_else(|| Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: String::new(),
             span: self.cur_span(),
         });
@@ -544,6 +546,7 @@ impl Parser<'_, '_> {
             inherited_type.clone()
         };
         let name = self.ident().unwrap_or_else(|| Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: String::new(),
             span: self.cur_span(),
         });
@@ -598,6 +601,7 @@ impl Parser<'_, '_> {
             unpacked,
             default,
             shape_param: typedef_shape.as_ref().map(|n| Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: n.clone(),
                 span: start,
             }),
@@ -1022,6 +1026,7 @@ impl Parser<'_, '_> {
                 unpacked,
                 default: None, // non-ANSI formals have no default (ANSI-only, §13.5.3)
                 shape_param: typedef_shape.as_ref().map(|n| Ident {
+                    id: hdl_ast::UseId::UNNUMBERED,
                     name: n.clone(),
                     span: n_start,
                 }),

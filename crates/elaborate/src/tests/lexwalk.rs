@@ -16,6 +16,7 @@ fn lw_decl(name: &str, lo: u32) -> ast::NetVarDecl {
         delay: None,
         names: vec![ast::DeclName {
             name: ast::Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: name.to_string(),
                 span: lw_sp(lo + 1, lo + 2),
             },
@@ -45,6 +46,7 @@ fn lw_cond() -> ast::Expr {
     ast::Expr {
         kind: ast::ExprKind::Ident(ast::HierPath {
             segments: vec![ast::Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: "c".to_string(),
                 span: lw_sp(2, 3),
             }],
@@ -193,6 +195,7 @@ impl Mk {
     }
     fn id(&mut self, n: &str) -> ast::Ident {
         ast::Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: n.to_string(),
             span: self.sp(),
         }

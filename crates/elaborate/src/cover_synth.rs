@@ -52,6 +52,7 @@ pub(crate) fn cov_auto_sample_stmt(
     ast::Stmt::Blocking {
         lhs: ast::Lvalue::Ident(ast::HierPath {
             segments: vec![ast::Ident {
+                id: hdl_ast::UseId::FORGED,
                 name: bitmap.to_string(),
                 span: sp,
             }],
@@ -70,6 +71,7 @@ pub(crate) fn cov_set_bit_stmt(bitmap: &str, bit: u32, sp: ast::Span) -> ast::St
         lhs: ast::Lvalue::BitSelect {
             base: Box::new(ast::Lvalue::Ident(ast::HierPath {
                 segments: vec![ast::Ident {
+                    id: hdl_ast::UseId::FORGED,
                     name: bitmap.to_string(),
                     span: sp,
                 }],
@@ -98,6 +100,7 @@ pub(crate) fn cov_counter_then(
     let ctr = sva_ident_expr(counter, sp);
     let ctr_path = ast::Lvalue::Ident(ast::HierPath {
         segments: vec![ast::Ident {
+            id: hdl_ast::UseId::FORGED,
             name: counter.to_string(),
             span: sp,
         }],
@@ -326,6 +329,7 @@ impl Elaborator<'_> {
         // End-of-sim coverage report: `final $display("Cover ...: %0d hits", cnt);`.
         let report = ast::Stmt::SysTaskCall {
             name: ast::Ident {
+                id: hdl_ast::UseId::FORGED,
                 name: "$display".to_string(),
                 span: sp,
             },

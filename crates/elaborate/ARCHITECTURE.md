@@ -16,6 +16,7 @@ Compute or query domain properties through their canonical module instead of add
 | Write extents & driver positions | `elaborate/src/wext.rs` (`WriteView`) |
 | Realness and width of a lowered expression (the five value-shape projections) | `elaborate/src/value_shape.rs` (`value_shape`, `cast_shape`, `canon_answer`; each read outside it names a `PreTag` at `.pre(tag)` / `.trusted_pre(tag)`) |
 | Shared IR rules: static realness, self-determined width, the read tags | `sim-ir/src/{realness,selfwidth}.rs`, `sim-ir/src/pretag.rs` (`PreTag`: a name only, outside `SimIr` and the schema hash) |
+| Identifier occurrence identity, and what a name means | `hdl_ast::UseId` / `hdl-ast/src/number.rs` (`Ident::id`, off the wire and out of `==` / `Debug`; numbered once, on a clone of the unit, at `driver.rs` `run`'s entry), `elaborate/src/lexscope/bind.rs` (`Bindings`; Q-NAMERES S1: module-instantiation names, modules first-wins, then interfaces, read by the five instantiation reads by id, never by text) |
 
 Where an unbuilt canonical record is needed by a reader, decline or wait on the prerequisite record rather than duplicating partial inference at call sites. Keep consumer evaluation order identical when migrating per-site helpers into a shared record.
 

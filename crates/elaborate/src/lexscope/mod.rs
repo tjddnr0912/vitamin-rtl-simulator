@@ -33,6 +33,7 @@ use std::hash::{BuildHasherDefault, DefaultHasher};
 
 use crate::edge_gate::span_holds;
 
+mod bind;
 mod body;
 mod disp;
 mod elab;
@@ -43,6 +44,7 @@ mod key;
 mod tests;
 mod walk;
 
+pub(crate) use bind::{bind_unit, Bindings};
 pub(crate) use body::BodyDecls;
 pub(crate) use frames::{BlockNames, FrDepth, FrEntered, IterName, NameMap, NameSet, NameStack};
 pub(crate) use key::{

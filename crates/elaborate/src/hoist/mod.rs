@@ -147,6 +147,7 @@ impl Elaborator<'_> {
             return ast::Expr {
                 kind: K::Ident(ast::HierPath {
                     segments: vec![ast::Ident {
+                        id: hdl_ast::UseId::FORGED,
                         name: tmp_name,
                         span: e.span,
                     }],
@@ -362,6 +363,7 @@ impl Elaborator<'_> {
             let assign = ast::Stmt::Blocking {
                 lhs: ast::Lvalue::Ident(ast::HierPath {
                     segments: vec![ast::Ident {
+                        id: hdl_ast::UseId::FORGED,
                         name: tmp_name.clone(),
                         span: e.span,
                     }],
@@ -376,6 +378,7 @@ impl Elaborator<'_> {
             return ast::Expr {
                 kind: K::Ident(ast::HierPath {
                     segments: vec![ast::Ident {
+                        id: hdl_ast::UseId::FORGED,
                         name: tmp_name,
                         span: e.span,
                     }],
@@ -718,6 +721,7 @@ impl Elaborator<'_> {
         let tmp = self.fresh_string_temp();
         let tmp_lv = ast::Lvalue::Ident(ast::HierPath {
             segments: vec![ast::Ident {
+                id: hdl_ast::UseId::FORGED,
                 name: tmp.clone(),
                 span: sp,
             }],
@@ -730,6 +734,7 @@ impl Elaborator<'_> {
         Some(ast::Expr {
             kind: ast::ExprKind::Ident(ast::HierPath {
                 segments: vec![ast::Ident {
+                    id: hdl_ast::UseId::FORGED,
                     name: tmp,
                     span: sp,
                 }],

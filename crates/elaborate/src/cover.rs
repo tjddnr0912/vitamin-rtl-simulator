@@ -262,10 +262,12 @@ impl Elaborator<'_> {
                 name: ast::HierPath {
                     segments: vec![
                         ast::Ident {
+                            id: hdl_ast::UseId::FORGED,
                             name: ci.name.name.clone(),
                             span: sp,
                         },
                         ast::Ident {
+                            id: hdl_ast::UseId::FORGED,
                             name: "sample".to_string(),
                             span: sp,
                         },
@@ -318,6 +320,7 @@ impl Elaborator<'_> {
                     lhs: ast::Lvalue::BitSelect {
                         base: Box::new(ast::Lvalue::Ident(ast::HierPath {
                             segments: vec![ast::Ident {
+                                id: hdl_ast::UseId::FORGED,
                                 name: cx.bitmap.clone(),
                                 span: sp,
                             }],
@@ -466,6 +469,7 @@ impl Elaborator<'_> {
                 cond: il,
                 then_s: Box::new(ast::Stmt::SysTaskCall {
                     name: ast::Ident {
+                        id: hdl_ast::UseId::FORGED,
                         name: "$error".to_string(),
                         span: sp,
                     },

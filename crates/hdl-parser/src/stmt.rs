@@ -517,6 +517,7 @@ impl Parser<'_, '_> {
         if break_used {
             Stmt::Block {
                 label: Some(Ident {
+                    id: hdl_ast::UseId::UNNUMBERED,
                     name: format!("$break${}", start.lo),
                     span: start,
                 }),
@@ -550,7 +551,11 @@ impl Parser<'_, '_> {
                 };
                 Stmt::Disable {
                     target: HierPath {
-                        segments: vec![Ident { name: label, span }],
+                        segments: vec![Ident {
+                            id: hdl_ast::UseId::UNNUMBERED,
+                            name: label,
+                            span,
+                        }],
                         span,
                     },
                     span,
@@ -575,6 +580,7 @@ impl Parser<'_, '_> {
             let fspan = self.cur_span();
             self.bump(); // fork
             let seg = Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: "fork".to_string(),
                 span: fspan,
             };

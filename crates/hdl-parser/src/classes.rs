@@ -75,6 +75,7 @@ impl Parser<'_, '_> {
         let start = recv.span;
         self.bump(); // '.'
         let method = self.ident().unwrap_or_else(|| Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: String::new(),
             span: self.cur_span(),
         });
@@ -511,6 +512,7 @@ impl Parser<'_, '_> {
         };
         // method = last path segment; receiver = the rest.
         let method = path.segments.pop().unwrap_or(Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: String::new(),
             span,
         });

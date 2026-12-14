@@ -655,6 +655,7 @@ impl Parser<'_, '_> {
     ) -> Option<Ident> {
         match anon {
             Some(name) => Some(Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name,
                 span: start.to(self.prev_span()),
             }),

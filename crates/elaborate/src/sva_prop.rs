@@ -665,6 +665,7 @@ impl Elaborator<'_> {
             Some(s) => *s,
             None => ast::Stmt::SysTaskCall {
                 name: ast::Ident {
+                    id: hdl_ast::UseId::FORGED,
                     name: "$error".to_string(),
                     span: sp,
                 },
@@ -982,6 +983,7 @@ impl Elaborator<'_> {
         };
         let prev_path = ast::HierPath {
             segments: vec![ast::Ident {
+                id: hdl_ast::UseId::FORGED,
                 name: prev.clone(),
                 span: sp,
             }],

@@ -57,6 +57,7 @@ impl Elaborator<'_> {
                             segments: vec![
                                 name.clone(),
                                 ast::Ident {
+                                    id: hdl_ast::UseId::FORGED,
                                     name: "push_back".to_string(),
                                     span,
                                 },
@@ -194,6 +195,7 @@ impl Elaborator<'_> {
             );
             let tmp = self.fresh_dyn_temp_named(fw, fs);
             let id = ast::Ident {
+                id: hdl_ast::UseId::FORGED,
                 name: tmp,
                 span: a.span,
             };
@@ -600,6 +602,7 @@ impl Elaborator<'_> {
                             };
                             let tid = self.bare_name_of_net(t).unwrap_or_default();
                             let tname = ast::Ident {
+                                id: hdl_ast::UseId::FORGED,
                                 name: tid,
                                 span: e.span,
                             };
@@ -629,6 +632,7 @@ impl Elaborator<'_> {
                             segments: vec![
                                 id.clone(),
                                 ast::Ident {
+                                    id: hdl_ast::UseId::FORGED,
                                     name: "delete".to_string(),
                                     span: id.span,
                                 },

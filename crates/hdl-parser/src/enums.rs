@@ -115,7 +115,11 @@ impl Parser<'_, '_> {
                 Expr {
                     kind: ExprKind::Call {
                         name: HierPath {
-                            segments: vec![Ident { name: fname, span }],
+                            segments: vec![Ident {
+                                id: hdl_ast::UseId::UNNUMBERED,
+                                name: fname,
+                                span,
+                            }],
                             span,
                         },
                         args: vec![var],
@@ -197,12 +201,14 @@ impl Parser<'_, '_> {
     ) -> FunctionDef {
         let port_signed = labels.iter().any(|(_, v)| *v < 0);
         let mk_ident = |n: &str| Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: n.to_string(),
             span,
         };
         let x_ref = |s: Span| Expr {
             kind: ExprKind::Ident(HierPath {
                 segments: vec![Ident {
+                    id: hdl_ast::UseId::UNNUMBERED,
                     name: "x".to_string(),
                     span: s,
                 }],

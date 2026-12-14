@@ -136,10 +136,12 @@ impl Parser<'_, '_> {
             name: HierPath {
                 segments: vec![
                     Ident {
+                        id: hdl_ast::UseId::UNNUMBERED,
                         name: Self::unpacked_member_net(&var, field),
                         span,
                     },
                     Ident {
+                        id: hdl_ast::UseId::UNNUMBERED,
                         name: method.clone(),
                         span,
                     },
@@ -243,8 +245,13 @@ impl Parser<'_, '_> {
                                     kind: ExprKind::Call {
                                         name: HierPath {
                                             segments: vec![
-                                                Ident { name: srcq, span },
                                                 Ident {
+                                                    id: hdl_ast::UseId::UNNUMBERED,
+                                                    name: srcq,
+                                                    span,
+                                                },
+                                                Ident {
+                                                    id: hdl_ast::UseId::UNNUMBERED,
                                                     name: pop.clone(),
                                                     span,
                                                 },

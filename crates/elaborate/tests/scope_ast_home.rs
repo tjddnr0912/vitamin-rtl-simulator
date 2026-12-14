@@ -13,7 +13,16 @@
 //! `Option<Ident>` on an enum variant ; USE = every other `Ident` / `HierPath` field ; STRING = a `String` field.
 //!
 //! NOT SEEN (REVIEW-ONLY): a type reached through a macro or a type alias (a1 holds both at 0) ; a field whose serde form
-//! differs from its Rust form (a2 holds the serde attributes at 0).
+//! differs from its Rust form (a2 holds the serde attributes at 0, but the ONE it admits: Q-NAMERES S1's
+//! `#[serde(skip, default = "UseId::unnumbered")]` on `Ident.id`, the occurrence id, which is off the wire — serde enters
+//! every other field, and the id carries no name).
+
+/// a2's one admitted serde attribute (Q-NAMERES S1, owner R8-3 (a)): (struct, field, the attribute's tokens).
+const A2_ADMITTED: (&str, &str, &str) = (
+    "Ident",
+    "id",
+    "serde skip , default = \"UseId::unnumbered\"",
+);
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -494,6 +503,8 @@ fn ht_ast_hygiene_and_serde() {
         macro_rules: usize,
         cfg: Vec<String>,
         serde: usize,
+        admitted: usize,
+        cur_struct: String,
         impl_ser: usize,
     }
     impl V {
@@ -532,7 +543,12 @@ fn ht_ast_hygiene_and_serde() {
                     .split(|c: char| !(c.is_alphanumeric() || c == '_'))
                     .any(|w| w == "serde")
                 {
-                    self.serde += 1;
+                    let (st, fl, tk) = A2_ADMITTED;
+                    if self.cur_struct == st && at == format!("field {fl}") && toks == tk {
+                        self.admitted += 1;
+                    } else {
+                        self.serde += 1;
+                    }
                 }
             }
         }
@@ -549,11 +565,15 @@ fn ht_ast_hygiene_and_serde() {
         }
         fn visit_item_struct(&mut self, s: &'a syn::ItemStruct) {
             self.attrs(&s.attrs, &format!("struct {}", s.ident));
+            let saved = std::mem::replace(&mut self.cur_struct, s.ident.to_string());
             visit::visit_item_struct(self, s);
+            self.cur_struct = saved;
         }
         fn visit_item_enum(&mut self, e: &'a syn::ItemEnum) {
             self.attrs(&e.attrs, &format!("enum {}", e.ident));
+            let saved = std::mem::take(&mut self.cur_struct);
             visit::visit_item_enum(self, e);
+            self.cur_struct = saved;
         }
         fn visit_variant(&mut self, v: &'a syn::Variant) {
             self.attrs(&v.attrs, &format!("variant {}", v.ident));
@@ -612,6 +632,8 @@ fn ht_ast_hygiene_and_serde() {
         macro_rules: 0,
         cfg: Vec::new(),
         serde: 0,
+        admitted: 0,
+        cur_struct: String::new(),
         impl_ser: 0,
     };
     v.attrs(&f.attrs, "crate");
@@ -620,11 +642,12 @@ fn ht_ast_hygiene_and_serde() {
         "AST_A1A2",
         "line",
         &[format!(
-            "A1 alias={} macro_rules={} cfg_outside_tests={} ; A2 serde_attr_tokens={} impl_serialize={}",
+            "A1 alias={} macro_rules={} cfg_outside_tests={} ; A2 serde_attr_tokens={} admitted={} impl_serialize={}",
             v.alias.len(),
             v.macro_rules,
             v.cfg.len(),
             v.serde,
+            v.admitted,
             v.impl_ser
         )],
     );
@@ -645,6 +668,12 @@ fn ht_ast_hygiene_and_serde() {
         msgs.push(format!(
             "a2 a `serde` token in an attribute of hdl-ast: {}",
             v.serde
+        ));
+    }
+    if v.admitted != 1 {
+        msgs.push(format!(
+            "a2 the admitted `Ident.id` serde attribute {:?} found {} time(s), want 1",
+            A2_ADMITTED, v.admitted
         ));
     }
     if v.impl_ser != 0 {

@@ -7,6 +7,7 @@ pub(crate) fn sva_nb(name: &str, rhs: ast::Expr, sp: ast::Span) -> ast::Stmt {
     ast::Stmt::NonBlocking {
         lhs: ast::Lvalue::Ident(ast::HierPath {
             segments: vec![ast::Ident {
+                id: hdl_ast::UseId::FORGED,
                 name: name.to_string(),
                 span: sp,
             }],
@@ -68,6 +69,7 @@ pub(crate) fn sva_nba_1bit(name: &str, rhs: ast::Expr, sp: ast::Span) -> ast::St
     ast::Stmt::NonBlocking {
         lhs: ast::Lvalue::Ident(ast::HierPath {
             segments: vec![ast::Ident {
+                id: hdl_ast::UseId::FORGED,
                 name: name.to_string(),
                 span: sp,
             }],
@@ -86,6 +88,7 @@ pub(crate) fn sva_nba_1bit(name: &str, rhs: ast::Expr, sp: ast::Span) -> ast::St
 pub(crate) fn sva_error_stmt(sp: ast::Span) -> ast::Stmt {
     ast::Stmt::SysTaskCall {
         name: ast::Ident {
+            id: hdl_ast::UseId::FORGED,
             name: "$error".to_string(),
             span: sp,
         },
@@ -104,6 +107,7 @@ pub(crate) fn sva_nb_set(name: &str, one: bool, sp: ast::Span) -> ast::Stmt {
     ast::Stmt::NonBlocking {
         lhs: ast::Lvalue::Ident(ast::HierPath {
             segments: vec![ast::Ident {
+                id: hdl_ast::UseId::FORGED,
                 name: name.to_string(),
                 span: sp,
             }],
@@ -186,6 +190,7 @@ pub(crate) fn sva_ident_expr(name: &str, sp: ast::Span) -> ast::Expr {
     ast::Expr {
         kind: ast::ExprKind::Ident(ast::HierPath {
             segments: vec![ast::Ident {
+                id: hdl_ast::UseId::FORGED,
                 name: name.to_string(),
                 span: sp,
             }],

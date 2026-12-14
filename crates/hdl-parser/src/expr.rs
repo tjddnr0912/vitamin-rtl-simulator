@@ -452,6 +452,7 @@ impl Parser<'_, '_> {
         let start = self.cur_span();
         self.bump(); // '.'
         let formal = self.ident().unwrap_or_else(|| Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: String::new(),
             span: self.cur_span(),
         });
@@ -602,6 +603,7 @@ impl Parser<'_, '_> {
         Expr {
             kind: ExprKind::SysCall {
                 name: Ident {
+                    id: hdl_ast::UseId::UNNUMBERED,
                     name: name.to_string(),
                     span,
                 },
@@ -679,6 +681,7 @@ impl Parser<'_, '_> {
         }
         let t = self.bump().unwrap(); // SystemTask; lexeme retains `$`
         let name = Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: self.src[t.span.clone()].to_string(),
             span: Self::sp(&t.span),
         };

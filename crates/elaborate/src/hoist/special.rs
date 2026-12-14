@@ -336,6 +336,7 @@ impl Elaborator<'_> {
             let synth = ast::Stmt::Blocking {
                 lhs: ast::Lvalue::Ident(ast::HierPath {
                     segments: vec![ast::Ident {
+                        id: hdl_ast::UseId::FORGED,
                         name: tmp_name.clone(),
                         span: e.span,
                     }],

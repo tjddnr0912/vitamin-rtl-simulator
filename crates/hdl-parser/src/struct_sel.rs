@@ -242,6 +242,7 @@ impl Parser<'_, '_> {
     pub(crate) fn parse_record_array_member(&mut self, base: Expr) -> Expr {
         self.bump(); // '.'
         let field = self.ident().unwrap_or_else(|| Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: String::new(),
             span: self.cur_span(),
         });
@@ -332,6 +333,7 @@ impl Parser<'_, '_> {
                     Expr {
                         kind: ExprKind::SysCall {
                             name: Ident {
+                                id: hdl_ast::UseId::UNNUMBERED,
                                 name: "$signed".to_string(),
                                 span,
                             },
@@ -393,6 +395,7 @@ impl Parser<'_, '_> {
     pub(crate) fn parse_struct_array_member(&mut self, base: Expr) -> Expr {
         self.bump(); // '.'
         let field = self.ident().unwrap_or_else(|| Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: String::new(),
             span: self.cur_span(),
         });
@@ -467,6 +470,7 @@ impl Parser<'_, '_> {
     pub(crate) fn parse_struct_array_member_lval(&mut self, base: Lvalue) -> Lvalue {
         self.bump(); // '.'
         let field = self.ident().unwrap_or_else(|| Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: String::new(),
             span: self.cur_span(),
         });
@@ -516,6 +520,7 @@ impl Parser<'_, '_> {
     pub(crate) fn parse_record_array_member_lval(&mut self, base: Lvalue) -> Lvalue {
         self.bump(); // '.'
         let field = self.ident().unwrap_or_else(|| Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: String::new(),
             span: self.cur_span(),
         });

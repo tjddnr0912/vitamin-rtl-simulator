@@ -485,6 +485,7 @@ impl Elaborator<'_> {
         gen_no: u32,
     ) -> (Option<ast::Ident>, &[ast::GenItem]) {
         let implicit = |sp: ast::Span| ast::Ident {
+            id: hdl_ast::UseId::FORGED,
             name: format!("genblk{gen_no}"),
             span: sp,
         };
@@ -541,6 +542,7 @@ impl Elaborator<'_> {
         if taken {
             let lbl = label.clone().or_else(|| {
                 Some(ast::Ident {
+                    id: hdl_ast::UseId::FORGED,
                     name: format!("genblk{gen_no}"),
                     span,
                 })

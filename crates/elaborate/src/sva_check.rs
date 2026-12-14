@@ -210,6 +210,7 @@ impl Elaborator<'_> {
             Some(s) => *s,
             None => ast::Stmt::SysTaskCall {
                 name: ast::Ident {
+                    id: hdl_ast::UseId::FORGED,
                     name: "$error".to_string(),
                     span: sp,
                 },
@@ -253,6 +254,7 @@ impl Elaborator<'_> {
                 let pend = self.fresh_sva_reg(1, "pend");
                 let pend_path = ast::HierPath {
                     segments: vec![ast::Ident {
+                        id: hdl_ast::UseId::FORGED,
                         name: pend.clone(),
                         span: sp,
                     }],
@@ -855,6 +857,7 @@ impl Elaborator<'_> {
                         let pend = self.fresh_sva_reg(1, "pend");
                         let pend_path = ast::HierPath {
                             segments: vec![ast::Ident {
+                                id: hdl_ast::UseId::FORGED,
                                 name: pend.clone(),
                                 span: sp,
                             }],

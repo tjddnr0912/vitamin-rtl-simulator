@@ -193,6 +193,7 @@ impl Parser<'_, '_> {
         let start = self.cur_span();
         self.expect(TokenKind::Dot, "'.' in named parameter override");
         let name = self.ident().unwrap_or(Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: String::new(),
             span: self.cur_span(),
         });
@@ -235,6 +236,7 @@ impl Parser<'_, '_> {
     pub(crate) fn parse_instance_item(&mut self) -> InstanceItem {
         let start = self.cur_span();
         let name = self.ident().unwrap_or(Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: String::new(),
             span: self.cur_span(),
         });
@@ -327,6 +329,7 @@ impl Parser<'_, '_> {
         let start = self.cur_span();
         self.expect(TokenKind::Dot, "'.' in named port connection");
         let name = self.ident().unwrap_or(Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: String::new(),
             span: self.cur_span(),
         });

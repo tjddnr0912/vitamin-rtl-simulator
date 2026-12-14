@@ -166,6 +166,7 @@ impl<'s> Elaborator<'s> {
             array_iter_elem: None,
             array_iter_index_base: 0,
             ifaces: BTreeMap::new(),
+            nr: lexscope::Bindings::default(),
             iface_insts: Keyed::default(),
             iface_static_scoped: ScopeKeyed::new(),
             vif_handles: KeyedSet::default(),
@@ -655,6 +656,16 @@ impl<'s> Elaborator<'s> {
     /// hierarchy into ONE SimIr. The v1 single-module path is now the special
     /// case `top instantiating nothing` (one Instance, parent None).
     pub(crate) fn run(&mut self, unit: &ast::SourceUnit) {
+        // Q-NAMERES S1: the ONE numbering point. Every identifier of a clone of the unit
+        // gets its occurrence id (`hdl_ast::number`), the binder records what each
+        // module-instantiation name means, and everything below elaborates the numbered
+        // clone (no borrow of `unit` outlives this call, so the clone is the unit from
+        // here on ; the ids are off the wire and out of every compare, so no output
+        // moves).
+        let mut numbered = unit.clone();
+        let n = hdl_ast::number::number_walk(&mut numbered);
+        self.nr = lexscope::bind_unit(&numbered, n);
+        let unit = &numbered;
         // Before anything lowers: the parser's design-wide record of `inside` used as a
         // name (one per parsed unit; a library compose merges several units).
         self.inside_name_use = unit.items.iter().find_map(|it| match it {
@@ -728,7 +739,7 @@ impl<'s> Elaborator<'s> {
         // unit (single design-unit namespace, doc-15 E-DUP-UNIT).
         for it in &unit.items {
             if let ast::TopItem::Interface(i) = it {
-                if map.contains_key(i.name.name.as_str())
+                if map.by_name.contains_key(i.name.name.as_str())
                     || self.ifaces.insert(i.name.name.clone(), i.clone()).is_some()
                 {
                     self.error(
@@ -740,7 +751,7 @@ impl<'s> Elaborator<'s> {
             // v7 P2-D: packages register into their own maps (never roots);
             // a name colliding with a module/interface/package is E-DUP-UNIT.
             if let ast::TopItem::Package(pm) = it {
-                if map.contains_key(pm.name.name.as_str())
+                if map.by_name.contains_key(pm.name.name.as_str())
                     || self.ifaces.contains_key(&pm.name.name)
                     || self.pkg_consts.contains_key(&pm.name.name)
                 {
@@ -777,14 +788,14 @@ impl<'s> Elaborator<'s> {
             };
             let target = b.target.name.clone();
             let checker = &b.inst.module_name.name;
-            let Some(&(cdecl, _)) = map.get(checker.as_str()) else {
+            let Some(&(cdecl, _)) = map.by_name.get(checker.as_str()) else {
                 self.error(
                     MsgCode::ElabUnresolvedInstance,
                     &format!("bind checker module `{checker}` not found in the design"),
                 );
                 continue;
             };
-            if !map.contains_key(target.as_str()) {
+            if !map.by_name.contains_key(target.as_str()) {
                 self.error(
                     MsgCode::ElabUnresolvedInstance,
                     &format!("bind target module `{target}` not found in the design"),
@@ -854,7 +865,7 @@ impl<'s> Elaborator<'s> {
             Some(tops) => {
                 let mut sel = Vec::new();
                 for t in &tops {
-                    match map.get(t.as_str()) {
+                    match map.by_name.get(t.as_str()) {
                         Some((m, _)) => sel.push(*m),
                         None => {
                             self.error(
@@ -874,7 +885,7 @@ impl<'s> Elaborator<'s> {
                 // this stays a WARNING (not an error) — the behavior is preserved,
                 // but the ambiguity is surfaced so a masked/unintended top cannot
                 // pass unnoticed. `--top <module>` pins a deterministic single top.
-                let r = pick_roots(&map, &order, &bind_checkers);
+                let r = pick_roots(&map, &order, &bind_checkers, &self.nr);
                 if r.len() >= 2 {
                     let names: Vec<&str> = r.iter().map(|m| m.name.name.as_str()).collect();
                     self.warn_code(

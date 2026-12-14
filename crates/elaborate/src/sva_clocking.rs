@@ -106,6 +106,7 @@ impl Elaborator<'_> {
 
         let handoff_path = ast::HierPath {
             segments: vec![ast::Ident {
+                id: hdl_ast::UseId::FORGED,
                 name: handoff.clone(),
                 span: sp,
             }],
@@ -158,6 +159,7 @@ impl Elaborator<'_> {
             cond: sva_unary(ast::UnOp::LogNot, sva_match(cons_b, sp), sp),
             then_s: Box::new(ast::Stmt::SysTaskCall {
                 name: ast::Ident {
+                    id: hdl_ast::UseId::FORGED,
                     name: "$error".to_string(),
                     span: sp,
                 },

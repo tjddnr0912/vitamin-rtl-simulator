@@ -25,6 +25,7 @@ impl Parser<'_, '_> {
                     if i + 1 == n {
                         let idx_str = self.const_index_string(&index);
                         segs.push(Ident {
+                            id: hdl_ast::UseId::UNNUMBERED,
                             name: format!("{}[{idx_str}]", seg.name),
                             span: seg.span,
                         });
@@ -383,6 +384,7 @@ impl Parser<'_, '_> {
     pub(crate) fn ident_lval(name: &str, span: Span) -> Lvalue {
         Lvalue::Ident(HierPath {
             segments: vec![Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: name.to_string(),
                 span,
             }],
@@ -586,6 +588,7 @@ impl Parser<'_, '_> {
                     if i + 1 == n {
                         let idx_str = self.const_index_string(&index);
                         segs.push(Ident {
+                            id: hdl_ast::UseId::UNNUMBERED,
                             name: format!("{}[{idx_str}]", seg.name),
                             span: seg.span,
                         });

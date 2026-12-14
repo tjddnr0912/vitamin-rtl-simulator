@@ -230,6 +230,7 @@ pub(crate) fn subst_sequence(
                     kind: ast::ExprKind::Ident(p),
                     ..
                 }) if p.segments.len() == 1 => ast::Ident {
+                    id: hdl_ast::UseId::FORGED,
                     name: p.segments[0].name.clone(),
                     span: name.span,
                 },
@@ -912,6 +913,7 @@ impl Elaborator<'_> {
                     let armed = self.fresh_sva_reg(1, "arm");
                     let armed_path = ast::HierPath {
                         segments: vec![ast::Ident {
+                            id: hdl_ast::UseId::FORGED,
                             name: armed.clone(),
                             span: sp,
                         }],
@@ -970,6 +972,7 @@ impl Elaborator<'_> {
         let r = self.fresh_sva_reg(1, "seq");
         let r_path = ast::HierPath {
             segments: vec![ast::Ident {
+                id: hdl_ast::UseId::FORGED,
                 name: r.clone(),
                 span: sp,
             }],

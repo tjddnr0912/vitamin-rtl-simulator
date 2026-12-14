@@ -158,6 +158,7 @@ impl Parser<'_, '_> {
                 None
             };
             let name = self.ident().unwrap_or(Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: String::new(),
                 span: self.cur_span(),
             });
@@ -247,6 +248,7 @@ impl Parser<'_, '_> {
             .then_some(pre_shape.clone())
             .flatten()
             .map(|n| Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: n,
                 span: start,
             });
@@ -320,6 +322,7 @@ impl Parser<'_, '_> {
             self.ansi_prev_alias = alias_port;
         }
         let name = self.ident().unwrap_or(Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: String::new(),
             span: self.cur_span(),
         });
@@ -427,6 +430,7 @@ impl Parser<'_, '_> {
             .then_some(pre_shape)
             .flatten()
             .map(|n| Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: n,
                 span: start,
             });
@@ -861,6 +865,7 @@ impl Parser<'_, '_> {
         }
         // N7: a class-typed alias carries the class name through to elaborate.
         let class_type = info.class_name.as_ref().map(|c| Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: c.clone(),
             span: start,
         });

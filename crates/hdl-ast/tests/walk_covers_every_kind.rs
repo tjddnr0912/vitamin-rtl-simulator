@@ -20,6 +20,7 @@ fn sp() -> Span {
 }
 fn id(n: &str) -> Ident {
     Ident {
+        id: hdl_ast::UseId::UNNUMBERED,
         name: n.to_string(),
         span: sp(),
     }

@@ -446,6 +446,7 @@ fn fb_scope_questions_truth_tables() {
     assert!(!ask("top.$func$f", &|s: &Scopes| s.cur_frame_routine_is_any(&[])));
     // hier_path_is_self (hoist): some segment of the path, its `[..]` cut, is the head's name
     let id = |n: &str| hdl_ast::Ident {
+        id: hdl_ast::UseId::UNNUMBERED,
         name: n.to_string(),
         span: hdl_ast::Span::new(0, 0),
     };

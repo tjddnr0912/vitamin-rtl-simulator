@@ -480,6 +480,7 @@ impl Parser<'_, '_> {
         // state name + shadow regs.
         let out_id = &port_names[0];
         let shadow_name = |k: usize| Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
             name: format!("__p_udp_{}_{}", out_id.name, k),
             span,
         };

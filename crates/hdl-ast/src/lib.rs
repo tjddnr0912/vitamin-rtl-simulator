@@ -19,9 +19,11 @@
 //! golden update must accompany any deliberate change).
 
 use serde::{Deserialize, Serialize};
-use vita_artifact_derive::SchemaHash;
+use vita_artifact_derive::{SchemaHash, UseWalk};
 
 pub mod case_inside;
+pub mod number;
+pub use number::UseId;
 pub mod range_rules;
 pub mod sysfn;
 pub mod value_rules;
@@ -84,7 +86,7 @@ pub const STREAM_FWD_FUNC: &str = "$__vita_stream_fwd";
 /// Half-open byte range `[lo, hi)` into the preprocessed source. `u32` (not the
 /// lexer's `Range<usize>`) so the serialized shape is deterministic across OSes.
 /// The parser narrows each `Spanned.span: Range<usize>` at node construction.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct Span {
     pub lo: u32,
     pub hi: u32,
@@ -119,27 +121,70 @@ impl Span {
 /// `EscapedIdent` keeps its raw `\…` form; stripping the leading `\` and the
 /// trailing-whitespace rule is the consumer's job. Interning to a `u32 Symbol` is
 /// a later optimization (Residual 9); `String` keeps PR1 simple, determinism-safe.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Clone, Serialize, Deserialize, SchemaHash)]
 pub struct Ident {
     pub name: String,
     pub span: Span,
+    /// Q-NAMERES S1: this occurrence's identity ([`UseId`]). The parser leaves it
+    /// [`UseId::UNNUMBERED`], elaborate's run entry numbers a clone of the unit
+    /// ([`number::number_walk`]), and a node elaborate builds itself is
+    /// [`UseId::FORGED`]. Not on the wire (`skip`: a `.vu` load reads it back
+    /// UNNUMBERED), out of the schema shape (owner R8-3 (a): the derive drops a
+    /// skipped field), and `==` / `Debug` ignore it (hand impls below), so no
+    /// output and no compare can move with it.
+    #[serde(skip, default = "UseId::unnumbered")]
+    pub id: UseId,
+}
+
+impl Ident {
+    /// A parser-built occurrence (numbered later, at elaborate's run entry).
+    pub fn new(name: String, span: Span) -> Ident {
+        Ident {
+            name,
+            span,
+            id: UseId::UNNUMBERED,
+        }
+    }
+    /// A node elaborate builds itself (B5-1's class): never numbered, never bound.
+    pub fn forged(name: String, span: Span) -> Ident {
+        Ident {
+            name,
+            span,
+            id: UseId::FORGED,
+        }
+    }
+}
+
+impl PartialEq for Ident {
+    fn eq(&self, o: &Ident) -> bool {
+        self.name == o.name && self.span == o.span
+    }
+}
+impl Eq for Ident {}
+impl std::fmt::Debug for Ident {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ident")
+            .field("name", &self.name)
+            .field("span", &self.span)
+            .finish()
+    }
 }
 
 /// Hierarchical name `a` | `a.b.c`. One-segment is the common case.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct HierPath {
     pub segments: Vec<Ident>,
     pub span: Span,
 }
 
 // ──────────────────────────── SourceUnit ────────────────────────────
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct SourceUnit {
     pub items: Vec<TopItem>,
     pub span: Span,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum TopItem {
     Module(ModuleDecl),
     /// `interface name; … endinterface` (v5 ⑥). The body SHAPE reuses
@@ -181,7 +226,7 @@ pub enum TopItem {
 /// whose instances receive the bound child; `inst` is an ordinary module
 /// instantiation of the checker (its `module_name` = the checker module),
 /// reused verbatim so the parser and elaborator need no bind-specific wiring.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct BindDecl {
     pub target: Ident,
     pub inst: ModuleInstance,
@@ -189,7 +234,7 @@ pub struct BindDecl {
 }
 
 /// One `import` term (v7 P2-D): `pkg::*` (`item: None`) or `pkg::sym`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct ImportDecl {
     pub pkg: Ident,
     pub item: Option<Ident>,
@@ -199,7 +244,7 @@ pub struct ImportDecl {
 /// `class NAME [extends BASE]; … endclass` (N7). Data members (`Property`) and
 /// methods (`Func`/`Task`, possibly `virtual`). Lowered by elaborate to a
 /// `class_heap` (engine side) + layout/vtable sidecars — pure IR-0.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct ClassDecl {
     pub name: Ident,
     /// `class C #(int W = 8, …)` value parameters (ⓑ-breadth, §8.25). Empty for a
@@ -215,7 +260,7 @@ pub struct ClassDecl {
 /// A class value parameter `#(int NAME = DEFAULT)` (ⓑ-breadth, §8.25). v1 supports
 /// value parameters (no `type` parameters); `default` is `None` for a parameter
 /// with no default (every specialization must then override it).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct ClassParam {
     pub name: Ident,
     pub default: Option<Expr>,
@@ -224,7 +269,9 @@ pub struct ClassParam {
 /// Member access control (IEEE §8.18). `Public` is the default (no qualifier);
 /// `Local`/`Protected` are the `local`/`protected` qualifiers. `static`/`const`/
 /// `pure`/`extern` remain loud-rejected at the parser (separate slices).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, Default, UseWalk,
+)]
 pub enum Visibility {
     /// No qualifier — accessible everywhere (the default).
     #[default]
@@ -236,7 +283,7 @@ pub enum Visibility {
 }
 
 /// A member of a [`ClassDecl`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum ClassItem {
     /// A data member: `int x;`, `logic [7:0] b;`, a class-typed handle, etc.
     /// `vis` is the `local`/`protected`/public access control (IEEE §8.18).
@@ -267,7 +314,7 @@ pub enum ClassItem {
 
 /// `constraint NAME { constraint_expr ; … }` (N7-REST). The body is a list of
 /// boolean constraint expressions over the enclosing class's `rand` members.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct ConstraintDecl {
     pub name: Ident,
     pub exprs: Vec<Expr>,
@@ -278,7 +325,7 @@ pub struct ConstraintDecl {
 }
 
 // ──────────────────────────── Module ────────────────────────────
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct ModuleDecl {
     pub is_macromodule: bool, // `module` vs `macromodule`
     pub name: Ident,
@@ -297,7 +344,7 @@ pub struct ModuleDecl {
     pub nettype_none: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum PortList {
     /// ANSI: header carries dir + type + range inline.
     Ansi(Vec<AnsiPort>),
@@ -307,7 +354,7 @@ pub enum PortList {
     None,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct AnsiPort {
     pub dir: PortDir,
     /// The port's data type ([`DataType::new_port`]): kind `Implicit` ⇒ no net/var
@@ -353,14 +400,14 @@ pub struct AnsiPort {
 }
 
 /// The interface type of an ANSI port: `intf` or `intf.modport`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct IfaceRef {
     pub iface: Ident,
     pub modport: Option<Ident>,
     pub span: Span,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum PortDir {
     Input,
     Output,
@@ -376,7 +423,7 @@ pub enum PortDir {
 /// they never wrote. Recorded for message fidelity ONLY — nothing branches on it
 /// semantically, so `Declared` (every non-`ref` formal) keeps the prior behaviour
 /// exactly.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum TfDirSpelling {
     /// Written as `input` / `output` / `inout`, or inherited from the previous
     /// formal in a comma list.
@@ -388,7 +435,7 @@ pub enum TfDirSpelling {
 }
 
 // ──────────────────────────── ModuleItem ────────────────────────────
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum ModuleItem {
     NetVar(NetVarDecl),
     Param(ParamDecl),   // body-level parameter/localparam
@@ -443,7 +490,7 @@ pub enum ModuleItem {
 /// A `clocking [NAME] @(event); { [default] input/output [skew] sig [= expr]; }
 /// endclocking` block (N4, IEEE 1800 §14). v1 supports default-skew INPUT sampling
 /// + `@(cb)`; output drivers and explicit skews are honest-loud at elaborate.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct ClockingDecl {
     /// `None` for an anonymous `clocking @(clk); … endclocking` (rare).
     pub name: Option<Ident>,
@@ -458,7 +505,7 @@ pub struct ClockingDecl {
 /// One `input/output [skew] sig [= expr];` member of a clocking block. `skew_raw`
 /// holds any explicit skew text (`#1`, `#1step`, …) so elaborate can honest-loud it
 /// (v1 = default skew only); `None` is the default skew.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct ClockingItem {
     pub dir: ClockingDir,
     pub skew_raw: Option<String>,
@@ -470,7 +517,7 @@ pub struct ClockingItem {
 }
 
 /// Clocking-item direction (IEEE 1800 §14.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum ClockingDir {
     Input,
     Output,
@@ -481,7 +528,7 @@ pub enum ClockingDir {
 /// body is substituted (with positional formal→actual binding) at each use site by
 /// elaborate — pure IR-0 (no sim-ir change). Mirrors [`SeqDecl`] but for a plain
 /// expression rather than a sequence.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct LetDecl {
     pub name: Ident,
     pub formals: Vec<Ident>,
@@ -492,7 +539,7 @@ pub struct LetDecl {
 /// A functional-coverage model `covergroup NAME [@(event)]; (coverpoint EXPR;)*
 /// endgroup` (N5). `clock` is the optional sampling event (slice F): each instance
 /// auto-samples on it (`always @(clock) inst.sample();`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct CovergroupDecl {
     pub name: Ident,
     pub points: Vec<Coverpoint>,
@@ -505,7 +552,7 @@ pub struct CovergroupDecl {
 }
 
 /// `[LABEL:] cross cp_a, cp_b [, …];` — a cross of named coverpoints (N5 slice C).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct CrossSpec {
     pub name: Option<Ident>,
     /// The crossed coverpoint names (labels, or the implicit single-ident name).
@@ -516,7 +563,7 @@ pub struct CrossSpec {
 /// A `[LABEL:] coverpoint EXPR [iff (G)] [{ bin* }];` inside a covergroup.
 /// `bins` EMPTY ⇒ auto-bins (the byte-identical legacy path). `iff` is reserved
 /// for the guard slice (parsed now, elaborate loud-rejects until implemented).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct Coverpoint {
     pub label: Option<Ident>,
     pub expr: Expr,
@@ -534,7 +581,7 @@ pub struct Coverpoint {
 }
 
 /// One explicit bin inside a coverpoint body: `KIND NAME[array] = RHS [iff (G)];`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct BinSpec {
     pub name: Ident,
     pub kind: BinKind,
@@ -548,7 +595,7 @@ pub struct BinSpec {
 }
 
 /// `bins` (regular, counts), `ignore_bins` (excluded), `illegal_bins` (runtime error).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum BinKind {
     Regular,
     Ignore,
@@ -556,7 +603,7 @@ pub enum BinKind {
 }
 
 /// Bin array form: `b` (scalar), `b[]` (one bin per value), `b[N]` (fixed N bins).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum BinArray {
     Scalar,
     Unsized,
@@ -564,21 +611,21 @@ pub enum BinArray {
 }
 
 /// One open_range_list entry: a single value (`lo==hi`) or inclusive `[lo:hi]`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct CoverRange {
     pub lo: RangeEnd,
     pub hi: RangeEnd,
 }
 
 /// A range endpoint: a constant expression, or `$` (the coverpoint type extreme).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum RangeEnd {
     Val(Expr),
     TypeExtreme,
 }
 
 /// A covergroup instance declaration `CG_TYPE NAME = new;` (N5).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct CoverInstance {
     pub cg_type: Ident,
     pub name: Ident,
@@ -586,7 +633,7 @@ pub struct CoverInstance {
 }
 
 /// An interface modport: a named direction view over interface members.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct ModportDecl {
     pub name: Ident,
     /// `(dir, member)` pairs in source order; the direction is sticky across
@@ -596,14 +643,14 @@ pub struct ModportDecl {
 }
 
 /// `typedef <kind> name;` (SV user-defined type, Phase-2).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct TypedefDecl {
     pub name: Ident,
     pub kind: TypedefKind,
     pub span: Span,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum TypedefKind {
     /// `typedef enum [base] { RED, GREEN=5, … } color_t;` — labels become module
     /// constants; the type is the (default int) base. `base` is the optional packed
@@ -630,7 +677,7 @@ pub enum TypedefKind {
 }
 
 /// One enum label: `RED` or `GREEN = 5`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct EnumLabel {
     pub name: Ident,
     pub value: Option<Expr>,
@@ -642,7 +689,7 @@ pub struct EnumLabel {
 /// member (`logic [1:0][3:0] m` → `range = [1:0]`, packed dims `[[3:0]]`); it is empty
 /// for an ordinary single-dim member. The member's flat bit width is `range` width ×
 /// ∏(packed dim widths); each first-level element (`m[i]`) is ∏(packed dims) bits.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct StructMember {
     pub name: Ident,
     /// The member's data type ([`DataType::new_net`]).
@@ -650,14 +697,14 @@ pub struct StructMember {
     pub span: Span,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct DefparamItem {
     pub assigns: Vec<(HierPath, Expr)>,
     pub span: Span,
 }
 
 // ──────────────────── PortDecl (non-ANSI body dir) ────────────────────
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct PortDecl {
     pub dir: PortDir,
     /// The declaration's data type ([`DataType::new_port`]; `output reg` ⇒ kind
@@ -682,7 +729,7 @@ pub struct PortDecl {
 }
 
 // ──────────────────────────── ParamDecl ────────────────────────────
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct ParamDecl {
     pub kind: ParamKind,
     /// The declared type ([`DataType::new_param`]): the signing keyword and the
@@ -699,12 +746,12 @@ pub struct ParamDecl {
     pub value: Expr, // RHS const-expr (required)
     pub span: Span,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum ParamKind {
     Parameter,
     Localparam,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum ParamType {
     Implicit,
     Integer,
@@ -714,7 +761,7 @@ pub enum ParamType {
 }
 
 // ──────────────────────────── NetVarDecl ────────────────────────────
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct NetVarDecl {
     /// The declaration's data type ([`DataType::new_net`]): kind, effective sign,
     /// `range` the packed/vector `[msb:lsb]` (the FIRST/outer packed dim) and
@@ -782,13 +829,13 @@ pub struct NetVarDecl {
 }
 /// One member of a packed struct, in declaration order (the first is the MSB):
 /// its name, its width and whether it is 2-state. See `NetVarDecl::pattern_members`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct PatternMember {
     pub name: String,
     pub width: u32,
     pub two_state: bool,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct DeclName {
     pub name: Ident,
     pub unpacked: Vec<Dim>, // memory dims: reg [7:0] mem [0:255] / mem [256]
@@ -797,7 +844,7 @@ pub struct DeclName {
 }
 /// An unpacked array dimension. `[msb:lsb]` (V2005) OR `[size]` (SV size-form).
 /// (verdict M3: the AST must represent both; the parser accepts `[size]` too.)
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum Dim {
     Range(Range), // [hi:lo]
     Size(Expr),   // [N]
@@ -813,7 +860,7 @@ pub enum Dim {
 }
 
 /// Assoc-array key type.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum AssocKey {
     /// §5.2 row 20: an integral key written as a data type — a keyword atom
     /// (`[int]`, `[int unsigned]`, `[integer]`, `[byte]`), a vector
@@ -843,13 +890,13 @@ pub enum AssocKey {
 /// (`[int]`, `[byte]`, …) is the spelling that predates row 20, and elaborate keeps
 /// that spelling's pre-row-20 index, `foreach`, iteration-variable, copy and `%p`
 /// behaviour; `[int signed]` was never accepted before and is a typed key.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct AssocKeyType {
     pub dtype: DataType,
     pub named: bool,
     pub span: Span,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum NetVarKind {
     // nets
     Wire,
@@ -901,7 +948,7 @@ pub enum NetVarKind {
 /// IEEE 1800-2017 A.2.2.1 `signing ::= signed | unsigned`, as written on a
 /// declaration: `Implicit` when no keyword was written. The EFFECTIVE sign is
 /// [`DataType::signed`]; this only says which keyword the source spelled.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum Signing {
     Implicit,
     Signed,
@@ -924,7 +971,7 @@ impl Signing {
 /// apart. Read it through [`TypeKind::net`] / [`TypeKind::port`] where the container
 /// always records one, and match it exhaustively anywhere else (no `_` arm: a
 /// `NotRecorded` read as `Implicit` is a wrong answer, not a default).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum TypeKind {
     /// No data-type keyword and no type name (A.2.2.1 `implicit_data_type`): a port
     /// or formal with no net/var keyword, an untyped parameter.
@@ -1003,7 +1050,7 @@ impl TypeKind {
 /// are part of the named type (IEEE 1800-2017 §6.18 `typedef data_type
 /// type_identifier { variable_dimension }`) but reach the declaration as its
 /// declarator's unpacked dims, so for such a typedef `DataType` is not the whole type.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 #[non_exhaustive]
 pub struct DataType {
     kind: TypeKind,
@@ -1176,7 +1223,7 @@ impl NetVarKind {
 }
 
 /// `[msb:lsb]`. Bounds are exprs (usually const), NOT pre-evaluated.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct Range {
     pub msb: Expr,
     pub lsb: Expr,
@@ -1184,7 +1231,7 @@ pub struct Range {
 }
 
 // ─────────────────────── ContinuousAssign ───────────────────────
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct ContinuousAssign {
     pub delay: Option<Delay>,
     pub assigns: Vec<(Lvalue, Expr)>, // assign a=b, c=d;
@@ -1200,21 +1247,21 @@ pub struct ContinuousAssign {
 /// `#d` | `#(d)` | `#(rise,fall)` | `#(rise,fall,turnoff)`. Each value is a
 /// `MinTypMax`-or-plain expr (verdict M2 — `#(1:2:3)` is legal). The parser stores
 /// each delay value via `Expr` (mintypmax surfaces as `ExprKind::MinTypMax`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct Delay {
     pub values: Vec<Expr>,
     pub span: Span,
 }
 
 // ───────────────── ProceduralBlock + Sensitivity [A] ─────────────────
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct ProceduralBlock {
     pub kind: ProcKind,
     pub sensitivity: Option<Sensitivity>, // only general `always @(…)`
     pub body: Box<Stmt>,                  // usually Block; stub-parsed in PR1
     pub span: Span,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum ProcKind {
     Initial,
     Always,
@@ -1226,7 +1273,7 @@ pub enum ProcKind {
     Final,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum Sensitivity {
     Star,                 // @(*) / @* (both map here; M5 note)
     List(Vec<EventExpr>), // @(posedge clk or negedge rst or a)
@@ -1236,13 +1283,13 @@ pub enum Sensitivity {
 /// then the value is written after the event occurs (`repeat` times when present).
 /// On `Stmt::Blocking` the process BLOCKS until the write; on `Stmt::NonBlocking`
 /// (slice N1) it does NOT block — a detached helper performs the NBA write later.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct IntraEvent {
     /// `repeat(n)` count; `None` is a plain `@(event)` (one occurrence).
     pub repeat: Option<Expr>,
     pub ctrl: Sensitivity,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct EventExpr {
     pub edge: Edge,
     pub expr: Expr,
@@ -1252,7 +1299,7 @@ pub struct EventExpr {
     pub iff: Option<Expr>,
     pub span: Span,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum Edge {
     Posedge,
     Negedge,
@@ -1264,7 +1311,7 @@ pub enum Edge {
 // enum, so adding `Fork`/`Assign`/`Deassign`/`Force`/`Release` later would flip the
 // schema. The grammar §2.7 superset is adopted; parsing of all of these is deferred
 // to PR2 (PR1 only constructs `Block`/`Error`/`Null` via the recovering stub).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum Stmt {
     Blocking {
         lhs: Lvalue,
@@ -1492,7 +1539,7 @@ pub enum Stmt {
     /// Recovery placeholder for an unparseable / not-yet-implemented statement.
     Error(Span),
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum JoinKind {
     Join,
     JoinAny,
@@ -1501,7 +1548,7 @@ pub enum JoinKind {
 /// Maturation region of a deferred immediate assertion (IEEE 1800 §16.4 / §4.4).
 /// `assert #0` → Observed, `assert final` → Reactive. The plain immediate
 /// `assert` carries no `AssertDefer` (it stays `Stmt::If`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum AssertDefer {
     /// `assert #0` — matures in the Observed region.
     Observed,
@@ -1511,7 +1558,7 @@ pub enum AssertDefer {
 /// The directive of an immediate or deferred assertion (IEEE 1800-2017 §16.3,
 /// Table 20-7's directive types). Only `assert` and `assume` parse as an immediate
 /// or deferred assertion; an immediate `cover` is not parsed (loud).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum AssertDirective {
     /// `assert (c) …` / `assert #0 (c) …` / `assert final (c) …`.
     Assert,
@@ -1521,7 +1568,7 @@ pub enum AssertDirective {
 /// SVA implication operator (Phase-3 subset). `|->` checks the consequent in the
 /// SAME clock tick as the antecedent match (overlapping); `|=>` checks it on the
 /// NEXT tick (non-overlapping).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum ImplicationKind {
     /// `|->` overlapping — consequent evaluated in the same tick.
     Overlap,
@@ -1536,7 +1583,7 @@ pub enum ImplicationKind {
 /// elaborate desugar lowers a `Sequence` to a synthesized shift-register pipeline
 /// of 1-bit pending registers inside the clocked checker — pure IR-0, no sim-ir
 /// change.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum Sequence {
     /// A boolean leaf term. A flat property antecedent (`a |-> b`) is
     /// `Boolean(a)`.
@@ -1619,7 +1666,7 @@ pub enum Sequence {
 /// DATA-tracking shift register storage and the read. `init` is the optional `= e`
 /// (carried for completeness; the v1 subset loud-rejects a non-`None` initializer
 /// since it would need per-attempt re-seeding state).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct SvaLocalDecl {
     pub name: Ident,
     /// Storage width in bits, resolved at parse time from the type keyword
@@ -1653,7 +1700,7 @@ pub struct SvaLocalDecl {
 /// the property table / the recursive self-name. Precedence (loosest→tightest):
 /// `or` < `and` < implication (`|->`/`|=>`, whose LHS is a sequence per IEEE 1800
 /// §16.12) < primary (a sequence leaf or a parenthesized property).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum PropExpr {
     /// A bare sequence used as a property — it holds iff the sequence matches this
     /// clock. The subset restricts the operand to a boolean leaf (a multi-term
@@ -1704,7 +1751,7 @@ pub enum PropExpr {
 /// (IEEE 1800 §16.8). Stored at elaborate and INLINED at each use site (reusing the
 /// existing sequence desugar). `formals` is reserved for the parameterized follow-on
 /// (the current subset rejects a non-empty list loud).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct SeqDecl {
     pub name: Ident,
     pub formals: Vec<Ident>,
@@ -1717,7 +1764,7 @@ pub struct SeqDecl {
 /// property spec (clock + optional `disable iff` + `antecedent impl consequent`); a
 /// `assert property(NAME)` instance splices these fields at elaborate. `formals`
 /// reserved (see [`SeqDecl`]).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct PropDecl {
     pub name: Ident,
     pub formals: Vec<Ident>,
@@ -1738,7 +1785,7 @@ pub struct PropDecl {
     pub span: Span,
 }
 /// SVA repetition operator (slices S4/S5/S8).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum RepeatKind {
     /// `[*n]` / `[*m:n]` — consecutive.
     Consec,
@@ -1747,7 +1794,7 @@ pub enum RepeatKind {
     /// `[=n]` — nonconsecutive: n occurrences, match may extend past the n-th.
     Nonconsec,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum CaseKind {
     Case,
     Casez,
@@ -1759,7 +1806,7 @@ pub enum CaseKind {
     /// positional discriminants of `Case`/`Casez`/`Casex` are unchanged.
     Inside,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum CaseItem {
     Match {
         labels: Vec<Expr>,
@@ -1773,7 +1820,7 @@ pub enum CaseItem {
 }
 
 // ──────────────────────────── Expr [P] ────────────────────────────
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct Expr {
     pub kind: ExprKind,
     pub span: Span,
@@ -1781,7 +1828,7 @@ pub struct Expr {
 
 /// Boxed payload of `ExprKind::RandomizeWith` (`obj.randomize() with { … }`). Held
 /// behind a `Box` so the variant stays pointer-sized (see the variant's note).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct RandomizeWithExpr {
     pub name: HierPath,
     pub args: Vec<Expr>,
@@ -1795,14 +1842,14 @@ pub struct RandomizeWithExpr {
 /// handle path, `method` the method name. `iter_var` is the optional named
 /// iterator declared in the method's parens (`find(x) with (x>2)`); `None` means
 /// the default `item`. `with_expr` is the per-element expression.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct ArrayMethodWithExpr {
     pub recv: HierPath,
     pub method: Ident,
     pub iter_var: Option<Ident>,
     pub with_expr: Expr,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum ExprKind {
     // literals: raw lexeme + kind; value parse deferred to elaborate.
     IntLit {
@@ -1996,7 +2043,7 @@ pub enum ExprKind {
 /// rather than carried here: iverilog 13 rejects both (it rejects EVERY keyed
 /// pattern — measured, see `parse_assign_pattern`), so verilator is the only
 /// tool that would have to be trusted alone for their ordering/priority rules.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum AssignPatternKey {
     /// `default: v` — fills every member/element not given by another key
     /// (§10.9.1). Its value expression is used once PER filled slot.
@@ -2019,7 +2066,7 @@ pub enum AssignPatternKey {
 pub const STRING_CAST_NAME: &str = "string";
 
 /// The casting type in `casting_type'(expr)` (IEEE 1800 §6.24).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum CastTarget {
     /// A primitive integral/real type keyword: `int'(e)`, `byte'(e)`, `real'(e)`…
     Prim(CastPrim),
@@ -2060,7 +2107,7 @@ impl CastTarget {
 }
 
 /// Primitive casting-type keywords for `CastTarget::Prim`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum CastPrim {
     Int,      // 32-bit signed 2-state
     Integer,  // 32-bit signed 4-state
@@ -2077,7 +2124,7 @@ pub enum CastPrim {
 /// One weighted item of a `dist { … }`: a single value (`hi == None`) or a
 /// `[lo:hi]` range, with a weight applied PER-VALUE (`:=`, `per_range == false`)
 /// or SPREAD across the range (`:/`, `per_range == true`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct DistItem {
     pub lo: Box<Expr>,
     pub hi: Option<Box<Expr>>,
@@ -2087,7 +2134,7 @@ pub struct DistItem {
 
 /// Unary / reduction operators — names mirror sim-ir `UnOp` 1:1 (verified
 /// sim-ir/src/lib.rs:97) for a clean lowering name-map.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum UnOp {
     Plus,
     Minus,
@@ -2103,7 +2150,7 @@ pub enum UnOp {
 /// Binary operators — names mirror sim-ir `BinOp` 1:1 (verified sim-ir/src/lib.rs:112):
 /// `AShl`/`AShr` = `<<<`/`>>>`;  `Le`/`Ge`/`Ne`; `CaseEq`/`CaseNe` = `===`/`!==`. Three
 /// have no sim-ir twin and lower to compositions: `WildEq`/`WildNe` and `InsideEq`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum BinOp {
     Add,
     Sub,
@@ -2149,13 +2196,13 @@ pub enum BinOp {
     InsideEq,
 }
 /// Indexed part-select direction. Lowers to sim-ir `SelKind::PartIdxUp/Down`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum PartDir {
     PlusColon,
     MinusColon,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum IntLitKind {
     Decimal,
     Sized,
@@ -2204,14 +2251,14 @@ impl PartialEq for LitOrigin {
         true
     }
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum RealLitKind {
     Fixed,
     Exp,
 }
 
 // ──────────────────────────── Lvalue [P] ────────────────────────────
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum Lvalue {
     Ident(HierPath),
     BitSelect {
@@ -2307,21 +2354,21 @@ impl Stmt {
 }
 
 // ──────────────────── ModuleInstance / Generate / TF [A] ────────────────────
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct ModuleInstance {
     pub module_name: Ident,
     pub param_overrides: Vec<ParamConn>, // #(.W(8)) | #(8)
     pub instances: Vec<InstanceItem>,
     pub span: Span,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct InstanceItem {
     pub name: Ident,
     pub unpacked: Vec<Dim>,
     pub conns: PortConnList,
     pub span: Span,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum ParamConn {
     Named {
         name: Ident,
@@ -2330,7 +2377,7 @@ pub enum ParamConn {
     },
     Positional(Expr),
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum PortConnList {
     /// `.p(e)` / `.p` connections. The trailing `bool` is the `.*` wildcard
     /// flag (IEEE §23.3.2.5): when set, every port the explicit list does not
@@ -2338,7 +2385,7 @@ pub enum PortConnList {
     Named(Vec<PortConn>, bool),
     Positional(Vec<Option<Expr>>),
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct PortConn {
     pub name: Ident,
     pub value: Option<Expr>,
@@ -2353,14 +2400,14 @@ pub struct PortConn {
     pub implicit_name: bool,
 } // .a(x) / .a() / .a
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct GenerateConstruct {
     pub items: Vec<GenItem>,
     pub span: Span,
 }
 // Boxing the large variant would change the AST shape and its schema hash.
 #[allow(clippy::large_enum_variant)]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum GenItem {
     For {
         init: GenAssign,
@@ -2389,13 +2436,13 @@ pub enum GenItem {
     },
     Item(Box<ModuleItem>),
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct GenAssign {
     pub lvalue: Ident,
     pub value: Expr,
     pub span: Span,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub enum GenCaseItem {
     Match {
         labels: Vec<Expr>,
@@ -2408,7 +2455,7 @@ pub enum GenCaseItem {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct FunctionDef {
     pub automatic: bool,
     /// The return type ([`DataType::new_function_return`]): the effective sign and
@@ -2451,7 +2498,7 @@ pub struct FunctionDef {
     pub body: Box<Stmt>,
     pub span: Span,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct TaskDef {
     pub automatic: bool,
     pub name: Ident,
@@ -2467,7 +2514,7 @@ pub struct TaskDef {
     /// adds its body's reads, a called task only its arguments. `false` for a task.
     pub is_void_fn: bool,
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
 pub struct TfPort {
     pub dir: PortDir,
     /// R6: the source spelling of `dir` when it desugars (`ref`/`const ref` →
@@ -2509,6 +2556,7 @@ mod tests {
         let e = || Expr {
             kind: ExprKind::Ident(HierPath {
                 segments: vec![Ident {
+                    id: crate::UseId::UNNUMBERED,
                     name: "W".to_string(),
                     span,
                 }],
@@ -2593,6 +2641,7 @@ mod tests {
         let a = Expr {
             kind: ExprKind::Ident(HierPath {
                 segments: vec![Ident {
+                    id: crate::UseId::UNNUMBERED,
                     name: "a".to_string(),
                     span,
                 }],
@@ -2603,6 +2652,7 @@ mod tests {
         let b = Expr {
             kind: ExprKind::Ident(HierPath {
                 segments: vec![Ident {
+                    id: crate::UseId::UNNUMBERED,
                     name: "b".to_string(),
                     span,
                 }],

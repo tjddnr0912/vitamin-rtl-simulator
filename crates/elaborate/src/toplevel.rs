@@ -2,9 +2,16 @@
 
 use super::*;
 
-/// module-name → (decl, declaration index). `BTreeMap` so any iteration over the
-/// map is deterministic; the decl index is the tie-break for top selection.
-pub(crate) type ModuleMap<'a> = BTreeMap<&'a str, (&'a ast::ModuleDecl, usize)>;
+/// module-name → (decl, declaration index), and the declaration order the index
+/// counts in. `BTreeMap` so any iteration over the map is deterministic; the decl
+/// index is the tie-break for top selection. Q-NAMERES S1: the instantiation reads
+/// take a module from `order` by the record's answer (`lexscope::Bindings::module`) ; `by_name` keeps the text reads that are not S1's (the interface and
+/// package collision checks, the bind loop, the `--top` pick, a root's canonical
+/// decl).
+pub(crate) struct ModuleMap<'a> {
+    pub(crate) by_name: BTreeMap<&'a str, (&'a ast::ModuleDecl, usize)>,
+    pub(crate) order: Vec<&'a ast::ModuleDecl>,
+}
 
 /// How to find each child-port's connection expr, resolved in the PARENT scope.
 /// Borrows directly from the `ast::ModuleInstance` so no per-port allocation.
@@ -157,15 +164,18 @@ impl ResolvedOverride {
 /// Build the module-name map + the declaration-ordered list. First decl wins on a
 /// duplicate name (caller warns). Deterministic: single pass over `unit.items`.
 pub(crate) fn build_module_map(unit: &ast::SourceUnit) -> (ModuleMap<'_>, Vec<&ast::ModuleDecl>) {
-    let mut map: ModuleMap<'_> = BTreeMap::new();
-    let mut order: Vec<&ast::ModuleDecl> = Vec::new();
+    let mut map = ModuleMap {
+        by_name: BTreeMap::new(),
+        order: Vec::new(),
+    };
     for it in &unit.items {
         if let ast::TopItem::Module(m) = it {
-            let idx = order.len();
-            map.entry(m.name.name.as_str()).or_insert((m, idx));
-            order.push(m);
+            let idx = map.order.len();
+            map.by_name.entry(m.name.name.as_str()).or_insert((m, idx));
+            map.order.push(m);
         }
     }
+    let order = map.order.clone();
     (map, order)
 }
 
@@ -180,21 +190,24 @@ pub(crate) fn build_module_map(unit: &ast::SourceUnit) -> (ModuleMap<'_>, Vec<&a
 pub(crate) fn collect_instantiated<'a>(
     map: &ModuleMap<'a>,
     order: &[&'a ast::ModuleDecl],
+    nr: &lexscope::Bindings,
 ) -> std::collections::BTreeSet<&'a str> {
     fn from_item<'a>(
         item: &'a ast::ModuleItem,
         map: &ModuleMap<'a>,
+        nr: &lexscope::Bindings,
         set: &mut std::collections::BTreeSet<&'a str>,
     ) {
         match item {
             ast::ModuleItem::Instance(inst) => {
-                if map.contains_key(inst.module_name.name.as_str()) {
-                    set.insert(inst.module_name.name.as_str());
+                // Q-NAMERES S1: the module the record says this name instantiates.
+                if let Some(m) = nr.module(inst.module_name.id, &map.order) {
+                    set.insert(m.name.name.as_str());
                 }
             }
             ast::ModuleItem::Generate(g) => {
                 for gi in &g.items {
-                    from_genitem(gi, map, set);
+                    from_genitem(gi, map, nr, set);
                 }
             }
             _ => {}
@@ -203,23 +216,24 @@ pub(crate) fn collect_instantiated<'a>(
     fn from_genitem<'a>(
         gi: &'a ast::GenItem,
         map: &ModuleMap<'a>,
+        nr: &lexscope::Bindings,
         set: &mut std::collections::BTreeSet<&'a str>,
     ) {
         match gi {
-            ast::GenItem::Item(boxed) => from_item(boxed, map, set),
+            ast::GenItem::Item(boxed) => from_item(boxed, map, nr, set),
             ast::GenItem::For { body, .. } => {
                 for g in body {
-                    from_genitem(g, map, set);
+                    from_genitem(g, map, nr, set);
                 }
             }
             ast::GenItem::Block { items, .. } => {
                 for g in items {
-                    from_genitem(g, map, set);
+                    from_genitem(g, map, nr, set);
                 }
             }
             ast::GenItem::If { then_b, else_b, .. } => {
                 for g in then_b.iter().chain(else_b) {
-                    from_genitem(g, map, set);
+                    from_genitem(g, map, nr, set);
                 }
             }
             ast::GenItem::Case { items, .. } => {
@@ -229,7 +243,7 @@ pub(crate) fn collect_instantiated<'a>(
                         ast::GenCaseItem::Default { body, .. } => body,
                     };
                     for g in body {
-                        from_genitem(g, map, set);
+                        from_genitem(g, map, nr, set);
                     }
                 }
             }
@@ -238,7 +252,7 @@ pub(crate) fn collect_instantiated<'a>(
     let mut set = std::collections::BTreeSet::new();
     for m in order {
         for item in &m.body {
-            from_item(item, map, &mut set);
+            from_item(item, map, nr, &mut set);
         }
     }
     set
@@ -322,10 +336,11 @@ pub(crate) fn pick_roots<'a>(
     map: &ModuleMap<'a>,
     order: &[&'a ast::ModuleDecl],
     bind_checkers: &std::collections::BTreeSet<String>,
+    nr: &lexscope::Bindings,
 ) -> Vec<&'a ast::ModuleDecl> {
-    let instantiated = collect_instantiated(map, order);
+    let instantiated = collect_instantiated(map, order, nr);
     let canon = |name: &str, fallback: &'a ast::ModuleDecl| -> &'a ast::ModuleDecl {
-        map.get(name).map(|(d, _)| *d).unwrap_or(fallback)
+        map.by_name.get(name).map(|(d, _)| *d).unwrap_or(fallback)
     };
     let mut roots: Vec<&ast::ModuleDecl> = Vec::new();
     let mut added: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();

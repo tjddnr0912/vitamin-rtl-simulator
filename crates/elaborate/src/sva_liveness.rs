@@ -179,6 +179,7 @@ impl Elaborator<'_> {
             cond: pend_e,
             then_s: Box::new(ast::Stmt::SysTaskCall {
                 name: ast::Ident {
+                    id: hdl_ast::UseId::FORGED,
                     name: "$error".to_string(),
                     span: sp,
                 },

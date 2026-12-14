@@ -292,6 +292,7 @@ impl Parser<'_, '_> {
             let sp = start.to(self.prev_span());
             Box::new(Stmt::SysTaskCall {
                 name: Ident {
+                    id: hdl_ast::UseId::UNNUMBERED,
                     name: "$error".to_string(),
                     span: sp,
                 },
@@ -513,6 +514,7 @@ impl Parser<'_, '_> {
         self.bump(); // unique / priority / unique0 / priority0
         let warn_stmt = |span: Span| Stmt::SysTaskCall {
             name: Ident {
+                id: hdl_ast::UseId::UNNUMBERED,
                 name: UNIQUE_VIOLATION_TASK.to_string(),
                 span,
             },

@@ -849,6 +849,7 @@ impl Elaborator<'_> {
                                     segments: vec![
                                         decl.name.clone(),
                                         ast::Ident {
+                                            id: hdl_ast::UseId::FORGED,
                                             name: "delete".to_string(),
                                             span: decl.name.span,
                                         },
