@@ -23,6 +23,7 @@ impl Elaborator<'_> {
                     // warning below is a statement about the record.
                     let ovr = ResolvedOverride {
                         name: None,
+                        formal: None,
                         value,
                         is_named: false,
                         had_value: true,
@@ -110,6 +111,7 @@ impl Elaborator<'_> {
                         .map_or((None, None), |e| self.override_operator_channel(e));
                     overrides.push(ResolvedOverride {
                         name: Some(name.name.clone()),
+                        formal: Some(name.id),
                         value: v,
                         is_named: true,
                         had_value: value.is_some(),

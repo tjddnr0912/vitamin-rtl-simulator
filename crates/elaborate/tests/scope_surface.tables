@@ -159,7 +159,8 @@ present
 # §5.2 Q-SCOPEBIND B1a (plan pass 3 probe4, 2026-12-06): [present=present files=11 rows=453 out_types=52 e_fns=91 text_flows=82] -> [present=present files=11 rows=460 out_types=52 e_fns=91 text_flows=82]
 # §5.2 Q-NAMERES S1 (2026-12-14): [present=present files=11 rows=460 out_types=52 e_fns=91 text_flows=82] -> [present=present files=12 rows=470 out_types=54 e_fns=91 text_flows=82] (lexscope/bind.rs)
 # §5.2 Q-NAMERES S2 (2026-12-15, delta (d)): [present=present files=12 rows=470 out_types=54 e_fns=91 text_flows=82] -> [present=present files=12 rows=474 out_types=54 e_fns=91 text_flows=82] (Bindings::pkg_get: IN pkg / name / table, RET)
-present=present files=12 rows=474 out_types=54 e_fns=91 text_flows=82
+# §5.2 Q-NAMERES S3 (2026-12-15): [present=present files=12 rows=474 out_types=54 e_fns=91 text_flows=82] -> [present=present files=12 rows=478 out_types=55 e_fns=91 text_flows=82] (Bindings::formal / is_formal: IN id x2, RET x2 ; Option<&T>)
+present=present files=12 rows=478 out_types=55 e_fns=91 text_flows=82
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -641,6 +642,10 @@ lexscope/body.rs	K	FN	BodyDecls::of_block_parts	IN:stmts	&[ast::Stmt]	ENTER:look
 lexscope/body.rs	K	FN	BodyDecls::of_block_parts	RET	BodyDecls<'_>	PASS	-
 # §5.2 Q-NAMERES S1 (2026-12-14): lexscope/bind.rs's surface (Bindings, bind_unit, Bindings::module / is_iface) and mod.rs's two re-exports
 lexscope/bind.rs	-	TYPE	Bindings	-	-	PASS	-
+lexscope/bind.rs	K	FN	Bindings::formal	IN:id	ast::UseId	ENTER:index	-
+lexscope/bind.rs	K	FN	Bindings::formal	RET	Option<&T>	CARD:hit:the entry of the caller's port or parameter list the formal names (none: the target has none of its spelling)	REF
+lexscope/bind.rs	K	FN	Bindings::is_formal	IN:id	ast::UseId	ENTER:index	-
+lexscope/bind.rs	K	FN	Bindings::is_formal	RET	bool	PASS	-
 lexscope/bind.rs	K	FN	Bindings::is_iface	IN:id	ast::UseId	ENTER:index	-
 lexscope/bind.rs	K	FN	Bindings::is_iface	RET	bool	PASS	-
 lexscope/bind.rs	K	FN	Bindings::module	IN:id	ast::UseId	ENTER:index	-
@@ -718,6 +723,8 @@ Option<()>
 # §5.2 Q-NAMERES S1 (2026-12-14): Bindings (bind_unit's RET) and Option<T> (Bindings::module's RET)
 Bindings
 Option<T>
+# §5.2 Q-NAMERES S3 (2026-12-15): Option<&T> (Bindings::formal's RET: an entry of the caller's list)
+Option<&T>
 == SURF_LEAVE
 # LEAVE: text out, counted, each with its closing unit (DELTA10 L1: L0 BOUNDARY, L1-L5 ; DELTA13 D2: L6) — empty
 # until the module exists ; a row matching no failing position fails STALE
@@ -908,6 +915,8 @@ BodyDecls::of_block_parts	stmts	lookup	TEXT hdl_ast::Stmt::Block.label -> hdl_as
 # §5.2 Q-NAMERES S1 (2026-12-14): Bindings::module / is_iface `id` (the occurrence number the record is indexed by: index) ; bind_unit `n` (the count of numbered occurrences, the record's size: index) and `unit` (the numbered unit the binder reads: definition and instantiation names compared by text, never composed into a scope or display key: lookup)
 Bindings::module	id	index	NUMBER hdl_ast::UseId.0 -> u32
 Bindings::is_iface	id	index	NUMBER hdl_ast::UseId.0 -> u32
+Bindings::formal	id	index	NUMBER hdl_ast::UseId.0 -> u32
+Bindings::is_formal	id	index	NUMBER hdl_ast::UseId.0 -> u32
 bind_unit	n	index	NUMBER u32
 bind_unit	unit	lookup	TEXT hdl_ast::SourceUnit.items -> hdl_ast::TopItem::Module.0 -> hdl_ast::ModuleDecl.name -> hdl_ast::Ident.name -> String
 # §5.2 Q-NAMERES S2 (2026-12-15, delta (d)): Bindings::pkg_get `pkg` / `name` (the occurrence's spelled pair, compared with the filed names: lookup) and `table` (the caller's package value table, read at the record's pair: lookup)
@@ -1575,7 +1584,8 @@ Elaborator::error_at
 # §5.2 Q-ESCATOM EA1 (probe P1'): [self=20 recv=1 free=2 rows=21 blind_names=1 blind_calls=48] -> [self=27 recv=1 free=2 rows=28 blind_names=1 blind_calls=53]
 # §5.2 Q-ESCATOM EA1 (build): [self=27 recv=1 free=2 rows=28 blind_names=1 blind_calls=53] -> [self=27 recv=1 free=2 rows=28 blind_names=1 blind_calls=52]
 # §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): [self=27 recv=1 free=2 rows=28 blind_names=1 blind_calls=52] -> [self=26 recv=1 free=2 rows=27 blind_names=1 blind_calls=50]
-self=26 recv=1 free=2 rows=27 blind_names=1 blind_calls=50
+# §5.2 Q-NAMERES S3 (2026-12-15, judge probe measure): [self=26 recv=1 free=2 rows=27 blind_names=1 blind_calls=50] -> [self=26 recv=1 free=2 rows=27 blind_names=1 blind_calls=51]
+self=26 recv=1 free=2 rows=27 blind_names=1 blind_calls=51
 == SURF_CARD
 # CARD (DELTA11 R2): an OUT position holding Option / Vec / a slice / an array / two or more
 # `bool`, with MEANS (hand): caller | hit:<question> | list:<what> ; a missing row FAILS CARD,
@@ -1647,6 +1657,8 @@ BodyDecls::guard_root	RET	Option<()>	hit:the flat test of the spelling is the le
 Bindings::module	RET	Option<T>	hit:the module the occurrence instantiates, its entry in the caller's declaration order (none: an interface or no definition)
 # §5.2 Q-NAMERES S2 (2026-12-15, delta (d)): Bindings::pkg_get RET Option<&V> (the caller's own table entry at the pair the record files, or none)
 Bindings::pkg_get	RET	Option<&V>	hit:the caller's table entry at the pair when the package is filed and the name one of its own (none: unfiled, not its own, or the table lacks it)
+# §5.2 Q-NAMERES S3 (2026-12-15): Bindings::formal RET Option<&T> (the caller's own list entry the record names, or none)
+Bindings::formal	RET	Option<&T>	hit:the entry of the caller's port or parameter list the formal names (none: the target has none of its spelling)
 == SURF_CB
 # CB (DELTA11 R2): a callback parameter of a surface item, kind Fn | FnMut | FnOnce | fn, its
 # argument types, CALLS (hand): once (FnOnce) | per:<what> | probe:<what>. First rows at LS2a.
@@ -1680,6 +1692,7 @@ Elaborator::with_gen_singleton_scope	f	FnOnce	&mut Self	once
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): the bodies B01-B12 change (the producer-entry Node: Scopes::new / intern / scope_child / scope_enter / scope_swap_pkg / scope_swap_empty / scope_swap_text, the walk's three, with_scope, with_func_scope, with_itask_scope, flush_block_local_inits, the lexscope tests) ; new: ScopeKind::walk_continues, Scopes::dot_blocks / walk_next / scope_enter_chain / scope_reenter_init / scope_swap_def, Elaborator::with_scope_chain, tests rec / id_of / fb_*
 # §5.2 Q-SCOPEBIND B3k-off (2026-12-11, owner R7-5): two bodies change, as HT-SURF printed them: Elaborator::walk_out_from (the text step back, the dual asks the text's node) and Scopes::rec_walk_continues (the record's step: walk_next(n).is_some())
 # §5.2 Q-NAMERES S1 (2026-12-14): lexscope/bind.rs's nine bodies new ; lexscope/tests.rs fb_scope_questions_truth_tables re-pinned (its `id` closure's Ident literal carries `id: UseId::UNNUMBERED`)
+# §5.2 Q-NAMERES S3 (2026-12-15): lexscope/bind.rs Bindings::formal / is_formal, file_formals, param_list, port_list new ; Binder::definitions (the two lists per definition), Binder::instance (file_formals) and bind_unit (the record's formals) re-pinned on S2's body
 file	fn	sha256
 lexscope/body.rs	BodyDecls::agrees_auto	23c60d1bdb21421955d95b96b20030a3053ae2d7aa77e0e76cb8419eedaa6a51
 lexscope/body.rs	BodyDecls::agrees_nested	1a8ba304321666e737fb36b21aa9fee70cc4ab781f3ab9712024c6a27b413481
@@ -2068,18 +2081,23 @@ lexscope/body.rs	BodyDecls::guard_root	10ae2eb91653f78f5e0ff6df7cc3c68ab9caf756d
 lexscope/body.rs	BodyDecls::of_block_parts	1bd74534132efa86f46fb322c26ccef9e286bc1a67a148d66e3e9f6b51b820e6
 lexscope/body.rs	is_decl_stmt	14dfe986e2120738deddc49569ce3c4382d2e7ca8b7f22153ac26a763fafd1e1
 lexscope/body.rs	is_rand_with_name	06087d03e02b10ad744b511d7c41bdcb4f0e3e62a481ad98827632f181d31cb5
-lexscope/bind.rs	Binder::definitions	2e8ecc0906acc705e58c6a5834aedab241f0857802577377df972ffcd285306f
+lexscope/bind.rs	Binder::definitions	41f57354b2267cff22445f3cd8ca15846b1e8df2cd3b661f5480e5aa0806469c
 lexscope/bind.rs	Binder::gen	65c2d759669a620a81d71f066a052a8c67722f2df70f49ceb9788f6941e6fade
-lexscope/bind.rs	Binder::instance	28e94f73dff6666db60a9c3a42127ecd26efb578607a76a57b25aff133632764
+lexscope/bind.rs	Binder::instance	d6690cd4757a18401c460d2a51c18d8a7b8de1c05a820da41c8b26a9a93d0974
 lexscope/bind.rs	Binder::item	f289d2752c0845a4074438f460f81a5887dfdca074358665278942c7609719a2
 lexscope/bind.rs	Binder::items	4587881a5b126576cd8141598b06405e422844a36fa9a8c3711b15773e71af6c
 lexscope/bind.rs	Bindings::def	f72c09c913f0470ffa7af4fadfd4cfe4fe3870039d1ddd0837c589a4c5f2f348
 lexscope/bind.rs	Bindings::is_iface	9745991a7e8978ea21e51958cb40f5da537fbad8554799a7be807a6d2bd031b3
 lexscope/bind.rs	Bindings::module	b325ac18fe550fa5a32782c028a5ee979afdd3d36559fff642aa9aef1db3df8f
-lexscope/bind.rs	bind_unit	54ccd3531b513ae99b46f9993d3be847ea44516ef8af4158865ab0a34c9a93d9
+lexscope/bind.rs	bind_unit	b75caa43d117eaa55e1af06d461b4818b153d1c2d926689a938df3ee4d77d72a
 lexscope/bind.rs	Binder::packages	f37738f86de3a8cd66acf9cdca59207aa6378a54cbee2039dcb9102e8a12e8af
 lexscope/bind.rs	Bindings::pkg_get	487e50ae915e9c50eaaeeaaaf710ba83914ef0b384572d15034561fd5a382c61
 lexscope/bind.rs	own_names	9e24008df0c7c407a4f4c5d5fffe7048110598b69b38eeca1b2425c8641684fe
+lexscope/bind.rs	Bindings::formal	6f564d02c318e73dc95227311d20c8e604f91cbaee7bb8d6fa4dda5371491ed5
+lexscope/bind.rs	Bindings::is_formal	5c7a4b89977e27333ee8c29794ea1cab65dc765886d480b4c950d1d31a57e390
+lexscope/bind.rs	file_formals	a07aed0fec9b5f8a222ac24d95e3ffd0a7b5ce04205c2872cf41cbe4491c7597
+lexscope/bind.rs	param_list	be463b1d31e461a940ec12ccbfede7f298623689f14f3fe2b8b8e4e04206271f
+lexscope/bind.rs	port_list	0db2ee5f4e47851ed2a02f371db924835e1545dce763f1e3afdfef3eac5a2bcf
 == SURF_INTERIOR
 # INTERIOR (LS1 part 6): the exemptions, each a counted, named row (as LEAVE / ENTER are):
 # item, position, the path of names INTERIOR follows to the carrier, why (hand). A row whose

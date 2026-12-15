@@ -30,6 +30,9 @@ pub(crate) enum PortBinding<'a> {
 #[derive(Clone)]
 pub(crate) struct ResolvedOverride {
     pub(crate) name: Option<String>,
+    /// Q-NAMERES S3: the `#(.P(v))` formal's occurrence ; `None` for an override with
+    /// none (positional, `defparam`, `-G`), which `resolve_param_overrides` reads by text.
+    pub(crate) formal: Option<ast::UseId>,
     pub(crate) value: Option<i64>,
     /// §3 ⑤ ⓒ: the override folded as a whole ARRAY in the parent scope — an
     /// assignment pattern of constants, or a constant array parameter named

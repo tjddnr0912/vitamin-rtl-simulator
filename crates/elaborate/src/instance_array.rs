@@ -188,7 +188,16 @@ impl Elaborator<'_> {
                 plans.push(Plan::Open);
                 continue;
             };
-            let Some(p) = port_w(&pname.name) else {
+            // Q-NAMERES S3: a `.p(expr)` asks the record (read at its entry's spelling) ;
+            // a rebuilt positional connection (the child's port declarator) keeps the text.
+            let bound = if self.nr.is_formal(pname.id) {
+                self.nr
+                    .formal(pname.id, &port_widths)
+                    .and_then(|(n, _)| port_w(n))
+            } else {
+                port_w(&pname.name)
+            };
+            let Some(p) = bound else {
                 self.error(
                     MsgCode::ElabUnsupported,
                     &format!(

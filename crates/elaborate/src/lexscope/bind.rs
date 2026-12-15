@@ -14,6 +14,15 @@
 //! (no copy: `apply_import_consts` writes no package table) and a routine is not asked here.
 //! Package-scoped is position-free: the answer depends on the pair alone, not the occurrence.
 //!
+//! Q-NAMERES S3: named association, [`Bindings::is_formal`] / [`Bindings::formal`] — each
+//! `#(.P(v))` and `.p(expr)` formal is bound in the TARGET definition's name space (the
+//! instantiation's module, else its interface: never the instantiating scope), to the first
+//! entry of its spelling in the target's parameter list (`Elaborator::param_ports`) or port
+//! list (`port_list_dirs`), restated here over the AST. The readers (params.rs, ports.rs,
+//! instance_array.rs) take that entry from their OWN list and match by its spelling. A
+//! connection with no formal occurrence (an instance array's positional rebuild, a
+//! `defparam`, a `-G`) is never filed: `is_formal` is false and the reader keeps its text.
+//!
 //! The rule is the driver's, both halves (PREMISE b9-n1 C1):
 //! - modules: `build_module_map`'s (toplevel.rs) — every `TopItem::Module` in declaration
 //!   order, the FIRST of a name wins (a duplicate is E2001, reported by the driver) ;
@@ -58,6 +67,9 @@ pub(crate) struct Bindings {
     /// lookup is a binary search ; the stored spelling is the answer). A name declared twice
     /// is in twice, equal text: membership is all a reader asks.
     pkgs: BTreeMap<String, OwnNames>,
+    /// S3: each `.p(expr)` / `#(.P(v))` formal, keyed by its occurrence: the entry of the
+    /// target's list it names (the first of its spelling), or none.
+    formals: BTreeMap<u32, Option<usize>>,
 }
 
 /// S2: one filed package's own names, see [`Bindings`]'s `pkgs`.
@@ -97,6 +109,21 @@ impl Bindings {
         table.get(p.as_str())?.get(at(&spans[k]))
     }
 
+    /// Whether occurrence `id` is a named-association formal (`.p(expr)` / `#(.P(v))`) ;
+    /// a connection elaborate rebuilt carries a declarator instead.
+    pub(crate) fn is_formal(&self, id: ast::UseId) -> bool {
+        id.is_numbered() && self.formals.contains_key(&id.0)
+    }
+
+    /// The entry of the caller's list (the target's port list or parameter list, in the
+    /// binder's order) formal `id` names ; `None` when the target has none of its spelling.
+    pub(crate) fn formal<'l, T>(&self, id: ast::UseId, list: &'l [T]) -> Option<&'l T> {
+        match self.formals.get(&id.0) {
+            Some(Some(k)) if id.is_numbered() => list.get(*k),
+            _ => None,
+        }
+    }
+
     fn def(&self, id: ast::UseId) -> &Def {
         debug_assert!(
             id.is_numbered(),
@@ -117,6 +144,9 @@ pub(crate) fn bind_unit(unit: &ast::SourceUnit, n: u32) -> Bindings {
         modules: BTreeMap::new(),
         ifaces: BTreeSet::new(),
         pkgs: BTreeMap::new(),
+        module_lists: Vec::new(),
+        iface_lists: BTreeMap::new(),
+        formals: BTreeMap::new(),
     };
     b.definitions(unit);
     b.packages(unit);
@@ -135,14 +165,75 @@ pub(crate) fn bind_unit(unit: &ast::SourceUnit, n: u32) -> Bindings {
     Bindings {
         defs: b.defs,
         pkgs: b.pkgs,
+        formals: b.formals,
     }
 }
+
+/// The parameter list a `#(.P(v))` names into (`Elaborator::param_ports`, params.rs): the
+/// header list, else the body's top-level parameter items.
+fn param_list(m: &ast::ModuleDecl) -> Vec<&ast::Ident> {
+    if !m.params.is_empty() {
+        return m.params.iter().map(|p| &p.name).collect();
+    }
+    m.body
+        .iter()
+        .filter_map(|it| match it {
+            ast::ModuleItem::Param(p) => Some(&p.name),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The port list a `.p(expr)` names into (`port_list_dirs`, ports.rs): the ANSI ports,
+/// else the non-ANSI header names.
+fn port_list(m: &ast::ModuleDecl) -> Vec<&ast::Ident> {
+    match &m.ports {
+        ast::PortList::Ansi(list) => list.iter().map(|p| &p.name).collect(),
+        ast::PortList::NonAnsi(names) => names.iter().collect(),
+        ast::PortList::None => Vec::new(),
+    }
+}
+
+/// File every `#(.P(v))` and `.p(expr)` formal of `mi` against its target's two lists
+/// (`None`: no target) — the first entry of the formal's spelling, as PRE's `find`.
+fn file_formals(
+    formals: &mut BTreeMap<u32, Option<usize>>,
+    mi: &ast::ModuleInstance,
+    lists: Option<&Lists<'_>>,
+) {
+    let at = |list: &[&ast::Ident], f: &ast::Ident| list.iter().position(|d| d.name == f.name);
+    for pc in &mi.param_overrides {
+        if let ast::ParamConn::Named { name, .. } = pc {
+            if name.id.is_numbered() {
+                formals.insert(name.id.0, lists.and_then(|l| at(&l.0, name)));
+            }
+        }
+    }
+    for it in &mi.instances {
+        if let ast::PortConnList::Named(v, _) = &it.conns {
+            for c in v {
+                if c.name.id.is_numbered() {
+                    formals.insert(c.name.id.0, lists.and_then(|l| at(&l.1, &c.name)));
+                }
+            }
+        }
+    }
+}
+
+/// A definition's parameter list and port list, as the formals name into them.
+type Lists<'u> = (Vec<&'u ast::Ident>, Vec<&'u ast::Ident>);
 
 struct Binder<'u> {
     defs: Vec<Def>,
     modules: BTreeMap<&'u str, usize>,
     ifaces: BTreeSet<&'u str>,
     pkgs: BTreeMap<String, OwnNames>,
+    /// S3: every module's two lists, in declaration order (`modules` indexes it).
+    module_lists: Vec<Lists<'u>>,
+    /// S3: the two lists of the interface the driver files for a name: the LAST one (`run`'s
+    /// `ifaces.insert`).
+    iface_lists: BTreeMap<&'u str, Lists<'u>>,
+    formals: BTreeMap<u32, Option<usize>>,
 }
 
 impl<'u> Binder<'u> {
@@ -154,6 +245,7 @@ impl<'u> Binder<'u> {
         for it in &unit.items {
             if let ast::TopItem::Module(m) = it {
                 self.modules.entry(m.name.name.as_str()).or_insert(idx);
+                self.module_lists.push((param_list(m), port_list(m)));
                 idx += 1;
             }
         }
@@ -161,6 +253,8 @@ impl<'u> Binder<'u> {
             if let ast::TopItem::Interface(i) = it {
                 if !self.modules.contains_key(i.name.name.as_str()) {
                     self.ifaces.insert(i.name.name.as_str());
+                    self.iface_lists
+                        .insert(i.name.name.as_str(), (param_list(i), port_list(i)));
                 }
             }
         }
@@ -235,6 +329,13 @@ impl<'u> Binder<'u> {
 
     fn instance(&mut self, mi: &ast::ModuleInstance) {
         let name = mi.module_name.name.as_str();
+        // S3: the formals bind in the target's name space — the first module of the name,
+        // else the interface the driver files.
+        let lists = match self.modules.get(name) {
+            Some(&i) => self.module_lists.get(i),
+            None => self.iface_lists.get(name),
+        };
+        file_formals(&mut self.formals, mi, lists);
         let d = match self.modules.get(name) {
             Some(&i) => Def::Module(i),
             None if self.ifaces.contains(name) => Def::Iface,

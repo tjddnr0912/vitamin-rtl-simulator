@@ -24,6 +24,19 @@
 //!   and nothing in `run` clones `unit` (`unit.clone()` / `clone(unit)` / `to_owned`). S1
 //!   numbered a clone of the whole unit (+65..72 % of its elaboration instruction rise, a
 //!   second AST in memory: COSTATTR Q3) ; this fails on that shape.
+//! - N7 FORMALS (S3): the named-association reads ask the record — `<e>.nr.is_formal` /
+//!   `<e>.nr.formal`, and `Elaborator::conn_is_port` (ports.rs, the record's port question),
+//!   per (file, fn): params.rs `resolve_param_overrides`, ports.rs `conn_is_port` and
+//!   `wire_ports` (the `.*` explicit check and the connection find through `conn_is_port`,
+//!   the unknown-connection check directly), instance_array.rs `elaborate_instance_array`. A
+//!   reader that reverts to its text is output-equal by construction (PREMISE b9-n3 P5: 0 of
+//!   37 cells per site drop) ; this rule is what sees it.
+//! - N8 PKG READS (S2): every `<e>.nr.pkg_get(&self.<table>, ..)` per (file, fn, table), 64 in
+//!   22 files (W/batch9/n2/neutral Q6: 30 of them reached by no pin) — a site reverted to
+//!   its own table's text drops a count here.
+//! - N9 PKG ARMS (S2): inside a `PkgScoped` region (a match arm, an `if let`, the rest of a
+//!   block after a `let .. else` whose pattern names `PkgScoped`) no package value table is
+//!   read other than as `pkg_get`'s table argument (the want is empty).
 //!
 //! Each rule has a planted control (`controls_*`).
 
@@ -52,6 +65,221 @@ const READS: &[(&str, &str, &str, usize)] = &[
     ("toplevel.rs", "from_item", "module", 1),
 ];
 
+/// N7: (file, fn, method) -> count (PREMISE b9-n3 C4 / E1.8: the five reads, through the
+/// record ; `conn_is_port` holds two of them).
+const FORMAL_READS: &[(&str, &str, &str, usize)] = &[
+    ("instance_array.rs", "elaborate_instance_array", "formal", 1),
+    (
+        "instance_array.rs",
+        "elaborate_instance_array",
+        "is_formal",
+        1,
+    ),
+    ("params.rs", "resolve_param_overrides", "formal", 1),
+    ("params.rs", "resolve_param_overrides", "is_formal", 1),
+    ("ports.rs", "conn_is_port", "formal", 1),
+    ("ports.rs", "conn_is_port", "is_formal", 1),
+    ("ports.rs", "wire_ports", "conn_is_port", 2),
+    ("ports.rs", "wire_ports", "formal", 1),
+    ("ports.rs", "wire_ports", "is_formal", 1),
+];
+
+/// N8: (file, fn, table) -> count ; 64 rows of 1 (S2's rewritten package reads).
+const PKG_READS: &[(&str, &str, &str, usize)] = &[
+    ("array_geom.rs", "base_is_array_net", "pkg_vars", 1),
+    (
+        "const_array.rs",
+        "const_array_ref_of_base",
+        "pkg_array_const_vals",
+        1,
+    ),
+    (
+        "const_bound.rs",
+        "ast_const_leaves_min32",
+        "pkg_const_meta",
+        1,
+    ),
+    (
+        "const_decl_width.rs",
+        "pkg_const_decl_width",
+        "pkg_const_meta",
+        1,
+    ),
+    (
+        "const_decl_width.rs",
+        "pkg_const_decl_width",
+        "pkg_const_range",
+        1,
+    ),
+    (
+        "const_decl_width.rs",
+        "pkg_const_decl_width",
+        "pkg_consts",
+        1,
+    ),
+    ("const_eval.rs", "const_expr_signed", "pkg_const_meta", 1),
+    ("const_eval.rs", "nonconst_bound_reason", "pkg_real_val", 1),
+    ("const_eval.rs", "nonconst_bound_reason", "pkg_str_raw", 1),
+    ("const_eval.rs", "nonconst_bound_reason", "pkg_vars", 1),
+    ("const_fn.rs", "const_eval_in_scope", "pkg_consts", 1),
+    ("const_fn_width.rs", "const_self_width", "pkg_const_meta", 1),
+    (
+        "const_fn_width/fold_x.rs",
+        "names_real_binding",
+        "pkg_real_val",
+        1,
+    ),
+    ("const_real.rs", "const_eval_real_in_scope", "pkg_consts", 1),
+    (
+        "const_real.rs",
+        "const_eval_real_in_scope",
+        "pkg_real_val",
+        1,
+    ),
+    (
+        "const_select.rs",
+        "pkg_const_select_base",
+        "pkg_array_const_vals",
+        1,
+    ),
+    (
+        "const_select.rs",
+        "pkg_const_select_base",
+        "pkg_const_meta",
+        1,
+    ),
+    (
+        "const_select.rs",
+        "pkg_const_select_base",
+        "pkg_const_range",
+        1,
+    ),
+    ("const_select.rs", "pkg_const_select_base", "pkg_consts", 1),
+    (
+        "const_select.rs",
+        "pkg_const_select_base",
+        "pkg_wide_bits",
+        1,
+    ),
+    ("const_str.rs", "const_str_at", "pkg_str_raw", 1),
+    (
+        "const_wide.rs",
+        "pkg_const_narrow_bits",
+        "pkg_const_meta",
+        1,
+    ),
+    (
+        "const_wide.rs",
+        "pkg_const_narrow_bits",
+        "pkg_const_range",
+        1,
+    ),
+    ("const_wide.rs", "pkg_const_narrow_bits", "pkg_consts", 1),
+    ("const_wide.rs", "wide_name_bits", "pkg_wide_bits", 1),
+    ("expr_main.rs", "lower_expr_ungated", "pkg_const_meta", 1),
+    ("expr_main.rs", "lower_expr_ungated", "pkg_consts", 1),
+    ("expr_main.rs", "lower_expr_ungated", "pkg_enum_labels", 1),
+    ("expr_main.rs", "lower_expr_ungated", "pkg_real_val", 1),
+    ("expr_main.rs", "lower_expr_ungated", "pkg_str_raw", 1),
+    ("expr_main.rs", "lower_expr_ungated", "pkg_vars", 1),
+    ("expr_main.rs", "lower_expr_ungated", "pkg_wide_bits", 1),
+    (
+        "expr_size_ctx.rs",
+        "pkg_const_read_signed",
+        "pkg_const_meta",
+        1,
+    ),
+    ("expr_size_ctx.rs", "pkg_const_read_signed", "pkg_consts", 1),
+    (
+        "expr_size_ctx.rs",
+        "pkg_const_read_signed",
+        "pkg_real_val",
+        1,
+    ),
+    (
+        "expr_size_ctx.rs",
+        "pkg_const_read_signed",
+        "pkg_str_raw",
+        1,
+    ),
+    ("expr_size_ctx.rs", "pkg_const_read_signed", "pkg_vars", 1),
+    (
+        "expr_size_ctx.rs",
+        "pkg_const_read_signed",
+        "pkg_wide_bits",
+        1,
+    ),
+    (
+        "expr_size_ctx.rs",
+        "pkg_const_read_width",
+        "pkg_const_meta",
+        1,
+    ),
+    ("expr_size_ctx.rs", "pkg_const_read_width", "pkg_consts", 1),
+    (
+        "expr_size_ctx.rs",
+        "pkg_const_read_width",
+        "pkg_real_val",
+        1,
+    ),
+    ("expr_size_ctx.rs", "pkg_const_read_width", "pkg_str_raw", 1),
+    ("expr_size_ctx.rs", "pkg_const_read_width", "pkg_vars", 1),
+    (
+        "expr_size_ctx.rs",
+        "pkg_const_read_width",
+        "pkg_wide_bits",
+        1,
+    ),
+    ("expr_size_ctx.rs", "select_chain", "pkg_consts", 1),
+    ("expr_size_ctx.rs", "select_chain", "pkg_vars", 1),
+    ("expr_size_ctx.rs", "select_chain", "pkg_wide_bits", 1),
+    ("expr_size_hier.rs", "env_fold", "pkg_consts", 1),
+    (
+        "ident_route.rs",
+        "pkg_scoped_binds_constant",
+        "pkg_consts",
+        1,
+    ),
+    (
+        "ident_route.rs",
+        "pkg_scoped_binds_constant",
+        "pkg_real_val",
+        1,
+    ),
+    (
+        "ident_route.rs",
+        "pkg_scoped_binds_constant",
+        "pkg_str_raw",
+        1,
+    ),
+    (
+        "ident_route.rs",
+        "pkg_scoped_binds_constant",
+        "pkg_wide_bits",
+        1,
+    ),
+    ("override_type.rs", "expr_result_is_real", "pkg_real_val", 1),
+    ("package.rs", "pkg_scoped_var_net", "pkg_consts", 1),
+    ("package.rs", "pkg_scoped_var_net", "pkg_vars", 1),
+    ("packed_pattern.rs", "integral_operand", "pkg_consts", 1),
+    ("packed_pattern.rs", "integral_operand", "pkg_real_val", 1),
+    ("packed_pattern.rs", "integral_operand", "pkg_str_raw", 1),
+    ("packed_pattern.rs", "integral_operand", "pkg_vars", 1),
+    ("packed_pattern.rs", "integral_operand", "pkg_wide_bits", 1),
+    (
+        "param_query.rs",
+        "count_reads_real_param",
+        "pkg_real_val",
+        1,
+    ),
+    ("params.rs", "param_decl_width_opt", "pkg_const_meta", 1),
+    ("params.rs", "param_sel_range", "pkg_const_range", 1),
+    ("strings.rs", "expr_mentions_real_opt", "pkg_real_val", 1),
+];
+
+/// N9: (file, fn, table) -> count ; none.
+const PKG_DIRECT: &[(&str, &str, &str, usize)] = &[];
+
 /// N4: (file, fn) -> count of `<e>.module_name.name`.
 const TEXT_READS: &[(&str, &str, usize)] = &[
     ("driver.rs", "run", 2),
@@ -67,6 +295,13 @@ struct Census {
     forged: Vec<String>,
     raw_ids: Vec<String>,
     reads: BTreeMap<(String, String, String), usize>,
+    /// N7: (file, fn, method) -> count of the S3 formal reads.
+    formals: BTreeMap<(String, String, String), usize>,
+    /// N8: (file, fn, table) -> count of `<e>.nr.pkg_get(&self.<table>, ..)`.
+    pkg_reads: BTreeMap<(String, String, String), usize>,
+    /// N9: (file, fn, table) -> count of a package value table read in a `PkgScoped` region
+    /// other than as `pkg_get`'s table argument.
+    pkg_direct: BTreeMap<(String, String, String), usize>,
     text: BTreeMap<(String, String), usize>,
     /// N5 / N6: every `number_walk` call, (`file · fn`, its argument).
     numbering: Vec<(String, String)>,
@@ -132,6 +367,69 @@ struct V<'c> {
     file: String,
     fns: Vec<String>,
     c: &'c mut Census,
+    /// N9: how many `PkgScoped` regions enclose the node visited.
+    pkg_depth: usize,
+}
+
+/// N9: the package value tables S2's record reads are asked for (`Elaborator` fields, each
+/// package name -> its own names -> a value).
+const PKG_TABLES: &[&str] = &[
+    "pkg_array_const_meta",
+    "pkg_array_const_vals",
+    "pkg_consts",
+    "pkg_const_meta",
+    "pkg_const_range",
+    "pkg_enum_labels",
+    "pkg_real_val",
+    "pkg_str_raw",
+    "pkg_vars",
+    "pkg_wide_bits",
+];
+
+/// N9: whether pattern `p` names the `PkgScoped` variant (a match arm, an `if let`, a
+/// `let .. else` whose body reads a package-scoped name).
+fn pat_is_pkg(p: &syn::Pat) -> bool {
+    struct H(bool);
+    impl<'a> Visit<'a> for H {
+        fn visit_path(&mut self, p: &'a syn::Path) {
+            if p.segments.iter().any(|s| s.ident == "PkgScoped") {
+                self.0 = true;
+            }
+            visit::visit_path(self, p);
+        }
+    }
+    let mut h = H(false);
+    h.visit_pat(p);
+    h.0
+}
+
+/// N9: whether an `if` condition binds a `PkgScoped` pattern (`if let` / a `&&` chain).
+fn cond_is_pkg(e: &syn::Expr) -> bool {
+    match e {
+        syn::Expr::Let(l) => pat_is_pkg(&l.pat),
+        syn::Expr::Binary(b) if matches!(b.op, syn::BinOp::And(_)) => {
+            cond_is_pkg(&b.left) || cond_is_pkg(&b.right)
+        }
+        syn::Expr::Paren(p) => cond_is_pkg(&p.expr),
+        _ => false,
+    }
+}
+
+/// `e` is `<x>.nr` (the record's receiver).
+fn is_nr(e: &syn::Expr) -> bool {
+    matches!(peel(e), syn::Expr::Field(f) if matches!(&f.member, syn::Member::Named(n) if n == "nr"))
+}
+
+/// The field name of `self.<field>` (references peeled), when `e` is one.
+fn self_field(e: &syn::Expr) -> Option<String> {
+    if let syn::Expr::Field(f) = peel(e) {
+        if let (syn::Member::Named(m), syn::Expr::Path(b)) = (&f.member, &*f.base) {
+            if b.path.is_ident("self") {
+                return Some(m.to_string());
+            }
+        }
+    }
+    None
 }
 
 fn is_cfg_test(attrs: &[syn::Attribute]) -> bool {
@@ -317,13 +615,88 @@ impl<'a> Visit<'a> for V<'_> {
             let k = (
                 self.file.clone(),
                 self.fns.last().cloned().unwrap_or_default(),
-                name,
+                name.clone(),
             );
             *self.c.reads.entry(k).or_default() += 1;
         }
+        let here = |s: &Self, what: String| {
+            (
+                s.file.clone(),
+                s.fns.last().cloned().unwrap_or_default(),
+                what,
+            )
+        };
+        if ((name == "is_formal" || name == "formal") && is_nr(&m.receiver))
+            || name == "conn_is_port"
+        {
+            let k = here(self, name.clone());
+            *self.c.formals.entry(k).or_default() += 1;
+        }
+        if name == "pkg_get" && is_nr(&m.receiver) {
+            let table = m
+                .args
+                .first()
+                .and_then(self_field)
+                .unwrap_or_else(|| "<expr>".to_string());
+            let k = here(self, table);
+            *self.c.pkg_reads.entry(k).or_default() += 1;
+            // the table argument is the record's read, not a direct one (N9)
+            self.visit_expr(&m.receiver);
+            for (i, a) in m.args.iter().enumerate() {
+                if i > 0 || self_field(a).is_none() {
+                    self.visit_expr(a);
+                }
+            }
+            return;
+        }
         visit::visit_expr_method_call(self, m);
     }
+    fn visit_arm(&mut self, a: &'a syn::Arm) {
+        let pkg = pat_is_pkg(&a.pat);
+        self.pkg_depth += usize::from(pkg);
+        visit::visit_arm(self, a);
+        self.pkg_depth -= usize::from(pkg);
+    }
+    fn visit_expr_if(&mut self, e: &'a syn::ExprIf) {
+        if !cond_is_pkg(&e.cond) {
+            visit::visit_expr_if(self, e);
+            return;
+        }
+        self.visit_expr(&e.cond);
+        self.pkg_depth += 1;
+        self.visit_block(&e.then_branch);
+        self.pkg_depth -= 1;
+        if let Some((_, el)) = &e.else_branch {
+            self.visit_expr(el);
+        }
+    }
+    fn visit_block(&mut self, b: &'a syn::Block) {
+        let mut opened = 0;
+        for st in &b.stmts {
+            self.visit_stmt(st);
+            if let syn::Stmt::Local(l) = st {
+                if pat_is_pkg(&l.pat) {
+                    // `let K::PkgScoped { .. } = e else { .. };`: the rest of the block
+                    opened += 1;
+                    self.pkg_depth += 1;
+                }
+            }
+        }
+        self.pkg_depth -= opened;
+    }
     fn visit_expr_field(&mut self, f: &'a syn::ExprField) {
+        if self.pkg_depth > 0 {
+            if let Some(t) = self_field(&syn::Expr::Field(f.clone())) {
+                if PKG_TABLES.contains(&t.as_str()) {
+                    let k = (
+                        self.file.clone(),
+                        self.fns.last().cloned().unwrap_or_default(),
+                        t,
+                    );
+                    *self.c.pkg_direct.entry(k).or_default() += 1;
+                }
+            }
+        }
         if module_name_member(&syn::Expr::Field(f.clone())).as_deref() == Some("name") {
             let k = (
                 self.file.clone(),
@@ -369,6 +742,7 @@ fn census(files: &[(String, String)]) -> Census {
         let mut v = V {
             file: rel.clone(),
             fns: Vec::new(),
+            pkg_depth: 0,
             c: &mut c,
         };
         v.visit_file(&f);
@@ -456,6 +830,20 @@ fn check(files: &[(String, String)]) -> Vec<String> {
         .collect();
     if c.text != want {
         msgs.push(format!("N4 TEXT now {:?}", c.text));
+    }
+    let want3 = |t: &[(&str, &str, &str, usize)]| -> BTreeMap<(String, String, String), usize> {
+        t.iter()
+            .map(|(f, g, m, n)| ((f.to_string(), g.to_string(), m.to_string()), *n))
+            .collect()
+    };
+    if c.formals != want3(FORMAL_READS) {
+        msgs.push(format!("N7 FORMALS now {:?}", c.formals));
+    }
+    if c.pkg_reads != want3(PKG_READS) {
+        msgs.push(format!("N8 PKG READS now {:?}", c.pkg_reads));
+    }
+    if c.pkg_direct != want3(PKG_DIRECT) {
+        msgs.push(format!("N9 PKG ARMS now {:?}", c.pkg_direct));
     }
     if c.run_unit.as_deref() != Some("&mut ast::SourceUnit") {
         msgs.push(format!(
@@ -585,6 +973,46 @@ fn controls_nameres_s1_planted_defects_fail() {
     assert_eq!(
         m,
         ["N6 IN PLACE run's unit input is Some(\"&ast::SourceUnit\") (want &mut ast::SourceUnit)"],
+        "{m:?}"
+    );
+}
+
+#[test]
+fn controls_nameres_s3_formal_and_pkg_reads_planted_defects_fail() {
+    let fs = files();
+    // N7 (S3): the `.*` explicit check reverted to the connection's text
+    let p = planted(
+        &fs,
+        "ports.rs",
+        ".any(|c| self.conn_is_port(c, pname, &ports))",
+        ".any(|c| &c.name.name == pname)",
+    );
+    let m = check(&p);
+    assert_eq!(m.len(), 1, "{m:?}");
+    assert!(m[0].starts_with("N7 FORMALS"), "{m:?}");
+    // N7 (S3): the parameter override's target lookup reverted to the text
+    let p = planted(
+        &fs,
+        "params.rs",
+        "Some(id) if self.nr.is_formal(id) => self\n                        .nr\n                        .formal(id, &ports)\n                        .and_then(|d| ports.iter().find(|p| p.name.name == d.name.name)),",
+        "Some(_) => ports.iter().find(|p| p.name.name == n),",
+    );
+    let m = check(&p);
+    assert_eq!(m.len(), 1, "{m:?}");
+    assert!(m[0].starts_with("N7 FORMALS"), "{m:?}");
+    // N8 + N9 (S2): expr_main.rs's `pkg_consts` read reverted to the table's own text
+    let p = planted(
+        &fs,
+        "expr_main.rs",
+        "match self.nr.pkg_get(&self.pkg_consts, &pkg.name, &name.name) {",
+        "match self.pkg_consts.get(&pkg.name).and_then(|t| t.get(&name.name)) {",
+    );
+    let m = check(&p);
+    assert_eq!(m.len(), 2, "{m:?}");
+    assert!(m[0].starts_with("N8 PKG READS"), "{m:?}");
+    assert!(
+        m[1].starts_with("N9 PKG ARMS")
+            && m[1].contains("(\"expr_main.rs\", \"lower_expr_ungated\", \"pkg_consts\"): 1"),
         "{m:?}"
     );
 }

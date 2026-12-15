@@ -146,6 +146,25 @@ pub(crate) fn collect_vif_bindings(s: &ast::Stmt, vif: &str, out: &mut Vec<Strin
 }
 
 impl Elaborator<'_> {
+    /// Q-NAMERES S3: does named connection `c` connect port `pname` of `ports`? A
+    /// `.p(expr)` asks the record and is read at its entry's spelling ; a connection with
+    /// no formal occurrence (an instance array's rebuilt positional connection carries the
+    /// child's port declarator) keeps the text.
+    fn conn_is_port(
+        &self,
+        c: &ast::PortConn,
+        pname: &str,
+        ports: &[(String, ir::PortDir)],
+    ) -> bool {
+        if self.nr.is_formal(c.name.id) {
+            self.nr
+                .formal(c.name.id, ports)
+                .is_some_and(|(n, _)| n == pname)
+        } else {
+            c.name.name == pname
+        }
+    }
+
     /// v5 ⑥ (D), extended v6 ②: flatten interface instances (`intf i();`)
     /// into plain nets under `cur_prefix.i` — interface signals ARE nets
     /// (spike: no new IR). v6 adds `#(parameter)` overrides and ANSI header
@@ -585,7 +604,7 @@ impl Elaborator<'_> {
                 let mut synth = Vec::new();
                 let mut missing = Vec::new();
                 for (pname, _) in ports.iter() {
-                    if v.iter().any(|c| &c.name.name == pname) {
+                    if v.iter().any(|c| self.conn_is_port(c, pname, &ports)) {
                         continue; // explicitly named (incl. an open `.p()`)
                     }
                     if self.walk_key_net(pname).is_some() {
@@ -641,32 +660,34 @@ impl Elaborator<'_> {
                     expr: e,
                     span: Some(e.span),
                 }),
-                PortBinding::Named(v, _) => match v.iter().find(|c| &c.name.name == pname) {
-                    // `PortConn::span` covers `.p(expr)` (and the `.p`
-                    // shorthand) from the `.` onward, so the COLUMN names the
-                    // PORT. That is what tells apart several connections
-                    // written on one line — the actual's span cannot, because
-                    // `.a(x)` and `.b(x)` would both point at the same `x`.
-                    Some(c) => c.value.as_ref().map(|e| ConnSite {
-                        expr: e,
-                        span: Some(c.span),
-                    }),
-                    // Not explicitly named → a `.*` wildcard same-name
-                    // reference, if one was synthesized for this port. Those
-                    // carry NO span of their own: the `ast::Expr` above is
-                    // built HERE and stamped with `module.name.span`, which is
-                    // the CHILD MODULE's declared name — one location shared by
-                    // every instance of the module and by every port of each.
-                    // Reporting it would be a location that does not survive
-                    // being followed, so a `.*` row stays honestly unlocated.
-                    None => wildcard_conns
-                        .iter()
-                        .find(|(n, _)| n == pname)
-                        .map(|(_, e)| ConnSite {
+                PortBinding::Named(v, _) => {
+                    match v.iter().find(|c| self.conn_is_port(c, pname, &ports)) {
+                        // `PortConn::span` covers `.p(expr)` (and the `.p`
+                        // shorthand) from the `.` onward, so the COLUMN names the
+                        // PORT. That is what tells apart several connections
+                        // written on one line — the actual's span cannot, because
+                        // `.a(x)` and `.b(x)` would both point at the same `x`.
+                        Some(c) => c.value.as_ref().map(|e| ConnSite {
                             expr: e,
-                            span: None,
+                            span: Some(c.span),
                         }),
-                },
+                        // Not explicitly named → a `.*` wildcard same-name
+                        // reference, if one was synthesized for this port. Those
+                        // carry NO span of their own: the `ast::Expr` above is
+                        // built HERE and stamped with `module.name.span`, which is
+                        // the CHILD MODULE's declared name — one location shared by
+                        // every instance of the module and by every port of each.
+                        // Reporting it would be a location that does not survive
+                        // being followed, so a `.*` row stays honestly unlocated.
+                        None => wildcard_conns
+                            .iter()
+                            .find(|(n, _)| n == pname)
+                            .map(|(_, e)| ConnSite {
+                                expr: e,
+                                span: None,
+                            }),
+                    }
+                }
             };
             // v5 ⑥ (D): interface-typed port → symbol aliasing, not wiring.
             if let Some(iref) = ansi_iface_ref(module, pname) {
@@ -839,7 +860,12 @@ impl Elaborator<'_> {
             }
             PortBinding::Named(v, _) => {
                 for c in v.iter() {
-                    if !ports.iter().any(|(pname, _)| pname == &c.name.name) {
+                    let unknown = if self.nr.is_formal(c.name.id) {
+                        self.nr.formal(c.name.id, &ports).is_none()
+                    } else {
+                        !ports.iter().any(|(pname, _)| pname == &c.name.name)
+                    };
+                    if unknown {
                         self.error(
                             MsgCode::ElabPortMismatch,
                             &format!(

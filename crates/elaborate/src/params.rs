@@ -1261,6 +1261,7 @@ impl Elaborator<'_> {
                 let value = (!literal::fill_is_unknown(t, kind)).then(|| fill_to_i64(kind, t, 32));
                 out.push(ResolvedOverride {
                     name: Some(name),
+                    formal: None,
                     value: value.flatten(),
                     is_named: true,
                     fill: Some((kind, t.to_string())),
@@ -1331,6 +1332,7 @@ impl Elaborator<'_> {
                 .filter(|&v| i32::try_from(v).is_ok());
             out.push(ResolvedOverride {
                 name: Some(name),
+                formal: None,
                 value,
                 is_named: true,
                 fill: None,
@@ -1429,7 +1431,17 @@ impl Elaborator<'_> {
                     continue;
                 };
                 // Fix 2 (mirror): a named override naming no real param is an error.
-                match ports.iter().find(|p| p.name.name == n) {
+                // Q-NAMERES S3: a `#(.P(v))` asks the record which entry it names and reads
+                // this list at that entry's spelling ; an override with no occurrence (a
+                // `defparam`, a `-G`) keeps the text.
+                let found = match ov.formal {
+                    Some(id) if self.nr.is_formal(id) => self
+                        .nr
+                        .formal(id, &ports)
+                        .and_then(|d| ports.iter().find(|p| p.name.name == d.name.name)),
+                    _ => ports.iter().find(|p| p.name.name == n),
+                };
+                match found {
                     Some(p) => {
                         o.clear_target(&p.name.name, ov.had_value);
                         if let Some(v) = ov.value {
