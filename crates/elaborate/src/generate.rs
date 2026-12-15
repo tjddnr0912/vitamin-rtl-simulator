@@ -211,6 +211,11 @@ impl Elaborator<'_> {
                 // genvar. Suspended for the loop and restored with the rest.
                 let saved_real = self.clear_real(&gv_key);
 
+                // §5.2 Q-NETBIND U1: the loop label's object, opened before the first
+                // iteration so a 0-trip loop keeps it (IEEE 1800-2017 27.4).
+                let unnamed = format!("genblk{gen_no}");
+                let lbl = label.as_ref().map(|l| l.name.as_str()).unwrap_or(&unnamed);
+                let loop_lab = self.lex.label_open(lbl);
                 let mut idx_count: u32 = 0;
                 loop {
                     // cond folded WITH the genvar bound (so `i < N` resolves). It never
@@ -246,8 +251,6 @@ impl Elaborator<'_> {
                     let iter_val = *self.params.get_new(&gv_key).unwrap_or(&0);
                     // §27.6: an unnamed loop is `genblk<N>[i]` (both oracles), N the
                     // construct's number in this scope.
-                    let unnamed = format!("genblk{gen_no}");
-                    let lbl = label.as_ref().map(|l| l.name.as_str()).unwrap_or(&unnamed);
                     let block_prefix = format!("{lbl}[{iter_val}]");
                     // §27.4: these blocks are an ARRAY — record the label so a bare
                     // (unindexed) hierarchical reference to it stays loud even when
@@ -261,7 +264,7 @@ impl Elaborator<'_> {
                     // §27.3: a routine declared in this body captures the genvar
                     // binding of THIS iteration — see `rtn_decl_genvars`.
                     self.gen_genvars.push((gv_key.clone(), iter_val));
-                    self.with_gen_loop_scope(&block_prefix, lbl, iter_val, |me| {
+                    self.with_gen_loop_scope(&block_prefix, lbl, iter_val, &loop_lab, |me| {
                         me.lex.gen_text_push(*for_span, Some(gv_key.clone()));
                         me.elaborate_generate_scoped(body, phase, depth + 1, map, true);
                         me.lex.gen_text_pop();

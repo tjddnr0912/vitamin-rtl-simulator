@@ -269,13 +269,13 @@ fn fb_marks_swap_put_exchange_and_ask() {
 #[test]
 fn fb_scope_child_text_and_reentry() {
     let mut s = Scopes::new();
-    let top = s.scope_child(ScopeKind::RootInstance, "top");
+    let top = s.scope_child(ScopeKind::RootInstance, "top", "m");
     assert_eq!(s.scope_text(&top), "top");
     let a = s.scope_swap(&top);
-    let u = s.scope_child(ScopeKind::InstanceArrayElem, "u[3]");
+    let u = s.scope_child(ScopeKind::InstanceArrayElem, "u[3]", "m");
     assert_eq!(s.scope_text(&u), "top.u[3]");
     let n = s.names.len();
-    let again = s.scope_child(ScopeKind::InstanceArrayElem, "u[3]");
+    let again = s.scope_child(ScopeKind::InstanceArrayElem, "u[3]", "m");
     assert_eq!(s.names.len(), n);
     assert_eq!(scope_out(s.scope_shown(&again)), "top.u[3]");
     s.scope_restore(a);
@@ -335,11 +335,11 @@ fn fb_scope_keyed_take_put_entry_drain() {
     let a = s.scope_swap_text("top".to_string(), rec());
     m.entry_under_cur(&s, "v").push(2);
     m.entry_under_cur(&s, "v").push(3);
-    let v = s.scope_child(ScopeKind::Instance, "v");
+    let v = s.scope_child(ScopeKind::Instance, "v", "m");
     assert_eq!(m.take_at(&s, &v), Some(vec![2, 3]));
     assert_eq!(m.take_at(&s, &v), None);
     m.put_at(&s, &v, vec![4]);
-    let b = s.scope_child(ScopeKind::Instance, "b");
+    let b = s.scope_child(ScopeKind::Instance, "b", "m");
     m.put_at(&s, &b, vec![5]);
     let keys: Vec<String> = m.drain_keys_shown().into_iter().map(scope_out).collect();
     assert_eq!(keys, [".u", "top.b", "top.v"]);
@@ -550,7 +550,7 @@ fn fb_kind_and_parent_per_entry() {
     let gi = id_of(&s, "top.g[0]");
     assert!(matches!(s.nodes[gi as usize].kind, ScopeKind::GenLoopIter));
     assert_eq!(s.nodes[gi as usize].parent.0, top);
-    let u = s.scope_child(ScopeKind::InstanceArrayElem, "u[1]");
+    let u = s.scope_child(ScopeKind::InstanceArrayElem, "u[1]", "m");
     let ui = id_of(&s, "top.g[0].u[1]");
     assert_eq!(u.0 .0, ui);
     assert!(matches!(
@@ -630,7 +630,7 @@ fn fb_first_producer_keeps_the_node() {
     let g = s.scope_enter(ScopeKind::GenSingleton, "u");
     s.scope_restore(g);
     let n = s.nodes.len();
-    let u = s.scope_child(ScopeKind::Instance, "u");
+    let u = s.scope_child(ScopeKind::Instance, "u", "m");
     assert_eq!(s.nodes.len(), n);
     assert!(matches!(
         s.nodes[u.0 .0 as usize].kind,
@@ -700,7 +700,7 @@ fn fb_walk_steps_to_the_parent() {
     let b = s.scope_enter(ScopeKind::Block, "$blk$1");
     let bi = id_of(&s, "top.g[0].$blk$1");
     s.scope_restore(b);
-    let u = s.scope_child(ScopeKind::InstanceArrayElem, "u[0]");
+    let u = s.scope_child(ScopeKind::InstanceArrayElem, "u[0]", "m");
     let x = s.scope_enter(ScopeKind::GenSingleton, "\\a.b ");
     let xi = id_of(&s, "top.g[0].\\a.b ");
     s.scope_restore(x);

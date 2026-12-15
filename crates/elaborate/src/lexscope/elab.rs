@@ -44,6 +44,7 @@ impl Elaborator<'_> {
         seg: &str,
         label: &str,
         idx: i64,
+        lab: &super::LabelRef,
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
         let saved = self.lex.scope_enter_seg(
@@ -51,6 +52,7 @@ impl Elaborator<'_> {
             seg,
             SegIn::GenIdx(label, idx),
         );
+        self.lex.attach_cur(lab, idx);
         let r = f(self);
         self.lex.scope_restore(saved);
         r

@@ -87,7 +87,7 @@ mod decl_collide;
 mod decl_scope;
 mod driver;
 mod escatom;
-pub use escatom::{DualOut, DualQ, DualRow, DualSeen};
+pub use escatom::{DualOut, DualQ, DualRow, DualSeen, ObjOut};
 mod dyn_md_elem;
 mod dynarr;
 mod dynarr_method;

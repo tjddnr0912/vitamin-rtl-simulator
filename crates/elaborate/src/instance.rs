@@ -1775,9 +1775,11 @@ impl Elaborator<'_> {
                 self.elaborate_instance_array(child, item, &overrides, parent_inst, map);
                 continue;
             }
-            let child_path = self
-                .lex
-                .scope_child(crate::ScopeKind::Instance, &item.name.name);
+            let child_path = self.lex.scope_child(
+                crate::ScopeKind::Instance,
+                &item.name.name,
+                &child.name.name,
+            );
             let binding = match &item.conns {
                 ast::PortConnList::Named(v, wc) => PortBinding::Named(v, *wc),
                 ast::PortConnList::Positional(v) => PortBinding::Positional(v),

@@ -744,6 +744,8 @@ lexscope/mod.rs	key_under	fmt	format	1	key
 lexscope/mod.rs	push_here	curp	cur_prefix.clone()	1	scope
 lexscope/mod.rs	scope_child	call	child_prefix	1	scope
 lexscope/mod.rs	scope_swap_pkg	fmt	format	1	scope
+# §5.2 Q-NETBIND U1 (2026-12-16): the drain's label text (parent object's scope text + the label's name), shown by escatom_dual's LABEL_PIN only
+lexscope/obj.rs	out	fmt	format	1	display
 lexscope/walk.rs	decl_probe_key	fmt	write	1	key
 lexscope/walk.rs	scoped_key_at_or_above	fmt	format	1	key
 lexscope/walk.rs	walk_above_enum_label_type	call	scoped_key_at_or_above	1	key
@@ -830,7 +832,8 @@ lexscope/hier.rs	hier_resolve	join	join	2	scope
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [mints 276 kinds {"call": 101, "curp": 5, "derived-fn": 9, "fmt": 43, "fmt-tempname": 25, "join": 85, "push": 8} tags {"display": 21, "key": 120, "scope": 17, "segment": 12, "spelling": 106}]
 # §5.2 Q-ESCATOM EA1 (build): was [mints 281 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 46, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 21, "segment": 12, "spelling": 106}]
 # §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): was [mints 280 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 45, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 20, "segment": 12, "spelling": 106}]
-mints 278 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 43, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 18, "segment": 12, "spelling": 106}
+# §5.2 Q-NETBIND U1 (2026-12-16): was [mints 278 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 43, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 18, "segment": 12, "spelling": 106}] (+ lexscope/obj.rs out's label text, display)
+mints 279 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 44, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 22, "key": 121, "scope": 18, "segment": 12, "spelling": 106}
 == HS_STORES
 # HS: the store set — every `Elaborator` field whose type is a map / set keyed by `String`
 # (through Option / RefCell / Rc / Box / Bound) ; g3 name_keyed_fields.txt's 86 less its
@@ -1734,6 +1737,8 @@ lexscope/mod.rs	scope_child_idx	child_prefix	text	LOCAL:full#2	1
 # §5.2 Q-ESCATOM EA1 (build): 2 row(s) the test asked for ; gone: escatom.rs · dual_drain · scope_out · self.ambig_counts(&reads) · OTHER:let-pattern
 escatom.rs	dual_drain	scope_out	self.ambig_counts(&all)	OTHER:let-pattern	1
 escatom.rs	dual_drain	scope_out	self.ambig_counts(&r)	RECV:.field 0	1
+# §5.2 Q-NETBIND U1 (2026-12-16): the object records leave in the DualOut literal's own field (no local: HC LOCAL stays 5)
+escatom.rs	dual_drain	scope_out	self.lex.obj_out()	FIELD:DualOut.obj	1
 == HOUT_COUNTS
 # SAVE 10 = the 9 saves + enter_frame_scope_root's own (its return, RET) until LS2-d ; from LS2-d SAVE 16 = the 9
 # call-site saves (now the Saved* entries) + the 7 inside lexscope (4 in mod.rs's entries, disp.rs's
@@ -1752,7 +1757,8 @@ escatom.rs	dual_drain	scope_out	self.ambig_counts(&r)	RECV:.field 0	1
 # re-homed net_util.rs -> lexscope/disp.rs with net_name_table)
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 1, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 51, "shown_from_spelling": 1, "stmt_loc_instance": 1}]
 # §5.2 Q-ESCATOM EA1 (build): was [{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 2, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 52, "shown_from_spelling": 1, "stmt_loc_instance": 1}]
-{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 2, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 53, "shown_from_spelling": 1, "stmt_loc_instance": 1}
+# §5.2 Q-NETBIND U1 (2026-12-16): was [{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 2, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 53, "shown_from_spelling": 1, "stmt_loc_instance": 1}] (scope_out 53 -> 54: dual_drain's DualOut.obj)
+{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 2, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 54, "shown_from_spelling": 1, "stmt_loc_instance": 1}
 == HDBG
 # HDBG (§5.2 Q-LEXSCOPE LS2a ; DELTA9 N-8, DELTA10 N-g): lexscope's debug-only code. The identifier
 # `debug_assertions` occurs 0 times in lexscope's files (every file of the directory, any spelling: cfg,
@@ -2172,6 +2178,11 @@ lexscope/mod.rs	Scopes::mark_put	IN:at	ScopeRef	1
 lexscope/mod.rs	Scopes::mark_swap	IN:at	&ScopeRef	1
 lexscope/mod.rs	Scopes::mark_swap	RET	ScopeRef	1
 lexscope/mod.rs	Scopes::mark_swap_here	RET	ScopeRef	1
+# §5.2 Q-NETBIND U1 (2026-12-16): the three marks hold a carried scope (ScopeRef: the text id and its object) instead of a bare id, and mark_slot hands that slot
+lexscope/mod.rs	Scopes.mark_decl_pos	FIELD	ScopeRef	1
+lexscope/mod.rs	Scopes.mark_inst	FIELD	ScopeRef	1
+lexscope/mod.rs	Scopes.mark_tf_decl	FIELD	ScopeRef	1
+lexscope/mod.rs	Scopes::mark_slot	RET	&mut ScopeRef	1
 lexscope/mod.rs	Scopes::new	RET	Scopes	1
 lexscope/mod.rs	Scopes::scope_carry	RET	ScopeRef	1
 lexscope/mod.rs	Scopes::scope_child	RET	ScopeRef	1
@@ -2751,7 +2762,8 @@ kind	name	n
 attr	allow	28
 # §5.2 Q-SCOPEBIND B1a (plan pass 2 probe, 2026-12-05): attr · derive 147 -> 148: lexscope/body.rs's private `Slot` derives Clone (Cx is Clone)
 # §5.2 Q-NAMERES S1 (2026-12-14): attr · derive 148 -> 150: lexscope/bind.rs's private `Def` (Clone, Copy, PartialEq, Eq) and `Bindings` (Default: the empty record of an Elaborator that never ran)
-attr	derive	150
+# §5.2 Q-NETBIND U1 (2026-12-16): attr · derive 150 -> 152: lexscope/obj.rs's private `ObjId` (Clone, Copy, PartialEq, Eq) and escatom.rs's `ObjOut` (Debug, Clone, Default, PartialEq, Eq: the drain's plain data, as DualOut)
+attr	derive	152
 attr	inline	35
 attr	repr	1
 attr	serde	3

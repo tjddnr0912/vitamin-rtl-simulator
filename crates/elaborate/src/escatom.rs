@@ -124,6 +124,20 @@ pub struct DualOut {
     pub tw_late: u32,
     pub ambig_scopes: u32,
     pub ambig_rtns: u32,
+    /// §5.2 Q-NETBIND U1: the scope object records (every profile ; `escatom_dual` only).
+    pub obj: ObjOut,
+}
+
+/// §5.2 Q-NETBIND U1: the object records at the drain, as plain data. `objs`: the object count
+/// (scope and label objects, the root included) ; `multi`: each scope text held by more than one
+/// object, with the count ; `labels`: each label object's text (parent text + name) and index set
+/// (empty: a 0-trip loop) ; `defs`: each instance object's text and definition name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ObjOut {
+    pub objs: u32,
+    pub multi: Vec<(String, u32)>,
+    pub labels: Vec<(String, Vec<i64>)>,
+    pub defs: Vec<(String, String)>,
 }
 
 /// The log an elaboration keeps (filled in a debug build only): the divergence rows, the per-question
@@ -213,6 +227,11 @@ impl Elaborator<'_> {
             tw_late,
             ambig_scopes,
             ambig_rtns,
+            obj: if bind {
+                ObjOut::default()
+            } else {
+                crate::lexscope::scope_out(self.lex.obj_out())
+            },
         }
     }
 }

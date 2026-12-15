@@ -110,6 +110,9 @@ RtnOrigin	enum
 RtnEntry	struct
 # §5.2 Q-NAMERES S1 (2026-12-14): Bindings of lexscope/bind.rs, the record of what each module-instantiation name means (opaque: its answers are Option<T> of the caller's order and bool)
 Bindings	struct
+# §5.2 Q-NETBIND U1 (2026-12-16): LabelRef (a label object carried from its opener to its iterations / elements: opaque, no Clone) and ObjDrain (the object records at the drain, plain only through scope_out)
+LabelRef	struct
+ObjDrain	struct
 == SURF_KEY_DERIVES
 # KEY-DERIVE (§5.2 Q-RTNSCOPE RS1, R-M9): the comparison derives of RtnKey (lexscope/rtn.rs) ; ALLOWED_DERIVES is not widened
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind Copy (the stub's derive, P1 3.1: a payload-free kind passed by value into each Node)
@@ -137,6 +140,10 @@ SegKind	Eq
 SegKind	PartialEq
 SegRec	Eq
 SegRec	PartialEq
+# §5.2 Q-NETBIND U1 (2026-12-16): ObjId (lexscope/obj.rs, private to lexscope: an index into the object store, compared by the key probe)
+ObjId	Copy
+ObjId	Eq
+ObjId	PartialEq
 == SURF_TRAITS
 # the crate-visible traits allowed (plan10/g/surface.tsv: 1, the boundary trait)
 name
@@ -160,7 +167,8 @@ present
 # §5.2 Q-NAMERES S1 (2026-12-14): [present=present files=11 rows=460 out_types=52 e_fns=91 text_flows=82] -> [present=present files=12 rows=470 out_types=54 e_fns=91 text_flows=82] (lexscope/bind.rs)
 # §5.2 Q-NAMERES S2 (2026-12-15, delta (d)): [present=present files=12 rows=470 out_types=54 e_fns=91 text_flows=82] -> [present=present files=12 rows=474 out_types=54 e_fns=91 text_flows=82] (Bindings::pkg_get: IN pkg / name / table, RET)
 # §5.2 Q-NAMERES S3 (2026-12-15): [present=present files=12 rows=474 out_types=54 e_fns=91 text_flows=82] -> [present=present files=12 rows=478 out_types=55 e_fns=91 text_flows=82] (Bindings::formal / is_formal: IN id x2, RET x2 ; Option<&T>)
-present=present files=12 rows=478 out_types=55 e_fns=91 text_flows=82
+# §5.2 Q-NETBIND U1 (2026-12-16): [present=present files=12 rows=478 out_types=55 e_fns=91 text_flows=82] -> [present=present files=13 rows=486 out_types=57 e_fns=91 text_flows=82] (lexscope/obj.rs ; LabelRef / ObjDrain, label_open, obj_out, the `def` positions)
+present=present files=13 rows=486 out_types=57 e_fns=91 text_flows=82
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -660,6 +668,15 @@ lexscope/bind.rs	K	FN	Bindings::pkg_get	IN:table	&BTreeMap<String, BTreeMap<Stri
 lexscope/bind.rs	K	FN	Bindings::pkg_get	RET	Option<&V>	CARD:hit:the caller's table entry at the pair when the package is filed and the name one of its own (none: unfiled, not its own, or the table lacks it)	REF
 lexscope/mod.rs	-	USE	bind::Bindings	-	-	PASS	-
 lexscope/mod.rs	-	USE	bind::bind_unit	-	-	PASS	-
+# §5.2 Q-NETBIND U1 (2026-12-16): the object records -- LabelRef / ObjDrain (opaque, SURF_VOCAB), the drain's Outgoing impl, label_open / obj_out, the instance openers' `def`
+lexscope/mod.rs	-	IMPL	Outgoing for ObjDrain	-	-	PASS	-
+lexscope/mod.rs	-	TYPE	LabelRef	-	-	PASS	-
+lexscope/mod.rs	-	TYPE	ObjDrain	-	-	PASS	-
+lexscope/mod.rs	K	FN	Scopes::label_open	IN:name	&str	ENTER:carried	-
+lexscope/mod.rs	K	FN	Scopes::label_open	RET	LabelRef	PASS	-
+lexscope/mod.rs	K	FN	Scopes::obj_out	RET	ObjDrain	PASS	-
+lexscope/mod.rs	K	FN	Scopes::scope_child	IN:def	&str	ENTER:carried	-
+lexscope/mod.rs	K	FN	Scopes::scope_child_idx	IN:def	&str	ENTER:carried	-
 == SURF_OUT_TYPES
 # SURF_OUT_TYPES, the closed list J1 asked for: the distinct normalised OUT types
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameStack<V> and FrDepth
@@ -725,6 +742,9 @@ Bindings
 Option<T>
 # §5.2 Q-NAMERES S3 (2026-12-15): Option<&T> (Bindings::formal's RET: an entry of the caller's list)
 Option<&T>
+# §5.2 Q-NETBIND U1 (2026-12-16): LabelRef (label_open's RET) and ObjDrain (obj_out's RET)
+LabelRef
+ObjDrain
 == SURF_LEAVE
 # LEAVE: text out, counted, each with its closing unit (DELTA10 L1: L0 BOUNDARY, L1-L5 ; DELTA13 D2: L6) — empty
 # until the module exists ; a row matching no failing position fails STALE
@@ -923,6 +943,10 @@ bind_unit	unit	lookup	TEXT hdl_ast::SourceUnit.items -> hdl_ast::TopItem::Module
 Bindings::pkg_get	pkg	lookup	TEXT str
 Bindings::pkg_get	name	lookup	TEXT str
 Bindings::pkg_get	table	lookup	TEXT String
+# §5.2 Q-NETBIND U1 (2026-12-16): scope_child / scope_child_idx `def` (the instance's definition name, filed on its object) and label_open `name` (the label's name, filed on its label object) -- carried: no scope or display text is composed from them (scope_child_idx `arr` and with_gen_loop_scope `lab` are a LabelRef, a SURF_VOCAB type: no ENTER row)
+Scopes::scope_child	def	carried	TEXT str
+Scopes::scope_child_idx	def	carried	TEXT str
+Scopes::label_open	name	carried	TEXT str
 == SURF_ENUMS
 # crate-visible enums allowed (payload-free): the mark selector at LS3
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind, the kind of a producer's entry (13 variants, payload-free)
@@ -951,6 +975,8 @@ ShownCtx	Vec<diag::Frame>
 # routine entries marked) — numbers, no scope text — leave through scope_out for escatom.rs's dual_drain, the one caller ; a fn
 # of lexscope returning them plain is refused by scope_home HBR (END LEAVE ID / LEAVE CLOSES), so the boundary is the door
 AmbigCounts	(u32, u32, u32)
+# §5.2 Q-NETBIND U1 (2026-12-16): a FOURTH impl: the object records (counts, scope texts, label index sets, definition names) leave through scope_out for escatom.rs's dual_drain (DualOut.obj, read by cli/tests/escatom_dual.rs only)
+ObjDrain	crate::escatom::ObjOut
 == SURF_E
 # E: the Elaborator-taking fns, OUT-F / OUT-C / OUT-M by (fn, name, count) ; FLOW (hand) in /
 # payload / text:<sink> (BODY moved to SURF_BODY: BODY-ALL, DELTA11 R2)
@@ -1463,6 +1489,8 @@ Elaborator::with_gen_singleton_scope	OUT-C	f	1	in
 # §5.2 Q-ESCATOM EA1 (build): 5 row(s) the test asked for
 Elaborator::with_gen_loop_scope	OUT-C	.scope_enter_seg	1	in
 Elaborator::with_gen_loop_scope	OUT-C	SegIn::GenIdx	1	in
+# §5.2 Q-NETBIND U1 (2026-12-16): 1 row(s) the test asked for (the iteration joins its label object)
+Elaborator::with_gen_loop_scope	OUT-C	.attach_cur	1	in
 Elaborator::with_gen_singleton_scope	OUT-C	.scope_enter_seg	1	in
 Elaborator::with_gen_singleton_scope	OUT-C	SegIn::GenIdx	1	in
 # §5.2 Q-ESCATOM EA1 (build): 1 row(s) the test asked for
@@ -1793,7 +1821,7 @@ lexscope/key.rs	key_in	9a8aca0aa37b0c6367c5d77f2cfbdf7e38d94e9d31c9354599116edcf
 lexscope/key.rs	key_same	bf297f95d0e553dd42c2d1c834d4d2e7fc8619999b662301c6e6247a542b7787
 lexscope/key.rs	key_show	61fc9b8c8d9973948d81fa52bb6f470bf2e10c355df265e6c167d4bacea82e66
 lexscope/key.rs	key_text	80304ba5cdaae492d0bc0ab625c80f4162571f6352864fbed7cc41853ad277ad
-lexscope/mod.rs	Clone for ScopeRef::clone	7fd1561b40a3600a688648719080f1f686e9201a41061e730a9f1708a7b4277f
+lexscope/mod.rs	Clone for ScopeRef::clone	d3b8b7bc17562be1f2a0fd9ad8ea64c05bc1d468d68c242c13edc3417a6e916f
 lexscope/mod.rs	Clone for Shown::clone	6ab72e6f44542598375aadaf3d72fe227221b7278a9fcb72ce16822e765f1e41
 lexscope/mod.rs	Clone for ShownCtx::clone	33ba0a59afe2993fbac123d93a8fe342d9c092aeb9e5f1f100d06c0bca6c0b04
 lexscope/mod.rs	Debug for ScopeRef::fmt	427c0a45ff77e6c546a05b3da2bc2dde5b6c1f2c67f46557f7691440a8ba8031
@@ -1838,29 +1866,29 @@ lexscope/mod.rs	Scopes::in_block_local_scope	22e47f4616ff027d5b97b92cfd24cd7345f
 lexscope/mod.rs	Scopes::intern	63bb887751f07221344607fcbc05ed8eb7c1f14952f96ffa0c821914dd50bf21
 lexscope/mod.rs	Scopes::key_under	f18cbf0221f823350974ab894d250c9d73d13054d992cc1a9d006ad337fb71e4
 lexscope/mod.rs	Scopes::keys_under_cur	19192ba3c2cb36bb54d4b9144f23a8dee44226093c7521f513e4f8e1c39a4049
-lexscope/mod.rs	Scopes::mark_exchange	75c5330808e2ae2ccdfaad4f2eea9fc105f9724b7d037e6624e03c81ba514dbb
-lexscope/mod.rs	Scopes::mark_put	f34db2a396fd8e107d5c147d80da9edc5310ca8c2cefa4eb1dcdcc36717dab03
+lexscope/mod.rs	Scopes::mark_exchange	05a7a3d10110169bf7a8ecdc7aeb3d67f7d00465c45fab0daa8285cc1e1e40d3
+lexscope/mod.rs	Scopes::mark_put	8e85a8a46140121f31a5b978ab1412bebd7bfafdc9037b71bba0da5f302341f1
 lexscope/mod.rs	Scopes::mark_slot	683627baa3317595c969b42a170698e5cdc5d27d87cc2ab276f759dbac21c8b3
-lexscope/mod.rs	Scopes::mark_swap	7ba8b8fdb13ff7e82cd43fd19b545d5fdd0f7ee7e70dcadb81353a8a485f0fa0
-lexscope/mod.rs	Scopes::mark_swap_here	3a03ddaa891c451641b77a3fcd938b1547e3fad2e95fbc20041ec871ce92672a
-lexscope/mod.rs	Scopes::mark_text	78c23c67df92ddab42aaf5f87c999caf899cc4ebc8ec7f2f2e0ea0b15698972e
-lexscope/mod.rs	Scopes::new	f9da9ac74ffe6778e0f24d30483ad10ca258b8d4ea907a9e522a190a5e5b0e3c
-lexscope/mod.rs	Scopes::scope_carry	10b714212bc5e8580fc057ae919c10539d9e71fc73949dcdc451ca2c249dae7c
-lexscope/mod.rs	Scopes::scope_child	36ab6f5d8c376a3ddb2cc75eaa900f73414d7a8cdff7baaa0d0d3ff2fdb8ddcc
+lexscope/mod.rs	Scopes::mark_swap	5bc8716feaa3fba262db4b730254fe6d204481285e9214d23da7769dc157f7a4
+lexscope/mod.rs	Scopes::mark_swap_here	5981eeaddf63713e3fc800c1df27a12e1bd94dae7e3de1f786d4d96d2980302c
+lexscope/mod.rs	Scopes::mark_text	a06654b82b4831950b0b8e882d0d0bdb591c3f74bd52b51e0b9bdb7870478eac
+lexscope/mod.rs	Scopes::new	58c76fb9103586a8a479cba566dae2f41bc04ddb5ddb4a951c161418703846da
+lexscope/mod.rs	Scopes::scope_carry	37eeb2352b1321982961e4feb895776616ea604b053885912d17b4e327a0ae50
+lexscope/mod.rs	Scopes::scope_child	faeca44856af4d90e655214553e611a693691d6dbbda0794e7bfedd1eab908a0
 lexscope/mod.rs	Scopes::scope_enter	43cf700188939518fa73d96ca0f0f51b83a1b09e2af9e4a910fb08de6d5590a8
-lexscope/mod.rs	Scopes::scope_hold	d2827bbf6bddcbf033565328e4d61e72c2c8f2e0347af0618249e3d5bf5cc859
+lexscope/mod.rs	Scopes::scope_hold	2a5dff827a073043276cb0d5bb0453480910a9f6084754765f9ff87f13ac485b
 lexscope/mod.rs	Scopes::scope_is_pkg	c9d998ef8a1836add6a9d33fc846e779fc6215c5856af9b630ff0c8fe8b012a0
-lexscope/mod.rs	Scopes::scope_repoint	34c343702aafd49f42070d5252c9f320af3b5be58457d4c1c786243ccb4e602e
-lexscope/mod.rs	Scopes::scope_restore	6c033eeb05cf872b581755513143cd39c267f1f27e666eaf5e4a60d0082ff55c
+lexscope/mod.rs	Scopes::scope_repoint	a6f80144cd0159a3f880a3cef7c5440c032d6575f94e62033d8c85662c0aa479
+lexscope/mod.rs	Scopes::scope_restore	676b76c5935707b50476527c684cf37c696a06330ccd155bc0de5fe14ba60e2b
 lexscope/mod.rs	Scopes::scope_shown	67756b69828af1cdbe288b2ee12d610fb520a4193eac788b13255257200f079b
-lexscope/mod.rs	Scopes::scope_swap	83facd7b9cce487cfea310401942166ac5f97a141d54af407c5f9d7d2d250941
-lexscope/mod.rs	Scopes::scope_swap_empty	02be4a53d3d2ac3ae0d404f5b7304a53ad68063394a05505d41e25c3a8bced3a
-lexscope/mod.rs	Scopes::scope_swap_pkg	32673304444c87ce3f784f8b4f432e578d7ec94884bc0ca04c2e216c51660371
-lexscope/mod.rs	Scopes::scope_swap_text	bb8915979afcc487c2bd2fa726f670872de3f1819c3799ed86ec27f74ae1946c
+lexscope/mod.rs	Scopes::scope_swap	bb8732f52f0d0c2bf69156cd9cbf78db75a64c42396cb34cc782d9356e3ba15f
+lexscope/mod.rs	Scopes::scope_swap_empty	e5887cadb19ece1766716833c835c9645969bc1b2107e152241637d11e289ea8
+lexscope/mod.rs	Scopes::scope_swap_pkg	5376ab6a465bb409ab21ddda5585702401e3a429e94ef3a00553394e6cc27a61
+lexscope/mod.rs	Scopes::scope_swap_text	98fffa5c3aa8eeb83bee3ce7f13fcbe81d7e6886bf218c29fb92398b51cf8b2d
 lexscope/mod.rs	Scopes::scope_text	9a8686c48f59bc7ca18bc40c4ac97f4d361051c70fec1da39f10618bddd411ff
 lexscope/mod.rs	Scopes::scope_witness	1b6764c6195f85e0fcc1355ede6916d2ee8cdb2712abcd4a763f571a0453aea8
 lexscope/mod.rs	Scopes::scope_witness_check	38bf5e20d1466566c6a256b981410763393bed3f4b42c9e8c79da6b740e2da97
-lexscope/mod.rs	Scopes::swap_to_mark	1daffce1a1e02f70228a1917d5fa827a0668545997a8911f19b00e2dfd3c9966
+lexscope/mod.rs	Scopes::swap_to_mark	ea144bd8c5e148ad10eef9043b773d5b93945fa766b101ad91a9bfa4f4088c73
 lexscope/mod.rs	scope_out	7d3c2d0a93015dd44fd496aaa5e5a00a1daffecd45c017666592ce5f6db29886
 lexscope/mod.rs	shown_from_spelling	540bc990dd416b3323a7b9a2a681705625eced002fe6975882e5e18ce51038a0
 lexscope/mod.rs	wrap_ctx	12c3d43da0a4fe4699c4ec3a25824e28c4c665d4b1a01260f32b759f17d6627d
@@ -1898,9 +1926,9 @@ lexscope/tests.rs	fb_marks_swap_put_exchange_and_ask	92e969bdba7d81ef98f205fff0f
 lexscope/tests.rs	fb_new_is_the_empty_path	f210f156ce27c33ae71711ae50e80b5480712be2487d083c3da71b59ebcff5b4
 lexscope/tests.rs	fb_read_key_meets_the_declared_key	b1f5a1842082aa69fcac670c228c6005db6b00528d0716bd720c36d7ac17cf89
 lexscope/tests.rs	fb_reentry_reuses_the_id	d34ddbd14c63bb69c2cdae54709e9bbbd3756a583d6cd93265340a0e24c8e3d5
-lexscope/tests.rs	fb_scope_child_text_and_reentry	9106ccced071ad0e7f1018ed029bbcce16fa35f1255f9ef347fa0d9fcd34afd6
+lexscope/tests.rs	fb_scope_child_text_and_reentry	ef7640a754b5707748b47ba2359de240decdd3d52f9d5275ef0a75c251d3b2f9
 lexscope/tests.rs	fb_scope_keyed_push_here	3f39ef102dc816d49494f7ba3da6c274f4d715e12d77379b0635f8a14a5a3dcf
-lexscope/tests.rs	fb_scope_keyed_take_put_entry_drain	3589c9dc6e460e3c9ff29164bdbf28ae9ef7998f0068286ed66f82c45748a54a
+lexscope/tests.rs	fb_scope_keyed_take_put_entry_drain	63578aa0fa00188a0445599d6f6e14710f90c75ec10e5776ddb09c09534968f2
 lexscope/tests.rs	fb_scope_questions_truth_tables	92438f424d2e2725ae6884a400cd22be7556b9a81a5985f8151f23aa65137141
 lexscope/tests.rs	fb_scope_swap_reenters_the_carried_scope_without_interning	315014354180e1e9d84a79bccf1127a423a4caf5c6cb203a7ed686f104474da5
 lexscope/tests.rs	fb_scope_text_of_carry_is_the_current_text_after_each_opener	3ee1767168dcccb7c2782a9e3d2076b9679e3e6461aa9912836588f2acb99bcf
@@ -1999,16 +2027,16 @@ lexscope/elab.rs	Elaborator::with_scope_chain	244a8e5e5422ee2a007607cc8a47409800
 lexscope/mod.rs	ScopeKind::walk_continues	10b075222eff2d2358e6ccb3b76821a28b9b3b7c82b7f84a3d7f52772bdb605d
 lexscope/mod.rs	Scopes::dot_blocks	1830fde595d7dbcc38600ba4e282b5a8c80de497cf8b1c1054cb13030964a21e
 lexscope/mod.rs	Scopes::scope_enter_chain	3f4d446ab98ee0725a397c80d4af215407015d32ef8229cdb78859ae6dd44f04
-lexscope/mod.rs	Scopes::scope_reenter_init	86fde30dd638f0915919f371feede43401af627fadb73a32a0e14bb77ac80773
-lexscope/mod.rs	Scopes::scope_swap_def	3d1b6b7fd3dd03b75357049b9be4991b0006639565ba2e5eb2923d79a68521a4
+lexscope/mod.rs	Scopes::scope_reenter_init	230470b56c5ca6ea1fda52c84116822702f130bb62cc0bc293d9902431094b1c
+lexscope/mod.rs	Scopes::scope_swap_def	68da6253e7347471bb6b361fbfbdfd644136ad5afc1c9502dfa509c52df5e490
 lexscope/mod.rs	Scopes::walk_next	3e6ab3eba5853846193845891e609133d840fe23287229cee1e5f794bd385637
 lexscope/tests.rs	fb_chain_is_n_nodes	265e5f130ebe3670ed65f7b2b08167c7945d034293faa9e7b0a142b0f90256dd
 lexscope/tests.rs	fb_dotted_segment_is_recorded	e777d780e624b15b3af8288eb16319213eef8e095ce9a16a0eff92c0c2bd59db
-lexscope/tests.rs	fb_first_producer_keeps_the_node	1f2f36c9b44b80270b0647dfed320dbc06e60fb951731e6d6ea414669e9e546d
-lexscope/tests.rs	fb_kind_and_parent_per_entry	da17777341c51a7855cebe5c5670bb3dfa8c954c802345677b3fcf0b15136c4f
+lexscope/tests.rs	fb_first_producer_keeps_the_node	1f70bf3e0434b6cc00f0147ef430be500ad5cc06011de17648470701a7c1b30c
+lexscope/tests.rs	fb_kind_and_parent_per_entry	96fac020bff16ac95abb7d6e53127fdf362ad8c1bc3d622ea784eb6a2f14e880
 lexscope/tests.rs	fb_reenter_init_is_lookup_or_block	8302d62e057ffb3296a56dffe256224658bd9b5e6f554460795b18fa6e1602fa
 lexscope/tests.rs	fb_walk_continues_table	52e27b7b40f5febb4469b3961b27a5091f57c609e03a16dc4e663cececbc2f4b
-lexscope/tests.rs	fb_walk_steps_to_the_parent	1c49f331f124245fb21808fde6cf27b33f40552af1bb134dab62b9ab8a78f3b2
+lexscope/tests.rs	fb_walk_steps_to_the_parent	10eba8d6110901c6e6b03b7b5af2ab72d33692dcdf6f2f0043700e8c4a1076a3
 lexscope/tests.rs	id_of	2faf76b617b342456086602312d8093480753dfd622586e37a6b2ebba49bfc83
 lexscope/tests.rs	rec	94c033c1cddceefbfcccff66e84b1998b6a370fc0161fae458b7546db3211754
 # §5.2 Q-ESCATOM EA1 (probe P1'): 47 row(s) the test asked for
@@ -2025,7 +2053,7 @@ lexscope/rtn.rs	Elaborator::rtn_pkg_rec	2d5ada7b337b896a01ea10b89ec0aa9cf94fe96a
 lexscope/rtn.rs	Elaborator::rtn_rec_is_gen	bb33ae277f83cefaaf2c9f807fe65f4725b551b8ebd5b42d6d62f68b6eefab90
 lexscope/rtn.rs	Elaborator::rtn_rec_is_pkg	a16f29f125360476d05ba4fc53fb25244d67c3070dc204806cbec9216d2cc10b
 lexscope/elab.rs	Elaborator::walk_rtn_scopes_text	44fd92b502bfa8291ad8e714834d29e3c82538eb6c192aeea87dc975e16fb5fe
-lexscope/elab.rs	Elaborator::with_gen_loop_scope	f7b47013327bb2a7805f3e697a06453d8d864ab112bdd333b97eb6e5a7d87207
+lexscope/elab.rs	Elaborator::with_gen_loop_scope	54ec96ce9f692a9411107921f16d3068c80198562cf8d88bdfe2014fa3d7b1a8
 lexscope/elab.rs	Elaborator::with_gen_singleton_scope	f1c4b31c62cdd8e6c09903d28ee03c68d660b350904810e85ac96ccaf9b3e0ed
 lexscope/mod.rs	KeyAns::of_key	815dc97730b8236484c4d7cd5aa834870421aa220b558aa6971ad404c5f558bf
 lexscope/mod.rs	Outgoing for AmbigCounts::plain	6ab88ca9fed4f849899a1d55bed1f878163685abd4e49dd12f35a57fd81f9bbc
@@ -2035,17 +2063,17 @@ lexscope/mod.rs	ReadSet::read_rtn	c81c0690f9426d1ffc1226b67b55c3606d5ea351536bfb
 lexscope/rtn.rs	RtnEntry::filed	65e12d8894990c635cbb5bf0d9a9997bbc55ca1cfad2e13088f1226175193d45
 lexscope/mod.rs	Scopes::pre_node_of	154c98e22584d854c64fc5caa36c153d2c07fc0a287a01d9f0f5cc9c2cc8e1bd
 lexscope/mod.rs	Scopes::reads_nodes_ambiguous	cfde2434b5e23058de827ad681d287e6da0bac684cce2032695a9a5b514bffd2
-lexscope/mod.rs	Scopes::rec_gen_key	67dcb42f6e6240f86128c994fdd4e0e9474dc0eaf3e09bafc24101ef04493d74
-lexscope/mod.rs	Scopes::rec_gen_walk	5052194d2b1a52221025ae1a615c4e9ad41798745bc862a039fe9efb70024107
+lexscope/mod.rs	Scopes::rec_gen_key	303f94d2d56f613d04044698b9ecfe5e912815379250d71e61d3e8759b8099d4
+lexscope/mod.rs	Scopes::rec_gen_walk	1048b8db98bf0ac8fb69fe7c3f982d379c0b3472485689fc625d5dfeb0dd4dfa
 lexscope/mod.rs	Scopes::rec_has_func_segment	4db355bcc8e31ead651b9ff57f94053e3c78c3a7ebe3feb11348a50afe107a44
 lexscope/mod.rs	Scopes::rec_indexed_singleton	e4c04a0c448b65335884af95f8ce4b6b753e0f8e31fa760e347135eec3d05b7c
 lexscope/mod.rs	Scopes::rec_key_scope	c0870ede3e3c4a92ece64e3617624d690e8bd25f74344868c22ae3af2ef3731e
 lexscope/mod.rs	Scopes::rec_ok	0ea9be39f3d54e5763ca98a316d6c649d2744183f0193c77b6eba8345ee9ea3c
 lexscope/mod.rs	Scopes::rec_parent_of_text	b242444409fdc985a078315f07d42d344178a53dc723669c6358317f1574365f
 lexscope/mod.rs	Scopes::rec_walk_continues	7b3367edd5e704f790a2d08f52d79040788bcb4d8ee8deb500e11414cc959710
-lexscope/mod.rs	Scopes::scope_child_idx	29c8f22ee1aa8bdb4b58b17e1b9e87c6fe50766aa97ba51801c26a8b883ee80f
-lexscope/mod.rs	Scopes::scope_enter_seg	16f11a6a7cff5743300a8a00ef2ff5be0f6960e122abd132d66d1aa230836810
-lexscope/mod.rs	Scopes::swap_to	4468512adfff989de17cbb7521e83c284fbbcf6dbf0cc31195ffc475f3c32afe
+lexscope/mod.rs	Scopes::scope_child_idx	15d4309eec549aa8a7c9ec95bb5f0b744ec3a5f7590cf5c38ffadf776dfa5d7d
+lexscope/mod.rs	Scopes::scope_enter_seg	0136c9ea04df888ee032e7e0a6a54481a2ec8e43a1e784c280892150f84f198a
+lexscope/mod.rs	Scopes::swap_to	ad806101c66a1ce352233abc5df033ccc90676adc1c45fa4fcb10ad5d7ea4881
 lexscope/mod.rs	SegIn::kind	30dc781ab150a158e147c7f5874fd9cb1cbd7c3037155b0202677d784d89c15c
 lexscope/mod.rs	SegRec::norec	b1d0c06edb788fda0941c4c3356ff6badd143006fe08f78c5da8f919558148c4
 lexscope/mod.rs	SegRec::of_in	2b1d3cbd6621b529da1da3730d3022c1686afcb4f16ea16d2ce9e7f58b1e42a5
@@ -2099,6 +2127,18 @@ lexscope/bind.rs	Bindings::is_formal	0c6bce959fb618c14029ab0de56438923a34a5435dc
 lexscope/bind.rs	file_formals	cdef8139b4221104fbc01b2c319101f7e656719040b7fbc2efdbea7b44b6fa07
 lexscope/bind.rs	param_list	be463b1d31e461a940ec12ccbfede7f298623689f14f3fe2b8b8e4e04206271f
 lexscope/bind.rs	port_list	0db2ee5f4e47851ed2a02f371db924835e1545dce763f1e3afdfef3eac5a2bcf
+# §5.2 Q-NETBIND U1 (2026-12-16): 30 bodies re-pinned in place (lexscope/mod.rs 24: ScopeRef carries the object, Saved holds it, the 7 cursor writes set cur_obj, the openers open objects, the marks hold ScopeRef ; lexscope/elab.rs with_gen_loop_scope attaches the iteration ; lexscope/tests.rs 5 fb_* bodies: scope_child takes the definition name) ; 11 new: lexscope/obj.rs (the object store) and mod.rs label_open / attach_cur / attach_to / obj_out / Outgoing for ObjDrain
+lexscope/mod.rs	Outgoing for ObjDrain::plain	1e7c1e733228338213e5eb2c03ee8ada83462d7a0979e7a3ccef257bcf898634
+lexscope/mod.rs	Scopes::attach_cur	b8d759aca01a0bf3b263ce3c08d8d0a637bb2f67f876c6bb020ce989b9e04772
+lexscope/mod.rs	Scopes::attach_to	acec332b61482ec98c7df86ea4242802595c43701edb1a9bda851b2a5e4b1190
+lexscope/mod.rs	Scopes::label_open	f0800a9f1bd23fc7e7c986479363852184e183b330c544919cf39a6b9465f9f7
+lexscope/mod.rs	Scopes::obj_out	ace8a1014cba4d4a63225bc8a68f069daa40bc4da27b6687d1bc94e03d716cdd
+lexscope/obj.rs	Objs::attach	887a6fa369f6568b222b07d3c4eae99b19082ef77d5785f22990f365829afdc8
+lexscope/obj.rs	Objs::label_obj_open	1db79dda3dc87a5b19aaeeddff4b669dd34e532a60c7cd2c73655491c2ab8e9b
+lexscope/obj.rs	Objs::new	33ff1e979f84991536823af687b8ae31aed75d873a60deab250eee9478da5221
+lexscope/obj.rs	Objs::obj_open	be5c995f684d6bbc3e2d6cd2ab61772bab0726eaad5c3c7511999a5fd21d7686
+lexscope/obj.rs	Objs::out	8cd31702a01ec7ddd43e47be9234b05814bf0ff889ab129b73dfd8418cdf478c
+lexscope/obj.rs	class	eb4858fc5403a2b7eb23b45a054105a0cb5f9af0ca08e491496e299aefce3f09
 == SURF_INTERIOR
 # INTERIOR (LS1 part 6): the exemptions, each a counted, named row (as LEAVE / ENTER are):
 # item, position, the path of names INTERIOR follows to the carrier, why (hand). A row whose

@@ -330,6 +330,40 @@ const DUAL_PIN: &[(&str, &str, u32, u32)] = &[
     ("x5s", "RtnPkg", 7, 0),
     ("x5s", "RtnIsPkg", 4, 0),
     ("x5s", "RtnIsGen", 2, 2),
+    // §5.2 Q-NETBIND U1: the 16 nb cells + nb5_reent / nb5_reent0, as measured
+    ("d_f11_trip0", "WalkStep", 4, 0),
+    ("g01_upfn", "RtnIsGen", 1, 0),
+    ("g01_upfn", "RtnIsPkg", 2, 0),
+    ("g01_upfn", "RtnPkg", 3, 0),
+    ("g02_uptask", "RtnIsPkg", 1, 0),
+    ("g03_up2", "RtnIsGen", 1, 0),
+    ("g03_up2", "RtnIsPkg", 2, 0),
+    ("g03_up2", "RtnPkg", 3, 0),
+    ("g04_upnear", "RtnIsGen", 2, 0),
+    ("g04_upnear", "RtnIsPkg", 4, 0),
+    ("g04_upnear", "RtnPkg", 6, 0),
+    ("g11_upmod", "RtnIsGen", 1, 0),
+    ("g11_upmod", "RtnIsPkg", 2, 0),
+    ("g11_upmod", "RtnPkg", 3, 0),
+    ("g11_upmod", "WalkStep", 19, 0),
+    ("ja_pd", "RtnIsGen", 1, 0),
+    ("ja_pd", "RtnIsPkg", 2, 2),
+    ("ja_pd", "RtnPkg", 4, 4),
+    ("ja_pd", "WalkStep", 12, 0),
+    ("ja_pv", "RtnIsGen", 1, 0),
+    ("ja_pv", "RtnIsPkg", 2, 2),
+    ("ja_pv", "RtnPkg", 4, 4),
+    ("n1_nest", "WalkStep", 19, 0),
+    ("n2_a3", "WalkAbove", 3, 0),
+    ("n2_a3", "WalkStep", 4, 0),
+    ("n4_genblk", "WalkStep", 4, 0),
+    ("nb5_reent", "WalkStep", 63, 0),
+    ("nb5_reent0", "WalkStep", 65, 0),
+    ("r2_arrx1", "WalkStep", 4, 0),
+    ("r2_glx1", "WalkStep", 32, 0),
+    ("r2_rootz", "WalkStep", 8, 0),
+    ("r2_upmod", "WalkAbove", 3, 0),
+    ("r2_upmod", "WalkStep", 4, 0),
 ];
 
 /// (cell, question, tw_late): every pair with tw_late > 0 ; every other pair is 0.
@@ -344,6 +378,9 @@ const TWLATE_PIN: &[(&str, &str, u32)] = &[
     ("p05", "WalkStep", 1),
     ("p09", "WalkStep", 1),
     ("pm8_bb1", "RtnIsPkg", 1),
+    // §5.2 Q-NETBIND U1: the 16 nb cells + nb5_reent / nb5_reent0, as measured
+    ("n1_nest", "WalkStep", 1),
+    ("nb5_reent", "WalkStep", 1),
 ];
 
 /// (cell, ambig_scopes, ambig_rtns): every cell where a producer marked a record ambiguous (the
@@ -382,6 +419,233 @@ const AMBIG_PIN: &[(&str, u32, u32)] = &[
     ("sv3c", 0, 1),
     ("sv3h", 0, 2),
     ("sv3s", 0, 2),
+    // §5.2 Q-NETBIND U1: the 16 nb cells + nb5_reent / nb5_reent0, as measured
+    ("n1_nest", 1, 0),
+    ("nb5_reent", 1, 0),
+];
+
+/// §5.2 Q-NETBIND U1 (measured): (cell, scope text, objects) for every text held by more
+/// than one scope object ; every other text of every cell is held by one.
+const OBJ_PIN: &[(&str, &str, u32)] = &[
+    ("b1_b13_g", "top.g[0]", 2),
+    ("b1_b13_gs", "top.g[0]", 2),
+    ("b1_f5v", "top.\\a[0]", 2),
+    ("b1_f5vr", "top.\\a[0]", 2),
+    ("b1_h5p", "top.\\a.b", 2),
+    ("b1_h6p", "top.\\a.b", 2),
+    ("b1d_f12_anc", "top.g[0]", 2),
+    ("f5", "top.\\a[0]", 2),
+    ("f6", "top.\\a.b", 2),
+    ("h1", "top.\\a.b", 2),
+    ("h2", "top.\\a.b", 2),
+    ("h3", "top.\\a.b", 2),
+    ("h4", "top.\\a.b", 2),
+    ("h5", "top.\\a.b", 2),
+    ("h6", "top.\\a.b", 2),
+    ("n1_nest", "top.\\a.b", 2),
+    ("n1_nest", "top.\\a.b.g[0]", 2),
+    ("nb5_reent", "top.\\a.b", 2),
+    ("nb5_reent", "top.\\a.b.$blk$272", 2),
+    ("nb5_reent", "top.\\a.b.$blk$325", 2),
+    ("p05", "top.\\a.b", 2),
+    ("p09", "top.\\a[1]", 2),
+];
+
+/// U1: (cell, label text, index set) for every label object (a generate-for label, an instance
+/// array's name) ; an empty set is a 0-trip loop (IEEE 1800-2017 27.4).
+const LABEL_PIN: &[(&str, &str, &[i64])] = &[
+    ("b1_b13_g", "top.g", &[0]),
+    ("b1_b13_gs", "top.g", &[0]),
+    ("b1_u04_is", "top.gl", &[0, 1]),
+    ("b1_u04_wa", "top.gl", &[0, 1]),
+    ("b1c_arrx", "top.u.gl", &[0, 1]),
+    ("b1c_escdot", "top.g[0].\\a.b", &[0, 1]),
+    ("b1c_glx", "top.u.gl", &[0, 1]),
+    ("b1d_f12_anc", "top.g", &[0]),
+    ("b1d_f12_anc", "top.g[0].gl", &[0, 1]),
+    ("c03", "top.g", &[0, 1]),
+    ("c04", "top.g", &[0, 1]),
+    ("c07", "top.u", &[0, 1]),
+    ("c08", "top.u", &[0, 1]),
+    ("d_f11_trip0", "top.u.gl", &[]),
+    ("f1", "top.\\a$b", &[0, 1]),
+    ("j3", "top.\\a.b", &[0]),
+    ("p09", "top.\\a", &[0, 1]),
+    ("r2_arrx1", "top.u.gl", &[1, 2]),
+    ("r2_glx1", "top.u.gl", &[1, 2]),
+    ("x3", "top.\\a.b", &[0, 1]),
+    ("x4", "top.ab", &[0, 1]),
+];
+
+/// U1: (cell, instance text, definition) for every instance object of the listed cells (DEF_CELLS).
+const DEF_CELLS: &[&str] = &[
+    "r2_upmod",
+    "n2_a3",
+    "g01_upfn",
+    "g02_uptask",
+    "g03_up2",
+    "g04_upnear",
+    "g11_upmod",
+    "b1_h5p",
+];
+const DEF_PIN: &[(&str, &str, &str)] = &[
+    ("b1_h5p", "top", "top"),
+    ("b1_h5p", "top.\\a", "mid"),
+    ("b1_h5p", "top.\\a.b", "leafx"),
+    ("b1_h5p", "top.\\a.b", "leafy"),
+    ("g01_upfn", "top", "top"),
+    ("g01_upfn", "top.u", "leaf"),
+    ("g02_uptask", "top", "top"),
+    ("g02_uptask", "top.u", "leaf"),
+    ("g03_up2", "top", "top"),
+    ("g03_up2", "top.m", "mid"),
+    ("g03_up2", "top.m.l", "leaf"),
+    ("g04_upnear", "top", "top"),
+    ("g04_upnear", "top.m", "mid"),
+    ("g04_upnear", "top.m.l", "leaf"),
+    ("g11_upmod", "top", "top"),
+    ("g11_upmod", "top.u", "leaf"),
+    ("n2_a3", "top", "top"),
+    ("n2_a3", "top.m", "mid"),
+    ("n2_a3", "top.m.l", "leaf"),
+    ("n2_a3", "top.m.u", "s1"),
+    ("n2_a3", "top.u", "s2"),
+    ("r2_upmod", "top", "top"),
+    ("r2_upmod", "top.u", "mid"),
+    ("r2_upmod", "top.u.l", "leaf"),
+];
+
+/// U1: (cell, object count) for every lane cell -- scope and label objects, the root included ; a
+/// carried scope that drops its object (`scope_carry`) opens nothing under it, so the count moves.
+const OBJN: &[(&str, u32)] = &[
+    ("av8_bb1", 5),
+    ("av8_bb2", 5),
+    ("av8_bb3", 5),
+    ("av8_bb4", 4),
+    ("b1_b13_g", 6),
+    ("b1_b13_gs", 6),
+    ("b1_f5v", 5),
+    ("b1_f5vr", 5),
+    ("b1_h5p", 8),
+    ("b1_h6p", 8),
+    ("b1_u04_fs", 3),
+    ("b1_u04_is", 6),
+    ("b1_u04_wa", 6),
+    ("b1c_arrx", 10),
+    ("b1c_escdot", 6),
+    ("b1c_escleaf", 3),
+    ("b1c_glx", 9),
+    ("b1c_pk2gg", 7),
+    ("b1c_pk2imp", 7),
+    ("b1c_r1pk2", 6),
+    ("b1c_r1pk2g", 6),
+    ("b1c_root", 5),
+    ("b1c_subx", 4),
+    ("b1d_f12_anc", 9),
+    ("c01", 6),
+    ("c02", 7),
+    ("c03", 9),
+    ("c04", 12),
+    ("c05", 7),
+    ("c06", 8),
+    ("c07", 10),
+    ("c08", 8),
+    ("c09", 6),
+    ("c10", 6),
+    ("c11", 7),
+    ("c12", 4),
+    ("c13", 4),
+    ("c14", 5),
+    ("c15", 5),
+    ("c16", 7),
+    ("c17", 8),
+    ("c18", 6),
+    ("c19", 6),
+    ("d_f11_trip0", 7),
+    ("f1", 6),
+    ("f13", 4),
+    ("f2", 4),
+    ("f3", 4),
+    ("f3s", 4),
+    ("f4", 5),
+    ("f5", 5),
+    ("f6", 10),
+    ("f7", 8),
+    ("f9", 3),
+    ("g01_upfn", 5),
+    ("g02_uptask", 4),
+    ("g03_up2", 7),
+    ("g04_upnear", 8),
+    ("g11_upmod", 5),
+    ("gc2", 5),
+    ("ground_n07", 4),
+    ("h1", 7),
+    ("h2", 7),
+    ("h3", 10),
+    ("h4", 10),
+    ("h5", 8),
+    ("h6", 8),
+    ("j1", 4),
+    ("j2", 5),
+    ("j3", 5),
+    ("j4", 4),
+    ("j5", 4),
+    ("j6", 5),
+    ("ja_pd", 5),
+    ("ja_pv", 4),
+    ("k3", 5),
+    ("k5", 5),
+    ("k6", 4),
+    ("k8t", 3),
+    ("lnt1", 4),
+    ("mcut_hp", 5),
+    ("n07b", 2),
+    ("n07f", 4),
+    ("n1_nest", 9),
+    ("n2_a3", 10),
+    ("n3_root", 0),
+    ("n4_genblk", 3),
+    ("nb5_reent", 11),
+    ("nb5_reent0", 11),
+    ("p05", 7),
+    ("p07", 5),
+    ("p07L", 6),
+    ("p07x", 5),
+    ("p08", 6),
+    ("p09", 7),
+    ("plan2_k5w", 5),
+    ("plan2_mcut_h", 5),
+    ("plan2_p07w", 5),
+    ("plan4_gc1", 4),
+    ("plan4_lnt1u", 6),
+    ("pm8_bb0", 5),
+    ("pm8_bb1", 4),
+    ("pm8_bb2", 5),
+    ("premise3_mcut_h", 5),
+    ("premise4_gc1", 4),
+    ("premise4_k5w", 5),
+    ("premise4_lnt1u", 6),
+    ("premise4_n07", 4),
+    ("premise4_p07w", 5),
+    ("r2_arrx1", 10),
+    ("r2_glx1", 9),
+    ("r2_rootz", 5),
+    ("r2_upmod", 6),
+    ("sv1", 5),
+    ("sv3", 4),
+    ("sv3c", 5),
+    ("sv3h", 6),
+    ("sv3s", 4),
+    ("sv4", 5),
+    ("sv4b", 5),
+    ("sv4u", 6),
+    ("sv4w", 5),
+    ("x1", 11),
+    ("x2", 11),
+    ("x3", 6),
+    ("x4", 6),
+    ("x5", 9),
+    ("x5s", 9),
 ];
 
 /// Cells whose PRE-path outcome is not `ok`.
@@ -414,6 +678,16 @@ const OUTCOME: &[(&str, &str)] = &[
     ("sv3h", "elab-refused"),
     ("x5", "elab-refused"),
     ("x5s", "elab-refused"),
+    // §5.2 Q-NETBIND U1: the 16 nb cells + nb5_reent / nb5_reent0, as measured
+    ("g01_upfn", "elab-refused"),
+    ("g02_uptask", "elab-refused"),
+    ("g03_up2", "elab-refused"),
+    ("g04_upnear", "elab-refused"),
+    ("n1_nest", "elab-refused"),
+    ("n2_a3", "elab-refused"),
+    ("n3_root", "parse-error"),
+    ("nb5_reent", "elab-refused"),
+    ("r2_upmod", "elab-refused"),
 ];
 
 /// (cell, question) where the record must answer nothing: the question is asked (`asked > 0`) and
@@ -539,6 +813,7 @@ fn checks(logs: &BTreeMap<String, DualOut>) -> Vec<String> {
             None => msgs.push(format!("NONE_PIN {c}: no such cell")),
         }
     }
+    msgs.extend(obj_checks(logs));
     // H-ORDER.
     for (a, b) in H_ORDER {
         match (logs.get(a), logs.get(b)) {
@@ -552,6 +827,61 @@ fn checks(logs: &BTreeMap<String, DualOut>) -> Vec<String> {
             _ => msgs.push(format!("H-ORDER {a} / {b}: missing cell")),
         }
     }
+    msgs
+}
+
+/// §5.2 Q-NETBIND U1's pins: OBJ_PIN, LABEL_PIN, DEF_PIN (DEF_CELLS), OBJN, each both ways
+/// (`got`: measured and not pinned ; `stale`: pinned and not measured).
+fn obj_checks(logs: &BTreeMap<String, DualOut>) -> Vec<String> {
+    fn both<K: Ord + std::fmt::Debug>(
+        msgs: &mut Vec<String>,
+        pin: &str,
+        got: &std::collections::BTreeSet<K>,
+        want: &std::collections::BTreeSet<K>,
+    ) {
+        for k in got.difference(want) {
+            msgs.push(format!("{pin} got {k:?}"));
+        }
+        for k in want.difference(got) {
+            msgs.push(format!("{pin} stale {k:?}"));
+        }
+    }
+    let mut msgs = Vec::new();
+    let mut g_obj = std::collections::BTreeSet::new();
+    let mut g_lab = std::collections::BTreeSet::new();
+    let mut g_def = std::collections::BTreeSet::new();
+    let mut g_n = std::collections::BTreeSet::new();
+    for (c, d) in logs {
+        for (t, n) in &d.obj.multi {
+            g_obj.insert((c.clone(), t.clone(), *n));
+        }
+        for (t, ix) in &d.obj.labels {
+            g_lab.insert((c.clone(), t.clone(), ix.clone()));
+        }
+        if DEF_CELLS.contains(&c.as_str()) {
+            for (t, df) in &d.obj.defs {
+                g_def.insert((c.clone(), t.clone(), df.clone()));
+            }
+        }
+        g_n.insert((c.clone(), d.obj.objs));
+    }
+    let w_obj = OBJ_PIN
+        .iter()
+        .map(|(c, t, n)| (c.to_string(), t.to_string(), *n))
+        .collect();
+    let w_lab = LABEL_PIN
+        .iter()
+        .map(|(c, t, ix)| (c.to_string(), t.to_string(), ix.to_vec()))
+        .collect();
+    let w_def = DEF_PIN
+        .iter()
+        .map(|(c, t, df)| (c.to_string(), t.to_string(), df.to_string()))
+        .collect();
+    let w_n = OBJN.iter().map(|(c, n)| (c.to_string(), *n)).collect();
+    both(&mut msgs, "OBJ_PIN", &g_obj, &w_obj);
+    both(&mut msgs, "LABEL_PIN", &g_lab, &w_lab);
+    both(&mut msgs, "DEF_PIN", &g_def, &w_def);
+    both(&mut msgs, "OBJN", &g_n, &w_n);
     msgs
 }
 
@@ -591,6 +921,13 @@ fn escatom_dual_lane() {
             d.ambig_rtns,
             rows_q(d)
         );
+        println!("OBJ {name}\tobjs={}\tmulti={:?}", d.obj.objs, d.obj.multi);
+        for (t, ix) in &d.obj.labels {
+            println!("LABEL {name}\t{t}\t{ix:?}");
+        }
+        for (t, df) in &d.obj.defs {
+            println!("DEF {name}\t{t}\t{df}");
+        }
         let rows = rows_q(d);
         for s in &d.seen {
             let q = format!("{:?}", s.q);

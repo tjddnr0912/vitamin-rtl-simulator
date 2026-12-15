@@ -286,6 +286,8 @@ impl Elaborator<'_> {
             },
             span,
         };
+        // §5.2 Q-NETBIND U1: the array's label object, before its elements.
+        let arr_label = self.lex.label_open(&iname);
         for k in 0..n {
             let idx = hdl_ast::range_rules::instance_index(left, right, k as i64);
             let inst_conns: Vec<ast::PortConn> = conns
@@ -327,6 +329,8 @@ impl Elaborator<'_> {
                 &format!("{iname}[{idx}]"),
                 &iname,
                 idx,
+                &child.name.name,
+                &arr_label,
             );
             self.elaborate_instance(
                 child,

@@ -40,6 +40,7 @@ mod elab;
 mod frames;
 mod hier;
 mod key;
+mod obj;
 #[cfg(test)]
 mod tests;
 mod walk;
@@ -51,6 +52,7 @@ pub(crate) use key::{
     at_same, key_in, key_same, key_show, AtKey, DeclKey, Keyed, KeyedSet, NewKey,
 };
 use key::{found_text, key_text};
+use obj::{ObjId, Objs};
 
 /// An interned scope text. Private to the module: no id leaves it.
 #[derive(Clone, PartialEq, Eq)]
@@ -193,6 +195,12 @@ struct Node {
 pub(crate) struct Scopes {
     cur_prefix: String,
     cur: ScopeId,
+    /// §5.2 Q-NETBIND U1: the object of the current scope (`None`: a block-local initializer's
+    /// re-entry, `scope_reenter_init`, and every scope opened under it).
+    cur_obj: Option<ObjId>,
+    /// U1: the scope objects (records only: the openers find or open them, no answer reads one ;
+    /// `obj_out` drains them).
+    objs: Objs,
     names: Vec<String>,
     /// The text -> id half of the interner. A hash map, not a `BTreeMap`: it is probed
     /// once per scope entry and never iterated, so no order of it can reach output ; the
@@ -218,14 +226,14 @@ pub(crate) struct Scopes {
     /// without the generate-scope segments `with_scope` appends inside it. A subroutine is
     /// declared by the module, so `%m` in its body names this (IEEE §21.2.1), whatever
     /// generate scope or frame chain called it (mark [`Mark::Inst`] ; LS3b).
-    mark_inst: ScopeId,
+    mark_inst: ScopeRef,
     /// R19-X1: the scope in force when `func_table` / `task_table` were collected — the
     /// scope every function / task in them is DECLARED in (mark [`Mark::TfDecl`]). Read
     /// only by `default_binding_matches_decl_scope` (IEEE 1800 §13.5.4).
-    mark_tf_decl: ScopeId,
+    mark_tf_decl: ScopeRef,
     /// The instance scope `decl_pos` describes (mark [`Mark::DeclPos`]): the use-before-
     /// declaration check fires only when a name resolved to THAT scope's binding.
-    mark_decl_pos: ScopeId,
+    mark_decl_pos: ScopeRef,
     /// The generate scopes the walk has open, innermost last: each one's scope, the source
     /// range of the construct that opened it (the `if` / `case` / `for` / block), and for a
     /// generate-for iteration the genvar key it binds — which sits at the ENCLOSING
@@ -269,13 +277,14 @@ pub(crate) struct ScopeKeyed<V>(BTreeMap<String, V>);
 #[must_use]
 pub(crate) struct Saved {
     id: ScopeId,
+    obj: Option<ObjId>,
 }
 
 /// A carried scope (unit LS3): a scope held outside the module — a deferred record's lowering
 /// scope, a parameter that names one. Clone and an opaque Debug, nothing else: it is re-entered
 /// with [`Scopes::scope_swap`] / [`Scopes::scope_repoint`] ; its text does not leave the module
 /// (DK1-5a: [`Scopes::scope_text`] is private, [`Scopes::key_under`] returns an [`AtKey`]).
-pub(crate) struct ScopeRef(ScopeId);
+pub(crate) struct ScopeRef(ScopeId, Option<ObjId>);
 
 /// The set of `(span, scope)` pairs [`crate::Elaborator::report_at`] has reported: opaque,
 /// made empty by `Default`, read and written only by that entry.
@@ -329,6 +338,20 @@ impl Outgoing for Shown {
 impl Outgoing for ShownCtx {
     type Plain = Vec<diag::Frame>;
     fn plain(self) -> Vec<diag::Frame> {
+        self.0
+    }
+}
+
+/// §5.2 Q-NETBIND U1: a label object carried from its opener to its iterations / elements
+/// (opaque ; `None`: opened under a scope without an object).
+pub(crate) struct LabelRef(Option<ObjId>);
+
+/// U1: the object records at the drain, plain only through [`scope_out`].
+pub(crate) struct ObjDrain(crate::escatom::ObjOut);
+
+impl Outgoing for ObjDrain {
+    type Plain = crate::escatom::ObjOut;
+    fn plain(self) -> crate::escatom::ObjOut {
         self.0
     }
 }
@@ -395,7 +418,7 @@ impl std::fmt::Debug for ShownCtx {
 
 impl Clone for ScopeRef {
     fn clone(&self) -> Self {
-        ScopeRef(self.0.clone())
+        ScopeRef(self.0.clone(), self.1)
     }
 }
 
@@ -494,14 +517,16 @@ impl Scopes {
         let mut s = Scopes {
             cur_prefix: String::new(),
             cur: ScopeId(0),
+            cur_obj: Some(obj::ROOT),
+            objs: Objs::new(),
             names: Vec::new(),
             ids: HashMap::default(),
             disp_chain: Vec::new(),
             disp_root: None,
             disp_method: None,
-            mark_inst: ScopeId(0),
-            mark_tf_decl: ScopeId(0),
-            mark_decl_pos: ScopeId(0),
+            mark_inst: ScopeRef(ScopeId(0), Some(obj::ROOT)),
+            mark_tf_decl: ScopeRef(ScopeId(0), Some(obj::ROOT)),
+            mark_decl_pos: ScopeRef(ScopeId(0), Some(obj::ROOT)),
             gen_text: Vec::new(),
             nodes: Vec::new(),
             ambig_marks: 0,
@@ -547,16 +572,18 @@ impl Scopes {
     }
 
     /// Opener: make `text` the current scope ; the scope that was current is returned. A
-    /// text new to the interner gets `node`.
+    /// text new to the interner gets `node`. No object (U1: its caller is a block-local
+    /// initializer's re-entry, which carries none).
     fn scope_swap_text(&mut self, text: String, node: Node) -> Saved {
         let id = self.intern(&text, node, SegIn::NoRec);
-        self.swap_to(id, text)
+        self.swap_to(id, text, None)
     }
 
     /// The second half of an opener: `id` (the interned `text`) becomes current.
-    fn swap_to(&mut self, id: ScopeId, text: String) -> Saved {
+    fn swap_to(&mut self, id: ScopeId, text: String, obj: Option<ObjId>) -> Saved {
         let saved = Saved {
             id: std::mem::replace(&mut self.cur, id),
+            obj: std::mem::replace(&mut self.cur_obj, obj),
         };
         self.cur_prefix = text;
         self.c_path();
@@ -573,7 +600,13 @@ impl Scopes {
             dot_blocks: Self::dot_blocks(&name),
         };
         let id = self.intern(&name, node, SegIn::Atom(&name));
-        self.swap_to(id, name)
+        let o = self.objs.obj_open(
+            obj::ROOT,
+            &id,
+            obj::class(ScopeKind::Definition, SegKind::Atom),
+            None,
+        );
+        self.swap_to(id, name, Some(o))
     }
 
     /// Opener: re-enter the scope a block-local initializer was recorded under (`key`,
@@ -583,6 +616,7 @@ impl Scopes {
         if let Some(id) = self.ids.get(&key).cloned() {
             let saved = Saved {
                 id: std::mem::replace(&mut self.cur, id),
+                obj: self.cur_obj.take(),
             };
             self.cur_prefix = key;
             self.c_path();
@@ -602,6 +636,7 @@ impl Scopes {
     pub(crate) fn scope_swap_empty(&mut self) -> Saved {
         let saved = Saved {
             id: std::mem::replace(&mut self.cur, ScopeId(0)),
+            obj: std::mem::replace(&mut self.cur_obj, Some(obj::ROOT)),
         };
         self.cur_prefix.clear();
         self.c_path();
@@ -618,7 +653,13 @@ impl Scopes {
             dot_blocks: Self::dot_blocks(&text),
         };
         let id = self.intern(&text, node, SegIn::Atom(pkg));
-        self.swap_to(id, text)
+        let o = self.objs.obj_open(
+            obj::ROOT,
+            &id,
+            obj::class(ScopeKind::Package, SegKind::Atom),
+            None,
+        );
+        self.swap_to(id, text, Some(o))
     }
 
     /// Opener: enter the child segment `seg` of the current scope (with_scope's rule: a
@@ -644,8 +685,12 @@ impl Scopes {
             new_prefix.push('.');
         }
         new_prefix.push_str(seg);
+        let class = obj::class(kind, rec.kind());
         let id = self.intern(&new_prefix, node, rec);
-        self.swap_to(id, new_prefix)
+        let o = self
+            .cur_obj
+            .map(|p| self.objs.obj_open(p, &id, class, None));
+        self.swap_to(id, new_prefix, o)
     }
 
     /// Opener: enter the `$blk$` segments `segs` in order, each a Block node under the one
@@ -665,6 +710,7 @@ impl Scopes {
     pub(crate) fn scope_hold(&self) -> Saved {
         Saved {
             id: self.cur.clone(),
+            obj: self.cur_obj,
         }
     }
 
@@ -672,13 +718,14 @@ impl Scopes {
     /// is untouched). No interner probe: the id is `at`'s, its text written in place.
     pub(crate) fn scope_repoint(&mut self, at: &ScopeRef) {
         self.cur = at.0.clone();
+        self.cur_obj = at.1;
         self.cur_prefix.clone_from(&self.names[self.cur.0 as usize]);
         self.c_path();
     }
 
     /// The current scope as a carried value (an id copy, no text).
     pub(crate) fn scope_carry(&self) -> ScopeRef {
-        ScopeRef(self.cur.clone())
+        ScopeRef(self.cur.clone(), self.cur_obj)
     }
 
     /// Opener: re-enter the carried scope `at` ; the scope that was current is returned. No
@@ -687,6 +734,7 @@ impl Scopes {
     pub(crate) fn scope_swap(&mut self, at: &ScopeRef) -> Saved {
         let saved = Saved {
             id: std::mem::replace(&mut self.cur, at.0.clone()),
+            obj: std::mem::replace(&mut self.cur_obj, at.1),
         };
         self.cur_prefix.clone_from(&self.names[self.cur.0 as usize]);
         self.c_path();
@@ -714,9 +762,11 @@ impl Scopes {
     /// Closer: the scope `saved` was taken from becomes current again.
     pub(crate) fn scope_restore(&mut self, saved: Saved) {
         let id = saved.id.clone();
+        let saved_obj = saved.obj;
         std::mem::forget(saved);
         self.cur_prefix.clone_from(&self.names[id.0 as usize]);
         self.cur = id;
+        self.cur_obj = saved_obj;
         self.c_path();
     }
 
@@ -801,7 +851,7 @@ impl Scopes {
 
     /// The child scope `inst_name` of the current scope (a child instance's path),
     /// interned: `child_prefix`'s text.
-    pub(crate) fn scope_child(&mut self, kind: ScopeKind, inst_name: &str) -> ScopeRef {
+    pub(crate) fn scope_child(&mut self, kind: ScopeKind, inst_name: &str, def: &str) -> ScopeRef {
         let text = self.child_prefix(inst_name);
         let node = Node {
             seg: SegRec::norec(),
@@ -809,7 +859,12 @@ impl Scopes {
             parent: self.cur.clone(),
             dot_blocks: Self::dot_blocks(inst_name),
         };
-        ScopeRef(self.intern(&text, node, SegIn::Atom(inst_name)))
+        let id = self.intern(&text, node, SegIn::Atom(inst_name));
+        let class = obj::class(kind, SegKind::Atom);
+        let o = self
+            .cur_obj
+            .map(|p| self.objs.obj_open(p, &id, class, Some(def)));
+        ScopeRef(id, o)
     }
 
     /// [`Self::scope_child`] of an instance-array element `text` (`<label>[<idx>]`, formed by
@@ -820,6 +875,8 @@ impl Scopes {
         text: &str,
         label: &str,
         idx: i64,
+        def: &str,
+        arr: &LabelRef,
     ) -> ScopeRef {
         let full = self.child_prefix(text);
         let node = Node {
@@ -828,7 +885,38 @@ impl Scopes {
             parent: self.cur.clone(),
             dot_blocks: Self::dot_blocks(text),
         };
-        ScopeRef(self.intern(&full, node, SegIn::GenIdx(label, idx)))
+        let id = self.intern(&full, node, SegIn::GenIdx(label, idx));
+        let class = obj::class(kind, SegKind::GenIdx);
+        let o = self
+            .cur_obj
+            .map(|p| self.objs.obj_open(p, &id, class, Some(def)));
+        self.attach_to(o, arr, idx);
+        ScopeRef(id, o)
+    }
+
+    /// §5.2 Q-NETBIND U1: the label object `name` (a generate-for label, an instance array's name)
+    /// under the current object, opened before its iterations / elements so a 0-trip loop keeps it
+    /// (IEEE 1800-2017 27.4). `None` under a scope without an object.
+    pub(crate) fn label_open(&mut self, name: &str) -> LabelRef {
+        LabelRef(self.cur_obj.map(|p| self.objs.label_obj_open(p, name)))
+    }
+
+    /// U1: the current object (a generate-for iteration just entered) is iteration `idx` of `lab`.
+    fn attach_cur(&mut self, lab: &LabelRef, idx: i64) {
+        self.attach_to(self.cur_obj, lab, idx);
+    }
+
+    /// U1: object `o` (an instance-array element, a generate-for iteration) is index `idx` of the
+    /// label `lab` ; nothing when either has no object.
+    fn attach_to(&mut self, o: Option<ObjId>, lab: &LabelRef, idx: i64) {
+        if let (Some(o), Some(l)) = (o, lab.0) {
+            self.objs.attach(o, l, idx);
+        }
+    }
+
+    /// U1's drain: the object records as plain data (read by the dual lane's pins only).
+    pub(crate) fn obj_out(&self) -> ObjDrain {
+        ObjDrain(self.objs.out(&self.names))
     }
 
     /// Child prefix = current prefix + child instance name.
@@ -862,7 +950,7 @@ impl Scopes {
     }
 
     /// The slot of mark `m`.
-    fn mark_slot(&mut self, m: Mark) -> &mut ScopeId {
+    fn mark_slot(&mut self, m: Mark) -> &mut ScopeRef {
         match m {
             Mark::Inst => &mut self.mark_inst,
             Mark::TfDecl => &mut self.mark_tf_decl,
@@ -877,38 +965,38 @@ impl Scopes {
             Mark::TfDecl => &self.mark_tf_decl,
             Mark::DeclPos => &self.mark_decl_pos,
         };
-        &self.names[id.0 as usize]
+        &self.names[id.0 .0 as usize]
     }
 
     /// Mark `m` becomes the carried scope `at` ; the scope it held is returned.
     pub(crate) fn mark_swap(&mut self, m: Mark, at: &ScopeRef) -> ScopeRef {
-        ScopeRef(std::mem::replace(self.mark_slot(m), at.0.clone()))
+        std::mem::replace(self.mark_slot(m), at.clone())
     }
 
     /// Mark `m` becomes the current scope ; the scope it held is returned.
     pub(crate) fn mark_swap_here(&mut self, m: Mark) -> ScopeRef {
-        let here = self.cur.clone();
-        ScopeRef(std::mem::replace(self.mark_slot(m), here))
+        let here = ScopeRef(self.cur.clone(), self.cur_obj);
+        std::mem::replace(self.mark_slot(m), here)
     }
 
     /// Mark `m` becomes `at` (a restore of what a swap returned).
     pub(crate) fn mark_put(&mut self, m: Mark, at: ScopeRef) {
-        *self.mark_slot(m) = at.0;
+        *self.mark_slot(m) = at;
     }
 
     /// Mark `m` and `at` exchange their scopes.
     pub(crate) fn mark_exchange(&mut self, m: Mark, at: &mut ScopeRef) {
-        std::mem::swap(self.mark_slot(m), &mut at.0);
+        std::mem::swap(self.mark_slot(m), at);
     }
 
     /// Opener: re-enter the scope mark `m` holds ; the scope that was current is returned.
     /// No interner probe (the mark's id, its text written in place).
     pub(crate) fn swap_to_mark(&mut self, m: Mark) -> Saved {
-        let at = ScopeRef(match m {
+        let at = match m {
             Mark::Inst => self.mark_inst.clone(),
             Mark::TfDecl => self.mark_tf_decl.clone(),
             Mark::DeclPos => self.mark_decl_pos.clone(),
-        });
+        };
         self.scope_swap(&at)
     }
 
@@ -1240,7 +1328,7 @@ impl Scopes {
         let mut n = from.clone();
         let mut ok = false;
         loop {
-            if n == self.mark_inst {
+            if n == self.mark_inst.0 {
                 ok = true;
                 break;
             }
@@ -1274,7 +1362,7 @@ impl Scopes {
     ) -> Option<Option<KeyAns>> {
         let mut n = self.cur.clone();
         let mut found: Option<Option<KeyAns>> = Some(None);
-        while n != self.mark_inst {
+        while n != self.mark_inst.0 {
             match self.rec_gen_key(&n, bare, reads) {
                 None => {
                     found = None;
