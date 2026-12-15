@@ -1301,14 +1301,14 @@ impl Elaborator<'_> {
     /// direction, so reading `[7:4]`'s or `[0:31]`'s bits through it would read the
     /// declared range backwards.
     pub(crate) fn pkg_const_narrow_bits(&self, pkg: &str, name: &str) -> Option<WideBits> {
-        let (lo, w, ascending) = self.pkg_const_range.get(pkg)?.get(name).copied()?;
+        let (lo, w, ascending) = self.nr.pkg_get(&self.pkg_const_range, pkg, name).copied()?;
         if lo != 0 || ascending {
             return None;
         }
-        let v = self.pkg_consts.get(pkg)?.get(name).copied()?;
+        let v = self.nr.pkg_get(&self.pkg_consts, pkg, name).copied()?;
         // The SIGN must come from the SAME declaration as the width; a disagreement
         // means one of the two was inferred. Same proof as the module twin.
-        let (mw, signed) = self.pkg_const_meta.get(pkg)?.get(name).copied()?;
+        let (mw, signed) = self.nr.pkg_get(&self.pkg_const_meta, pkg, name).copied()?;
         if mw != w {
             return None;
         }
@@ -1364,11 +1364,7 @@ impl Elaborator<'_> {
         // `pkg_const_meta`, which (unlike `param_range`) is not provenance-filtered, so
         // reading bits out of it would be the `param_meta` mistake in a second scope.
         if let ast::ExprKind::PkgScoped { pkg, name } = &e.kind {
-            if let Some(cv) = self
-                .pkg_wide_bits
-                .get(&pkg.name)
-                .and_then(|m| m.get(&name.name))
-            {
+            if let Some(cv) = self.nr.pkg_get(&self.pkg_wide_bits, &pkg.name, &name.name) {
                 return Some((cv.bits.clone(), cv.width, cv.signed));
             }
             // ...and a NARROW package constant, on the footing a narrow MODULE

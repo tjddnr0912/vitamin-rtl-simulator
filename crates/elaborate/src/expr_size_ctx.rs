@@ -323,29 +323,19 @@ impl Elaborator<'_> {
     /// numeric → package variable). A whole unpacked package array is an error
     /// there, so it is `None` here.
     fn pkg_const_read_signed(&self, pkg: &str, name: &str) -> Option<bool> {
-        if self
-            .pkg_real_val
-            .get(pkg)
-            .is_some_and(|m| m.contains_key(name))
-            || self
-                .pkg_str_raw
-                .get(pkg)
-                .is_some_and(|m| m.contains_key(name))
+        if self.nr.pkg_get(&self.pkg_real_val, pkg, name).is_some()
+            || self.nr.pkg_get(&self.pkg_str_raw, pkg, name).is_some()
         {
             return None;
         }
-        if let Some(cv) = self.pkg_wide_bits.get(pkg).and_then(|m| m.get(name)) {
+        if let Some(cv) = self.nr.pkg_get(&self.pkg_wide_bits, pkg, name) {
             return Some(cv.signed);
         }
-        if let Some(&v) = self.pkg_consts.get(pkg).and_then(|m| m.get(name)) {
-            let meta = self
-                .pkg_const_meta
-                .get(pkg)
-                .and_then(|m| m.get(name))
-                .copied();
+        if let Some(&v) = self.nr.pkg_get(&self.pkg_consts, pkg, name) {
+            let meta = self.nr.pkg_get(&self.pkg_const_meta, pkg, name).copied();
             return Some(Self::param_const_signed(v, meta));
         }
-        let net = *self.pkg_vars.get(pkg)?.get(name)?;
+        let net = *self.nr.pkg_get(&self.pkg_vars, pkg, name)?;
         if self.net_is_static_array(net) {
             return None;
         }
@@ -421,14 +411,14 @@ impl Elaborator<'_> {
             // alone made a bit of one decline (round-6: `2'(pk::WP[95] + …)`).
             ast::ExprKind::PkgScoped { pkg, name } => {
                 let has_const = self
-                    .pkg_consts
-                    .get(&pkg.name)
-                    .is_some_and(|m| m.contains_key(&name.name))
+                    .nr
+                    .pkg_get(&self.pkg_consts, &pkg.name, &name.name)
+                    .is_some()
                     || self
-                        .pkg_wide_bits
-                        .get(&pkg.name)
-                        .is_some_and(|m| m.contains_key(&name.name));
-                match self.pkg_vars.get(&pkg.name).and_then(|m| m.get(&name.name)) {
+                        .nr
+                        .pkg_get(&self.pkg_wide_bits, &pkg.name, &name.name)
+                        .is_some();
+                match self.nr.pkg_get(&self.pkg_vars, &pkg.name, &name.name) {
                     Some(&net) => net,
                     None if has_const => return SelChain::Bit { net: None },
                     None => return SelChain::Unknown,
@@ -669,29 +659,19 @@ impl Elaborator<'_> {
 
     /// `pkg::NAME` twin of the `Ident` arm of [`Self::size_ctx_self_width`].
     fn pkg_const_read_width(&self, pkg: &str, name: &str) -> Option<u32> {
-        if self
-            .pkg_real_val
-            .get(pkg)
-            .is_some_and(|m| m.contains_key(name))
-            || self
-                .pkg_str_raw
-                .get(pkg)
-                .is_some_and(|m| m.contains_key(name))
+        if self.nr.pkg_get(&self.pkg_real_val, pkg, name).is_some()
+            || self.nr.pkg_get(&self.pkg_str_raw, pkg, name).is_some()
         {
             return None;
         }
-        if let Some(cv) = self.pkg_wide_bits.get(pkg).and_then(|m| m.get(name)) {
+        if let Some(cv) = self.nr.pkg_get(&self.pkg_wide_bits, pkg, name) {
             return Some(cv.width);
         }
-        if let Some(&v) = self.pkg_consts.get(pkg).and_then(|m| m.get(name)) {
-            let meta = self
-                .pkg_const_meta
-                .get(pkg)
-                .and_then(|m| m.get(name))
-                .copied();
+        if let Some(&v) = self.nr.pkg_get(&self.pkg_consts, pkg, name) {
+            let meta = self.nr.pkg_get(&self.pkg_const_meta, pkg, name).copied();
             return Some(Self::param_const_width(v, meta));
         }
-        let net = *self.pkg_vars.get(pkg)?.get(name)?;
+        let net = *self.nr.pkg_get(&self.pkg_vars, pkg, name)?;
         if self.net_is_static_array(net) {
             return None;
         }

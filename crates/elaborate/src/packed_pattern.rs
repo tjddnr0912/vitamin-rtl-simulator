@@ -168,19 +168,17 @@ impl Elaborator<'_> {
                     .is_some_and(|n| self.plain_packed_net(n, false)),
             },
             K::PkgScoped { pkg, name } => {
-                let in_pkg = |m: Option<bool>| m.unwrap_or(false);
                 let (p, n) = (&pkg.name, &name.name);
-                if in_pkg(self.pkg_real_val.get(p).map(|m| m.contains_key(n))) {
+                if self.nr.pkg_get(&self.pkg_real_val, p, n).is_some() {
                     false
-                } else if in_pkg(self.pkg_str_raw.get(p).map(|m| m.contains_key(n)))
-                    || in_pkg(self.pkg_wide_bits.get(p).map(|m| m.contains_key(n)))
-                    || in_pkg(self.pkg_consts.get(p).map(|m| m.contains_key(n)))
+                } else if self.nr.pkg_get(&self.pkg_str_raw, p, n).is_some()
+                    || self.nr.pkg_get(&self.pkg_wide_bits, p, n).is_some()
+                    || self.nr.pkg_get(&self.pkg_consts, p, n).is_some()
                 {
                     true
                 } else {
-                    self.pkg_vars
-                        .get(p)
-                        .and_then(|m| m.get(n))
+                    self.nr
+                        .pkg_get(&self.pkg_vars, p, n)
                         .is_some_and(|&net| self.plain_packed_net(net, false))
                 }
             }

@@ -326,9 +326,9 @@ impl Elaborator<'_> {
             // it saw no real. There is no shadowing question for an explicitly
             // qualified name, so both settings resolve it the same way.
             K::PkgScoped { pkg, name } => self
-                .pkg_real_val
-                .get(&pkg.name)
-                .is_some_and(|m| m.contains_key(&name.name)),
+                .nr
+                .pkg_get(&self.pkg_real_val, &pkg.name, &name.name)
+                .is_some(),
             K::Paren { inner } => r(inner),
             K::Unary { operand, .. } => r(operand),
             K::Binary { lhs, rhs, .. } => r(lhs) || r(rhs),

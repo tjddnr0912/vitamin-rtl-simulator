@@ -549,21 +549,20 @@ impl Elaborator<'_> {
     /// bits positionally (`68`, both oracles `69`).
     fn pkg_const_select_base(&self, pkg: &str, name: &str) -> Option<(SelBase, i64, u32, bool)> {
         if self
-            .pkg_array_const_vals
-            .get(pkg)
-            .is_some_and(|m| m.contains_key(name))
+            .nr
+            .pkg_get(&self.pkg_array_const_vals, pkg, name)
+            .is_some()
         {
             return None;
         }
-        let (dlo, dwidth, asc) = self.pkg_const_range.get(pkg)?.get(name).copied()?;
-        if let Some(cv) = self.pkg_wide_bits.get(pkg).and_then(|m| m.get(name)) {
+        let (dlo, dwidth, asc) = self.nr.pkg_get(&self.pkg_const_range, pkg, name).copied()?;
+        if let Some(cv) = self.nr.pkg_get(&self.pkg_wide_bits, pkg, name) {
             return Self::select_base_wide(cv, dlo, dwidth, asc);
         }
-        let v = *self.pkg_consts.get(pkg)?.get(name)?;
+        let v = *self.nr.pkg_get(&self.pkg_consts, pkg, name)?;
         let sg = self
-            .pkg_const_meta
-            .get(pkg)
-            .and_then(|m| m.get(name))
+            .nr
+            .pkg_get(&self.pkg_const_meta, pkg, name)
             .and_then(|&(w, sg)| (w == dwidth).then_some(sg));
         Self::select_base_at_declared(v, dlo, dwidth, asc, sg)
     }

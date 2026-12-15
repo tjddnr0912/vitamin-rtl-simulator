@@ -296,10 +296,10 @@ impl Elaborator<'_> {
             return false;
         };
         let (p, n) = (pkg.name.as_str(), name.name.as_str());
-        self.pkg_real_val.get(p).is_some_and(|m| m.contains_key(n))
-            || self.pkg_str_raw.get(p).is_some_and(|m| m.contains_key(n))
-            || self.pkg_wide_bits.get(p).is_some_and(|m| m.contains_key(n))
-            || self.pkg_consts.get(p).is_some_and(|m| m.contains_key(n))
+        self.nr.pkg_get(&self.pkg_real_val, p, n).is_some()
+            || self.nr.pkg_get(&self.pkg_str_raw, p, n).is_some()
+            || self.nr.pkg_get(&self.pkg_wide_bits, p, n).is_some()
+            || self.nr.pkg_get(&self.pkg_consts, p, n).is_some()
     }
 
     /// Is the index expression `e` PROVABLY constant, by its leaves alone: literals,

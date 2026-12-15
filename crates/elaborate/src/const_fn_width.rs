@@ -191,9 +191,8 @@ impl Elaborator<'_> {
                     Some((0, _)) => 32,
                     Some((w, _)) => w,
                     None => self
-                        .pkg_const_meta
-                        .get(&pkg.name)
-                        .and_then(|m| m.get(&name.name))
+                        .nr
+                        .pkg_get(&self.pkg_const_meta, &pkg.name, &name.name)
                         .map_or(32, |(w, _)| *w),
                 },
             ),

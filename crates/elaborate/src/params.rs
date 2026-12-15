@@ -484,9 +484,8 @@ impl Elaborator<'_> {
                         return self.pkg_const_decl_width(&pkg.name, &name.name);
                     }
                     return self
-                        .pkg_const_meta
-                        .get(&pkg.name)
-                        .and_then(|m| m.get(&name.name))
+                        .nr
+                        .pkg_get(&self.pkg_const_meta, &pkg.name, &name.name)
                         .copied();
                 }
                 // §11.4.14 / §11.4.7 / §11.8.1: a REDUCTION and a logical NOT are one bit
@@ -911,9 +910,8 @@ impl Elaborator<'_> {
         // exists to make unrepresentable for `params`.
         if let ast::ExprKind::PkgScoped { pkg, name } = &base.kind {
             return self
-                .pkg_const_range
-                .get(&pkg.name)
-                .and_then(|m| m.get(&name.name))
+                .nr
+                .pkg_get(&self.pkg_const_range, &pkg.name, &name.name)
                 .copied();
         }
         let ast::ExprKind::Ident(path) = &base.kind else {

@@ -127,7 +127,8 @@ impl Elaborator<'_> {
                 Some(ConstArrayRef::Pkg(pkg.clone(), n.to_string()))
             }
             ast::ExprKind::PkgScoped { pkg, name } => {
-                self.pkg_array_const_vals.get(&pkg.name)?.get(&name.name)?;
+                self.nr
+                    .pkg_get(&self.pkg_array_const_vals, &pkg.name, &name.name)?;
                 Some(ConstArrayRef::Pkg(pkg.name.clone(), name.name.clone()))
             }
             _ => None,

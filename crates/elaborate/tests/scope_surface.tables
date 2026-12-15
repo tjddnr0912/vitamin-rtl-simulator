@@ -158,7 +158,8 @@ present
 # §5.2 Q-SCOPEBIND B1a (plan pass 2 probe, 2026-12-05): [present=present files=11 rows=435 out_types=51 e_fns=91 text_flows=82] -> [present=present files=11 rows=453 out_types=52 e_fns=91 text_flows=82]
 # §5.2 Q-SCOPEBIND B1a (plan pass 3 probe4, 2026-12-06): [present=present files=11 rows=453 out_types=52 e_fns=91 text_flows=82] -> [present=present files=11 rows=460 out_types=52 e_fns=91 text_flows=82]
 # §5.2 Q-NAMERES S1 (2026-12-14): [present=present files=11 rows=460 out_types=52 e_fns=91 text_flows=82] -> [present=present files=12 rows=470 out_types=54 e_fns=91 text_flows=82] (lexscope/bind.rs)
-present=present files=12 rows=470 out_types=54 e_fns=91 text_flows=82
+# §5.2 Q-NAMERES S2 (2026-12-15, delta (d)): [present=present files=12 rows=470 out_types=54 e_fns=91 text_flows=82] -> [present=present files=12 rows=474 out_types=54 e_fns=91 text_flows=82] (Bindings::pkg_get: IN pkg / name / table, RET)
+present=present files=12 rows=474 out_types=54 e_fns=91 text_flows=82
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -647,6 +648,11 @@ lexscope/bind.rs	K	FN	Bindings::module	RET	Option<T>	CARD:hit:the module the occ
 lexscope/bind.rs	K	FN	bind_unit	IN:n	u32	ENTER:index	-
 lexscope/bind.rs	K	FN	bind_unit	IN:unit	&ast::SourceUnit	ENTER:lookup	-
 lexscope/bind.rs	K	FN	bind_unit	RET	Bindings	PASS	-
+# §5.2 Q-NAMERES S2 (2026-12-15, delta (d)): Bindings::pkg_get, the record reads the CALLER's package value table at its own spelling of the pair (no text out)
+lexscope/bind.rs	K	FN	Bindings::pkg_get	IN:name	&str	ENTER:lookup	-
+lexscope/bind.rs	K	FN	Bindings::pkg_get	IN:pkg	&str	ENTER:lookup	-
+lexscope/bind.rs	K	FN	Bindings::pkg_get	IN:table	&BTreeMap<String, BTreeMap<String, V>>	ENTER:lookup	-
+lexscope/bind.rs	K	FN	Bindings::pkg_get	RET	Option<&V>	CARD:hit:the caller's table entry at the pair when the package is filed and the name one of its own (none: unfiled, not its own, or the table lacks it)	REF
 lexscope/mod.rs	-	USE	bind::Bindings	-	-	PASS	-
 lexscope/mod.rs	-	USE	bind::bind_unit	-	-	PASS	-
 == SURF_OUT_TYPES
@@ -904,6 +910,10 @@ Bindings::module	id	index	NUMBER hdl_ast::UseId.0 -> u32
 Bindings::is_iface	id	index	NUMBER hdl_ast::UseId.0 -> u32
 bind_unit	n	index	NUMBER u32
 bind_unit	unit	lookup	TEXT hdl_ast::SourceUnit.items -> hdl_ast::TopItem::Module.0 -> hdl_ast::ModuleDecl.name -> hdl_ast::Ident.name -> String
+# §5.2 Q-NAMERES S2 (2026-12-15, delta (d)): Bindings::pkg_get `pkg` / `name` (the occurrence's spelled pair, compared with the filed names: lookup) and `table` (the caller's package value table, read at the record's pair: lookup)
+Bindings::pkg_get	pkg	lookup	TEXT str
+Bindings::pkg_get	name	lookup	TEXT str
+Bindings::pkg_get	table	lookup	TEXT String
 == SURF_ENUMS
 # crate-visible enums allowed (payload-free): the mark selector at LS3
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind, the kind of a producer's entry (13 variants, payload-free)
@@ -1635,6 +1645,8 @@ BodyDecls::flat_exact_routine	RET	Option<()>	hit:the routine record's flat name 
 BodyDecls::guard_root	RET	Option<()>	hit:the flat test of the spelling is the lexical one for the record's root declaration of it (none: another row spells it, an escaped spelling, a tail, or a use bound elsewhere)
 # §5.2 Q-NAMERES S1 (2026-12-14): Bindings::module RET Option<T> (the caller's own order entry the record names, or none)
 Bindings::module	RET	Option<T>	hit:the module the occurrence instantiates, its entry in the caller's declaration order (none: an interface or no definition)
+# §5.2 Q-NAMERES S2 (2026-12-15, delta (d)): Bindings::pkg_get RET Option<&V> (the caller's own table entry at the pair the record files, or none)
+Bindings::pkg_get	RET	Option<&V>	hit:the caller's table entry at the pair when the package is filed and the name one of its own (none: unfiled, not its own, or the table lacks it)
 == SURF_CB
 # CB (DELTA11 R2): a callback parameter of a surface item, kind Fn | FnMut | FnOnce | fn, its
 # argument types, CALLS (hand): once (FnOnce) | per:<what> | probe:<what>. First rows at LS2a.
@@ -2064,7 +2076,10 @@ lexscope/bind.rs	Binder::items	4587881a5b126576cd8141598b06405e422844a36fa9a8c37
 lexscope/bind.rs	Bindings::def	f72c09c913f0470ffa7af4fadfd4cfe4fe3870039d1ddd0837c589a4c5f2f348
 lexscope/bind.rs	Bindings::is_iface	9745991a7e8978ea21e51958cb40f5da537fbad8554799a7be807a6d2bd031b3
 lexscope/bind.rs	Bindings::module	b325ac18fe550fa5a32782c028a5ee979afdd3d36559fff642aa9aef1db3df8f
-lexscope/bind.rs	bind_unit	3f21e361eca92dce12c206faf220204ac4aa924c25fbc7a1c181e7ed7326723c
+lexscope/bind.rs	bind_unit	54ccd3531b513ae99b46f9993d3be847ea44516ef8af4158865ab0a34c9a93d9
+lexscope/bind.rs	Binder::packages	f37738f86de3a8cd66acf9cdca59207aa6378a54cbee2039dcb9102e8a12e8af
+lexscope/bind.rs	Bindings::pkg_get	487e50ae915e9c50eaaeeaaaf710ba83914ef0b384572d15034561fd5a382c61
+lexscope/bind.rs	own_names	9e24008df0c7c407a4f4c5d5fffe7048110598b69b38eeca1b2425c8641684fe
 == SURF_INTERIOR
 # INTERIOR (LS1 part 6): the exemptions, each a counted, named row (as LEAVE / ENTER are):
 # item, position, the path of names INTERIOR follows to the carrier, why (hand). A row whose

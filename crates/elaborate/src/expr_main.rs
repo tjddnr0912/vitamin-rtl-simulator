@@ -141,9 +141,8 @@ impl Elaborator<'_> {
                                 "name" | "next" | "prev" | "first" | "last" | "num"
                             ) =>
                         {
-                            self.pkg_enum_labels
-                                .get(&pkg.name)
-                                .and_then(|m| m.get(&name.name))
+                            self.nr
+                                .pkg_get(&self.pkg_enum_labels, &pkg.name, &name.name)
                                 .map(|ty| (pkg.name.clone(), name.name.clone(), ty.clone()))
                         }
                         _ => None,
@@ -187,18 +186,16 @@ impl Elaborator<'_> {
                 // the parameter's DECLARED domain, and folding it as an integer is what
                 // made `P::PR / 2` answer 1 where both oracles say 1.5.
                 if let Some(rv) = self
-                    .pkg_real_val
-                    .get(&pkg.name)
-                    .and_then(|m| m.get(&name.name))
+                    .nr
+                    .pkg_get(&self.pkg_real_val, &pkg.name, &name.name)
                     .copied()
                 {
                     let cid = self.intern_const(make_const_real(rv));
                     return self.push_expr(ir::Expr::Const { val: cid });
                 }
                 if let Some(raw) = self
-                    .pkg_str_raw
-                    .get(&pkg.name)
-                    .and_then(|m| m.get(&name.name))
+                    .nr
+                    .pkg_get(&self.pkg_str_raw, &pkg.name, &name.name)
                     .cloned()
                 {
                     let cid = self.intern_const(parse_str_literal(&raw));
@@ -208,27 +205,21 @@ impl Elaborator<'_> {
                 // parameter has no i64 value either, so it is answered from its own
                 // side map before the numeric one is consulted.
                 if let Some(cv) = self
-                    .pkg_wide_bits
-                    .get(&pkg.name)
-                    .and_then(|m| m.get(&name.name))
+                    .nr
+                    .pkg_get(&self.pkg_wide_bits, &pkg.name, &name.name)
                     .cloned()
                 {
                     let cid = self.intern_const(cv);
                     return self.push_expr(ir::Expr::Const { val: cid });
                 }
-                match self
-                    .pkg_consts
-                    .get(&pkg.name)
-                    .and_then(|c| c.get(&name.name))
-                {
+                match self.nr.pkg_get(&self.pkg_consts, &pkg.name, &name.name) {
                     // Materialize at the package const's DECLARED width (`logic
                     // [3:0] x` → 4-bit const), not the value-inferred 32 bits, so
                     // it carries the right self-width inside a concat/replication.
                     Some(&v) => {
                         let meta = self
-                            .pkg_const_meta
-                            .get(&pkg.name)
-                            .and_then(|m| m.get(&name.name))
+                            .nr
+                            .pkg_get(&self.pkg_const_meta, &pkg.name, &name.name)
                             .copied();
                         self.const_param_expr_w(v, meta)
                     }
@@ -237,9 +228,7 @@ impl Elaborator<'_> {
                         // VARIABLE net (sees the package storage even when a
                         // local declaration shadows an import — same rule as
                         // the const branch above, iverilog-pinned).
-                        if let Some(&net) =
-                            self.pkg_vars.get(&pkg.name).and_then(|m| m.get(&name.name))
-                        {
+                        if let Some(&net) = self.nr.pkg_get(&self.pkg_vars, &pkg.name, &name.name) {
                             if self.net_is_static_array(net) {
                                 // mirror the Ident arm's whole-array guard: a
                                 // whole unpacked array has no value here.

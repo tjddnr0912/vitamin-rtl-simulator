@@ -359,9 +359,8 @@ impl Elaborator<'_> {
             // table `const_eval_in_scope`'s own `PkgScoped` arm folds from, so the
             // two cannot disagree about which constant is being measured.
             K::PkgScoped { pkg, name } => self
-                .pkg_const_meta
-                .get(&pkg.name)
-                .and_then(|m| m.get(&name.name))
+                .nr
+                .pkg_get(&self.pkg_const_meta, &pkg.name, &name.name)
                 .is_none_or(|(w, _)| *w >= 32),
             // `$clog2`/`$bits` yield a 32-bit integer, but their ARGUMENTS still
             // have to be exact — that is the `$clog2(4'd15 + 4'd15)` case.

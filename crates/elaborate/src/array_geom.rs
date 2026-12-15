@@ -283,9 +283,8 @@ impl Elaborator<'_> {
                 .lookup_net_scoped(&p.segments[0].name)
                 .is_some_and(|n| self.net_is_static_array(n)),
             ast::ExprKind::PkgScoped { pkg, name } => self
-                .pkg_vars
-                .get(&pkg.name)
-                .and_then(|m| m.get(&name.name))
+                .nr
+                .pkg_get(&self.pkg_vars, &pkg.name, &name.name)
                 .is_some_and(|&n| self.net_is_static_array(n)),
             _ => false,
         }

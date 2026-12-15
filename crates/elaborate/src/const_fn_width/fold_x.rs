@@ -52,9 +52,9 @@ impl Elaborator<'_> {
                             .is_some_and(|k| self.real_param_val.contains_found(&k)))
             }
             ast::ExprKind::PkgScoped { pkg, name } => self
-                .pkg_real_val
-                .get(&pkg.name)
-                .is_some_and(|m| m.contains_key(&name.name)),
+                .nr
+                .pkg_get(&self.pkg_real_val, &pkg.name, &name.name)
+                .is_some(),
             _ => false,
         };
         let mut found = hit;

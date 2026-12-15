@@ -717,9 +717,10 @@ impl Elaborator<'_> {
                 FoldScope::Live => live(e)?,
             },
             // A package constant's declared width is not recorded in `pkg_consts`.
-            ast::ExprKind::PkgScoped { pkg, name } => {
-                (*self.pkg_consts.get(&pkg.name)?.get(&name.name)?, false)
-            }
+            ast::ExprKind::PkgScoped { pkg, name } => (
+                *self.nr.pkg_get(&self.pkg_consts, &pkg.name, &name.name)?,
+                false,
+            ),
             ast::ExprKind::Unary {
                 op: ast::UnOp::Minus,
                 operand,

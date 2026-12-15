@@ -63,9 +63,8 @@ impl Elaborator<'_> {
             // shape §4.5.370 found: a reference implementation with no producer. It was
             // also moot until now, because the fold did not route strings at all.
             ast::ExprKind::PkgScoped { pkg, name } => self
-                .pkg_str_raw
-                .get(&pkg.name)
-                .and_then(|m| m.get(&name.name))
+                .nr
+                .pkg_get(&self.pkg_str_raw, &pkg.name, &name.name)
                 .cloned(),
             // §11.4.11. The canonical way an IP family switches an implementation on a
             // string parameter — `parameter STYLE_INT = (STYLE == "AUTO") ? "REDUCTION"

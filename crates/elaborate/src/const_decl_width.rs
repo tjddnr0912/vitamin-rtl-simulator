@@ -96,9 +96,9 @@ impl Elaborator<'_> {
     /// There is no frame-local shadow guard here because a `pkg::NAME` spelling cannot
     /// be shadowed by a frame local — the resolution is qualified.
     pub(crate) fn pkg_const_decl_width(&self, pkg: &str, name: &str) -> Option<(u32, bool)> {
-        let (_lo, w, _ascending) = self.pkg_const_range.get(pkg)?.get(name).copied()?;
-        self.pkg_consts.get(pkg)?.get(name)?;
-        let (mw, signed) = self.pkg_const_meta.get(pkg)?.get(name).copied()?;
+        let (_lo, w, _ascending) = self.nr.pkg_get(&self.pkg_const_range, pkg, name).copied()?;
+        self.nr.pkg_get(&self.pkg_consts, pkg, name)?;
+        let (mw, signed) = self.nr.pkg_get(&self.pkg_const_meta, pkg, name).copied()?;
         if mw != w {
             return None;
         }

@@ -304,9 +304,8 @@ impl Elaborator<'_> {
             ast::ExprKind::MethodCall { .. } => self.const_string_method(e),
             // v7 P2-D: `pkg::sym` in const contexts.
             ast::ExprKind::PkgScoped { pkg, name } => self
-                .pkg_consts
-                .get(&pkg.name)
-                .and_then(|c| c.get(&name.name))
+                .nr
+                .pkg_get(&self.pkg_consts, &pkg.name, &name.name)
                 .copied(),
             // v7 `$bits` in const contexts (localparam init, range specs): the
             // view subset only — no lowering happens in this domain. A shape

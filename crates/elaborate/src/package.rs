@@ -621,16 +621,14 @@ impl Elaborator<'_> {
             return None;
         };
         if self
-            .pkg_consts
-            .get(&pkg.name)
-            .and_then(|c| c.get(&name.name))
+            .nr
+            .pkg_get(&self.pkg_consts, &pkg.name, &name.name)
             .is_some()
         {
             return None;
         }
-        self.pkg_vars
-            .get(&pkg.name)
-            .and_then(|m| m.get(&name.name))
+        self.nr
+            .pkg_get(&self.pkg_vars, &pkg.name, &name.name)
             .copied()
     }
 

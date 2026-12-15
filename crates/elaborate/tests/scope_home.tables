@@ -523,6 +523,8 @@ wext.rs	check_conn_spans	UNTYPED	v=conn_span_violations
 lexscope/mod.rs	rec_gen_key	1	parts
 # §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): 1 row(s) the test asked for ; gone: lexscope/hier.rs · hier_resolve_text
 lexscope/hier.rs	hier_resolve	1	segs
+# §5.2 Q-NAMERES S2 (2026-12-15, PREMISE-delta b9-n2 N9: the linear earlier-interface test): Binder::packages' `seen`, the interface names met so far in `run`'s item loop (BTreeSet<&str> of the unit's own spellings, dropped at the fn's end ; as Q-RTNSCOPE RS2's `seen`): R-LOCAL +1
+lexscope/bind.rs	packages	1	seen
 == H7_READERS
 # H7: the 26 readers' name collections of g2b REPORT:70-75 (5 inside the 40 readers,
 # 21 in a direct caller) ; a field row's owner is the fn holding the struct (`-` =
@@ -556,7 +558,8 @@ block_local_class.rs	compute_timed_blocks	field:Acc	sharers
 block_local_class.rs	compute_timed_blocks	field:Acc	scoped
 == H7_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [lets 157 fns 88 untyped 33 readers 26]
-lets 158 fns 89 untyped 33 readers 26
+# §5.2 Q-NAMERES S2 (2026-12-15): was [lets 158 fns 89 untyped 33 readers 26] ; + lexscope/bind.rs packages `seen`
+lets 159 fns 90 untyped 33 readers 26
 == HM
 # HM: the mints of scope-qualified text, by (file, fn, mint kind, name) with a count — g3 mints.tsv's rule
 # (census_g3.rs + link.py): `call` a call of a mint fn (MINT_CALLS), `fmt` / `fmt-tempname` a `format!` /
@@ -1270,9 +1273,12 @@ RtnKey	lexscope/rtn.rs	0	String	NOT	I	KEY
 # §5.2 Q-ESCATOM EA1 (probe P1'): 2 row(s) the test asked for ; changed: Elaborator · lib.rs · func_table [BTreeMap<RtnKey, ast::FunctionDef>] -> [BTreeMap<RtnKey, RtnEntry<ast::FunctionDef>>] ; changed: Elaborator · lib.rs · task_table [BTreeMap<RtnKey, ast::TaskDef>] -> [BTreeMap<RtnKey, RtnEntry<ast::TaskDef>>] ; changed: StaticScopedCarry · iface_rtn_scope.rs · func_table [BTreeMap<RtnKey, ast::FunctionDef>] -> [BTreeMap<RtnKey, crate::lexscope::RtnEntry<ast::FunctionDef>>] ; changed: StaticScopedCarry · iface_rtn_scope.rs · task_table [BTreeMap<RtnKey, ast::TaskDef>] -> [BTreeMap<RtnKey, crate::lexscope::RtnEntry<ast::TaskDef>>]
 Atom	lexscope/mod.rs	0	String	NOT	CTX	SCOPE
 # §5.2 Q-ESCATOM EA1 (build): gone: ReadSet · lexscope/mod.rs · rtns
+# §5.2 Q-NAMERES S2 (2026-12-15): Bindings.pkgs, the record's package name space (a filed package's name -> its own parameter, enum-label and net / variable names, raw text, filed once by bind_unit ; `OwnNames` = (String, Vec<(usize, usize)>): the names back to back in one String + one sorted span per name, round 2's cheaper filing) ; BINDING V (it binds what `p::x` names ; the value tables stay the Elaborator's), STORE `-` (raw declared names, no minted key or scope text)
+Bindings	lexscope/bind.rs	pkgs	BTreeMap<String, OwnNames>	BINDING	V	-
 == H5_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [fields 193 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 11, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 4}]
-fields 194 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}
+# §5.2 Q-NAMERES S2 (2026-12-15): was [fields 194 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}] ; + Bindings.pkgs (BINDING V, STORE -)
+fields 195 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 132, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}
 == H5_V
 # H5_V: one row per H5 row of CODE V, with the door and `by` the H5 test computes from src (h5_v_check, the definitions
 # below) ; `owner` (hand) is read on an `open` row only: the row that owns the field, or `none yet` (`-` on every other door).
@@ -1400,8 +1406,11 @@ SelectScope	select_scope.rs	names	private-closed	-	-
 SelectScope	select_scope.rs	vector_ports	private-closed	-	-
 ConstFrame	bound/frame.rs	env	private-closed	-	-
 ConstFrame	bound/frame.rs	envw	open	out:widths	BIND-2's merged per-local record (not built)
+# §5.2 Q-NAMERES S2 (2026-12-15): Bindings.pkgs (CODE V) is inside (lexscope/bind.rs: its surface is HT-SURF's)
+Bindings	lexscope/bind.rs	pkgs	inside	-	-
 == H5_V_COUNTS
-rows 70 doors {"carrier": 11, "carrier-lent": 4, "inside": 7, "keyed": 22, "open": 16, "private-closed": 9, "routine-key": 1}
+# §5.2 Q-NAMERES S2 (2026-12-15): was [rows 70 doors {"carrier": 11, "carrier-lent": 4, "inside": 7, "keyed": 22, "open": 16, "private-closed": 9, "routine-key": 1}] ; + Bindings.pkgs inside
+rows 71 doors {"carrier": 11, "carrier-lent": 4, "inside": 8, "keyed": 22, "open": 16, "private-closed": 9, "routine-key": 1}
 == HD
 # HD: the display-chain fields' accesses (DELTA6 F1) — every `.block_scope` / `.block_scope_root` /
 # `.cur_class_method` by (file, fn, field, access) with a count ; write = the place of `=` / `op=` / `&mut` or

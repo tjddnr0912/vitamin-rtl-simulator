@@ -213,14 +213,12 @@ impl Elaborator<'_> {
             // value was in `pkg_real_val` the whole time and this walk had no arm to
             // read it with.
             K::PkgScoped { pkg, name } => self
-                .pkg_real_val
-                .get(&pkg.name)
-                .and_then(|m| m.get(&name.name))
+                .nr
+                .pkg_get(&self.pkg_real_val, &pkg.name, &name.name)
                 .copied()
                 .or_else(|| {
-                    self.pkg_consts
-                        .get(&pkg.name)
-                        .and_then(|c| c.get(&name.name))
+                    self.nr
+                        .pkg_get(&self.pkg_consts, &pkg.name, &name.name)
                         .map(|&v| i64_to_real(v))
                 }),
             K::Binary { op, lhs, rhs } => {

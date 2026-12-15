@@ -502,9 +502,8 @@ impl Elaborator<'_> {
                 .is_some_and(|(_, s)| s),
             // a `pkg::X` reference inherits the package constant's signedness.
             ast::ExprKind::PkgScoped { pkg, name } => self
-                .pkg_const_meta
-                .get(&pkg.name)
-                .and_then(|m| m.get(&name.name))
+                .nr
+                .pkg_get(&self.pkg_const_meta, &pkg.name, &name.name)
                 .is_some_and(|&(_, s)| s),
             // context-determined unary +/-/~ follow the operand's sign.
             ast::ExprKind::Unary {
@@ -1198,9 +1197,9 @@ impl Elaborator<'_> {
             // packages had variables at all).
             K::PkgScoped { pkg, name } => {
                 if self
-                    .pkg_vars
-                    .get(&pkg.name)
-                    .is_some_and(|m| m.contains_key(&name.name))
+                    .nr
+                    .pkg_get(&self.pkg_vars, &pkg.name, &name.name)
+                    .is_some()
                 {
                     return Some(format!(
                         "a reference to package variable `{}::{}`",
@@ -1221,9 +1220,9 @@ impl Elaborator<'_> {
                 // allowed in a constant range bound", so a sentence here reads as two
                 // clauses jammed together ("has no integral value is not allowed in …").
                 if self
-                    .pkg_str_raw
-                    .get(&pkg.name)
-                    .is_some_and(|m| m.contains_key(&name.name))
+                    .nr
+                    .pkg_get(&self.pkg_str_raw, &pkg.name, &name.name)
+                    .is_some()
                 {
                     return Some(format!(
                         "a string package parameter (`{}::{}`)",
@@ -1231,9 +1230,9 @@ impl Elaborator<'_> {
                     ));
                 }
                 if self
-                    .pkg_real_val
-                    .get(&pkg.name)
-                    .is_some_and(|m| m.contains_key(&name.name))
+                    .nr
+                    .pkg_get(&self.pkg_real_val, &pkg.name, &name.name)
+                    .is_some()
                 {
                     return Some(format!(
                         "a real package parameter (`{}::{}`)",
