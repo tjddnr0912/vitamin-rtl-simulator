@@ -67,10 +67,19 @@ pub(crate) struct Bindings {
     /// lookup is a binary search ; the stored spelling is the answer). A name declared twice
     /// is in twice, equal text: membership is all a reader asks.
     pkgs: BTreeMap<String, OwnNames>,
-    /// S3: each `.p(expr)` / `#(.P(v))` formal, keyed by its occurrence: the entry of the
-    /// target's list it names (the first of its spelling), or none.
-    formals: BTreeMap<u32, Option<usize>>,
+    /// S3: each `.p(expr)` / `#(.P(v))` formal, by its occurrence (one slot per numbered
+    /// occurrence, as `defs`): [`NOT_FORMAL`], [`NO_ENTRY`] (the target has none of its
+    /// spelling), or the entry of the target's list it names (the first of its spelling)
+    /// plus [`ENTRY0`].
+    formals: Vec<u32>,
 }
+
+/// S3: a `formals` slot of an occurrence that is no named-association formal.
+const NOT_FORMAL: u32 = 0;
+/// S3: a `formals` slot of a formal whose target has no entry of its spelling.
+const NO_ENTRY: u32 = 1;
+/// S3: a `formals` slot holding entry `k` holds `ENTRY0 + k`.
+const ENTRY0: u32 = 2;
 
 /// S2: one filed package's own names, see [`Bindings`]'s `pkgs`.
 type OwnNames = (String, Vec<(usize, usize)>);
@@ -112,14 +121,18 @@ impl Bindings {
     /// Whether occurrence `id` is a named-association formal (`.p(expr)` / `#(.P(v))`) ;
     /// a connection elaborate rebuilt carries a declarator instead.
     pub(crate) fn is_formal(&self, id: ast::UseId) -> bool {
-        id.is_numbered() && self.formals.contains_key(&id.0)
+        id.is_numbered()
+            && self
+                .formals
+                .get(id.0 as usize)
+                .is_some_and(|&e| e != NOT_FORMAL)
     }
 
     /// The entry of the caller's list (the target's port list or parameter list, in the
     /// binder's order) formal `id` names ; `None` when the target has none of its spelling.
     pub(crate) fn formal<'l, T>(&self, id: ast::UseId, list: &'l [T]) -> Option<&'l T> {
-        match self.formals.get(&id.0) {
-            Some(Some(k)) if id.is_numbered() => list.get(*k),
+        match self.formals.get(id.0 as usize) {
+            Some(&e) if e >= ENTRY0 && id.is_numbered() => list.get((e - ENTRY0) as usize),
             _ => None,
         }
     }
@@ -146,7 +159,7 @@ pub(crate) fn bind_unit(unit: &ast::SourceUnit, n: u32) -> Bindings {
         pkgs: BTreeMap::new(),
         module_lists: Vec::new(),
         iface_lists: BTreeMap::new(),
-        formals: BTreeMap::new(),
+        formals: vec![NOT_FORMAL; n as usize],
     };
     b.definitions(unit);
     b.packages(unit);
@@ -195,17 +208,20 @@ fn port_list(m: &ast::ModuleDecl) -> Vec<&ast::Ident> {
 }
 
 /// File every `#(.P(v))` and `.p(expr)` formal of `mi` against its target's two lists
-/// (`None`: no target) — the first entry of the formal's spelling, as PRE's `find`.
-fn file_formals(
-    formals: &mut BTreeMap<u32, Option<usize>>,
-    mi: &ast::ModuleInstance,
-    lists: Option<&Lists<'_>>,
-) {
-    let at = |list: &[&ast::Ident], f: &ast::Ident| list.iter().position(|d| d.name == f.name);
+/// (`None`: no target) — the first entry of the formal's spelling, as PRE's `find`. The
+/// slot is the occurrence's own: `0..n` (`bind_unit`), the numbering's range.
+fn file_formals(formals: &mut [u32], mi: &ast::ModuleInstance, lists: Option<&Lists<'_>>) {
+    let at = |list: &[&ast::Ident], f: &ast::Ident| {
+        list.iter()
+            .position(|d| d.name == f.name)
+            .map_or(NO_ENTRY, |k| ENTRY0 + k as u32)
+    };
     for pc in &mi.param_overrides {
         if let ast::ParamConn::Named { name, .. } = pc {
             if name.id.is_numbered() {
-                formals.insert(name.id.0, lists.and_then(|l| at(&l.0, name)));
+                if let Some(e) = formals.get_mut(name.id.0 as usize) {
+                    *e = lists.map_or(NO_ENTRY, |l| at(&l.0, name));
+                }
             }
         }
     }
@@ -213,7 +229,9 @@ fn file_formals(
         if let ast::PortConnList::Named(v, _) = &it.conns {
             for c in v {
                 if c.name.id.is_numbered() {
-                    formals.insert(c.name.id.0, lists.and_then(|l| at(&l.1, &c.name)));
+                    if let Some(e) = formals.get_mut(c.name.id.0 as usize) {
+                        *e = lists.map_or(NO_ENTRY, |l| at(&l.1, &c.name));
+                    }
                 }
             }
         }
@@ -233,7 +251,7 @@ struct Binder<'u> {
     /// S3: the two lists of the interface the driver files for a name: the LAST one (`run`'s
     /// `ifaces.insert`).
     iface_lists: BTreeMap<&'u str, Lists<'u>>,
-    formals: BTreeMap<u32, Option<usize>>,
+    formals: Vec<u32>,
 }
 
 impl<'u> Binder<'u> {

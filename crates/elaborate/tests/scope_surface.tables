@@ -1693,6 +1693,7 @@ Elaborator::with_gen_singleton_scope	f	FnOnce	&mut Self	once
 # §5.2 Q-SCOPEBIND B3k-off (2026-12-11, owner R7-5): two bodies change, as HT-SURF printed them: Elaborator::walk_out_from (the text step back, the dual asks the text's node) and Scopes::rec_walk_continues (the record's step: walk_next(n).is_some())
 # §5.2 Q-NAMERES S1 (2026-12-14): lexscope/bind.rs's nine bodies new ; lexscope/tests.rs fb_scope_questions_truth_tables re-pinned (its `id` closure's Ident literal carries `id: UseId::UNNUMBERED`)
 # §5.2 Q-NAMERES S3 (2026-12-15): lexscope/bind.rs Bindings::formal / is_formal, file_formals, param_list, port_list new ; Binder::definitions (the two lists per definition), Binder::instance (file_formals) and bind_unit (the record's formals) re-pinned on S2's body
+# §5.2 Q-NAMERES S3 cost fix (2026-12-15): lexscope/bind.rs bind_unit, Bindings::formal / is_formal and file_formals re-pinned: the record's formals are one u32 slot per numbered occurrence (NOT_FORMAL / NO_ENTRY / ENTRY0 + k) instead of a map ; signatures unchanged
 file	fn	sha256
 lexscope/body.rs	BodyDecls::agrees_auto	23c60d1bdb21421955d95b96b20030a3053ae2d7aa77e0e76cb8419eedaa6a51
 lexscope/body.rs	BodyDecls::agrees_nested	1a8ba304321666e737fb36b21aa9fee70cc4ab781f3ab9712024c6a27b413481
@@ -2089,13 +2090,13 @@ lexscope/bind.rs	Binder::items	4587881a5b126576cd8141598b06405e422844a36fa9a8c37
 lexscope/bind.rs	Bindings::def	f72c09c913f0470ffa7af4fadfd4cfe4fe3870039d1ddd0837c589a4c5f2f348
 lexscope/bind.rs	Bindings::is_iface	9745991a7e8978ea21e51958cb40f5da537fbad8554799a7be807a6d2bd031b3
 lexscope/bind.rs	Bindings::module	b325ac18fe550fa5a32782c028a5ee979afdd3d36559fff642aa9aef1db3df8f
-lexscope/bind.rs	bind_unit	b75caa43d117eaa55e1af06d461b4818b153d1c2d926689a938df3ee4d77d72a
+lexscope/bind.rs	bind_unit	cdf45052fa63e62fa9eab4be77639cb5b135baca4bc0b6e7050ceed38f4205d4
 lexscope/bind.rs	Binder::packages	f37738f86de3a8cd66acf9cdca59207aa6378a54cbee2039dcb9102e8a12e8af
 lexscope/bind.rs	Bindings::pkg_get	487e50ae915e9c50eaaeeaaaf710ba83914ef0b384572d15034561fd5a382c61
 lexscope/bind.rs	own_names	9e24008df0c7c407a4f4c5d5fffe7048110598b69b38eeca1b2425c8641684fe
-lexscope/bind.rs	Bindings::formal	6f564d02c318e73dc95227311d20c8e604f91cbaee7bb8d6fa4dda5371491ed5
-lexscope/bind.rs	Bindings::is_formal	5c7a4b89977e27333ee8c29794ea1cab65dc765886d480b4c950d1d31a57e390
-lexscope/bind.rs	file_formals	a07aed0fec9b5f8a222ac24d95e3ffd0a7b5ce04205c2872cf41cbe4491c7597
+lexscope/bind.rs	Bindings::formal	b9403d8cbf8239e7e9f42c2a64783608c934fdd6cc17563ec41de016083be917
+lexscope/bind.rs	Bindings::is_formal	0c6bce959fb618c14029ab0de56438923a34a5435dc35ea629c0a0c2128a088a
+lexscope/bind.rs	file_formals	cdef8139b4221104fbc01b2c319101f7e656719040b7fbc2efdbea7b44b6fa07
 lexscope/bind.rs	param_list	be463b1d31e461a940ec12ccbfede7f298623689f14f3fe2b8b8e4e04206271f
 lexscope/bind.rs	port_list	0db2ee5f4e47851ed2a02f371db924835e1545dce763f1e3afdfef3eac5a2bcf
 == SURF_INTERIOR
