@@ -4,6 +4,8 @@
 
 use std::collections::BTreeMap;
 
+use hdl_ast::LitOrigin;
+
 /// Q-NAMERES S2: the record's package name space (`bind_unit` -> `Bindings::pkg_get`) on a
 /// hand-built unit (elaborate has no parser dependency). The filing is `run`'s item loop
 /// (driver.rs): a duplicate package keeps the FIRST ; a package named like a module, or after
@@ -36,7 +38,7 @@ fn nr_pkg_get_files_packages_in_item_order() {
                 kind: ast::ExprKind::IntLit {
                     kind: ast::IntLitKind::Decimal,
                     raw: "1".to_string(),
-                    origin: ast::LitOrigin::Source,
+                    origin: LitOrigin::Source,
                 },
                 span: SP,
             },
