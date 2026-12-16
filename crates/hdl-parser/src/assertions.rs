@@ -163,6 +163,11 @@ impl Parser<'_, '_> {
     ///
     /// `#1step` is TWO tokens after the `#`: `IntDecimal("1")` immediately
     /// followed by `Word(Ident("step"))` — maximal munch does not merge them.
+    /// "Immediately" is the span test: the `1` ends where `step` begins, the
+    /// predicate of `maybe_time_literal` and hdl-lexer's `adjacent`. `1step` is
+    /// one terminal (IEEE 1800-2017 A.2.2.3 `delay_value`), so `#1 step` (5.3:
+    /// white space separates tokens) and `#1\step ` (5.6.1: the identifier
+    /// `step`, whose token begins after the backslash) are `#1` and a name.
     fn parse_clocking_skew(&mut self) -> Option<String> {
         if self.peek() != Some(TokenKind::Hash) {
             return None;
@@ -171,7 +176,11 @@ impl Parser<'_, '_> {
         let is_1step = matches!(self.peek(), Some(TokenKind::IntDecimal))
             && self.cur_text() == "1"
             && matches!(self.peek_at(1), Some(TokenKind::Word(WordKind::Ident)))
-            && self.text_at(1) == "step";
+            && self.text_at(1) == "step"
+            && matches!(
+                (self.toks.get(self.pos), self.toks.get(self.pos + 1)),
+                (Some(num), Some(unit)) if num.span.end == unit.span.start
+            );
         if is_1step {
             self.bump(); // `1`
             self.bump(); // `step`
