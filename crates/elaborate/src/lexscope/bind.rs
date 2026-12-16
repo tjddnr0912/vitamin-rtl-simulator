@@ -106,16 +106,23 @@ impl Bindings {
     /// value: the table may still lack it (a package declared after its use, or its own fold
     /// reading it before the tables are written). `table` is the caller's (a package value
     /// table, package name -> its names -> value): no text of the record leaves here.
+    ///
+    /// The table is read first: a pair the table lacks answers `None` whether or not it is
+    /// filed, so the record's search runs only for a pair the table holds (most reads
+    /// probe several side tables, most of them without the pair). Same answer as filing
+    /// first: the record's key text equals `pkg` / `name` byte for byte.
     pub(crate) fn pkg_get<'t, V>(
         &self,
         table: &'t BTreeMap<String, BTreeMap<String, V>>,
         pkg: &str,
         name: &str,
     ) -> Option<&'t V> {
-        let (p, (text, spans)) = self.pkgs.get_key_value(pkg)?;
-        let at = |&(s, e): &(usize, usize)| &text[s..e];
-        let k = spans.binary_search_by(|sp| at(sp).cmp(name)).ok()?;
-        table.get(p.as_str())?.get(at(&spans[k]))
+        let v = table.get(pkg)?.get(name)?;
+        let (text, spans) = self.pkgs.get(pkg)?;
+        spans
+            .binary_search_by(|&(s, e)| text[s..e].cmp(name))
+            .ok()
+            .map(|_| v)
     }
 
     /// Whether occurrence `id` is a named-association formal (`.p(expr)` / `#(.P(v))`) ;

@@ -47,8 +47,10 @@ impl Elaborator<'_> {
             return None; // see `lower_frame_func_body` — the temp would be a module net
         }
         let inner = self.hoist_sformatf_children(b, e);
-        let node = inner.clone().unwrap_or_else(|| e.clone());
-        if let Some(t) = self.hoist_sformatf_arg(b, &node) {
+        // Read the node in place (the rewritten one, else `e`): `hoist_sformatf_arg` only
+        // reads it, and a copy here would clone `e`'s whole subtree at every level of
+        // the descent (quadratic in a left-deep operator chain).
+        if let Some(t) = self.hoist_sformatf_arg(b, inner.as_ref().unwrap_or(e)) {
             return Some(t);
         }
         inner
