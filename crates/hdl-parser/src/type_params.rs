@@ -655,7 +655,7 @@ impl Parser<'_, '_> {
             return None;
         }
         let span = self.cur_span();
-        let key = self.cur_text().to_string();
+        let key = self.cur_name().to_string();
         // §3 ⑤ⓕ: `T$w` is the ELEMENT width, so a dim-carrying type parameter takes
         // the typedef route instead — `sym_typedef_bits` multiplies the element by
         // every packed and unpacked dim, which is the 24 both oracles answer for

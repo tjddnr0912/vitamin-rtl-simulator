@@ -397,7 +397,7 @@ impl Parser<'_, '_> {
         if !self.is_ident() || self.peek_at(1) != Some(TokenKind::ColonColon) {
             return None;
         }
-        let key = format!("{}::{}", self.cur_text(), self.text_at(2));
+        let key = format!("{}::{}", self.cur_name(), self.name_at(2));
         let a = self.composed_aliases.get(&key)?.clone();
         if !matches!(
             self.peek_at(3),
@@ -437,7 +437,7 @@ impl Parser<'_, '_> {
         if !self.in_package || !self.is_ident() || self.peek_typedef_name().is_some() {
             return None;
         }
-        let a = self.composed_aliases.get(self.cur_text())?;
+        let a = self.composed_aliases.get(self.cur_name())?;
         if !matches!(
             self.peek_at(1),
             Some(TokenKind::Word(WordKind::Ident)) | Some(TokenKind::EscapedIdent)

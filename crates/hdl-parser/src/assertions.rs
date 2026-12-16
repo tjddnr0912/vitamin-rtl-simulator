@@ -188,7 +188,7 @@ impl Parser<'_, '_> {
         }
         // Keep the `#` so the honest-loud downstream quotes the skew the way the
         // user wrote it (`#0`, not `0`).
-        let txt = format!("#{}", self.cur_text());
+        let txt = format!("#{}", self.cur_name());
         self.bump();
         Some(txt)
     }

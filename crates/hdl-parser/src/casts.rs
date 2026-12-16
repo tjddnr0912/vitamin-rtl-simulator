@@ -254,7 +254,7 @@ impl Parser<'_, '_> {
         // next token is `)`, so `$bits(var)` / `$bits(var.field)` / `$bits(arr[i])`
         // fall through to the expression path.
         if self.is_ident() && self.peek_at(1) == Some(TokenKind::RParen) {
-            let w = self.bits_of_type_name(self.cur_text())?;
+            let w = self.bits_of_type_name(self.cur_name())?;
             self.bump(); // type name
             self.bump(); // )
             return Some(w);
@@ -276,7 +276,7 @@ impl Parser<'_, '_> {
             && matches!(self.peek_at(2), Some(TokenKind::Word(WordKind::Ident)))
             && self.peek_at(3) == Some(TokenKind::RParen)
         {
-            let key = format!("{}::{}", self.cur_text(), self.text_at(2));
+            let key = format!("{}::{}", self.cur_name(), self.name_at(2));
             // `?` BEFORE any bump — an unknown scoped name must leave the cursor
             // untouched so the expression path sees the whole `pkg::T`.
             let w = self.bits_of_type_name(&key)?;

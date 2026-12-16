@@ -59,12 +59,21 @@ pub type Span = Range<usize>;
 pub struct Spanned {
     pub kind: TokenKind,
     pub span: Span,
+    /// The token is a simple escaped identifier `\<body> ` that [`lex`] reads as
+    /// `Word(Ident)` over `<body>` (IEEE 1800-2017 5.6.1), so its source spelling
+    /// starts one byte (the `\`) before `span`. False on every other token: `span`
+    /// is then the whole spelling.
+    pub escaped: bool,
 }
 
 impl Spanned {
     #[inline]
     pub fn new(kind: TokenKind, span: Span) -> Self {
-        Self { kind, span }
+        Self {
+            kind,
+            span,
+            escaped: false,
+        }
     }
 }
 
@@ -733,12 +742,16 @@ pub fn lex(src: &str) -> (Vec<Spanned>, Vec<LexError>) {
     for (result, span) in TokenKind::lexer(src).spanned() {
         match result {
             // IEEE 1800-2017 5.6.1: `\cpu3 ` IS `cpu3` -- the simple identifier
-            // over the body, so no reader can tell the two spellings apart.
+            // over the body, so no identifier reader can tell the two spellings
+            // apart. `escaped` keeps the `\` for the parser's raw-text accessors,
+            // which give the source spelling: a reader of a non-identifier terminal
+            // (a UDP table symbol, `1step`) sees `\x`, not `x`.
             Ok(TokenKind::EscapedIdent) if simple_escaped_body(&src[span.start + 1..span.end]) => {
-                tokens.push(Spanned::new(
-                    TokenKind::Word(WordKind::Ident),
-                    span.start + 1..span.end,
-                ))
+                tokens.push(Spanned {
+                    kind: TokenKind::Word(WordKind::Ident),
+                    span: span.start + 1..span.end,
+                    escaped: true,
+                })
             }
             Ok(kind) => tokens.push(Spanned::new(kind, span)),
             Err(kind) => {

@@ -279,7 +279,7 @@ impl Parser<'_, '_> {
             return Some(AssignPatternKey::Default);
         }
         if self.is_ident() {
-            let name = self.text_at(0).to_string();
+            let name = self.name_at(0).to_string();
             self.bump(); // name
             self.bump(); // :
             return Some(AssignPatternKey::Member(name));

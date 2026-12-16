@@ -201,7 +201,7 @@ impl Parser<'_, '_> {
         }
         self.is_ident()
             && matches!(
-                self.cur_text(),
+                self.cur_name(),
                 "int" | "bit" | "byte" | "shortint" | "longint"
             )
     }

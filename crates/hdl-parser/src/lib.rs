@@ -1348,15 +1348,34 @@ impl<'t, 's> Parser<'t, 's> {
             .map(|t| Self::sp(&t.span))
             .unwrap_or(Span::new(self.src_end, self.src_end))
     }
-    /// Raw lexeme of the token at `pos` (re-slice — tokens carry no value).
+    /// Source spelling of the token at `pos` (re-slice — tokens carry no value),
+    /// `\` included on a simple escaped identifier (`\x ` reads `\x`). A reader that
+    /// asks for an IDENTIFIER takes [`Self::cur_name`] instead.
     fn cur_text(&self) -> &'s str {
+        self.text_at(0)
+    }
+    /// Source spelling of the token `n` past the cursor (0 = current), `\` included
+    /// on a simple escaped identifier. Empty past EOF.
+    ///
+    /// Raw text is what was WRITTEN: a reader of a non-identifier terminal (a UDP
+    /// table symbol, the `1step` of a clocking skew) must not take the escaped
+    /// identifier `\x ` as the symbol `x` — IEEE 1800-2017 5.6.1 equates
+    /// identifiers, not terminals. Only [`Self::name_at`] drops the `\`.
+    fn text_at(&self, n: usize) -> &'s str {
         self.toks
-            .get(self.pos)
-            .map(|t| &self.src[t.span.clone()])
+            .get(self.pos + n)
+            .map(|t| &self.src[t.span.start - usize::from(t.escaped)..t.span.end])
             .unwrap_or("")
     }
-    /// Source text of the token `n` past the cursor (0 = current). Empty past EOF.
-    fn text_at(&self, n: usize) -> &'s str {
+    /// The identifier the token at `pos` names (IEEE 1800-2017 5.6.1: `\cpu3 ` is
+    /// `cpu3`) — the bytes [`Self::ident`] records. For an identifier reader only.
+    fn cur_name(&self) -> &'s str {
+        self.name_at(0)
+    }
+    /// The identifier the token `n` past the cursor names (`&src[span]`, 5.6.1).
+    /// Empty past EOF. For an identifier reader only: a non-identifier terminal
+    /// reads [`Self::text_at`].
+    fn name_at(&self, n: usize) -> &'s str {
         self.toks
             .get(self.pos + n)
             .map(|t| &self.src[t.span.clone()])
@@ -1393,10 +1412,11 @@ impl<'t, 's> Parser<'t, 's> {
             Some(TokenKind::Word(WordKind::Ident)) | Some(TokenKind::EscapedIdent)
         )
     }
-    /// True if the next token is a plain identifier spelled exactly `name` — used
-    /// for SVA contextual keywords (`throughout`) that are not reserved globally.
+    /// True if the next token is an identifier naming exactly `name` (5.6.1: `\name `
+    /// too) — used for SVA contextual keywords (`throughout`) that are not reserved
+    /// globally.
     fn at_ident_kw(&self, name: &str) -> bool {
-        matches!(self.peek(), Some(TokenKind::Word(WordKind::Ident))) && self.cur_text() == name
+        matches!(self.peek(), Some(TokenKind::Word(WordKind::Ident))) && self.cur_name() == name
     }
     /// True if the next token is a lexer error sentinel (verdict: dedicated handling —
     /// the lexer already emitted the LexError, so we recover WITHOUT re-reporting).

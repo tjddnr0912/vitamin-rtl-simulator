@@ -68,7 +68,7 @@ mod tests {
         let (t, e) = lex(src);
         assert!(e.is_empty(), "{src:?}: {e:?}");
         t.into_iter()
-            .map(|Spanned { kind, span }| (kind, src[span].to_string()))
+            .map(|Spanned { kind, span, .. }| (kind, src[span].to_string()))
             .collect()
     }
 
@@ -158,6 +158,33 @@ mod tests {
         assert_eq!((t[1].span.clone(), t[2].span.clone()), (1..2, 3..5));
         let (t, _) = lex("#1ns ;");
         assert_eq!((t[1].span.end, t[2].span.start), (2, 2));
+    }
+
+    /// The `escaped` bit marks exactly the tokens whose source spelling starts one byte
+    /// before `span` (the `\`): a simple, non-Table-B.1 escaped name read as `Word(Ident)`.
+    /// Every other token, an escaped keyword or a non-simple body included, is spelled
+    /// over its whole span (the parser's raw-text accessors rely on it, F-ESC).
+    #[test]
+    fn the_escaped_bit_marks_the_bodies_read_as_names() {
+        let first = |src: &str| {
+            let (t, e) = lex(src);
+            assert!(e.is_empty(), "{src:?}: {e:?}");
+            (t[0].kind, t[0].escaped, src[t[0].span.clone()].to_string())
+        };
+        let id = TokenKind::Word(WordKind::Ident);
+        assert_eq!(first("\\a "), (id, true, "a".to_string()));
+        assert_eq!(first("\\priority0 "), (id, true, "priority0".to_string()));
+        assert_eq!(first("a"), (id, false, "a".to_string()));
+        assert_eq!(first("a$b "), (id, false, "a$b".to_string()));
+        let esc = TokenKind::EscapedIdent;
+        assert_eq!(first("\\inside "), (esc, false, "\\inside".to_string()));
+        assert_eq!(first("\\a.b "), (esc, false, "\\a.b".to_string()));
+        // The spelling the bit restores: the byte before the body is the `\`.
+        let src = "x = \\y ;";
+        let (t, _) = lex(src);
+        let marked: Vec<(usize, bool)> = t.iter().map(|s| (s.span.start, s.escaped)).collect();
+        assert_eq!(marked, vec![(0, false), (2, false), (5, true), (7, false)]);
+        assert_eq!(&src[t[2].span.start - 1..t[2].span.end], "\\y");
     }
 
     /// `RESERVED` is IEEE 1800-2017 Annex B Table B.1: 248 words, strictly byte-sorted (the

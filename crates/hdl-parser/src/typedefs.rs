@@ -67,7 +67,7 @@ impl Parser<'_, '_> {
                 Some(TokenKind::Word(WordKind::Ident)) | Some(TokenKind::EscapedIdent)
             )
         {
-            let key = format!("{}::{}", self.cur_text(), self.text_at(2));
+            let key = format!("{}::{}", self.cur_name(), self.name_at(2));
             // Round-9: an unpacked struct type is NOT in `typedefs` (it has no flat
             // TypeInfo), so accept an `unpacked_struct_layouts` key too — otherwise
             // a scoped `pkg::rec_t` decl / `pkg::rec_t'()` would not resolve. Every
@@ -87,7 +87,7 @@ impl Parser<'_, '_> {
     /// layout / label / union bindings resolving to the right package's definition.
     pub(crate) fn type_name_key(&self) -> String {
         self.scoped_type_key()
-            .unwrap_or_else(|| self.cur_text().to_string())
+            .unwrap_or_else(|| self.cur_name().to_string())
     }
 
     pub(crate) fn peek_typedef_name(&self) -> Option<TypeInfo> {
@@ -96,7 +96,7 @@ impl Parser<'_, '_> {
             return self.td(&key);
         }
         if self.is_ident() {
-            return self.td(self.cur_text());
+            return self.td(self.cur_name());
         }
         None
     }
@@ -906,7 +906,7 @@ impl Parser<'_, '_> {
         ) {
             return false;
         }
-        let (pkg, ty) = (self.cur_text().to_string(), self.text_at(2).to_string());
+        let (pkg, ty) = (self.cur_name().to_string(), self.name_at(2).to_string());
         // One message for both causes, because from here they are indistinguishable
         // and both point at the same fix: `{pkg}` was never declared, or it was and
         // has no `{ty}`. Either way the file that would supply it is not in this run.

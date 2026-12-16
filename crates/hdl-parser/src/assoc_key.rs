@@ -15,7 +15,7 @@ impl Parser<'_, '_> {
         };
         let q = self.scope_qualifier_len();
         self.peek_at(q + 1) == Some(TokenKind::RBracket)
-            && (q != 0 || self.name_is_only_a_type(self.cur_text()))
+            && (q != 0 || self.name_is_only_a_type(self.cur_name()))
             && info.class_name.is_none()
             && info.unpacked.is_empty()
             && matches!(

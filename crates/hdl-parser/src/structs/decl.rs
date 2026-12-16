@@ -13,7 +13,7 @@ impl Parser<'_, '_> {
     pub(crate) fn peek_unpacked_struct_decl(&self) -> Option<String> {
         let key = self.scoped_type_key().or_else(|| {
             if self.is_ident() {
-                Some(self.cur_text().to_string())
+                Some(self.cur_name().to_string())
             } else {
                 None
             }
@@ -171,7 +171,7 @@ impl Parser<'_, '_> {
         if !self.is_ident() {
             return None;
         }
-        let tyname = self.cur_text().to_string();
+        let tyname = self.cur_name().to_string();
         self.record_def(&tyname)?;
         // Need `<type> <ident>` and a packable layout; else leave it to the caller.
         if !matches!(self.peek_at(1), Some(TokenKind::Word(WordKind::Ident))) {

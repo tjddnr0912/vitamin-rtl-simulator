@@ -4,6 +4,7 @@ mod clocking_skew;
 mod composed_member;
 mod const_entry;
 mod decl_type;
+mod escaped_text;
 mod expr_t;
 mod inst_gen;
 mod lit_origin;
