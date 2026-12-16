@@ -118,8 +118,10 @@ impl Span {
 }
 
 /// An identifier reference: raw lexeme (re-sliced from source by the parser) + span.
-/// `EscapedIdent` keeps its raw `\…` form; stripping the leading `\` and the
-/// trailing-whitespace rule is the consumer's job. Interning to a `u32 Symbol` is
+/// An escaped identifier whose body is a simple identifier and no Table B.1 keyword
+/// arrives as that identifier, `\` dropped (IEEE 1800-2017 5.6.1, `hdl_lexer::lex`:
+/// `\w ` is `w`) ; any other escaped identifier keeps its raw `\…` form (`\a.b`,
+/// `\int`), the terminating white space not included. Interning to a `u32 Symbol` is
 /// a later optimization (Residual 9); `String` keeps PR1 simple, determinism-safe.
 #[derive(Clone, Serialize, Deserialize, SchemaHash)]
 pub struct Ident {

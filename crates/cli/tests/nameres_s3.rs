@@ -588,7 +588,8 @@ endmodule
 }
 
 /// `a_esc`: S3: escaped formal names `.\P ` / `.\a ` against declarations spelled plain (IEEE 1800-2017 5.6.1).
-/// PRE: rc=1.
+/// PRE: rc=1 (E3002 x2 + W3056: `\P` / `\a` named no parameter / port) ; Q-NETBIND U2: rc=0, by 5.6.1
+/// `\P ` IS `P` and `\a ` IS `a`. iverilog 13.0: `R o=7` ; verilator 5.054: `R o=7`.
 #[test]
 fn s3_esc() {
     pin(
@@ -604,12 +605,11 @@ endmodule
 "##,
         &[
             TS,
-            "t.sv:7:16: error[VITA-E3002] E-ELAB-PORT-MISMATCH: override of unknown parameter `\\P` [in t.u]",
-            "t.sv:7:16: warning[VITA-W3056] W-ELAB-FEATURE-LIMIT: input port `a` left unconnected — it floats at `z`, and every value the instance derives from it is unknown (tie it off explicitly) [in t.u]",
-            "t.sv:7:16: error[VITA-E3002] E-ELAB-PORT-MISMATCH: connection `.\\a(...)` names no port of module `c` [in t.u]",
-            "errors=2 warnings=2 notes=0",
+            "R o=7",
+            "simulation ended (Finish) at time 1",
+            "errors=0 warnings=1 notes=0",
         ],
-        1,
+        0,
     );
 }
 

@@ -12,9 +12,17 @@ pub const MAGIC_VELAB: [u8; 8] = *b"VELAB\0\0\0";
 pub const MAGIC_VU: [u8; 8] = *b"VU\0\0\0\0\0\0";
 
 /// Container format version. Bumped whenever the header layout changes.
-pub const CURRENT_FORMAT_VERSION: u32 = 38;
+pub const CURRENT_FORMAT_VERSION: u32 = 39;
 
 // Format version history (add new entries here; never replace old entries):
+// v39 (2026-12-16): a stored `Ident.name` of an escaped identifier whose body is a simple
+// identifier and no Table B.1 keyword loses its `\` (IEEE 1800-2017 5.6.1: `\w ` IS `w` ;
+// `hdl_lexer::lex` reads it as that identifier, Q-NETBIND U2). No shape change: the meaning of a
+// stored value moved — the v27 class, CONTRIBUTING kind 3. A v38 `.vu` / `.velab` / worklib built
+// from such a source would keep `\w` apart from `w` ; it meets the header gate instead (loud
+// E-ART-FORMAT-MISMATCH, exit 2). hdl-ast / SimIr schema hashes, canonical / RON goldens
+// untouched ; re-pins the `obs.rs` format_version field, `inline_bind_real_call.rs`'s and
+// `implicit_read_set.rs`'s version pins.
 // v38 (2026-10-23): the implicit read set of `always_comb` / `always_latch` / a static deferred
 // assertion / `always @*` / an in-body `@(*)` is decided by IEEE 1800-2017 §9.2.2.2.1 / §9.4.2.2
 // at variable granularity (ENG-2, `elaborate/src/read_set.rs`): a called void function adds its

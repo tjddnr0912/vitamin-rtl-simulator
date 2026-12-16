@@ -2,6 +2,18 @@
 
 use super::*;
 
+/// IEEE 1800-2017 5.6.1: a NAME given on the command line in its escaped spelling (`\m`, `\m `) is the
+/// identifier `m` when its body is a simple identifier and no keyword -- the spelling `hdl_lexer::lex`
+/// gives the parser ; any other NAME (`\a.b`) is kept as written.
+fn argv_name(s: &str) -> String {
+    match s.strip_prefix('\\') {
+        Some(rest) if hdl_lexer::simple_escaped_body(rest.trim_end()) => {
+            rest.trim_end().to_string()
+        }
+        _ => s.to_string(),
+    }
+}
+
 pub(crate) fn parse_io_args(args: &[String]) -> Result<IoArgs, i32> {
     let mut pos = Vec::new();
     let mut out: Option<String> = None;
@@ -216,7 +228,7 @@ pub(crate) fn parse_io_args(args: &[String]) -> Result<IoArgs, i32> {
                     );
                     return Err(EXIT_CLI_ERROR);
                 };
-                tops.push(v.clone());
+                tops.push(argv_name(v));
                 i += 2;
             }
             "-G" | "--param" => {
@@ -229,7 +241,7 @@ pub(crate) fn parse_io_args(args: &[String]) -> Result<IoArgs, i32> {
                     return Err(EXIT_CLI_ERROR);
                 };
                 match v.split_once('=') {
-                    Some((n, val)) => top_params.push((n.to_string(), val.to_string())),
+                    Some((n, val)) => top_params.push((argv_name(n), val.to_string())),
                     None => {
                         eprintln!(
                             "error[{}]: '{} {v}' needs NAME=VALUE",
@@ -440,7 +452,7 @@ pub(crate) fn parse_io_args(args: &[String]) -> Result<IoArgs, i32> {
             // separated spelling.
             s if s.starts_with("-G") && s.len() > 2 => {
                 match s[2..].split_once('=') {
-                    Some((n, val)) => top_params.push((n.to_string(), val.to_string())),
+                    Some((n, val)) => top_params.push((argv_name(n), val.to_string())),
                     None => {
                         eprintln!(
                             "error[{}]: '-G{}' needs NAME=VALUE",

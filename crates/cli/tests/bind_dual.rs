@@ -176,7 +176,8 @@ const BIND_PIN: &[(&str, &str, u32, u32, u32)] = &[
     ("dw2", "B05Inout", 2, 2, 0),
     ("dw2", "B06InoutCopy", 2, 0, 0),
     ("dw2", "B17Module", 1, 1, 0),
-    ("esc1", "B03Mdrv", 2, 1, 0),
+    // §5.2 Q-NETBIND U2 (IEEE 1800-2017 5.6.1): the block-local `\w ` IS `w`, one net, not two
+    ("esc1", "B03Mdrv", 1, 1, 0),
     ("esc1", "B17Module", 1, 0, 0),
     ("f11p", "B17Module", 1, 1, 0),
     ("f11q", "B17Module", 1, 1, 0),

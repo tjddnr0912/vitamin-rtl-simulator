@@ -42,6 +42,9 @@
 use logos::{Lexer, Logos, Skip};
 use std::ops::Range;
 
+mod escaped;
+pub use escaped::simple_escaped_body;
+
 /// Half-open byte range `[start, end)` into the source string.
 pub type Span = Range<usize>;
 
@@ -183,9 +186,12 @@ pub enum TokenKind {
 
     /// Escaped identifier: `\` + printable run, terminated by ONE whitespace.
     /// The leading `\` and the terminating whitespace are not part of the name
-    /// (downstream uses `&src[span][1..]`, trimmed). Hand-scanned in a callback
-    /// because the "any printable until ws, ws excluded" rule is not a clean
-    /// regex class.
+    /// (IEEE 1800-2017 5.6.1). [`lex`] turns one whose body is a simple
+    /// identifier and not a keyword into that `Word(Ident)` over the body
+    /// ([`simple_escaped_body`]) ; the kind reaches the parser only for any
+    /// other body (`\a.b `, `\int `), span and text keeping the `\`.
+    /// Hand-scanned in a callback because the "any printable until ws, ws
+    /// excluded" rule is not a clean regex class.
     #[token("\\", escaped_ident)]
     EscapedIdent,
 
@@ -726,6 +732,14 @@ pub fn lex(src: &str) -> (Vec<Spanned>, Vec<LexError>) {
     let mut errors = Vec::new();
     for (result, span) in TokenKind::lexer(src).spanned() {
         match result {
+            // IEEE 1800-2017 5.6.1: `\cpu3 ` IS `cpu3` -- the simple identifier
+            // over the body, so no reader can tell the two spellings apart.
+            Ok(TokenKind::EscapedIdent) if simple_escaped_body(&src[span.start + 1..span.end]) => {
+                tokens.push(Spanned::new(
+                    TokenKind::Word(WordKind::Ident),
+                    span.start + 1..span.end,
+                ))
+            }
             Ok(kind) => tokens.push(Spanned::new(kind, span)),
             Err(kind) => {
                 errors.push(LexError {

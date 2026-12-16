@@ -352,7 +352,9 @@ module t; initial begin $display("R b=%0d", p::B); $finish; end endmodule
     );
 }
 
-/// An escaped package name `\p `: raw text, `p::X` names no package. PRE: rc=1.
+/// An escaped package name `\p `: IEEE 1800-2017 5.6.1, `\p ` IS `p`, so `\p ::X` and `p::X`
+/// name one package constant. PRE: rc=1 (`p::X` named no package, E3009) ; Q-NETBIND U2: rc=0.
+/// iverilog 13.0: `R x=6` `R y=6` ; verilator 5.054: `R x=6` `R y=6`.
 #[test]
 fn s2_k_esc() {
     pin(
@@ -361,10 +363,12 @@ module t; initial begin $display("R x=%0d", \p ::X); $display("R y=%0d", p::X); 
 "##,
         &[
             TS,
-            "t.sv:2:54: error[VITA-E3009] E-ELAB-UNSUPPORTED: `p::X` does not name a package constant or variable (v7 supports param/enum-label and plain-variable references) [in t]",
-            "errors=1 warnings=1 notes=0",
+            "R x=6",
+            "R y=6",
+            "simulation ended (Finish) at time 0",
+            "errors=0 warnings=1 notes=0",
         ],
-        1,
+        0,
     );
 }
 

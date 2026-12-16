@@ -321,10 +321,12 @@ errors=0 warnings=1 notes=0
     );
 }
 
-/// n1_dotgen: PRE's answer, kept (owner R7-5, 2026-12-11: B3k's walk is off) ; wrong -> right by
-/// IEEE 1800-2017 23.9 + 5.6.1 is B3k k1's move, left to the B1b re-entry.
+/// n1_dotgen: right by IEEE 1800-2017 5.6.1 alone (Q-NETBIND U2, owner R9-13 U2-E): `\g ` IS `g`,
+/// so the made iteration text `top.\g[0]` is gone and `w` is the module's. Owner R7-5 (2026-12-11)
+/// kept PRE's `w=5` because B3k's walk is off ; that walk stays off -- this move is the lexer's,
+/// not the walk's (B3k k1's 23.9 move stays with the B1b re-entry).
 /// B3k k1 (6a78e60f): rc=0 | w=4 | simulation ended (Finish) at time 2 | warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base | errors=0 warnings=1 notes=0
-/// PRE (a69aa920 = e863a60f = this build): rc=0 w=5 | simulation ended (Finish) at time 2 | errors=0 warnings=1 notes=0
+/// PRE (a69aa920 = e863a60f, and U1 89d5681b): rc=0 w=5 | simulation ended (Finish) at time 2 | errors=0 warnings=1 notes=0
 /// iverilog: w=4 | t.sv:10: $finish called at 2 (1s)
 /// verilator: w=4
 #[test]
@@ -344,7 +346,7 @@ module top;
 endmodule
 "##,
         r##"rc=0
-w=5
+w=4
 simulation ended (Finish) at time 2
 warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base
 errors=0 warnings=1 notes=0

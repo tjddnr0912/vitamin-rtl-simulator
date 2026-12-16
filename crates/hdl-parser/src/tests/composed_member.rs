@@ -379,8 +379,9 @@ fn an_element_of_another_form_is_named() {
          typedef struct packed { v_t a; } e_t;",
         "typedef logic [1:0] v_t; typedef struct packed { v_t a; } i_t;\n\
          typedef struct packed { i_t i; logic q; } e_t;",
-        // An escaped page-vector name.
-        "typedef logic [1:0] \\v$t ; typedef struct packed { \\v$t a; logic e; } e_t;",
+        // An escaped page-vector name of another form (an escaped simple name IS the bare
+        // name, IEEE 1800-2017 5.6.1: `an_escaped_simple_name_is_the_bare_name`).
+        "typedef logic [1:0] \\v.t ; typedef struct packed { \\v.t a; logic e; } e_t;",
         // A signed struct, named or anonymous; one with `unsigned` written, named or
         // anonymous, nested or the element itself.
         "typedef struct packed signed { logic [3:0] a; } g_t;\n\
@@ -458,8 +459,8 @@ fn an_element_of_another_form_is_named() {
         (ext, "typedef struct packed { x::c_t [3:0] m; } r_t;"),
         (
             "",
-            "typedef struct packed { logic a; } \\e$t ;\n\
-             typedef struct packed { \\e$t [3:0] m; } r_t;",
+            "typedef struct packed { logic a; } \\e.t ;\n\
+             typedef struct packed { \\e.t [3:0] m; } r_t;",
         ),
     ] {
         refused_in(pre, h, N1);
@@ -1342,7 +1343,7 @@ fn a_base_of_another_form_is_named() {
         ("", "typedef logic [1:0] t_t [2];", "t_t"),
         ("", "typedef bit [7:0] t_t;", "t_t"),
         ("", "typedef logic unsigned [3:0] t_t;", "t_t"),
-        ("", "typedef logic [3:0] \\t$t ;", "\\t$t "),
+        ("", "typedef logic [3:0] \\t.t ;", "\\t.t "),
         (
             "package x; typedef logic [3:0] t_t; endpackage\n",
             "import x::*;",
@@ -1361,6 +1362,46 @@ fn a_base_of_another_form_is_named() {
             let e = errors(&format!("{pre}{}", sha(&decl)));
             assert!(e.iter().any(|m| m.contains(N5)), "{decl}: {e:?}");
         }
+    }
+}
+
+/// IEEE 1800-2017 5.6.1: `\v$t ` IS `v$t` (the lexer reads it as that identifier), so
+/// an escaped simple name gives what its bare spelling gives, node for node and refusal for
+/// refusal: the page vector `\v$t` as an element leaf, `\t$t` as a return / formal base,
+/// `\e$t` as a holder's element. The escaped name of another form (`\v.t`, `\t.t`, `\e.t`)
+/// stays refused, above.
+#[test]
+fn an_escaped_simple_name_is_the_bare_name() {
+    let element = |n: &str| {
+        format!(
+            "package q;\ntypedef logic [1:0] {n} ; typedef struct packed {{ {n} a; logic e; }} e_t;\n\
+             typedef e_t [3:0] a_t;\nendpackage\nmodule top; endmodule\n"
+        )
+    };
+    let base = |n: &str| {
+        sha(&format!(
+            "typedef logic [3:0] {n} ; function automatic {n} [1:0] f(); return '0; endfunction"
+        ))
+    };
+    let holder = |n: &str| {
+        format!(
+            "package q;\ntypedef struct packed {{ logic a; }} {n} ;\n\
+             typedef struct packed {{ {n} [3:0] m; }} r_t;\nendpackage\nmodule top; endmodule\n"
+        )
+    };
+    for (esc, bare) in [
+        (element("\\v$t"), element("v$t")),
+        (base("\\t$t"), base("t$t")),
+        (holder("\\e$t"), holder("e$t")),
+    ] {
+        let (e, b) = (p(&esc), p(&bare));
+        assert!(b.1.is_empty(), "{bare}: {:?}", b.1);
+        assert!(e.1.is_empty(), "{esc}: {:?}", e.1);
+        assert_eq!(
+            no_spans(&format!("{:?}", e.0)),
+            no_spans(&format!("{:?}", b.0)),
+            "{esc}"
+        );
     }
 }
 

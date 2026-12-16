@@ -181,6 +181,46 @@ fn oneshot_top_flag_unknown_is_loud() {
     );
 }
 
+// ── Q-NETBIND U2: a command-line NAME in its escaped spelling ─────────────────
+
+/// IEEE 1800-2017 5.6.1: `\m ` IS the identifier `m`, so the lexer reads module `\m ` and
+/// parameter `\P ` as `m` / `P`, and a NAME on the command line (`--top`, `-G NAME=V`, attached
+/// `-GNAME=V`) is routed through the same rule (`hdl_lexer::simple_escaped_body`): its escaped
+/// spelling, with or without the terminating space, selects the same module / parameter. A
+/// NAME of another form (`\a.b`) is kept as written and still selects module `\a.b `.
+/// iverilog 13.0 / verilator 5.054 print `m P=1 m` for this design's `m` (W/batch9/nb/u2
+/// PLAN-u2.txt sec 3d ; the CLI spelling is vita's own, measured PRE: `--top '\m'` ran).
+#[test]
+fn an_escaped_simple_argv_name_is_the_name() {
+    const M: &str = "module \\m  #(parameter int \\P  = 1) ;\n  initial $display(\"m P=%0d %m\", \\P );\nendmodule\nmodule other; initial $display(\"other\"); endmodule\n";
+    for (args, want) in [
+        (&["--top", "m"][..], "m P=1 m"),
+        (&["--top", "\\m"][..], "m P=1 m"),
+        (&["--top", "\\m "][..], "m P=1 m"),
+        (&["-G", "\\P=3", "--top", "m"][..], "m P=3 m"),
+        (&["-G\\P=3", "--top", "m"][..], "m P=3 m"),
+        (&["--param", "\\P=3", "--top", "\\m"][..], "m P=3 m"),
+    ] {
+        let (out, err, code) = run_vita_full(args, M);
+        assert_eq!(code, Some(0), "{args:?}: stderr:\n{err}");
+        assert!(
+            out.lines().any(|l| l == want),
+            "{args:?}: want {want}, got:\n{out}"
+        );
+        assert!(!out.lines().any(|l| l == "other"), "{args:?}: got:\n{out}");
+    }
+    const AB: &str = "module \\a.b ;\n  initial $display(\"ab %m\");\nendmodule\nmodule other; initial $display(\"other\"); endmodule\n";
+    let (out, err, code) = run_vita_full(&["--top", "\\a.b"], AB);
+    assert_eq!(code, Some(0), "stderr:\n{err}");
+    assert!(out.lines().any(|l| l == "ab \\a.b"), "got:\n{out}");
+    let (_o, err, code) = run_vita_full(&["--top", "a.b"], AB);
+    assert_eq!(code, Some(1), "stderr:\n{err}");
+    assert!(
+        err.contains("VITA-E3009") && err.contains("top module `a.b` not found"),
+        "{err}"
+    );
+}
+
 // ── §3 ⑨/⑥: a ROOT's ports are unconnected by definition ─────────────────────
 
 /// ⚠️ The queue line (§3 ⑥) read the noise on serv's file list as "auto-top grabs every
