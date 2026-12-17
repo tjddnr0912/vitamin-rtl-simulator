@@ -389,7 +389,7 @@ impl Elaborator<'_> {
                 })
                 .unwrap_or(false),
             // A class-field read carries the FIELD's sign in `class_field_widths`
-            // (the handle net is unsigned) — the same sidecar `ir_bits_of` reads.
+            // (the handle net is unsigned) — the same sidecar `value_shape(e).bits` reads.
             Some(ir::Expr::Signal { .. }) if self.class_field_widths.contains_key(&eid) => {
                 self.class_field_widths[&eid].1
             }
@@ -485,12 +485,12 @@ impl Elaborator<'_> {
     /// width == rhs self width AND unsigned target — a SIGNED target was sealed by
     /// accident, because an unsigned rhs made the stamp differ and appear).
     ///
-    /// ⚠️ Sealing needs a TRUSTWORTHY rhs width: `ir_bits_of` answers `None` for a
+    /// ⚠️ Sealing needs a TRUSTWORTHY rhs width: `value_shape(e).bits` answers `None` for a
     /// placeholder / string-producing / array-reduction rhs (and `rw` is then the
     /// declared `w`, forcing the same-width arm), and `trusted_self_width` declines
     /// wherever the canonical rule disagrees with it. Sealing on either is a rung
     /// down — measured both directions in §4.5.320 — so the pre-slice tail is kept
-    /// verbatim there. A class-field read is no longer such a shape: `ir_bits_of`
+    /// verbatim there. A class-field read is no longer such a shape: `value_shape(e).bits`
     /// reads the FIELD width from `class_field_widths`, the sidecar the canonical
     /// rule reads, so the two agree and the field is sized and sealed by its own
     /// width (`i16(c.bu)` with `bit [7:0] bu = 8'hC3` is `00c3` on both oracles;
@@ -1064,7 +1064,7 @@ impl Elaborator<'_> {
     /// Three callers, all the same shape: a binary operator's other operand, a
     /// ternary's other branch, and a `case` selector against its labels.
     ///
-    /// ⚠️ A REAL OPERAND HAS NO BIT WIDTH (IEEE §6.12), and `ir_bits_of` answers 64
+    /// ⚠️ A REAL OPERAND HAS NO BIT WIDTH (IEEE §6.12), and `value_shape(e).bits` answers 64
     /// for one — its STORAGE size, not a width the language ever exposes. Taking that
     /// as the fill's context made `real r = 2.5; a = r + '1;` compute
     /// `2.5 + (2^64 - 1)` and print 0, where BOTH oracles print 4 and where the

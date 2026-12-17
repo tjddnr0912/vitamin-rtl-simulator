@@ -2236,7 +2236,7 @@ impl Elaborator<'_> {
         (k == lsb).then_some(net)
     }
 
-    /// Width-edge fold for `ir_bits_of`: a direct `Const`, or the shallow
+    /// Width-edge fold for `value_shape(e).bits`: a direct `Const`, or the shallow
     /// `Add(Sub(msb,lsb),1)` tree elaborate synthesizes for `[msb:lsb]` —
     /// the same two shapes the engine's width-table fold accepts.
     pub(crate) fn width_edge_u32(&self, eid: u32) -> Option<u32> {

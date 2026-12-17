@@ -266,7 +266,7 @@ endmodule
 
 /// A class-field operand under the declared return's §11.6.1 context. The field
 /// lowers to a `Signal` on the 32-bit HANDLE net with its own width in the
-/// `class_field_widths` sidecar; `ir_bits_of` reads that sidecar, so the seal is
+/// `class_field_widths` sidecar; `value_shape(e).bits` reads that sidecar, so the seal is
 /// trusted at the field's 8 bits — and the context walk (`class_field_leaf`)
 /// widens the field to 32 BEFORE the multiply, so the product is not truncated.
 /// The value must not depend on the destination width.

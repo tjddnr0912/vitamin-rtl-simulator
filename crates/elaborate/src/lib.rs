@@ -1525,8 +1525,8 @@ struct Elaborator<'s> {
     /// A2b-prereq: package name → (var name → NetId) for package-level
     /// VARIABLES (IEEE §26: one storage instance per elaboration, shared by
     /// every module). The nets live under the reserved `$pkg$<pkg>` scope
-    /// (not a spoofable user path — an escaped identifier keeps its leading
-    /// backslash in the AST name, so `\$pkg$p` never string-matches) and are
+    /// (not a spoofable user path — `$pkg$p` is no simple identifier (IEEE 1800-2017 5.6),
+    /// so the escaped `\$pkg$p` keeps its `\` in the AST name and never string-matches) and are
     /// excluded from the VCD in v1 (iverilog parity: it dumps no package
     /// vars either). Elaborate-local (never serialized).
     pkg_vars: std::collections::BTreeMap<String, std::collections::BTreeMap<String, u32>>,
@@ -1629,7 +1629,7 @@ struct Elaborator<'s> {
     // ExprIds `bind_formal_actual` (and the body-local binder) handed to `subst`
     // VERBATIM — an actual whose width was not trustworthy or which may be named
     // only once, or a real/string RHS. Such a node's sign/width MIRROR
-    // (`expr_self_signed` / `ir_bits_of`) is not the value the engine gives it (a
+    // (`expr_self_signed` / `value_shape(e).bits`) is not the value the engine gives it (a
     // frame call's return sign lives in a sidecar, a class field reads through a
     // 32-bit handle, a hierarchical actual is a placeholder), so the size-cast
     // classifier must answer `None` for it — the pre-slice route. Everything else

@@ -220,7 +220,7 @@ impl WidthTable {
 /// expression with no real target — was already 248 here too.
 ///
 /// ⭐ THIRD OCCURRENCE OF ONE TRAP. §4.5.353 caught `ir_lvalue_width` answering 64 for
-/// a real assignment target and §4.5.354 caught `ir_bits_of` answering 64 for a real
+/// a real assignment target and §4.5.354 caught elaborate's width mirror answering 64 for a real
 /// operand; both are in elaborate. This is the engine's copy of the same question, and
 /// it is why the predicate is a named function rather than an inline check: the two
 /// backends ask it in two places (`Scheduler::eval_for_lvalue` and

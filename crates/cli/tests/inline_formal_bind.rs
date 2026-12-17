@@ -498,7 +498,7 @@ endmodule
     assert_eq!(o, "0000000000000000");
 }
 
-/// A class-field actual is sized by its FIELD width: `ir_bits_of` and
+/// A class-field actual is sized by its FIELD width: `value_shape(e).bits` and
 /// `expr_self_signed` read the `class_field_widths` sidecar the canonical rule
 /// reads, so the trustworthy-width gate agrees and the bind applies the formal's
 /// width and sign. It printed `xxc3 xxab` while the mirror answered the 32-bit

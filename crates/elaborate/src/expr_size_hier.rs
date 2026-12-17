@@ -3,7 +3,7 @@
 //! A cross-instance read (`u.hs`, `m.u2.hs`, `u.arr[0]`) and a cross-instance call
 //! (`u.hf(x)`) are PLACEHOLDERS while the referring body is lowered — the child
 //! instance is elaborated afterwards (`elaborate_instance` step 8), so no net and
-//! no `FuncId` exists yet and `ir_bits_of` answers `None`. The size-cast /
+//! no `FuncId` exists yet and `value_shape(e).bits` answers `None`. The size-cast /
 //! inline-body / case region walks in [`super::expr_size_ctx`] therefore treated
 //! every such leaf as OPAQUE and either declined the region or sized the leaf from
 //! a fabricated 32.
@@ -795,7 +795,7 @@ impl Elaborator<'_> {
     /// `try_class_field_read` uses, and which `lower_expr` asks BEFORE the
     /// hierarchical route, so every walk that consults this does so first too.
     /// The read lowers to `Signal{net: <handle>, word: Some(fid)}` with the field's
-    /// shape in `class_field_widths`, which `ir_bits_of` / `expr_self_signed` read,
+    /// shape in `class_field_widths`, which `value_shape(e).bits` / `expr_self_signed` read,
     /// so `lower_size_leaf` resizes it by the same width this answers. `None` for a
     /// path that is not a class member, and for a handle-typed member.
     pub(crate) fn class_field_leaf(&self, path: &ast::HierPath) -> Option<(u32, bool)> {

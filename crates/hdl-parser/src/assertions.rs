@@ -156,8 +156,8 @@ impl Parser<'_, '_> {
         }))
     }
 
-    /// One clocking skew: `#delay` / `#1step`, captured RAW so exactly one
-    /// predicate (elaborate's) decides which skews this subset can honour.
+    /// One clocking skew: `#delay` / `#1step`, as text; elaborate's one predicate decides which
+    /// skews this subset can honour, but the `1` `step` pair arrives as the parser's `#1step`.
     /// `None` ⇒ no `#` here, which for a per-signal item means "the block
     /// default" and for a `default_skew` production is a syntax error.
     ///
@@ -166,8 +166,8 @@ impl Parser<'_, '_> {
     /// The pair is decided by `text_at`'s source spelling, not by adjacency:
     /// F-ESC keeps the `\` on an escaped `\step ` (5.6.1: the identifier `step`),
     /// so `#1\step ` reads `\step`, never `step`, and is `#1` and a name. `1step`
-    /// is one terminal (IEEE 1800-2017 A.2.2.3 `delay_value`), yet `#1 step`
-    /// (5.3: white space separates tokens) is still read as `#1step` here, the
+    /// is one terminal (IEEE 1800-2017 A.2.2.3 `delay_value`), yet a `1` and `step` apart
+    /// (white space or a comment between them, 5.3 / 5.4) are still read as `#1step` here, the
     /// pre-existing reading kept by R9-21 and filed as Q-CLKSKEW.
     fn parse_clocking_skew(&mut self) -> Option<String> {
         if self.peek() != Some(TokenKind::Hash) {
@@ -183,8 +183,8 @@ impl Parser<'_, '_> {
             self.bump(); // `step`
             return Some("#1step".to_string());
         }
-        // Keep the `#` so the honest-loud downstream quotes the skew the way the
-        // user wrote it (`#0`, not `0`).
+        // Keep the `#` so the honest-loud downstream quotes the skew with it (`#0`,
+        // not `0`); a name is quoted as the name it is (`#\d ` is `#d`, 5.6.1).
         let txt = format!("#{}", self.cur_name());
         self.bump();
         Some(txt)

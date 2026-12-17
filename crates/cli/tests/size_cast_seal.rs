@@ -35,7 +35,7 @@
 //! a packed bit-select. An element carries its own declared sign.
 //!
 //! ⚠️ Three things the sign fix must NOT do, all measured on earlier cuts and all
-//! guarded now: seal on a width `ir_bits_of` could not answer or answered from a
+//! guarded now: seal on a width `value_shape(e).bits` could not answer or answered from a
 //! class-field HANDLE net; adopt a canonical "signed" for an operand
 //! `extend_to`'s sign fill would then evaluate a second time; and answer "cannot
 //! resolve" for an array element, which drops the §4.5.212 context width.
@@ -276,7 +276,7 @@ endmodule
 }
 
 /// A class field lowers to `Signal{net: 32-bit HANDLE net}` with its own width
-/// in the `class_field_widths` sidecar. `ir_bits_of` reads that sidecar, so the
+/// in the `class_field_widths` sidecar. `value_shape(e).bits` reads that sidecar, so the
 /// cast's width is trusted at the FIELD's 8 bits, and the cast's context walk
 /// (`class_field_leaf`) widens the field to the cast width before the add. Sealing
 /// the 8-bit add without that widening printed `0000` for `0100`, and the signed
@@ -362,8 +362,8 @@ endmodule
 
 /// The declined branch still stamps `$signed` when the operand is signed — the
 /// tail SHAPE is the pre-slice one, the sign INPUT is the canonical rule, and for
-/// an `ir_bits_of`-declining operand that is a fix in its own right.
-/// (`ir_bits_of` returns `None` for the array reductions as well as for strings
+/// a `value_shape(e).bits`-declining operand that is a fix in its own right.
+/// (`value_shape(e).bits` returns `None` for the array reductions as well as for strings
 /// and placeholders. iverilog parses the queue but rejects the method — "Method
 /// sum is not a queue method" — so this row is hand-IEEE: `-2 + -1 = -3`, a
 /// signed `byte`, sign-extended.)
@@ -481,7 +481,7 @@ endmodule
     assert_eq!(o, "fff8\n00d9\nffff"); // iverilog; PRE: fff8 / 02d9 / ffff
 }
 
-/// The two shapes where `ir_bits_of` cannot answer and the caller FABRICATES 32.
+/// The two shapes where `value_shape(e).bits` cannot answer and the caller FABRICATES 32.
 /// Sealing on a fabricated width is a rung down in both directions, so the seal
 /// is declined there — these rows are the guard.
 ///   - hierarchical: `w` defaults to 32, so only `N == 32` reaches the same-width

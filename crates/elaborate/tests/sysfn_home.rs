@@ -432,7 +432,7 @@ fn columns_keep_pre() {
     let real_conversion = pre(&["$clog2", "$rtoi"]);
     // elaborate/src/expr_size_hier_exact.rs:44 expr_exact
     let exact_i64 = pre(&["$clog2"]);
-    // elaborate/src/hoist/sformatf.rs:119-140 expr_is_inert
+    // elaborate/src/hoist/sformatf.rs:68 expr_is_inert
     let inert = pre(&[
         "$sformatf",
         "$time",

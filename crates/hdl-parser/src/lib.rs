@@ -1357,10 +1357,10 @@ impl<'t, 's> Parser<'t, 's> {
     /// Source spelling of the token `n` past the cursor (0 = current), `\` included
     /// on a simple escaped identifier. Empty past EOF.
     ///
-    /// Raw text is what was WRITTEN: a reader of a non-identifier terminal (a UDP
-    /// table symbol, the `1step` of a clocking skew) must not take the escaped
-    /// identifier `\x ` as the symbol `x` — IEEE 1800-2017 5.6.1 equates
-    /// identifiers, not terminals. Only [`Self::name_at`] drops the `\`.
+    /// Raw text is what was WRITTEN: a reader of a non-identifier terminal (a UDP table symbol,
+    /// the `1step` of a clocking skew) must not take the escaped identifier `\x ` as the symbol
+    /// `x` — IEEE 1800-2017 5.6.1 equates identifiers, not terminals. Of the two accessors only
+    /// [`Self::name_at`] drops the `\` (so do the direct `&src[span]` reads of an identifier).
     fn text_at(&self, n: usize) -> &'s str {
         self.toks
             .get(self.pos + n)
@@ -1412,9 +1412,9 @@ impl<'t, 's> Parser<'t, 's> {
             Some(TokenKind::Word(WordKind::Ident)) | Some(TokenKind::EscapedIdent)
         )
     }
-    /// True if the next token is an identifier naming exactly `name` (5.6.1: `\name `
-    /// too) — used for SVA contextual keywords (`throughout`) that are not reserved
-    /// globally.
+    /// True if the next token is a `Word(Ident)` naming exactly `name` ([`Self::cur_name`]),
+    /// for a word the lexer's `Kw` table lacks (`throughout`, `option`). An escaped Table B.1
+    /// word (`\throughout `) stays `EscapedIdent` and never matches; `\option ` does (5.6.1).
     fn at_ident_kw(&self, name: &str) -> bool {
         matches!(self.peek(), Some(TokenKind::Word(WordKind::Ident))) && self.cur_name() == name
     }

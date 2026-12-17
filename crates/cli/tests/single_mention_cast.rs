@@ -484,7 +484,7 @@ endmodule
     );
 }
 
-/// Operands whose width `ir_bits_of` does not know (`q.sum()`) or knows from a
+/// Operands whose width `value_shape(e).bits` does not know (`q.sum()`) or knows from a
 /// hierarchical placeholder. The hierarchical lines agree with both oracles.
 /// ⚠️ The `q.sum` lines are PRE-identical and WRONG (verilator 5.052 prints
 /// `fffffffffffffffd`; iverilog 13 rejects `q.sum()` on a queue): the width is
@@ -602,7 +602,7 @@ endmodule
     }
 }
 
-/// A FABRICATED operand width (`ir_bits_of` answers `None`) keeps the per-bit
+/// A FABRICATED operand width (`value_shape(e).bits` answers `None`) keeps the per-bit
 /// coercion, whose `Concat` carries the cast's declared width. `TwoState` passes
 /// the unknown width through: a first cut made `$bits(int'(q.sum()))` an E3009,
 /// `int'(qu8.sum())` `fffffffd`, and truncated `48'(int'(s))`. Values are

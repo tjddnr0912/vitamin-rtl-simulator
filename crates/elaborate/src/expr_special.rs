@@ -538,7 +538,7 @@ impl Elaborator<'_> {
     /// evaluated; unsupported shapes are LOUD (E3009), never a silent 0.
     pub(crate) fn lower_bits_fold(&mut self, arg: &ast::Expr) -> u32 {
         // N7: `$bits(obj.field)` = the FIELD width. The field Signal's net is the
-        // 32-bit handle, so the generic `ir_bits_of` would wrongly report 32.
+        // 32-bit handle, so the generic `value_shape(e).bits` would wrongly report 32.
         if let ast::ExprKind::Ident(p) = &arg.kind {
             if let Some((_, class, field)) = self.resolve_class_member(p) {
                 if let Some((_, f)) = self.class_field_id(&class, &field) {
@@ -926,8 +926,8 @@ impl Elaborator<'_> {
     /// signedness from the label ids, and reuse them in the compare cascade (a
     /// second lowering would bloat the expr arena and churn the goldens).
     pub(crate) fn lower_case_label(&mut self, scrut_id: u32, label: &ast::Expr) -> u32 {
-        // ⚠️ `sibling_ctx`, not a bare `ir_bits_of`: a REAL selector has no bit
-        // width to lend (§6.12) and `ir_bits_of` answers its storage 64, so
+        // ⚠️ `sibling_ctx`, not a bare `value_shape(e).bits`: a REAL selector has no bit
+        // width to lend (§6.12) and `value_shape(e).bits` answers its storage 64, so
         // `case (r) '1:` sized the label to 64 bits and fell through to `default`
         // where BOTH oracles match — and where `case (r) 1'b1:` already matched.
         // RC2 (§4.5.601): a selector whose width is decided only after the deferred

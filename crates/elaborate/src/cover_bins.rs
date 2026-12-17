@@ -60,7 +60,7 @@ impl Elaborator<'_> {
 
     /// `(width, signed)` of a coverpoint's sampled domain — used both for auto-bin
     /// counting and `$`-endpoint clamping. Slice G computes the self-determined
-    /// width of an arbitrary expression (mirroring `ir_bits_of`'s rules but on the
+    /// width of an arbitrary expression (mirroring `value_shape(e).bits`'s rules but on the
     /// AST, pre-lowering); a kind we can't resolve falls back to the legacy
     /// `(6, false)` default so unhandled shapes keep their prior behavior.
     pub(crate) fn coverpoint_domain(&self, e: &ast::Expr) -> (u32, bool) {
@@ -140,7 +140,7 @@ impl Elaborator<'_> {
                 (sum.saturating_mul(c.max(0) as u32).max(1), false)
             }
             // A user-function-call coverpoint takes the declared return width/sign
-            // (looked up in the func table) — else the default. (`ir_bits_of` can't
+            // (looked up in the func table) — else the default. (`value_shape(e).bits` can't
             // help here: it returns None for a Call.)
             ast::ExprKind::Call { name, .. } if name.segments.len() == 1 => {
                 match self.lookup_func(&name.segments[0].name) {

@@ -4,7 +4,7 @@
 //!
 //! Every walker that descends an expression filters this enumeration rather than
 //! spelling its own match over the variants. Seven walkers used to spell their own,
-//! and a rule added to one walk did not reach the others. The match in [`children`]
+//! and a rule added to one walk did not reach the others. The match in `children`
 //! has no wildcard arm, so a new variant does not compile until its children are
 //! listed here, and every walker built on [`Expr::for_each_child`] then sees them.
 //!

@@ -32,8 +32,8 @@
 //!
 //! An instantiation name binds to a module when one of that name exists, else to an
 //! interface, else to nothing — the order the readers asked the two maps in. Names compare
-//! as the raw `Ident.name` text, as the maps key them (no escaped-name normalization:
-//! `\m ` and `m` stay two names, as PRE has them).
+//! as the `Ident.name` text, as the maps key them: the lexer hands a simple escaped `\m `
+//! over as `m` (IEEE 1800-2017 5.6.1), so the two are one name ; `\a+b ` keeps its `\`.
 //!
 //! Input is the unit alone (`&SourceUnit`, no Elaborator state) ; every collection is a
 //! `BTreeMap` or a `Vec` indexed by the occurrence number.

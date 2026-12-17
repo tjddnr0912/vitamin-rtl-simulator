@@ -21,8 +21,8 @@ impl Elaborator<'_> {
     /// §4.5.248: hoist EVERY `$sformatf(…)` inside `e` that sits in an
     /// unconditionally-evaluated position out to a fresh string temp, returning the
     /// rewritten expression (`None` ⇒ nothing to hoist, so the caller stays on its
-    /// byte-identical path). Post-order, so a `$sformatf` nested in another one's
-    /// arguments is rendered first — the same order a left-to-right evaluation gives.
+    /// byte-identical path). Post-order, children before the node; a `$sformatf`'s own
+    /// arguments are not descended, so one nested there stays loud (`nested-sformatf-refused`).
     ///
     /// `$sformatf` is PURE (it renders a value; it mutates nothing), so moving its
     /// evaluation earlier within the same statement is unobservable — the ONE thing

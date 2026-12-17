@@ -585,7 +585,7 @@ impl Elaborator<'_> {
                 }
                 literal::int_literal_shape(raw, *kind).map(|(w, _)| w)
             }
-            // A net reads as `Signal{net}` and `ir_bits_of` gives that node the
+            // A net reads as `Signal{net}` and `value_shape(e).bits` gives that node the
             // table width (a string's is a dynamic length ⇒ none); a REAL net is
             // 64 there too — the context path refuses it before the width can
             // matter, and answering it here keeps the operand out of the probe,
@@ -678,7 +678,7 @@ impl Elaborator<'_> {
         self.signal_read_width(net)
     }
 
-    /// The width `ir_bits_of` reports for a `Signal{net}` read — mirrored, not
+    /// The width `value_shape(e).bits` reports for a `Signal{net}` read — mirrored, not
     /// re-derived: `String` is a dynamic length (none), everything else the
     /// table width floored at 1.
     fn signal_read_width(&self, net: u32) -> Option<u32> {
@@ -1166,7 +1166,7 @@ impl Elaborator<'_> {
         let x = self.refuse_real_size_operand(x);
         // A leaf holding a CROSS-INSTANCE read or call is a placeholder node here
         // (`Signal{POISON_NET}` / `Call{POISON_FID}`, patched once every instance
-        // exists), so `ir_bits_of` declines and the fabricated 32 made `extend_to`
+        // exists), so `value_shape(e).bits` declines and the fabricated 32 made `extend_to`
         // and `select_low` build the wrong node over what is at run time an 8-bit
         // net — bits 8..n-1 read as `x`. The AST walk answers from the DECLARATION
         // instead, and only where `has_opaque_leaf` already agrees this leaf is

@@ -13,7 +13,7 @@
 //! (`hier_leaf_net` / `hier_leaf_real` / `hier_leaf_func`, see `expr_size_hier.rs`)
 //! answers the leaf at creation time. Its answer is kept here, keyed by the
 //! placeholder's ExprId, and the shared width/sign/real-ness mirrors
-//! (`ir_bits_of`, `expr_self_signed`, `canonical_self_width`, `expr_is_real`)
+//! (`value_shape(e).bits`, `expr_self_signed`, `canon_answer(e)`, `value_shape(e).real`)
 //! read it the way they read `class_field_widths`. Where the walk declines
 //! (generate, upward/absolute paths, instance arrays, `bind`, `defparam`, typed
 //! parameters, an ambiguous name), or where the declared width's fold is not

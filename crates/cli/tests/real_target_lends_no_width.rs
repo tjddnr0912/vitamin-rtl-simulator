@@ -14,7 +14,7 @@
 //!
 //! ⭐ THIRD OCCURRENCE OF ONE TRAP, and the first on the engine side. §4.5.353 caught
 //! `ir_lvalue_width` answering 64 for a real assignment target; §4.5.354 caught
-//! `ir_bits_of` answering 64 for a real operand. Both were in elaborate. This is the
+//! elaborate's width mirror answering 64 for a real operand. Both were in elaborate. This is the
 //! engine asking the same question, in THREE places — the interpreter/VM scheduler, the
 //! native kernel, and the native-program compiler — which is why the fix is one named
 //! predicate (`width::lvalue_targets_real`) rather than three inline checks.

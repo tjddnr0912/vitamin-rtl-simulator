@@ -284,7 +284,7 @@ fn coercing_before_extending_is_the_same_value_both_signednesses() {
 /// RUN — the whole suite was green over it.
 ///
 /// The round-36 equivalence argument rests on `w` being the operand's ACTUAL width.
-/// `ir_bits_of` answers `None` for a deferred HIERARCHICAL reference (and for a
+/// `value_shape(e).bits` answers `None` for a deferred HIERARCHICAL reference (and for a
 /// `string` net, the string-producing system functions, and the element-typed
 /// `pop`/array-reduction family), and the caller then FABRICATES 32 — the same trap
 /// `lower_size_cast`'s doc records for the seal. Both orders are built on that guess,

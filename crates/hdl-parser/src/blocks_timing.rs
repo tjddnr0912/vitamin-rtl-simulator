@@ -20,7 +20,7 @@ impl Parser<'_, '_> {
     /// G11: a numeric literal immediately followed (span-adjacent, no whitespace) by a
     /// time-unit ident `fs`/`ps`/`ns`/`us`/`ms`/`s` is a time literal `1ns` (IEEE §5.8).
     /// Adjacency is the discriminator: `1ns` is a time literal, `1 s` / `x + s` are not,
-    /// and `1step` is untouched (`step` ∉ the unit set, and it is anyway lexed elsewhere).
+    /// and `1step` stays `1` `step` (`step` ∉ the unit set; only a clocking skew joins them).
     pub(crate) fn maybe_time_literal(&mut self, num: Expr) -> Expr {
         if !self.is_ident() {
             return num;

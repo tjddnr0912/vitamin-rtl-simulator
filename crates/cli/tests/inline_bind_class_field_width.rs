@@ -4,7 +4,7 @@
 //! A class-field read lowers to `Signal{net: <32-bit HANDLE net>, word:
 //! Some(field id)}`, with the FIELD's width and sign in the `class_field_widths`
 //! sidecar. The engine's width table and elaborate's canonical rule read that
-//! sidecar; elaborate's mirror (`ir_bits_of` / `expr_self_signed`) answered the
+//! sidecar; elaborate's mirror (`value_shape(e).bits` / `expr_self_signed`) answered the
 //! handle's 32/unsigned instead, so `trusted_self_width` saw a disagreement and
 //! every class-field bind kept its unsized tail: `i16(c.bu)` printed `xxc3` for
 //! `00c3`, `fw = c.sf` into `signed [63:0]` printed a fabricated 40-bit `fd`.

@@ -5,7 +5,7 @@
 //! PLACEHOLDER — the child instance is elaborated after the referring body, so no
 //! net and no `FuncId` exists yet. `has_opaque_leaf` therefore reported every such
 //! leaf as unresolvable, which left the whole region on the pre-slice classifier
-//! and handed `lower_size_leaf` a node whose `ir_bits_of` is `None`; the
+//! and handed `lower_size_leaf` a node whose `value_shape(e).bits` is `None`; the
 //! fabricated 32 then built `select_low(x, n)` over what is at run time an 8-bit
 //! net, so bits 8..n-1 read as `x`: `16'(u.hs * q8)` printed `0000xx20` where both
 //! oracles print `00000120`, and the case twin `case (16'(u.hs * sq8))

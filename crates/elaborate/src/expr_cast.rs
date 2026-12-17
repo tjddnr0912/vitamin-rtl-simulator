@@ -305,7 +305,7 @@ impl Elaborator<'_> {
     /// is only built over a repeatable operand.
     ///
     /// ⚠️ `fabricated_widening`: the cast widens and the operand's width is NOT a
-    /// declared fact (`ir_bits_of` answered `None`, and the caller fabricated 32).
+    /// declared fact (`value_shape(e).bits` answered `None`, and the caller fabricated 32).
     /// The ternary may not be used there — it evaluates at max(runtime width, n)
     /// and never cuts to `n` (`40'(q48.sum())` gave `ffff800000000001` for
     /// `0000800000000001`) — so the extension is `extend_to`, whose sign fill
@@ -354,7 +354,7 @@ impl Elaborator<'_> {
     /// the `$signed` restamp is what the cast inherits.
     ///
     /// ⚠️ THE SEAL NEEDS THE OPERAND'S OWN WIDTH, AND IT IS NOT ALWAYS KNOWN.
-    /// `ir_bits_of` answers `None` for a deferred hierarchical placeholder, a
+    /// `value_shape(e).bits` answers `None` for a deferred hierarchical placeholder, a
     /// `string` net, the string-producing system functions, and the element-typed
     /// `pop`/array-reduction family — and the caller then FABRICATES 32. Sealing
     /// on that is a rung DOWN, both directions measured:
@@ -370,9 +370,9 @@ impl Elaborator<'_> {
     ///     mechanism caps the damage at `N ≤ 62` for any string). The bare
     ///     `Concat` escaped it because `eval_concat` reads the parts' real values.
     ///
-    /// So the seal is DECLINED exactly when `ir_bits_of` declines, reproducing
+    /// So the seal is DECLINED exactly when `value_shape(e).bits` declines, reproducing
     /// the pre-slice shape. Those operands keep the pre-existing leak (ROADMAP
-    /// §2 — the same `ir_bits_of` gap the width probe has). The SIGN being
+    /// §2 — the same `value_shape(e).bits` gap the width probe has). The SIGN being
     /// unknown is NOT a reason to decline: `cast_extend_signed` already falls
     /// back to the mirror there, which is the sign the pre-slice code stamped,
     /// so the seal only materializes a decision that was already being made —
@@ -386,15 +386,15 @@ impl Elaborator<'_> {
         let known_w = self.value_shape(e).bits.pre(PreTag::Q016);
         let canon_w = self.canon_answer(e).pre(PreTag::Q017).map(|s| s.width);
         let w = known_w.unwrap_or(32);
-        // The width is TRUSTWORTHY when `ir_bits_of` answered and the canonical
+        // The width is TRUSTWORTHY when `value_shape(e).bits` answered and the canonical
         // rule does not contradict it. Both halves are load-bearing: `None` is a
         // fabricated 32 (below), and a `Some` can be fabricated too — a class
         // field lowers to `Signal{net: 32-bit HANDLE net}` with its real width in
-        // the `class_field_widths` sidecar, so `ir_bits_of` reads the handle's 32
+        // the `class_field_widths` sidecar, so `value_shape(e).bits` reads the handle's 32
         // and `32'(c.u8 + ua)` landed on the same-width arm and sealed there:
         // `0000` for the oracles' `0100`, and `32'(c.s8 + sp)` even flipped sign.
         // `is_none_or` keeps the case where only the canonical rule declines:
-        // `ir_bits_of` answers without recursing into the whole tree wherever
+        // `value_shape(e).bits` answers without recursing into the whole tree wherever
         // IEEE gives the width from one side — `**` and the four shifts (Table
         // 11-21: the LEFT operand) and every comparison / logical op / reduction
         // (a fixed 1) — so a placeholder in the OTHER operand stops the canonical
@@ -511,7 +511,7 @@ impl Elaborator<'_> {
         // be a second one. NARROWING selects first and coerces at the target width.
         //
         // ⚠️ Every arm builds the per-bit `coerce_two_state` (and `extend_to`) when
-        // `w` is FABRICATED (`ir_bits_of` answered `None`, or 0): that `Concat` has
+        // `w` is FABRICATED (`value_shape(e).bits` answered `None`, or 0): that `Concat` has
         // the declared width `tw`, while `TwoState` passes the operand's unknown
         // width through — `$bits(int'(q.sum()))` became E3009, `int'(qu8.sum())`
         // `000000fd` → `fffffffd`, and `48'(int'(s))` over a string lost its top
@@ -540,7 +540,7 @@ impl Elaborator<'_> {
                 // ⚠️ Two shapes keep the resize-then-coerce order, and the second
                 // is a VALUE guard, not a tidiness one:
                 //   - `w == 0` (no operand bits to coerce first).
-                //   - `ir_bits_of` answered `None` and `w` is a FABRICATED 32
+                //   - `value_shape(e).bits` answered `None` and `w` is a FABRICATED 32
                 //     (a deferred hierarchical placeholder, a `string` net, the
                 //     string-producing system functions, the element-typed
                 //     `pop`/array-reduction family — the list `lower_size_cast`'s doc

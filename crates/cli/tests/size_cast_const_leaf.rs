@@ -302,7 +302,7 @@ endmodule
 /// logical shift brings in as surely as an under-estimate does — so the AST
 /// self-width walk is checked against the lowering itself. With
 /// `VITA_SCW_CHECK=<file>` set, every size cast that enters the context path
-/// also lowers its operand plain, reads `ir_bits_of`, and appends `SCW-OK`,
+/// also lowers its operand plain, reads `value_shape(e).bits`, and appends `SCW-OK`,
 /// `SCW-NONE` (the walk declined; the probe answered) or `SCW-MISMATCH`.
 /// Over the three matrices this slice measured (720 + 53 + 720 cells) and the
 /// whole workspace suite the count of mismatches was 0; this keeps it there,

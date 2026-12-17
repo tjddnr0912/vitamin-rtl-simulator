@@ -18,7 +18,7 @@
 //! | `N=-2; {N{'1}}`          | `111111111111` at exit 0        | `{N{1'b1}}` → E3009     |
 //! | `r & '1` · `r << '1`     | `0` at exit 0 (§6.2 skipped)    | `r & 1'b1` → E3009      |
 //! | `r ** '1`                | `0` (§11.4.9 `$pow` ROUTE lost) | `r ** 1'b1` → `3`       |
-//! | `r + '1`                 | `0` (`ir_bits_of` said 64)      | `r + 1'b1` → `4`        |
+//! | `r + '1`                 | `0` (the width mirror said 64)  | `r + 1'b1` → `4`        |
 //! | `c ? r : '1` (c=0)       | `0`                             | `c ? r : 1'b1` → `1`    |
 //! | `case (r) '1:`           | falls to `default`              | `case (r) 1'b1:` matches|
 //!
@@ -439,7 +439,7 @@ fn a_real_power_with_a_fill_still_desugars_to_pow() {
 
 #[test]
 fn a_real_sibling_lends_no_width_to_a_fill() {
-    // ⭐ 2-ORACLE. `ir_bits_of` answers 64 for a real — its STORAGE size, not a width
+    // ⭐ 2-ORACLE. `value_shape(e).bits` answers 64 for a real — its STORAGE size, not a width
     // the language exposes (§6.12) — so `r + '1` computed `2.5 + (2^64-1)` and printed
     // 0. §11.8.1 converts the integral operand of a mixed expression to real, so the
     // fill keeps its own self-determined width of one bit: `2.5 + 1 = 3.5` → 4, which
@@ -475,7 +475,7 @@ fn a_real_ternary_branch_lends_no_width_to_a_fill() {
 #[test]
 fn a_real_case_selector_lends_no_width_to_a_fill_label() {
     // ⭐ 2-ORACLE (iverilog + verilator both match the label). §12.5 sizes a case label
-    // to the selector, and `lower_case_label` asked `ir_bits_of` for that size — which
+    // to the selector, and `lower_case_label` asked `value_shape(e).bits` for that size — which
     // answers 64 for a real, so `'1` became 64 bits, never equalled 1.0, and the design
     // silently fell through to `default`. The `1'b1` label already matched.
     let o = ok("module t; real r = 1.0; logic [7:0] a, b;\n\

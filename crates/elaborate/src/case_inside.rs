@@ -344,7 +344,7 @@ impl Elaborator<'_> {
                 let const_msb0 = !operator && self.const_msb_known_zero(id, sw.width);
                 shape.push((e.span, sw, operator, const_msb0));
             }
-            // The capture takes `ir_bits_of` / `expr_self_signed`; it must be the type
+            // The capture takes `value_shape(e).bits` / `expr_self_signed`; it must be the type
             // the engine evaluates. p5: `expr_self_signed` calls a call unsigned, so
             // `case (f(-1)) 4'sb1111:` with `function int f` is 0 on PRE where both
             // oracles print 1.
