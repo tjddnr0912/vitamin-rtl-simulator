@@ -2118,6 +2118,66 @@ _Section notes:_
 * note: batch 8's boundary differential review lens-diff F-D7; the whole `u.s` and `$bits(u.s)` (line 5) are not refused
 * status: LOUD
 
+#### `udp-state-b-in-state-field` — `b` in a sequential UDP's current-state column is refused · **OPEN**
+* cause: `hdl-parser/src/udp.rs` accepts only `0 1 x ?` in the current-state field
+* witness: a03 (`0 ? : b : - ;`) and udp_state_b__sp; PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `t.sv:7:5: error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected a UDP state symbol (0 1 x ?), found keyword 'endtable'` (a03)
+* oracles: iverilog 13.0 = verilator 5.054 `A03 q=1` `A03 q=1` `A03 q=0`
+* IEEE 1800-2017 Table 29-1 (ieee1800-2017.txt:38243-38245): `b` is "Permitted in the input fields of all UDPs and in the current state field of sequential UDPs"
+* note: batch 9's differential review, round 2 (F-L2-2) and its fix round's re-plan (F-UDPSTATE-B); `docs/IEEE_CHECKLIST.md` 29.3.6
+* status: OPEN
+
+#### `udp-instance-delay-read-as-params` — a UDP instance's delay `#(d1, d2)` is read as a parameter override · **OPEN**
+* cause: the instance path treats a UDP instance's `#(...)` as parameter overrides
+* witness: a10 (`inv1 #(d1, d2) g (o, a);` on a UDP `inv1`); PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `t.sv:13:20: error[VITA-E3002] E-ELAB-PORT-MISMATCH: more positional parameter overrides than module parameters [in top.g]`
+* oracles: iverilog 13.0 `A10 t=3000 o=1|t=6000 o=1|t=8000 o=0`; verilator 5.054 `A10 t=3000 o=1|t=6000 o=0|t=8000 o=0` (both accept; they split on the delay value)
+* note: batch 9's differential review, round 2 (F-L2-3)
+* status: OPEN
+
+#### `named-block-var-hier-read` — a hierarchical read of a named block's variable is refused · **OPEN**
+* cause: the hierarchical resolver has no route into a named procedural block's locals
+* witness: a24_namedblock_esc (`initial begin : \b1 int q; ... end` read as `b1.q`; its plain twin the same); PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `` t.sv:1:47: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared hierarchical name `b1.q` (no such cross-instance net or parameter) ``
+* oracles: iverilog 13.0 = verilator 5.054 `A24 top.b1 q=1`
+* note: batch 9's differential review, round 1 (F6)
+* status: OPEN
+
+#### `package-name-space-order` — a package named like a module or an earlier interface is a duplicate unit · **OPEN**
+* cause: the run's item loop files a package named like a module or an earlier interface as E2001 (`elaborate/src/driver.rs`, the filing rule `Bindings::pkg_get` restates); b20_pkg_like_iface_later (package `p`, then interface `p`) runs `B20 X=20`: the outcome depends on order
+* witness: b17_pkg_named_like_module (module `p` + package `p`) and b19_pkg_like_iface_earlier (interface `p`, then package `p`); PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `` error[VITA-E2001] E-DUP-UNIT: design unit `p` declared more than once `` (b17, b19)
+* oracles: verilator 5.054 `B17 X=17`; iverilog 13.0 = verilator 5.054 `B19 X=19`
+* IEEE 1800-2017 §3.13 b) (ieee1800-2017.txt:2186-2188): packages have their own name space
+* note: batch 9's differential review, round 1 (F5); structure review 3's row W5 (one name-space filing) is its structural home
+* status: OPEN
+
+#### `begin-keywords-1364-ignored` — `` `begin_keywords "1364-2005" `` does not free a 1800 keyword as a name · **OPEN**
+* cause: `hdl-preprocess/src/directives.rs:75` consumes `` `begin_keywords `` and its spec; the lexer's keyword set is fixed (IEEE 1800-2017 Table B.1)
+* witness: a89_begin_keywords_logic (`wire \logic ; assign logic = 1'b1;` under `` `begin_keywords "1364-2005" ``); PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `t.sv:2:34: error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected identifier, found keyword 'logic'`
+* oracles: iverilog 13.0 = verilator 5.054 `A89 v=1`
+* IEEE 1800-2017 §22.14 (ieee1800-2017.txt:31440-31443)
+* note: batch 9's differential review, round 1 (F11)
+* status: OPEN
+
+#### `priority0-is-not-a-keyword` — a plain identifier `priority0` is refused as a keyword · **OPEN**
+* cause: `hdl-lexer/src/lib.rs:705` (`"unique0" => Unique0, "priority0" => Priority0`): `priority0` is in vita's keyword table, not in Table B.1
+* witness: a27_priority0's plain twin (`logic [3:0] priority0;`); the escaped cell `\priority0 ` runs `A27 v=7 top` on both; PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `t.sv:1:25: error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected identifier, found keyword 'priority0'`
+* oracles: iverilog 13.0 and verilator 5.054 run the escaped cell `A27 v=7 top`
+* IEEE 1800-2017 Annex B, Table B.1 (no `priority0`)
+* note: batch 9's differential review, round 1 (F2); the same root as the PROBE_CATALOG `priority0` rows
+* status: OPEN
+
+#### `nested-sformatf-refused` — a `$sformatf` nested in another one's arguments is refused · **OPEN**
+* cause: the hoist (`elaborate/src/hoist/sformatf.rs`, `hoist_sformatf_children`) does not descend a `$sformatf`'s own arguments, though its module doc says a nested one is rendered first
+* witness: h6_sf_nested (`s = $sformatf("<%s>", $sformatf("%0d", c));`); PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `t.sv:4:5: error[VITA-E3009] E-ELAB-UNSUPPORTED: $sformatf is supported only as the direct rhs of a blocking assignment (v7) [in top]`
+* oracles: iverilog 13.0 = verilator 5.054 `H6a <5>`, `H6b x<5>`
+* note: batch 9's soundness review, round 2 (F10); the doc line is in `B10-COMMENTS`
+* status: OPEN
+
+#### `lib-package-and-bind-not-found` — a `-L` library does not supply its packages or `bind` targets to `velab` · **OPEN**
+* cause: `velab`'s library loading files only modules and interfaces
+* witness: b39_lib_pkg_mod_top, b42_lib_bind_across_files, b54_L_dup_package, b55_L_iface_vs_package (the same files one-shot run); PRE = batch 8's binary `c6115da5`, POST = batch 9's U2 binary `1feb73d2` (the reviews' runs; not re-run at `3fda037d`, whose later commits touch no library code path by their messages): PRE = POST staged `-L` velab rc 1: b39 `myp::K` unknown; b42 `bind checker module chk not found`; b54 / b55 `` error[VITA-E3009] E-ELAB-UNSUPPORTED: `p::X` does not name a package constant or variable `` (one-shot: b39 `r=37`, b42 `chk=42`)
+* oracles: the one-shot runs of the same files as the reference (no library flow in the oracles)
+* note: batch 9's agy differential review (F-5) and differential review (F10); S2's duplicate-package filing rule is unreachable through `-L` today
+* status: OPEN
+
 ### 3.c Intentionally loud (not gaps)
 
 > Shapes refused on purpose, each with its reason (a rule, a split, a documented choice); not gaps, not queued.

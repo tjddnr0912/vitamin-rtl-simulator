@@ -1,6 +1,6 @@
 # `Q-SHAPE` — a value's width and realness are answered by five projections read from about a hundred places, none of them named
 
-- **Goal:** G-EH1 · **Rank:** ① F · **State:** OPEN (S2A, S3A; S1A landed on `main`, §4.5.657, batch 8, 2026-12-13)
+- **Goal:** G-EH1 · **Rank:** ① F · **State:** OPEN (docs slice; S1A landed on `main`, §4.5.657, batch 8, 2026-12-13; S2A and S3A, §4.5.658, batch 9, 2026-12-18)
 
 ## Purpose
 
@@ -29,3 +29,5 @@
 * scope, as worded: the 103 reads are reads of the five lowered-expression projections and the engine memo; at least 40 answerers of width or realness over the AST before lowering (20 of them realness, e.g. `rhs_has_real_domain`, `expr_mentions_real`, `const_self_width`, `bits_of_selfdet`) are a different domain, outside this row and untouched by S1A
 * not promised (owner, 2026-12-12): any "Known" claim; the AST-provenance prerequisite plan 3 offered for trusted claims (option (b), not chosen); every other plan-3 owner question took the planner's default
 * the cure rows (owner, 2026-12-12): small, independent, output-moving rows, one per measured family, outside this row: c-ENUM (now; parked 2026-12-13 on K3 Q-PARSEFOLD after three premise failures on one class, nothing of it on `main`), c-ARRQUERY and c-PASTLET (next), c-CLASSPARAM, c-SVAFORMAL, c-LETFORMAL and c-INLINESLOT (filed); each is a line at its family's home above
+* landed (2026-12-18, batch 9, §4.5.658), structure only, every output equal to batch 8's: S2A (ff581d97; the 48 realness reads through the record's realness exit, each with its own tag, the two realness delegations deleted) and S3A (24271146; the 48 width reads through the record's width exits, each with its own tag, the three width delegations deleted; the compiler now lists all 103 reads)
+* next: the docs slice, about 45 code comments that still name `ir_bits_of` or the other deleted names (K8 `B10-COMMENTS`, F6), a file-disjoint filler under O1; then the row is done

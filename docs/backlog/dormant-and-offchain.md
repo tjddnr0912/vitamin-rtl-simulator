@@ -893,7 +893,7 @@
 * g12_bits_typedef_param_fold (`$bits` folding `[N-1:0]` to N, `range_rules.rs:830`): PRE `A bt=8 bbt=4`, iverilog = verilator `A bt=8 bbt=32`
 * not started: c-ENUM, the first of the three, is parked on `Q-PARSEFOLD` above (owner, 2026-12-13); this row's order against it is the owner's
 
-## K4 — Scope and binding of names (16)
+## K4 — Scope and binding of names (18)
 
 ### `Q-CLSRET` — a class-typed function return is treated as one bit (`① S`)
 * slot: with the T′ rows
@@ -1034,6 +1034,20 @@
 * evidence: PRE 3e541d67 = Q-NESTCAT r1–r3
 * status: silent-wrong
 
+### `Q-NETBIND` — one binder per net: the flips of the escaped-identifier and scope-segment funnels (U3-U6) (`① F` · state: `filed`)
+* kind: structural row; U1 (scope object records, 89d5681b) and U2 (IEEE 1800-2017 5.6.1: an escaped identifier whose body is a simple identifier and no Table B.1 keyword IS that identifier; `.vu` format_version 39; 1cbcf208) landed with §4.5.658; U3-U6 left the G-EH1 chain into this group on their measurements (owner, 2026-12-16)
+* triggers: U4 (routine tables, with Q-RTNBIND) after Q-NAMERES S6 and S9; U3 (hierarchical names) after S10; U5 (nets: the id-keyed declaration stores, F-WALKKEY (b)) after S4 and S5, on a set-design page stop; U6 (parse) as a format batch of its own, only if it still changes `.vu` meaning after U2
+* wrong cells left (U4's, pre-existing, 0 real-design files): silent pm8_bb1 pm8_bb2 av8_bb3 av8_bb4 sv3; beside W3056 gc2 sv3s j2 sv1; six more are loud; U5's measured demand is 0
+* Q-MDRVMIX no longer waits on it: its door (4) is met by U2; the non-simple-body residue is a give-up class that points here
+* the purpose (unchanged): each name question of the escaped-identifier and scope-segment funnels flips from the elaborator's text answer to the record's answer together with its whole input closure, in one unit, with no keep lists; four partial flips in Q-ESCATOM's planning split two readers of one name fact (2026-12-04/05)
+* its witnesses (unchanged): the records and funnels EA1 built (§4.5.656), each compared with the record by a debug-only dual check; the pinned divergence rows per funnel, each to be classed PRE-wrong or record-wrong before any flip; cells p07 p07w p07x k5 k5w, n05 n07c mcut_h x5 x5s, p03, every Hier cell, and EA2a whole; Q-SCOPEBIND's B3r re-enters with it
+* filings for its units (PRE = batch 8's binary `c6115da5`; local run log): F-ROOT, `$root.` refused at parse (n3_root E2002; verilator `r=7`; IEEE 23.6), U6 or a parser row; F-A3, n2_a3 (IEEE 23.8 b) `r=2`, both oracles refuse), U3 raises it explicitly; F-MK2, `lexscope/mod.rs` `|| idx_differs` has no killing cell (unobservable by construction: U1's key has no index part); F-C07, c07 silently wrong (`g=5 q=5`, both oracles `q=3`), a U3 witness; F-G276, an unnamed generate block's 27.6 name (`genblk1` against IEEE's `genblk01`), U3's input, with batch 9's review cell a70 (`if (P) begin ... end` beside `begin : \genblk1`: PRE rc 0 `A70 top.genblk1 x=1` / `A70 top.\genblk1 x=2`, POST rc 1 E3009 `` net/variable `top.genblk1[0].x` redeclared ``, iverilog 13.0 `A70 top.genblk01 x=1` / `A70 top.genblk1 x=2`, verilator 5.054 `Duplicate declaration of generate block: 'genblk1'`); U1's not-promised keys (obj.rs module doc): 27.6 `genblk<n>` (k1 k2 k3), inlined task locals per call site (k12 k13), PRE refusals record nothing (k7)
+* the scope-object record's costs: `Objs::label_obj_open` scans a linked list per label and `Objs::attach` inserts at the front of an index set (O(L^2), O(N^2), capped at 4096) and both run in release with no reader (batch 9's agy soundness review F3 / F4; structure review 3's T4 and row W3)
+
+### `Q-NRSPIKEREF` — package and `with` forms the name-resolution spikes found refused (`②` · state: `filed`)
+* refused where both oracles run (PRE = batch 8's binary `c6115da5`, Q-NAMERES's spikes, local run log): a string package parameter as a range bound, `logic [p::S-1:0] v;` (nr3_range_pkgstr, `` error[VITA-E3009] E-ELAB-UNSUPPORTED: a string package parameter (`p::S`) is not allowed in a constant range bound ``, iverilog 13.0 = verilator 5.054 `R n=5391684`; re-run at batch 9's landing: PRE = POST); `item.find with (...)` E2002 at parse; `b.q.sum() with`, procedural `assert property` clock inference, `gi.f()` into a generate block, a package queue formal / variable (verilator runs each); `export` E2002 at parse
+* a package used before its declaration (k_late) or reading its own item (k_self) is refused where verilator runs (Q-NAMERES S2's premise N4); S2 keeps it byte-equal
+
 ## K5 — Strings, reals, formatting & expression type (44)
 
 ### `Q-WITHREAL` — real-or-integral type of a `with` reduction and its `item` (`①` · state: `PARKED`)
@@ -1072,6 +1086,7 @@
   * s09_tern_real_xz_mix (the soundness lens's F-7; `r = 2.5; i = -3; w = 70'h3f_ffff_ffff_ffff_fff0; sb = -8'sd5; c = 1'bx; k = 2'bz1;`): `(c ? r : i) + 1` PRE `A 0.000000`, iverilog 13.0 `A 1.000000`, verilator 5.054 `A -2.000000`, hand-IEEE 1.0; `(c ? r : i) > 0.0` `B 1` (both oracles `0`); `c ? (sb + r) : (w - 1)` `C 4611686018427387904.000000` (iverilog `0.000000`, verilator `1180591620717411303424.000000`); `k[1] ? r : sb` `H 4612811918334230528.000000` (iverilog `0.000000`, verilator `-5.000000`); IEEE 1800-2017 §11.4.11 (ieee1800-2017.txt:11914–11917, 11964–11971)
   * s02_tern_real_x (Q-SHAPE S1A's soundness review P-1): PRE `C z=4611686018427387904.000000`, `D z=4613937818241073152.000000`, `F z=4611686018427387904.000000`; iverilog C `0.000000`, D `3.000000`, F `0.000000`; verilator C `12.000000`, D `3.000000`, F `-4.000000`
   * the differential lens, re-sighted: a04 `c=1'bx; c ? r1 : i` `X3 4503599627370496.000000` (iverilog `X3 0.000000`, verilator `X3 4.000000`), `c2 = 2'b0x; c2 ? r1 : r1` `X6 4609434218613702656.000000` (both `1.500000`), `c ? 1.0 : 1.0` `X7 4607182418800017408.000000` (both `1.000000`); c13, a hierarchical arm, `c ? u.r : u.r` `-4615063718147915776.000000` (both `-1.250000`) and `(c ? u.r : u.k) > 1` `HT5 x` (iverilog `0`, verilator `1`); e03 `c=1'bz; c ? 2.0 : 2` `4611686018427387904.000000` (both `2.000000`); e10 NT5 `4612811918334230528.000000` (both `2.500000`); e11, a continuous assign, WA3 `9007199254740992.000000` (iverilog `0.000000`, verilator `9.000000`); agy's differential review d099 and d111 (outputs in the local run log)
+* batch 9's boundary reviews (2026-12-16; PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `132563c1`, both re-run at batch 9's landing, PRE = POST): c02_ternary_real_int_sel `$display("%.2f", cx ? r : 3.5)` (`cx = 1'bx`, `r = 3.5`) prints `t4=4615063718147915776.00`, iverilog 13.0 = verilator 5.054 `t4=3.50` (agy F-2; `sim-engine/src/eval/eval_core.rs:708-713`, `Tri::Unknown => self.merge_x(...)`); c02_cond_real_int_to_logic `c = 1'bx; y = c ? r : i;` (one real arm 2.7, one `int` arm, `logic [7:0]` target) prints `C02 X`, iverilog 13.0 `C02 0` (lens-diff F8; IEEE 1800-2017 §11.4.11, txt:11930-11932: one real arm makes the result real; :11964-11971: an ambiguous condition with a non-integral result type gives Table 7-1's value, 0.0); the real-target form is right (c22 `C22 0.000000` = iverilog)
 
 ### `Q-INLITEM` — an inlined function inside a `with` clause shares the caller's `item` (`①` · state: `parked`)
 * slot: after Q-WITHREAL, its residue
@@ -1397,6 +1412,9 @@
 * an escaped identifier the parser does not end at white space (row 33 lens r3, lens3-diff N4; local run log): `logic \"q = 1'b1;` E1013 `unterminated string literal` (e27_quote; verilator `R ok 1`), `'{\a: 1'b1, b: 1'b0}` E2002 `expected an assignment-pattern key naming a member of this struct` (e21_patkey; verilator `R ok 2`)
 * PRE = r3 = main's e0888973
 * source: lens r3 diff N4
+* batch 9 (§4.5.658, Q-NETBIND U2, 1cbcf208): an escaped identifier whose body is a simple identifier and no Table B.1 keyword IS that identifier (IEEE 1800-2017 5.6.1): the lexer hands `\w ` to the parser as the identifier `w`, `--top` / `-G` / `--param` names take the same rule, `.vu` format_version 39; the simple-body lines above (r_call_ep, r_call_pe, r_net_*, r_param_ep, r_label_ep, r_type_*, r_pkg_*, r_imp_ep, r_dup_pe, w_escdup3c) now run as their plain twins (115 VALUE rows, each equal to its plain twin by the row's premise and the boundary's soundness review sample); `--probe top.\u1.x` naming a simple name is refused after it (owner, 2026-12-16), with no normalization
+* left (non-simple bodies, pre-existing, PRE = POST): `%m` keeps the `\` of a non-simple name (`top.\1x`, `top.\g[1][0]`; iverilog = verilator `top.1x`; F-PCTM-NONSIMPLE, this entry's headline); VCD splits `\a.b` into `$scope \a` + `b` where both oracles keep one scope (F-VCDSPLIT); an enum label's `.name()` of a non-simple label unescapes it as a string literal (`\n.x ` → a line feed + `.x`; F-ENUMNAME); the corpus runner's `forward_ref.rs` lexes `\a ` and `a` as two names (an admission scanner, no vita output; F-FWDREF); a procedural `assert property` action block's local is not scoped (F-E6, Q-MDRVMIX's)
+* a diagnostic at a simple-body escaped name now names the body's column (+1 against the `\`; U2's span rule): verilator points at the `\`
 
 ### `Q-PCTCXZ` — `%c` of a value with x or z bits prints a NUL byte (`①`)
 * symptom: `%c` of a value with x / z bits prints the NUL byte: `b = 8'b1010_xz01; $display("[%c][%s]", b, b)` writes `[\x00][\xa1]` (PRE 9d60771d = Q-STRBYTES §4.5.629, native vm interp) where iverilog 13.0 = sv2v → iverilog read x / z as 0 for both, `[\xa1][\xa1]` (verilator 5.052 stops the time step's output at the NUL: blind)
@@ -1617,6 +1635,7 @@
 * IEEE 1800 §14.16
 * fix: a per-clockvar written flag in the drive, both lanes
 * note: size S–M (PRE = POST)
+* batch 9's fix rounds and round-3 reviews (PRE = POST, batch 8's binary and every batch-9 bin): j4 / j5 (`default input #1ns output #2; output sig;` + `cb.sig <= 1;`) print `sig=x` twice, verilator 5.054 `0` then `1`; with no skew at all (`output sig;`) the same `sig=x` twice where verilator prints `sig=1` twice, so the x is this row's, not the skew reader's (Q-CLKSKEW); b07 t07a t07b t07c (x against verilator `4` / `2`); j8; `docs/IEEE_CHECKLIST.md` 14.16
 
 ### `Q-NETDLY` — a net delay on a declaration without an assignment is ignored silently (`①`)
 * symptom: a net delay on a declaration without an assignment (`wire [7:0] #(2,5) w; assign w = a;`) is ignored silently, int too: vita `W t=0 \| t=10 \| t=20`, verilator `t=2 \| t=15 \| t=22`, iverilog `sorry: Net delays not supported` (loud)
@@ -1853,7 +1872,7 @@
 * n7_prop_typed_width: PRE `FAIL pw t=5 | FAIL pb t=5 | P-PASS pu t=5`, verilator `P-PASS pw t=5 | P-PASS pb t=5 | P-PASS pu t=5`
 * IEEE 1800-2017 §16.8.1 (ieee1800-2017.txt:17366–17370); K2 Q-LETCAST's line "are E3010 today and stay" is corrected there
 
-## K7 — Accepted though IEEE forbids & driver checks (25)
+## K7 — Accepted though IEEE forbids & driver checks (32)
 
 ### `Q-HIERE3001` — a hierarchical call over an initialized variable is a false multi-driver error (`①`)
 * slot: after 75
@@ -2056,7 +2075,65 @@
 * IEEE 1800-2017 §11.4.14 (ieee1800-2017.txt:12143–12144): "If the target represents a fixed-size variable that is narrower (has fewer bits) than the stream, an error shall be generated."
 * site (agy's F-2): `elaborate/src/stream_concat.rs:246-250` (`pad_stream_rhs`) returns the stream unchanged when `lv_width <= stream_width`
 
-## K8 — Hygiene, hardening & performance (8)
+### `Q-CLKSKEW` — a clocking skew is read as one token after `#`, and a `default` item skips its tail silently (`① F` · state: `filed`)
+* kind: structural row (owner, 2026-12-17): filed when batch 9 dropped F-1STEP's span test (in at 5649f1fd, out again at 3fda037d) and kept PRE's reading; no chain position; its acceptance set below
+* root (DEFAULT-ITEM-SILENT-SKIP): `parse_clocking_skew` (`hdl-parser/src/assertions.rs:172-191` at §4.5.658's tip) takes ONE token after `#`, plus the `1` `step` pair decided by `text_at`'s source spelling alone, so any gap between them (white space, a comment, an attribute, a line break, an `` `ifdef `` or `` `line `` gap, an include or a macro boundary) is read as `#1step` and handed to elaborate as the synthesized text `"#1step"`; the `default` item then skips every token up to `;` with no diagnostic (`assertions.rs:81-84`)
+* why one row: two patches on this reader each moved the other half (batch 9's fix rounds): F-1STEP's span test refused spaced `#1 step` and so fed the default item's skip (the review's F-AGY2-1: `default input #1 step output #0; output sig;` PRE rc 1 → rc 0 `A29 OK`, the user's `output #0` dropped); round D's leftover check refused legal `#p::d` / `#$unit::du` / `#p :: d` (its premise judge's C1); a third patch on the shape was not built (owner, 2026-12-17)
+* accepted though illegal (PRE = POST; verilator 5.054 refuses each with a syntax error; iverilog 13.0 has no clocking blocks): spaced `input #1 step sig;` and `default input #1 step;` `cb=1` (`%Error: t.sv:4:19: syntax error, unexpected IDENTIFIER, expecting ',' or ';'`); `default input #1step junk + 3 ( ;` `cb=1` and `default input #1step foo;` `cb=1` (`%Error: t.sv:4:26: syntax error, unexpected IDENTIFIER, expecting ';' or output`); the gap forms `#1/*c*/step`, `#1(* a *)step`, `#1<newline>step`, `#1//c<newline>step`, form feed, CRLF, an include boundary, a macro continuation, a macro paste, `` `celldefine `` between the two tokens; `default input #1 \output #0;`
+* refused though legal: `input #1 step;` (the skew `#1` on a signal named `step`) is a syntax error `expected identifier, found ';'` (verilator lint rc 0); `input #1 step, sig;`, `input #1 step = sig;`, `output #1 step;` the same; edge_identifier skews (`default input #1step output negedge;`, IEEE 14.3's own example "legal") `` expected a skew (`#…`) after `default output`, found keyword 'negedge' `` (verilator: `Unsupported: clocking event edge override`; three ibex DV interfaces spell it)
+* loud with the wrong text: `default input #1ns output #2ns;` and its kin quote `#1` (or `#01`, `#(`) instead of what was written, the tail skipped
+* IEEE 1800-2017 A.2.2.3 `delay_value ::= unsigned_number | real_number | ps_identifier | time_literal | 1step` (`1step` is one terminal; ieee1800-2017.txt:4041-4046); §5.3 white space separates tokens; §14.3 `clocking_skew ::= edge_identifier [delay_control] | delay_control` and `default_skew ::= input clocking_skew | output clocking_skew | input clocking_skew output clocking_skew` (txt:15057-15070)
+* start (the fix round's re-plan 2, 2026-12-17): option A, a skew reader that consumes one complete `delay_value` (a `1step` arm that keeps the text `#1step`, `ps_identifier` with its package scope, `$unit ::`, a refused comma list, `edge_identifier [delay_control]`) and refuses any leftover before `;`; option C kept as the fallback; the acceptance set is that round's 406 axis cells, its 32 `parse_delay` probe forms and the premise cells of rounds C, D and B, plus batch 9's round-3 reviews' 145 + 130 + 45 cells (local run log)
+* not the fix: round D's candidate patch (`420b1e6d`), refused by its premise judge (C1: legal `#p::d` refused)
+* beside it, not in it: Q-CLKDRV (K6; the x a clocking output drives is the engine's, measured with no skew at all); Q-ONESTEP (`1step` outside a skew, another reader); Q-COVSKIP (the same skip in a covergroup header)
+* docs when it lands: `docs/IEEE_CHECKLIST.md` 14.4, `docs/manual/006_limitations.md` (clocking skews: it names only the refusal)
+* witness: PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `132563c1`, re-run at batch 9's landing: p_clk_in_1_step_sig_plain, p_clk_def_1_step_plain, ld_def_skip_junk, d1_def_stray (`cb=1`), s1_cont_mac_double_bs, s1_inc_split_plain (`OK`), q1_f16_U (the `negedge` message), all PRE = POST
+
+### `Q-ONESTEP` — `1step` outside a clocking skew is read as `#1` and the name `step` (`①` · state: `filed`)
+* symptom: no reader outside `parse_clocking_skew` knows the terminal `1step`: procedural `#1step = 4'd9;` runs as `#1` and `step = 4'd9` (e09 `e09 t=2 step=9`; a38 `#1step = 5;` `A38 step=5`); SVA `a |-> ##1step` runs (y10 `y10 fail t=25`); the legal `#1step $display(...)` (f15) and `wire #1step w;` (f33) are refused (E2002 `expected '=' or '<=' after lvalue, found '$display'`; `expected ';', found identifier 'w'`)
+* oracles: verilator 5.054 refuses e09 (`syntax error, unexpected '='`) and y10 (`syntax error, unexpected 1step`); iverilog 13.0 refuses e09 / a38 (`Could not find variable ``tep''`: it lexes `1s` and `tep`) and f15 / f33
+* IEEE 1800-2017 A.2.2.3 `delay_value ::= ... | 1step`; `hdl-parser/src/blocks_timing.rs:23`'s doc says `1step` "is anyway lexed elsewhere": it is not
+* witness: PRE = POST (batch 8's `c6115da5` vs §4.5.658's `132563c1`, re-run at batch 9's landing) on e09, a38_proc_delay_1step, y10, f15, f33
+* source: batch 9's differential review round 3 (F2) and agy round 2 (F-AGY2-N2); `docs/IEEE_CHECKLIST.md` 3.14.3
+
+### `Q-UDPINIT` — a UDP `initial` value is taken from the last character of whatever is written (`①` · state: `filed`)
+* symptom: `parse_udp_decl` (`hdl-parser/src/udp.rs:146-156`) joins the tokens up to `;` and keeps the last non-space character, so `initial q = 1'b \x ;` (ui_esc `U o=x`), `initial q = \x ;` (n50 `N50 q0=x`; e2b `E2 q0=x`), plain `initial q = x;` (udp_init_x__sp `U q=x`), `X` and prefixed forms (a14, a15) all run
+* oracles: iverilog 13.0 `t.sv:3: syntax error`; verilator 5.054 `%Error: t.sv:3:15: Can't find definition of variable: 'x'` (`Number is missing value digits: 1'b` on ui_esc)
+* IEEE 1800-2017 §29.7: `init_val ::= 1'b0 | 1'b1 | 1'bx | 1'bX | 1'B0 | 1'B1 | 1'Bx | 1'BX | 1 | 0`
+* the one raw-spelling reader in the parser that is not fail-closed (batch 9's soundness review, round 2, F1)
+* witness: PRE = POST (batch 8's `c6115da5` vs §4.5.658's `132563c1`, re-run at batch 9's landing) on ui_esc, n50_udp_initial_esc_val, e2b_udp_init_x, udp_init_x__sp
+* note: the plain UDP twins where the oracles disagree with vita or with each other (udp_in_x0__sp, udp_out_x__sp, udp_edge_pair__sp, udp_state_x__sp; agy a05 a09 a11 a17) are recorded, not chased
+* source: batch 9's fix-round premise judges (N2, round C's F1) and its re-plan (N2+)
+
+### `Q-NETTYPEESC` — `` `default_nettype \none `` is taken as a net type other than none (`①` · state: `filed`)
+* symptom: `` `default_nettype \none `` runs with an implicit net (`` warning[VITA-W2003] W-PARSE-IMPLICIT-NET: implicit net `top.w` inferred as a 1-bit wire ... ``, `N w=1`); `` `default_nettype \wire `` resets `none` (agy a48)
+* oracles: iverilog 13.0 `` t.sv:1: error: Invalid `default_nettype directive. ``; verilator 5.054 `` %Error-UNSUPPORTED: t.sv:1:1: Unsupported: `default_nettype of other than none or wire ``
+* site: `hdl-preprocess/src/directives.rs:64` (the directive's argument is read before the lexer's escaped-name rule)
+* witness: pp_nettype__esc PRE = POST (batch 8's `c6115da5` vs §4.5.658's `132563c1`, re-run at batch 9's landing)
+* source: batch 9's fix-round re-plan (F-NETTYPE-ESC)
+
+### `Q-COVSKIP` — a covergroup header's tail is skipped to `;` with no diagnostic (`①` · state: `filed`)
+* symptom: `covergroup cg @(posedge clk) junk + 3 ( ;` runs (`J10 OK`): `hdl-parser/src/cover.rs:36-38` skips every token up to `;`
+* oracle: verilator 5.054 `%Error: t.sv:4:32: syntax error, unexpected IDENTIFIER, expecting ';'`
+* the same class as Q-CLKSKEW's `default` item skip (a recovery skip with no diagnostic)
+* witness: j10_cg_header_junk PRE = POST (batch 8's `c6115da5` vs §4.5.658's `132563c1`, re-run at batch 9's landing)
+* source: batch 9's differential review, round 2 (F-L2-4)
+
+### `Q-TIMELITEXP` — a real literal with an exponent touching a time unit is read as a time literal (`①` · state: `filed`)
+* symptom: `#2.5e1ps;` waits 25 ps (`Q2K t=0 rt=0.025`): `maybe_time_literal` (`hdl-parser/src/blocks_timing.rs`) is reached from the `RealExp` arm (`expr_primary.rs`)
+* oracle: verilator 5.054 `Can't find definition of task/function: 'ps'`
+* IEEE 1800-2017 A.8.4: `time_literal ::= unsigned_number time_unit | fixed_point_number time_unit` (no exponent)
+* witness: q2_k_proc_exp_unit PRE = POST (batch 8's `c6115da5` vs §4.5.658's `132563c1`, re-run at batch 9's landing)
+* source: batch 9's round-D premise judge (F2)
+
+### `Q-PPJOIN` — the preprocessor joins tokens across an include end or a doubled continuation (`①` · state: `filed`)
+* symptom: an included file that ends without a line feed is glued to the next line's first token (`dir_include`, `hdl-preprocess/src/directives.rs:328-...`, emits no separator after the include); a `` `define `` line ending in `\\` + newline loses both backslashes (`directives.rs:218`, `:224`, the continuation joined twice), so `` `define M input #1 \\<newline>step sig; `` becomes `#1 step sig;` and runs (`OK`)
+* oracle: verilator 5.054 refuses s1_cont_mac_double_bs (`%Error: t.sv:7:3: syntax error, unexpected endclocking, expecting ',' or ';'`)
+* reaches Q-CLKSKEW's reader today; the defect is the preprocessor's
+* witness: s1_cont_mac_double_bs PRE = POST (batch 8's `c6115da5` vs §4.5.658's `132563c1`, re-run at batch 9's landing); the include end from batch 9's agy soundness review round 2 (S2-1, PRE = U2 = round-2 tip), not re-run
+* source: batch 9's agy soundness reviews, round 2 (S2-1) and round 3 (S1-N1)
+
+## K8 — Hygiene, hardening & performance (12)
 
 ### `Q-PKCAP` — the packed dimension product has no net-width cap (memory blow-up) (`—`)
 * slot: a crash: D10 machine hazard
@@ -2121,13 +2198,44 @@
 * oracle: none (comments; the unit is bytes-equal)
 * landed (2026-12-13): batch 8's unit 1 (`050ebe17`) and unit 1b (`783c6b4f`), on `main` with §4.5.657, comments and docs only; the comment lines batch 8 left are `B9-COMMENTS` below
 
-### `B9-COMMENTS` — comment lines batch 8 left false or stale, batch 9's comment unit (`—` · state: `batch 9`)
+### `B9-COMMENTS` — comment lines batch 8 left false or stale, batch 9's comment unit (`—` · state: `done in batch 9, unit 1`)
 * slot: batch 9's comment unit, named at batch 8's landing: §4.5.657's landing commit is docs only, so a `crates/` comment waits; each line is read at §4.5.657's tip (`be0d34cb`) and the unit re-reads it at its own base
 * F-1 (batch 8's soundness lens): `crates/sim-ir/src/pretag.rs:34-35`, `Q099`'s doc "the realness of the arm being taken (the arm closure's argument, `*then_e` or `*else_e`)" (F-S1's correction) is not exact at an x / z condition, where both arms are evaluated and merged (`sim-engine/src/eval/eval_core.rs:708-713`)
 * F-9 (soundness lens, from agy's F1 and F2): `crates/elaborate/src/lexscope/body.rs:9-12` lists `declares_stmts_k01` among the answers that "read the name index the record holds (`index: NameIndex`...)"; `body.rs:1773-1780` reads `BodyDecls::of(st).names`, never `index`; `crates/elaborate/tests/scope_home.rs:6-7` says the header "does not restate" the pinned counts, and the same header restates them at `:44-45` ("Pinned: 51 sites outside the family, 1 `walk_rtn_scopes`, 10 `hier_resolve`, 1 `decl_probe_key`")
 * F-8 (soundness lens), the one line cite under `crates/`: `crates/elaborate/tests/scope_surface.fixtures:751` `# CARD: the text as bits (S-VECBOOL, elaborate/src/packed.rs:2310)` names `packed_split`, at `packed.rs:2156` since S1A; F-8's six cites under `docs/` are corrected by §4.5.657's docs commit
 * not in the unit: F-2 (the S1A spec's sentence naming three AST-domain answerers where at least 40 exist) is in the row's local spec, not in the repository; `docs/roadmap/active/Q-SHAPE.md`'s scope line states the domain
 * landed separately (becd4e64, 2026-12-14): elaborate's 35 links repointed; `sim-ir` 12 and `sim-engine` 16 remain unresolved
+* oracle: none (comments; the unit is bytes-equal)
+* landed (2026-12-18): batch 9's unit 1 (`f020ea66`), on `main` with §4.5.658, comments and docs only: F-1, F-9, the fixture cite (then `packed.rs:2156`, moved again by S2A / S3A), and the rustdoc links of `sim-ir` (12) and `sim-engine` (16), now 0; the comment lines batch 9 left are `B10-COMMENTS` below
+
+### `Q-IDENT32` — `Ident` back to 32 bytes with its occurrence id (`—` · state: `filed`)
+* kind: structural cost row (owner, 2026-12-15): Q-NAMERES S1's `UseId` took `hdl_ast::Ident` from 32 to 40 bytes; S1's residual cost after its cost fix (layout + numbering walk + bind; `w__cost_parse` +1.08..1.19 %, `w__e_reentry` +1.54 %, `w__e_deferhier` / `w__k_assigncall` +1.0..1.4 %, the rest +0.08..0.23 %) is accepted by name, and this row takes it back
+* shape: an interned or boxed name, or the id packed beside the span; 120 production construction sites; a cheaper package filing record (Q-NAMERES S2's `pkg_get`, accepted by name at `w__y_pkg_unwind` +1.5 %) goes with it
+* exit: the named cells back inside ±1 % of batch 8's binary, every output equal
+
+### `F-WALKKEY` — the scope walk builds a `String` key per lookup (`—` · state: `filed`)
+* symptom: `lexscope/walk.rs` builds a key per scope-walk lookup (`write!(key.0, "{prefix}.{name}")` via `bare_ident_route` from `ast_handle_kind`); `core::fmt::write` dominates `w__y_deep_ident`'s profile, and the cell is placement-sensitive (+8 % cycles at flat instructions from a 16-32 byte shift of `Bindings` at Q-NAMERES S3's commit alone, accepted by name as a placement effect, owner 2026-12-16)
+* homes (owner, 2026-12-16): (a) the fmt-free key build as Q-NAMERES S4's first commit if S4's spike shows it flattens `w__y_deep_ident`'s pad sweep, else S5's first commit, measured alone; (b) the id-keyed walk with Q-NETBIND's U5 (K4)
+* structure review 3's row W1: a behaviour mutant on `walk_out_from` killed first (today only shape pins kill `walk.rs` mutants), then the edit; done when deep_ident's instructions and cycles fall with every output equal
+
+### `Q-PORTUNDECLPANIC` — a non-ANSI port missing its declaration panics at initialization (`② S` · state: `filed`)
+* symptom: `module m(a, b); input [3:0] a; output [3:0] c; assign c = a + 2; endmodule` instantiated `m u(x, y);` exits 101: `thread 'vita-main' panicked at crates/sim-engine/src/state/init_diag.rs:1019:30: index out of bounds: the len is 4 but the index is 4294967295` (one-shot and `vrun`)
+* oracles: iverilog 13.0 `t.sv:1: error: Port b (2) of module m is not declared within module.`; verilator 5.054 `%Error: t.sv:1:13: Input/output/inout declaration not found for port: 'b'`
+* fix: refuse the undeclared port by name at elaboration (IEEE 1800-2017 §23.2.2.1 non-ANSI port declarations)
+* witness: b53_nonansi_undeclared_port PRE = POST rc 101 (batch 8's `c6115da5` vs §4.5.658's `132563c1`, re-run at batch 9's landing)
+* source: batch 9's differential review, round 1 (F1)
+
+### `B10-COMMENTS` — comment lines batch 9 left false or stale, batch 10's comment unit (`—` · state: `batch 10`)
+* slot: batch 10's comment unit, named at batch 9's landing: §4.5.658's landing commit is docs only, so a `crates/` comment waits; each line is read at §4.5.658's tip (`3fda037d`) and the unit re-reads it at its own base
+* F1 (batch 9's soundness review, round 1): `crates/elaborate/tests/scope_surface.fixtures:751` `# CARD: the text as bits (S-VECBOOL, elaborate/src/packed.rs:2156)` names `packed_split`, at `packed.rs:2146` since Q-SHAPE S2A / S3A (the line sits before section NS23's first `@@`, so no reader consumes it)
+* F5 (round 1, the same root as the U2 census note): `crates/elaborate/src/lexscope/bind.rs:34-36` says names compare as the raw `Ident.name` text with no escaped-name normalization, `\m ` and `m` staying two names; since U2 the lexer hands `\m ` over as `m` (`hdl-lexer/src/lib.rs` `lex`); `crates/elaborate/src/lib.rs:1527-1529` says an escaped identifier keeps its leading backslash in the AST name: false in general since U2, its conclusion still holds (`$pkg$p` is no simple identifier, IEEE 1800-2017 5.6, so `\$pkg$p` keeps its `\`)
+* F6 (round 1; Q-SHAPE's docs slice): 45 lines in `crates/**/*.rs` outside `value_shape.rs` and the pretag ratchet still name `ir_bits_of`, deleted by S3A; `crates/elaborate/ARCHITECTURE.md` is corrected by §4.5.658's docs commit
+* round 2 (the fix's soundness review, D1-D4): `crates/hdl-parser/src/lib.rs:1415-1417`, `at_ident_kw`'s doc "(5.6.1: `\name ` too)" for a contextual keyword it reads by `cur_name` (its own example `throughout` is a reserved word); `crates/hdl-parser/src/assertions.rs:186-187` "quotes the skew the way the user wrote it" where `:188` quotes `cur_name()` (`#\d ` is quoted `#d`, pinned so by `tests/escaped_text.rs`); `crates/hdl-parser/src/lib.rs:1363` "Only [`Self::name_at`] drops the `\`": seven direct `&src[span]` readers drop it too (the accessor family only); `crates/elaborate/src/lexscope/bind.rs:103` and `:8-9` say `pkg_get` reads "at the record's spelling of the pair": since F-COST1 (d61d9d36) it reads the table at the caller's `pkg` / `name` (`:110-113` state the byte equality that keeps the answer)
+* round 2 (P1, F10): `crates/elaborate/src/hoist/sformatf.rs:23-25` says a `$sformatf` nested in another one's arguments "is rendered first": it is refused (§3 `nested-sformatf-refused`); `crates/elaborate/tests/sysfn_home.rs:435` cites `sformatf.rs:119-140 expr_is_inert`, at `:68` now
+* round 3 (S2-F2): `crates/hdl-parser/src/assertions.rs:159-160` "captured RAW so exactly one predicate (elaborate's) decides": for a non-adjacent `1` `step` the parser hands elaborate the synthesized `"#1step"`; `:169-171` names white space only, where any gap is read as `#1step` (Q-CLKSKEW)
+* round 3 (differential review F2): `crates/hdl-parser/src/blocks_timing.rs:23` says `1step` "is anyway lexed elsewhere": no reader outside the clocking skew knows it (Q-ONESTEP)
+* F-HDLAST-DOC (Q-NETBIND U2's build, 2026-12-16): `crates/hdl-ast/src/walk.rs:7`, the public module's doc links the private fn `children`; `cargo doc -p hdl-ast` under `-D warnings` fails there (not re-run here; becd4e64 did not touch the file)
+* not a comment, owed beside the unit: `vita-artifact`'s stale-artifact hint names `velab` for a `.vu` or a worklib (Q-NETBIND U2's premise N7): a message, so an output change of its own
 * oracle: none (comments; the unit is bytes-equal)
 
 ## K9 — Loud forms with no real-design witness (5)

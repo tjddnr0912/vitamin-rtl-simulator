@@ -23,6 +23,7 @@
 * fix per row 48's design (D4, the override row: bind at the target's declared width and sign; x: a 2-state target converts it to 0, a ≤ 64-bit 4-state target refuses, a > 64-bit target holds it in `wide_param_bits`), reading Q-PARAM2STATE's record (start-order 15's BLOCKED note)
 * the rest of start-order 15's plane stays in §2
 * in row 24's fix path (Q-MEMBSRC PLAN3 O-C1 P8; PLAN4 pvi p8i, pvo o05)
+* note (2026-12-18, batch 9's landing): the PLAN4 cells cited above lost their source files to a disk clean-up on 2026-12-15 (no copy kept); they are re-written when this row re-enters (owner, 2026-12-16)
 * note: the typed lane and Q-PARAM2STATE's S1v-X (a 4-state target refusing an x at the declaration lane) are planned as one slice with one decision fn; where an override's x plane is lost, the field that decision reads, is NOT_MEASURED (PLAN.txt U4)
 * PRE 01cac4b3
 * silent-wrong, pre-existing

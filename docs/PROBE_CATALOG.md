@@ -26,7 +26,7 @@ Total recorded entries: **164**.
 
 ### PC-003 — §4.5.564 review
 
-- **Defect & Repro:** A `for (int K …)` loop variable and a `foreach` iterator do not shadow a same-named parse-time constant: `build_for_typed_init` (`stmt_ctl.rs:374`) and the foreach parser never take the name out of `const_locals`, so a parse-time fold of `K` inside the loop answers the module's `localparam int K` (an early draft of the slice's range proof passed `s4w[0][K]` on the localparam's 1 and wrote the neighbouring element: POST `ff` where the native variable and verilator give `0f`). No shipped fold is known to read a runtime name there
+- **Defect & Repro:** A `for (int K …)` loop variable and a `foreach` iterator do not shadow a same-named parse-time constant: `build_for_typed_init` (`stmt_ctl.rs:375`) and the foreach parser never take the name out of `const_locals`, so a parse-time fold of `K` inside the loop answers the module's `localparam int K` (an early draft of the slice's range proof passed `s4w[0][K]` on the localparam's 1 and wrote the neighbouring element: POST `ff` where the native variable and verilator give `0f`). No shipped fold is known to read a runtime name there
 - **Measured by:** differential d10, soundness b01 / a07 / e30
 - **Code site:** `hdl-parser/src/stmt_ctl.rs`
 
@@ -460,7 +460,7 @@ Total recorded entries: **164**.
 
 - **Defect & Repro:** A `for (int …)` loop variable inside the statement of a delay control is E3010 `undeclared net/variable top.__forvar_i_N` (six errors, exit 1): `initial #0 begin for (int unsigned i = 0; i < 4; i++) z[i] = a[i]; end` and `initial #0 for (…) z[i] = a[i];`, with `a = 4'h5` set by another `initial`, where iverilog 13.0 prints `z=5`; `initial begin #0; for (…) … end` runs on both (`z=5`). Loud, outside the comb time-0 path (PRE = POST)
 - **Measured by:** slice grounding (fv1, fv3; fv2 control)
-- **Code site:** `hdl-parser/src/stmt_ctl.rs:329-373` (the `__forvar_` rename)
+- **Code site:** `hdl-parser/src/stmt_ctl.rs:330-374` (the `__forvar_` rename)
 
 ### PC-076 — §4.5.584 review
 
@@ -508,13 +508,13 @@ Total recorded entries: **164**.
 
 - **Defect & Repro:** vita accepts `priority0`, a keyword IEEE 1800-2017 does not define (its `unique_priority` qualifiers are `unique`, `unique0` and `priority`; A.6.6, recalled), as `priority` with the no-match report suppressed, where both oracles reject it: `priority0 case (r)` matching no item (`r = 2'b11`, items `2'b00` / `2'b01`) prints `y=9`, exit 0, and so does `priority0 if (a) y = 1; else if (b) y = 2;` with `a = b = 0` (p0/a_case, p0/a_if), where iverilog 13.0 says `t.sv:6: syntax error` (exit 6 and 4) and verilator 5.052 `%Error: t.sv:6:15: syntax error, unexpected case` / `%Error: t.sv:6:15: syntax error, unexpected if` (exit 1); manual 003 and 006 §1.4 document it as vita's non-standard keyword (PRE = POST)
 - **Measured by:** differential lens P3 (e04), soundness lens round 2 (Q-e); implementer cells p0/a_case, p0/a_if
-- **Code site:** `hdl-lexer/src/lib.rs:690` (`"priority0" => Priority0`); `hdl-parser/src/assertions.rs` `parse_unique_priority`
+- **Code site:** `hdl-lexer/src/lib.rs:705` (`"priority0" => Priority0`); `hdl-parser/src/assertions.rs` `parse_unique_priority`
 
 ### PC-084 — §4.5.586 review
 
 - **Defect & Repro:** `priority0` is a reserved word in vita only: `logic priority0;` with `priority0 = 1'b1;` and `$display("p=%0d", priority0);` (p0/b_ident) is eight E2002, the first `t.sv:2:9: error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected identifier, found keyword 'priority0'`, exit 1, where iverilog 13.0 and verilator 5.052 print `p=1` (PRE = POST)
 - **Measured by:** implementer cell p0/b_ident (after differential lens P3)
-- **Code site:** `hdl-lexer/src/lib.rs:690`
+- **Code site:** `hdl-lexer/src/lib.rs:705`
 
 ### PC-085 — §4.5.586 review
 
@@ -526,7 +526,7 @@ Total recorded entries: **164**.
 
 - **Defect & Repro:** A level event control on a select whose index holds a call gets a refusal that depends on whether the call folds: `@(v[f(1) - 10 + 3])` over `logic [15:0] v` is E3009 "a level (non-edge) event control on a select of a dynamic-storage handle, a string, a subroutine's automatic local or through a function call is not supported: vita watches a select through a net it derives at module scope" when `f(1)` folds (k_evlvl_if_N: the cause that applies is named last, after three that do not), and "a level (non-edge) event control on a select with a variable index is not supported: vita would wake the process at time 0 where the selected value did not change; …" when it declines (k_evlvl_case_N, a `case` body). Verilator 5.052 refuses both designs (`Unsupported: Impure function calls in sensitivity lists`); iverilog 13.0 rejects the `unique if` text (PRE = POST)
 - **Measured by:** §4.5.587 grounding (g2d k_evlvl)
-- **Code site:** `elaborate/src/events.rs:808` (`event_select_indices_constant`), the refusal at `:821`
+- **Code site:** `elaborate/src/events.rs:901` (`event_select_indices_constant`), the refusal at `:821`
 
 ### PC-087 — §4.5.587 grounding
 
@@ -550,13 +550,13 @@ Total recorded entries: **164**.
 
 - **Defect & Repro:** Loud where the oracles run, refusals manual 006 lists (PRE = POST): an interface instance array (`ifc ia[1:0];`, header default `W = cf(2)`) is E3009 `interface instance arrays are outside the MVP` where iverilog 13.0 and verilator 5.052 print `b=4 W=3` (r03); a package `export q::f;` is E2002 `expected '(' before port connections, found '::'` where both print `P=3` (r14); a two-dimensional instance array `child u[1:0][1:0] (.p(bus));` is E3009 "instance array `u` needs exactly one [msb:lsb] range", with no oracle value (iverilog `sorry: Multi-dimensional arrays of instances are not yet supported.`; verilator refuses that design's 16-bit connection as needing 4 or 8 bits) (r02)
 - **Measured by:** differential lens round 2 (r02, r03, r14)
-- **Code site:** `elaborate/src/iface_inst.rs:147`; the package item parser; `elaborate/src/instance_array.rs:34`
+- **Code site:** `elaborate/src/iface_inst.rs:149`; the package item parser; `elaborate/src/instance_array.rs:34`
 
 ### PC-091 — §4.5.589 review
 
 - **Defect & Repro:** A package compiled into another staged compilation unit is refused: package `p` from one file (`vcmp --work`) and a module calling `p::f` from another, linked by `velab -L --top top`, give `E3009` "unsupported hierarchical function call `p.f` (the callee must be a framed function with input-only scalar formals and a non-string return, reached through an instance path)", naming a construct the design does not have, and a module's `import q::*` of a package in another unit gives `velab` `E3009` "import from unknown package `q`"; the same two files run one-shot (`vita a.sv b.sv`): `v=255` = iverilog 13.0, verilator 5.052 and sv2v → iverilog (cu_a / cu_b), and `v=15 b=4 u=255` = all three on the same text in one file (two/a + two/b; two/ab). `velab -L` loads only the `--top` units' instantiation closure (manual 004 §15), which holds no package. The refusal is PRE = POST
 - **Measured by:** differential r2 cu_a / cu_b; soundness r2 two/a, two/b
-- **Code site:** `velab` library loading; `elaborate/src/package.rs:1172` (`import from unknown package`); `elaborate/src/hier_defer/func_call.rs:158`
+- **Code site:** `velab` library loading; `elaborate/src/package.rs:1356` (`import from unknown package`); `elaborate/src/hier_defer/func_call.rs:158`
 
 ### PC-092 — §4.5.591 implementer
 
@@ -652,7 +652,7 @@ Total recorded entries: **164**.
 
 - **Defect & Repro:** An interface body gets no single-driver check (IEEE 1800-2017 §9.2.2.2): `check_multidriver_processes` runs for module instances only. `interface ifc(input logic a, output logic y); always_comb y = a; always_comb y = !a; endinterface` instantiated as `ifc u(.a(a),.y(y));` prints `y=1` at exit 0, where iverilog 13.0 prints `y=0` and verilator 5.052 reports `%Warning-MULTIDRIVEN: …: Variable written to in always_comb also written by other process (IEEE 1800-2023 9.2.2.2): 'y'` (`--binary`: `%Error: Exiting due to 2 warning(s)`); the body-variable twin (`logic y;` inside the interface) is the same (vita `y=1`, iverilog `y=0`, verilator MULTIDRIVEN) (PRE = POST)
 - **Measured by:** soundness lens round 1 F8 (source); re-measured by the slice (ifp, ifb)
-- **Code site:** `elaborate/src/instance.rs:1217` is the only caller; interface ports are built by `elaborate_ports` from `iface_inst.rs:562`
+- **Code site:** `elaborate/src/instance.rs:1302` is the only caller; interface ports are built by `elaborate_ports` from `iface_inst.rs:608`
 
 ### PC-108 — §4.5.597 slice
 
@@ -742,13 +742,13 @@ Total recorded entries: **164**.
 
 - **Defect & Repro:** A gate output terminal that is a nested select is refused at the MODULE HEADER, not at the terminal: `module top; logic [7:0] v; logic x = 1; buf (v[7:4][1], x); …` prints `t.sv:1:8: error[VITA-E3009] E-ELAB-UNSUPPORTED: nested lvalue select (v1: single-level) [in top]`, and the literal packed-struct member terminal `buf (h.a[9], x)` the same at `t.sv:1:8` (an output-port actual's refusal is located at its instance, `t.sv:3:7`); iverilog 13.0 refuses the terminal (`Variable 'v' cannot be driven by a primitive or continuous assignment with non-default strength.`, `Failed to elaborate primitive output expression top.v['sd7:'sd4]['sd1].`), sv2v → iverilog refuses; PRE 9d60771d, every backend; loud, location only
 - **Measured by:** row 24 design review D1 (d1.mdrv_gate_named); park carry cells d1.plain_nested, d1.mem_lit_gate
-- **Code site:** `elaborate/src/lvalue.rs:545` `lval_base_net` reports through `self.error` (`driver.rs:359`, no source location)
+- **Code site:** `elaborate/src/lvalue.rs:545` `lval_base_net` reports through `self.error` (`driver.rs:382`, no source location)
 
 ### PC-123 — §5.2 row 24 lens-sound note 8 (c7/f1.twostate)
 
 - **Defect & Repro:** A literal packed-struct member part-select partly below its member reads all x where the plain twin reads the in-range bits: `typedef struct packed { logic [15:8] a; logic [3:0] b; } h_t; h = {8'hb5, 4'h3}; v = 8'hb5;` (`logic [15:8] v`) prints `h.a[9:6]` `m=xxxx` beside `v[9:6]` `p=01xx`, where IEEE 1800-2017 §11.5.1 (ieee1800-2017.txt:12386–12387, x for the out-of-range bits only) gives `01xx`; iverilog 13.0 `m=xxxx p=01xx`, sv2v → iverilog `m=0100 p=01xx` (reads the neighbouring member); a member read partly above (`h.a[17:14]`) reads `xx10` = its twin = both oracles. The 2-state twin (`bit [15:8] a`, `s = {8'h5A, 4'h3}`, `s.a[10:7]`) prints `m=xxxx` beside `bit [15:8] v` `v[10:7]` `p=010x`; §11.5.1 reads an invalid 2-state BIT-select as 0 (:12352–12353) but says x for a part-select's out-of-range bits, and the plain `p=010x` = iverilog 13.0 = sv2v → iverilog, verilator `p=0000` (2-state; iverilog `m=1010`, sv2v `m=0100`); PRE 9d60771d, every backend; row 24's plan ruled the literal member read a queue item (plan Q1), and its round-2 build read `010x`
 - **Measured by:** row 24 r2 lens-sound note 8, r3 cells cat/twostate_rd, plan P2.1 / Q1; park carry cell plan.q1_lit_lowpart
-- **Code site:** `hdl-parser/src/struct_sel.rs:734`: a literal pair below the member's base addresses `OOB_DROP_BIT`, so the whole select reads x ("matching iverilog")
+- **Code site:** `hdl-parser/src/struct_sel.rs:748`: a literal pair below the member's base addresses `OOB_DROP_BIT`, so the whole select reads x ("matching iverilog")
 
 ### PC-124 — Q-STRBYTES plan probes (p10, p11)
 

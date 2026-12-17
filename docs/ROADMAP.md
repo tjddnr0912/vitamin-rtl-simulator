@@ -24,7 +24,7 @@ vitamin is complete on real designs when every design in the 23-design real-desi
 
 ### State
 
-2026-12-14: Goal `G-EH1` is current. Batch 8 landed on `main` (§4.5.657): the comment unit `B8-COMMENTS` and `Q-SHAPE`'s first slice S1A (the five value-shape projections answer from one module behind named reads), structure only, every output equal to batch 7's. `Q-FILLCTX` is parked on `Q-SHAPE` (owner, 2026-12-12) and the cure row c-ENUM on the structural row `Q-PARSEFOLD` ([K3](backlog/dormant-and-offchain.md); owner, 2026-12-13); nothing of c-ENUM is on `main`. Next is batch 9: `Q-NAMERES` heads it ("one binding per identifier, fixed at the AST"; `Q-SCOPEBIND`'s B1b re-enters after its slices S0–S8), `Q-NETBIND` after it (owner, 2026-12-12); `Q-SHAPE`'s next slices are S2A and S3A (their place in batch 9 against `Q-NETBIND` is cut at batch 9's entry). Open owner item (not decided): `Q-PARSEFOLD`'s chain position (at batch 9's entry). The halt rule's wording is decided: O4 below counts design-blocking premise failures only (owner, 2026-12-14). Rustdoc's 52 broken intra-doc links point at real items (becd4e64; `sim-ir` 12 and `sim-engine` 16 left).
+2026-12-18: Goal `G-EH1` is current. Batch 9 landed on `main` (§4.5.658): the comment unit `B9-COMMENTS`; `Q-NAMERES`'s slices S0–S3 (a use id on every identifier; the instantiation names, the package name space and named associations bound once by the binder); `Q-SHAPE`'s S2A and S3A (all 103 reads of the value-shape record named, its five old names deleted); `Q-NETBIND`'s U1 (scope object records) and U2; and a fix round. Every unit is structure only but U2, the batch's one declared move: an escaped identifier whose body is a simple identifier and no keyword IS that identifier (IEEE 1800-2017 5.6.1), with `.vu` format_version 39, landed beside bytes-equal units under the owner's named waiver of O5's format-solo clause (2026-12-16). `Q-NETBIND`'s U3–U6 left the chain into [K4](backlog/dormant-and-offchain.md) with their triggers, and `Q-MDRVMIX` no longer waits on it (owner, 2026-12-16); the clocking skew reader is the structural row `Q-CLKSKEW` (K7; owner, 2026-12-17). Next is batch 10: `Q-NAMERES` S4 (spike first; its first commit the cheaper package lookup), S5, S6, S7, S8, a cut, `Q-SCOPEBIND`'s B1b, then S9 and S10 (owner, 2026-12-16). `Q-PARSEFOLD` stays in K3 with no chain position until row 24's re-plan routes onto its readers (owner, 2026-12-14). Rustdoc's broken intra-doc links in `sim-ir` and `sim-engine` are 0 (batch 9's comment unit).
 
 ### Order rules
 
@@ -69,18 +69,17 @@ Active goal `G-EH1`:
 
 | # | id | title | state |
 |---|---|---|---|
-| 1 | Q-NAMERES | [Give every identifier one binding, fixed at the AST (B1b's re-entry)](roadmap/active/Q-NAMERES.md) | OPEN (heads batch 9) |
-| 2 | Q-SCOPEBIND | [Bind declarations and names strictly by lexical source scopes](roadmap/active/Q-SCOPEBIND.md) | PARKED Q-NAMERES (B1b; records landed, §4.5.656) |
-| 3 | Q-NETBIND | [One binder per net: flip each name question with its whole input closure](roadmap/active/Q-NETBIND.md) | OPEN (after Q-NAMERES) |
-| 4 | Q-MDRVMIX | [Reject overlapping partial and mixed drivers on packed variables](roadmap/active/Q-MDRVMIX.md) | PARKED Q-SCOPEBIND, Q-NETBIND |
-| 5 | Q-SHAPE | [Answer a value's width and realness from one record behind named reads](roadmap/active/Q-SHAPE.md) | OPEN S2A, S3A (S1A landed, §4.5.657) |
-| 6 | Q-FILLCTX | [Unify unsized-fill context width and non-bit target classification](roadmap/active/Q-FILLCTX.md) | PARKED Q-SHAPE |
-| 7 | Q-LOSSYSPELL | [Record lossy constant-producer spellings once per design](roadmap/active/Q-LOSSYSPELL.md) | PARKED Q-FILLCTX |
-| 8 | 24 | [Support packed-struct member part-selects with named bounds (EH1 cut)](roadmap/active/24.md) | PARKED Q-LOSSYSPELL |
-| 9 | Q-OVRXPLANE | [Preserve x/z unknown plane on typed parameter overrides](roadmap/active/Q-OVRXPLANE.md) | OPEN |
-| 10 | Q-LITLANE | [Fix signed literal lane & constant select-bound direction (`Q-SELBOUND`)](roadmap/active/Q-LITLANE.md) | OPEN |
-| 11 | 29 | [Support nested element selects on write targets (page half)](roadmap/active/29.md) | PARKED Q-LOSSYSPELL |
-| 12 | 31 | [Run VeeR EH1 `hello_world` from unmodified RTL with oracle agreement](roadmap/active/31.md) | WAITS 24, 29 |
+| 1 | Q-NAMERES | [Give every identifier one binding, fixed at the AST (B1b's re-entry)](roadmap/active/Q-NAMERES.md) | OPEN S4 (heads batch 10; S0–S3 landed, §4.5.658) |
+| 2 | Q-SCOPEBIND | [Bind declarations and names strictly by lexical source scopes](roadmap/active/Q-SCOPEBIND.md) | PARKED Q-NAMERES (B1b, after S8; records landed, §4.5.656) |
+| 3 | Q-MDRVMIX | [Reject overlapping partial and mixed drivers on packed variables](roadmap/active/Q-MDRVMIX.md) | PARKED Q-SCOPEBIND |
+| 4 | Q-SHAPE | [Answer a value's width and realness from one record behind named reads](roadmap/active/Q-SHAPE.md) | OPEN docs slice (S1A, §4.5.657; S2A, S3A, §4.5.658) |
+| 5 | Q-FILLCTX | [Unify unsized-fill context width and non-bit target classification](roadmap/active/Q-FILLCTX.md) | PARKED Q-SHAPE |
+| 6 | Q-LOSSYSPELL | [Record lossy constant-producer spellings once per design](roadmap/active/Q-LOSSYSPELL.md) | PARKED Q-FILLCTX |
+| 7 | 24 | [Support packed-struct member part-selects with named bounds (EH1 cut)](roadmap/active/24.md) | PARKED Q-LOSSYSPELL |
+| 8 | Q-OVRXPLANE | [Preserve x/z unknown plane on typed parameter overrides](roadmap/active/Q-OVRXPLANE.md) | OPEN |
+| 9 | Q-LITLANE | [Fix signed literal lane & constant select-bound direction (`Q-SELBOUND`)](roadmap/active/Q-LITLANE.md) | OPEN |
+| 10 | 29 | [Support nested element selects on write targets (page half)](roadmap/active/29.md) | PARKED Q-LOSSYSPELL |
+| 11 | 31 | [Run VeeR EH1 `hello_world` from unmodified RTL with oracle agreement](roadmap/active/31.md) | WAITS 24, 29 |
 
 Next goal `G-PATTGEN` (ready after `G-EH1`; rows share active specs in `roadmap/active/`):
 
@@ -103,4 +102,4 @@ Next goal `G-PATTGEN` (ready after `G-EH1`; rows share active specs in `roadmap/
 | [loud-promotions.md](backlog/loud-promotions.md) | `§0`, `§3`, `§4` SVA, `§5` perf/hardening, `§6` G2 observability, `§7` triggers, `§8` non-goals |
 | [dormant-and-offchain.md](backlog/dormant-and-offchain.md) | Later goals (`G-OT5`..`G-EL2`) and `K1–K9` dormant/off-chain rows |
 | [PROBE_CATALOG.md](PROBE_CATALOG.md) | 164 structured pre-existing off-path probe findings with oracle outputs |
-| [IEEE_CHECKLIST.md](IEEE_CHECKLIST.md) | IEEE 1800-2017 clause-by-clause checklist (`264 / 898` checked) |
+| [IEEE_CHECKLIST.md](IEEE_CHECKLIST.md) | IEEE 1800-2017 clause-by-clause checklist (`264 / 899` checked) |

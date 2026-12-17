@@ -832,6 +832,14 @@
 * note: the decimal form `P[0:2]` is refused (E2002 "a range select in the dimension's own direction ...", r04_md_rev_dec), and so is the method form (r04_md_rev_m); c-ENUM's plan 2 fixed it in its slice S1b, plan 3 has none; cause home K3 `Q-PARSEFOLD`
 * status: OPEN
 
+#### `pkg-sum-mod-divisor-context-wide` — a `%` whose divisor wraps to 0 in its 8-bit context folds as if wider · **OPEN**
+* cause: the parameter fold beside a package constant evaluates `8'hFF + 8'h01` wider than its 8-bit context, so `5 % 256 + 3` = 8 where the 8-bit divisor is 0 and the `%` is x; with `'1 + 1'b1` as the divisor (nr3_foldx_pkg) the same fold is refused honestly (E3009 `parameter L value is x: the divisor of the % ... is 0 in its 8-bit context`)
+* witness: probe_foldx_ctxw (`localparam logic [7:0] L = (8'd5 % (8'hFF + 8'h01)) + p::N;`, `p::N = 8'd3`); PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `R l=00001000`
+* oracles: iverilog 13.0 = verilator 5.054 `R l=xxxxxxxx`
+* IEEE 1800-2017 §11.4.3: a modulus by zero yields x; §11.6.1: the operands of `+` take the context's width
+* note: Q-NAMERES's spike, 2026-12-14 (local run log)
+* status: OPEN
+
 ### Index sealing
 
 #### `queue-dyn-index-unsealed` — a signed index into a queue or dynamic array is read unsigned · **OPEN**
@@ -1012,6 +1020,27 @@
 * witness: d023_user_static_realfn (`function real f_half(input int k); real loc; loc = k; f_half = loc / 2;`, `function real f_pass(input real x); f_pass = x / 2;`, `r1 = f_half(5); r2 = f_pass(5);`; PRE = batch 7's binary `7b472bd3`, POST = §4.5.657's tip `c6115da5`): PRE = POST `D023 2.0000 2.0000 2`
 * oracles: iverilog 13.0 = verilator 5.054 `D023 2.5000 2.5000 3`; 2 oracles
 * note: Q-SHAPE's plan 3 measured the same family (2026-12-12; each cell a pinned cell of Q-SHAPE's home lane, PRE = POST at batch 8's boundary): c1_inline_real_ret PRE `A x1=1.000000 x2=1.500000 x3=3.000000 x4=0.000000 x5=1.000000 x6=1.000000 x7=1.500000`, iverilog = verilator `A x1=1.500000 x2=1.500000 x3=3.500000 x4=-0.250000 x5=1.500000 x6=1.500000 x7=1.500000`; c6 `A y1=1.000000 y2=1.500000 y3=1.000000 y4=1.500000` (oracles 1.5 each); p02_inline_real_local `a=-1.000000 b=-1.000000 c=-1.000000 d=15.000000 e=1.000000` (oracles `a=15 b=1 c=15 d=15 e=1`); p03_inline_real_value `r1=1.000000 r2=1.500000 r3=1.000000 r4=1.500000 v1=2 v2=4` (oracles `r*=1.5 v1=4 v2=4`); its cure row is c-INLINESLOT (filed by the owner, 2026-12-12; about 10 h), outside §5.2 Q-SHAPE
+* status: OPEN
+
+#### `sformatf-ternary-arm-return-blank` — a `$sformatf` in a ternary arm of a function's return renders blank · **OPEN**
+* cause: the `$sformatf` hoist (`elaborate/src/hoist/sformatf.rs`) declines a ternary arm; its module doc says a declined position keeps the honest loud (c42, the same arm in an `initial` block, is loud), but in a function's return expression the arm renders blank with no diagnostic; the exact site is not attributed
+* witness: c10_recursion_func (`return (n == 0) ? "0" : {f(n - 1), $sformatf(",%0d", n)};`) and i2 (`return (n == 0) ? "0" : {"a", $sformatf(",%0d", n)};`, f(4)); PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `C10 0            ` (c10); `I2 [a   ]` (i2)
+* oracles: verilator 5.054 `C10 0,1,2,3,4`, `I2 [a,4]`; iverilog 13.0 crashes on c10 (`Assertion failed: (ivl_expr_value(expr) == IVL_VT_BOOL || ...), function draw_eval_vec4`); 1 oracle
+* note: batch 9's differential review, round 2 (F-L2-1); controls PRE = POST = verilator: i4 (i2 without the ternary) `I4 [a,4]`, i1 / i3 (the recursion with no `$sformatf`) `[0,,,,]`; possibly the root of `sformatf-dyn-pattern-call-arg` (not shown)
+* status: OPEN
+
+#### `sformatf-nested-concat-literal-lost` — a concatenation nested around a `$sformatf` part loses a middle literal · **OPEN**
+* cause: not attributed (candidate: the hoist's expression-list walk through the `K::Concat` arm in `elaborate/src/hoist/sformatf.rs`, UNVERIFIED)
+* witness: n_b (`s = {"a", {"b", {"c", $sformatf("%0d", i0)}}, "d"};`) and h35_string_concat_deep; PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `N ac7d` (n_b); `H35 a012d3` (h35)
+* oracles: iverilog 13.0 `N abc7d`; verilator 5.054 = iverilog 13.0 `H35 abc012d3`
+* note: batch 9's fix-round premise judge (N1); controls without the nested `$sformatf` match iverilog: n_a `abcxd`, n_c (one level) `abc7`, n_d `abcd`
+* status: OPEN
+
+#### `sformatf-dyn-pattern-call-arg` — a call given a dynamic-array pattern and a `$sformatf` string sums to 0 · **OPEN**
+* cause: not attributed
+* witness: c28_dyn_pattern_and_sformatf_call (`sum_tag('{10, 20, 30}, {"sum:", $sformatf("%0d", 3)})`); PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `C28 sum:3=0`
+* oracles: verilator 5.054 `C28 sum:3=60`; iverilog 13.0 rc 1 (a code-generation error); 1 oracle
+* note: batch 9's agy differential review, round 2 (F-AGY2-N1)
 * status: OPEN
 
 ### Real
@@ -2415,10 +2444,19 @@
 * witness: h25: PRE prints only the other error of the cell, `t.sv:6:6: error[VITA-E3002] E-ELAB-PORT-MISMATCH: instance of `ch` has 4 positional connection(s) but the module declares 3 port(s) [in top.u2]`, nothing for `u`; the double connection alone was not run and no oracle was run (UNVERIFIED as an accept, so RECORD)
 * note: §5.2 Q-WEXTPOS's debug check H15v (i) keys a port's connection by its node, so two different nodes on one port fire it (Q-WEXTPOS.md, fix S); a refusal here would make that check's case illegal
 * status: RECORD
+* batch 9 (2026-12-16, the differential review's F9 and Q-NAMERES S3's premise N4): the accept is measured, so this is no longer an observation only: `m u(.a(x), .a(y), .b(z));` runs `B28 1`, the first `.a` taken (b28_dup_named_conn; PRE = batch 8's binary `c6115da5` = §4.5.658's tip `132563c1`, re-run at batch 9's landing); iverilog 13.0 `t.sv:2: error: port ``a'' already bound.`, verilator 5.054 `%Error: t.sv:2:46: Duplicate pin connection: 'a'`; a duplicate named parameter connection runs `R o=8` (iverilog 13.0 `R o=8`, verilator `Duplicate parameter connection`) and a duplicate port `R y=1` (a_dupparam_conn, a_dupport); S3 binds a named connection in the target's list and keeps PRE's text rule here, not flipped
 
 #### `over-limit-width-text` — an over-limit width refusal prints a saturated width · **OPEN**
 * symptom: the over-limit refusal at the two existing edge refusals prints the part-select's width saturated at u64, not its true width: on `v[W:0]` with W = 64'hFFFF_FFFF_FFFF_FFFF it prints "(18446744073709551615 bits)" where the select is 2^64 bits wide (part_width saturation); PRE's, unchanged by Q-LOSSYSPELL's fix H
 * note: a refusal's number is a claim of the diagnostic (IEEE 1800-2017 §6.9.1, l.4294-4295, lets the implementation set the limit; the text should state the width it refused)
+* status: OPEN
+
+#### `unconnected-input-reads-x` — an unconnected input port reads x where IEEE gives z · **OPEN**
+* cause: the unconnected input's value; W3056 itself says the port floats at `z`
+* witness: b47_named_open (`input logic [3:0] a` left open by `.a()`, read through `assign b = a`); PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `` warning[VITA-W3056] W-ELAB-FEATURE-LIMIT: input port `a` left unconnected — it floats at `z`, and every value the instance derives from it is unknown (tie it off explicitly) ``, then `B47 xxxx`
+* oracles: iverilog 13.0 `B47 zzzz`; 1 oracle + IEEE
+* IEEE 1800-2017 §23.3.3.3 (ieee1800-2017.txt:32800-32801): "If left unconnected, it shall have the value 'z."
+* note: batch 9's differential review, round 1 (F7); loud by the warning, the printed value is still wrong
 * status: OPEN
 
 ### Performance (open, recorded)

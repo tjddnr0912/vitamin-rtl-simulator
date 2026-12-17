@@ -112,7 +112,7 @@ and it is enforced by tests that will reject a change that breaks it.
 |---|---|
 | No `usize`, `isize`, `f32` or `f64` in a serialized type | `crates/sim-ir/tests/no_float_usize.rs` |
 | Collections are `BTree`-only, and types carry no source spans | the `SchemaHash` canonical string |
-| No serde attributes on frozen types | `crates/sim-ir/tests/no_serde_attrs.rs` |
+| No serde attributes on frozen types | `crates/sim-ir/tests/no_serde_attrs.rs` (it reads the `SchemaHash` canonical string, which leaves out a `#[serde(skip)]` field: such a field, off the wire, is the one attribute it cannot see) |
 | `sim-ir` cross-type fields use the fully-qualified `sim_ir::Foo` spelling (`extern crate self as sim_ir`) | `crates/sim-ir/tests/body_refs.rs` rejects a bare reference |
 | Byte goldens and the embedded diagnostic reference check out verbatim on every OS | `.gitattributes` marks `crates/testdata/**`, `crates/**/testdata/**` and `docs/preview/15-error-code-reference.md` as `-text` |
 | Vendored `libm` produces the same bits everywhere | `crates/sim-engine/tests/libm_determinism.rs` |
@@ -149,7 +149,9 @@ after a review of its own.
 ## Frozen types and `format_version`
 
 `sim_ir::SimIr` is the golden root. Adding, removing or reordering a field in
-any type reachable from it changes the structural root hash.
+any type reachable from it changes the structural root hash; a `#[serde(skip)]`
+field is the exception: the `SchemaHash` derive leaves it out (owner,
+2026-12-11), as it is not on the wire (`hdl_ast::Ident::id`, Q-NAMERES S1).
 
 The container version is `CURRENT_FORMAT_VERSION` in
 `crates/vita-artifact/src/header.rs`; the constant and the comment on it are
@@ -159,7 +161,7 @@ canonical. Four kinds of change touch it, and they cost different amounts:
 |---|---|
 | A field added, removed or reordered in a frozen `sim-ir` type | the root hash flips. Bump `format_version`, re-pin `crates/testdata/sim_ir_canonical.txt` and `sim_ir_registry.ron`, and regenerate every `.velab`, all in the same commit |
 | A staged trailer sidecar appended or its wire shape changed | an artifact wire-shape change. Bump `format_version`; the `SimIr` goldens stay untouched, and old artifacts fail loudly at the header gate rather than mis-decoding |
-| A stored value's meaning changed with no shape change (the v27 class: v27, v35, v36) | Bump `format_version`; the `SimIr` goldens stay untouched, and old artifacts fail loudly at the header gate |
+| A stored value's meaning changed with no shape change (the v27 class: v27, v35, v36, v38, v39) | Bump `format_version`; the `SimIr` goldens stay untouched, and old artifacts fail loudly at the header gate |
 | An engine-facing side table threaded through `SimOpts` or synthesized during elaboration | out of band. The golden is unaffected and no bump is needed |
 
 Every bump carries a comment on the constant saying what changed and why, so

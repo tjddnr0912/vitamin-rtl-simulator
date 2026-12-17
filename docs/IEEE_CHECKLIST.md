@@ -22,7 +22,9 @@ then 6.9.1, 6.12, 7.5, 8.4, 8.5, 9.4.2.3, 10.4.2, 10.9.1, 11.3.1, 11.4.12, 11.5.
 on PRE == POST filings' cells (9.4.5, 11.12, 29.3.1, 29.7, 29.8, 6.19.1, 8.25, 13.3, 10.4.2, 10.9.1), none checked.
 Batch 6 (Q-WEXTPOS alone) landed on 2026-11-21 (§4.5.655), structure only; Q-MDRVMIX (2026-11-20, behind Q-SCOPEBIND) and Q-LOSSYSPELL (2026-11-21, behind
 Q-FILLCTX) are parked: an item only one of them completes stays empty. 23.3.2.2 and 28.3.3 stay checked, each with a reason line
-naming its illegal accept (an accept is neither a refusal nor a wrong value).
+naming its illegal accept (an accept is neither a refusal nor a wrong value). Batch 9's docs (§4.5.658, 2026-12-18) re-read 3.14.3,
+14.4 and 29.3: 29.3.6 split into a leaf `b` in a sequential UDP's current-state field, refused (unchecked), and 29.3.3 stays
+checked with its accept named; no box moved.
 
 | clause | title | checked / leaves |
 |---|---|---|
@@ -52,7 +54,7 @@ naming its illegal accept (an accept is neither a refusal nor a wrong value).
 | 26 | Packages | 3 / 15 |
 | 27 | Generate constructs | 3 / 9 |
 | 28 | Gate-level and switch-level modeling | 6 / 21 |
-| 29 | User-defined primitives | 10 / 14 |
+| 29 | User-defined primitives | 10 / 15 |
 | 30 | Specify blocks | 0 / 5 |
 | 31 | Timing checks | 0 / 7 |
 | 32 | Backannotation using the standard delay format | 0 / 6 |
@@ -66,7 +68,7 @@ naming its illegal accept (an accept is neither a refusal nor a wrong value).
 | 40 | Code coverage control and API | 0 / 3 |
 | 41 | Data read API | 0 / 1 |
 | Annex | Annexes | 0 / 12 |
-| total | | 264 / 898 |
+| total | | 264 / 899 |
 
 ## 3 Design and verification building blocks
 
@@ -89,7 +91,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 3.14.2.2 `timeunit` and `timeprecision` — absent; not filed
 - [ ] 3.14.2.3 Precedence of timeunit, timeprecision and `` `timescale `` — no timeunit; not filed
 - [x] 3.14.3 Simulation time unit (global precision)
-- [ ] 3.14.3 `1step` outside a clocking skew — status not recorded
+- [ ] 3.14.3 `1step` outside a clocking skew — read as `#1` and the name `step` (procedural `#1step = v`, SVA `##1step` accepted) and refused where it is a legal `delay_value` (`#1step $display`, `wire #1step w;`); §5.2 Q-ONESTEP
 
 ## 4 Scheduling semantics
 
@@ -698,7 +700,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 
 **14.3–14.16 Clocking**
 - [ ] 14.3 Clocking block declaration — name resolution misses shadowing; §5.2 Q-CLKSHADOW
-- [ ] 14.4 Input and output skews other than `#1step` — refused; §4 n4-clocking-skew
+- [ ] 14.4 Input and output skews other than `#1step` — refused; §4 n4-clocking-skew; a `1` and `step` with any gap between them (`#1 step`) are read as `#1step`, and a `default` item's tail after its first skew token is skipped with no diagnostic; §5.2 Q-CLKSKEW
 - [ ] 14.5 Hierarchical expressions (`@(inst.cb)`, hierarchical items) — refused; not filed
 - [ ] 14.6 Signals in multiple clocking blocks — mangled names collide; §2 23
 - [ ] 14.7 Clocking block scope and lifetime — status not recorded
@@ -1176,10 +1178,11 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **29.3–29.10**
 - [ ] 29.3.1 UDP header — ANSI port declarations refused; §3.b udp-ansi-header
 - [x] 29.3.2 UDP port declarations
-- [x] 29.3.3 Sequential UDP initial statement
+- [x] 29.3.3 Sequential UDP initial statement — stays checked by the box rule (an illegal accept is neither a refusal nor a wrong value): an `initial` value is read from the last character written (`\x `, plain `x`), §5.2 Q-UDPINIT
 - [x] 29.3.4 UDP state table
 - [x] 29.3.5 Z values in UDP
 - [x] 29.3.6 Summary of symbols: level, edge, next-state
+- [ ] 29.3.6 `b` in the current-state field of a sequential UDP — refused; §3 udp-state-b-in-state-field
 - [ ] 29.3.6 `b` and `*` inside an explicit `(vw)` edge — refused; not filed
 - [x] 29.4 Combinational UDPs
 - [x] 29.5 Level-sensitive sequential UDPs
