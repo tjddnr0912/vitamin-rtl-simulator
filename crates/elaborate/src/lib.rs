@@ -89,6 +89,7 @@ mod driver;
 mod escatom;
 mod frame_dual;
 pub use escatom::{DualOut, DualQ, DualRow, DualSeen, ObjOut};
+pub use frame_dual::{FrameCollide, FrameOut, FrameSplit};
 mod dyn_md_elem;
 mod dynarr;
 mod dynarr_method;
@@ -619,6 +620,10 @@ struct Elaborator<'s> {
     /// §5.2 Q-ESCATOM EA1: the dual's log (filled in a debug build only), drained into
     /// `Sidecars.escatom_dual`.
     dual: escatom::DualLog,
+    /// Q-NAMERES S4.4b: the frame record (filled in a debug build only), drained into
+    /// `Sidecars.frame_dual`.
+    #[allow(dead_code)] // read by the debug record only (frame_dual.rs)
+    frames: frame_dual::FrameLog,
     pkg_tasks: BTreeMap<String, BTreeMap<String, ast::TaskDef>>,
     /// v7 P2-D: compilation-unit-scope `import` items — applied to every
     /// module elaboration (IEEE visibility is decl-order; TBs put them first).

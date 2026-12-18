@@ -428,6 +428,9 @@ impl Elaborator<'_> {
             .first()
             .and_then(|n| self.symbols.get_at(&self.lex.at_cur(&n.name.name)).copied());
         if let Some(net) = existing {
+            for n in &d.names {
+                self.frame_coalesce(&Decl::of(&n.name));
+            }
             // Two declarations now share this net, and the first one's packed shape is what
             // `'{default: v}` would read (`packed_pattern.rs`); the second may differ, so
             // neither takes that pattern.

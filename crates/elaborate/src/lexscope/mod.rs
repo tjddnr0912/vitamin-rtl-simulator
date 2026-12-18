@@ -48,7 +48,7 @@ mod walk;
 
 pub(crate) use bind::{bind_unit, Bindings};
 pub(crate) use body::BodyDecls;
-pub(crate) use decl::{Decl, MintClass};
+pub(crate) use decl::{Decl, DeclTag, FrameKey, MintClass};
 pub(crate) use frames::{BlockNames, FrDepth, FrEntered, IterName, NameMap, NameSet, NameStack};
 pub(crate) use key::{
     at_same, key_in, key_same, key_show, AtKey, DeclKey, Keyed, KeyedSet, NewKey,

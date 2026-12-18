@@ -617,6 +617,7 @@ impl Elaborator<'_> {
     /// continuous assignment to one silently loses its top bits in every simulator.
     /// `check_implicit_net_width` makes that case loud rather than leaving it to the
     /// reader (the reporter found a live 12→1 bit truncation this way).
+    #[cfg_attr(debug_assertions, track_caller)]
     pub(crate) fn declare_implicit_net(&mut self, name: &str, d: &Decl<'_>) -> bool {
         if self.cur_nettype_none {
             return false;
@@ -657,12 +658,14 @@ impl Elaborator<'_> {
     }
 
     /// Shape (ii): a vita-made net (no source declaration): the record sees a Mint.
+    #[cfg_attr(debug_assertions, track_caller)]
     pub(crate) fn add_net(&mut self, name: &str, net: ir::NetVar) {
         self.add_net_decl(name, &Decl::mint(1, name), net);
     }
 
     /// A declared net: its key is minted from `d` ; `name` is the bare name `d` spells (the caller's
     /// text: the explicit-import diagnostic below prints it).
+    #[cfg_attr(debug_assertions, track_caller)]
     pub(crate) fn add_net_decl(&mut self, name: &str, d: &Decl<'_>, net: ir::NetVar) {
         let key = self.mint_key(d);
         // A2b-prereq S3: when a local decl shadows a wildcard alias, the alias

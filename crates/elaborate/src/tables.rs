@@ -521,6 +521,9 @@ pub struct Sidecars {
     /// §5.2 Q-SCOPEBIND B1a: B1's questions of the same dual (a debug build fills it). Read by
     /// `crates/cli/tests/bind_dual.rs` only: not serialized, no decision reads it.
     pub bind_dual: crate::DualOut,
+    /// Q-NAMERES S4.4b: the frame record's drain (a debug build fills it ; empty in release).
+    /// Read by `crates/cli/tests/frame_dual.rs` only: not serialized, no decision reads it.
+    pub frame_dual: crate::FrameOut,
     /// OBS-1b: per covergroup-instance coverage manifest (see [`CovgInstMeta`]).
     /// EMPTY ⇒ no covergroups ⇒ no `coverage.json` payload. Golden-neutral.
     pub coverage_manifest: Vec<CovgInstMeta>,

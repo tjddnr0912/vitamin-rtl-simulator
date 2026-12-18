@@ -108,6 +108,7 @@ impl Elaborator<'_> {
         for decl in &d.names {
             let key = self.lex.at_cur(&decl.name.name);
             if self.symbols.contains_at(&key) {
+                self.frame_coalesce(&Decl::of(&decl.name));
                 continue;
             }
             // An UNPACKED-ARRAY body-local (`int arr [0:1];`) gets real element

@@ -77,6 +77,14 @@ pub(super) struct Objs {
     first_of_text: Vec<u32>,
 }
 
+impl ObjId {
+    /// The id's number (the frame record's key, `decl.rs`).
+    #[allow(dead_code)] // read by the debug record only (frame_dual.rs)
+    pub(super) fn raw(self) -> u32 {
+        self.0
+    }
+}
+
 impl Objs {
     /// The store holding only the root object (text id 0, the empty scope).
     pub(super) fn new() -> Objs {

@@ -63,6 +63,7 @@ impl Elaborator<'_> {
                 if !decl.unpacked.is_empty() {
                     self.frame_array_local.insert(existing);
                 }
+                self.frame_coalesce(&Decl::of(&decl.name));
                 continue; // coalesce with an already-reserved formal/local
             }
             let slot = self.nets.len() as u32 - base_net;

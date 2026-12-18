@@ -407,7 +407,7 @@ fn hb8_negative_control() {
 
 // ── HDP ──
 
-const HDP_CELL_FIELDS: [&str; 12] = [
+const HDP_CELL_FIELDS: [&str; 13] = [
     "const_call_fn",
     "const_unwritten",
     "const_unwritten_base",
@@ -420,6 +420,9 @@ const HDP_CELL_FIELDS: [&str; 12] = [
     "decl_reentered",
     "decl_wins",
     "dual",
+    // Q-NAMERES S4.4b (2026-12-18): the frame record (FrameLog's RefCell<Inner>, filled in a debug
+    // build only ; frame_drain returns FrameOut::default() in release)
+    "frames",
 ];
 
 const HDP_CALLS: [&str; 30] = [
@@ -775,8 +778,16 @@ const HDP_DBG_OTHER: &[(&str, usize)] = &[
     // (the package filing, a debug certificate of pkg_get) ; nameres_pkg.rs's killer of an
     // unfiled hit runs in a debug build only
     ("driver.rs", 1),
+    // Q-NAMERES S4.4b (2026-12-18): the frame record -- frame_dual.rs's debug hooks and their release
+    // no-op twins (10), `cfg_attr(debug_assertions, track_caller)` on reserve_frame_local_decl (1),
+    // held.rs's hook site (1) and declare_implicit_net / add_net / add_net_decl (3): the caller's
+    // Location reaches frame_seen in a debug build only
+    ("frame_dual.rs", 10),
+    ("frames_reserve.rs", 1),
+    ("held.rs", 1),
     ("iface_inst.rs", 1),
     ("instance.rs", 2),
+    ("net_util.rs", 3),
     ("ports.rs", 1),
     ("read_set.rs", 2),
     ("tests/mod.rs", 3),
@@ -1080,6 +1091,7 @@ const REL_FEEDER_ROWS: &[(&str, &str)] = &[
     ("const_call_fn", "shared: the running function's name ; release readers decl_scope.rs (the callee probe) and const_fn.rs (package resolution)"),
     ("const_unwritten_live", "the live count of `const_unwritten`'s records: 0 in release (its one incrementer `const_seed` is debug-only) ; the release short-cuts read it"),
     ("const_unwritten_base", "the running call's first record in `const_unwritten`: set per call from the table's length, 0 in release (its one pusher `const_seed` is debug-only) ; read only by const_record, whose release callers short-cut on const_unwritten_live 0"),
+    ("lex", "shared: the lexical scopes (lexscope::Scopes), read in release by every name lookup ; frame_seen reads the frame key"),
 ];
 
 #[derive(Clone, Debug)]

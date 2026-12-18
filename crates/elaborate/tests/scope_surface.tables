@@ -117,6 +117,10 @@ ObjDrain	struct
 # lexscope only) and MintClass (its site class: payload-free, on ENUMS) of lexscope/decl.rs ; DeclId stays lexscope's own (pub(super))
 Decl	struct
 MintClass	enum
+# §5.2 Q-NAMERES S4.4b (2026-12-18): the frame record's opaque keys (lexscope/decl.rs ; tuple structs over a private
+# DeclId / FrameAt: no field, no variant crate-visible) -- Decl::tag and Scopes::frame_key return them
+DeclTag	struct
+FrameKey	struct
 == SURF_KEY_DERIVES
 # KEY-DERIVE (§5.2 Q-RTNSCOPE RS1, R-M9): the comparison derives of RtnKey (lexscope/rtn.rs) ; ALLOWED_DERIVES is not widened
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind Copy (the stub's derive, P1 3.1: a payload-free kind passed by value into each Node)
@@ -160,6 +164,22 @@ MintClass	Eq
 MintClass	Ord
 MintClass	PartialEq
 MintClass	PartialOrd
+# §5.2 Q-NAMERES S4.4b (2026-12-18): 15 row(s) the test asked for -- FrameKey / FrameAt / DeclTag (lexscope/decl.rs): Copy + the order derives keying the record's BTreeMap / BTreeSet ; no Debug (their text is Outgoing's)
+DeclTag	Copy
+DeclTag	Eq
+DeclTag	Ord
+DeclTag	PartialEq
+DeclTag	PartialOrd
+FrameAt	Copy
+FrameAt	Eq
+FrameAt	Ord
+FrameAt	PartialEq
+FrameAt	PartialOrd
+FrameKey	Copy
+FrameKey	Eq
+FrameKey	Ord
+FrameKey	PartialEq
+FrameKey	PartialOrd
 == SURF_TRAITS
 # the crate-visible traits allowed (plan10/g/surface.tsv: 1, the boundary trait)
 name
@@ -186,7 +206,8 @@ present
 # §5.2 Q-NETBIND U1 (2026-12-16): [present=present files=12 rows=478 out_types=55 e_fns=91 text_flows=82] -> [present=present files=13 rows=486 out_types=57 e_fns=91 text_flows=82] (lexscope/obj.rs ; LabelRef / ObjDrain, label_open, obj_out, the `def` positions)
 # §5.2 Q-NAMERES S4.1 (2026-12-18, Bindings::pkg_filed: IN pkg / name, RET): [present=present files=13 rows=486 out_types=57 e_fns=91 text_flows=82] -> [present=present files=13 rows=489 out_types=57 e_fns=91 text_flows=82]
 # §5.2 Q-NAMERES S4.4a (2026-12-18): [present=present files=13 rows=489 out_types=57 e_fns=91 text_flows=82] -> [present=present files=14 rows=515 out_types=57 e_fns=91 text_flows=82]
-present=present files=14 rows=515 out_types=57 e_fns=91 text_flows=82
+# §5.2 Q-NAMERES S4.4b (2026-12-18): [present=present files=14 rows=515 out_types=57 e_fns=91 text_flows=82] -> [present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=82]
+present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=82
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -726,6 +747,19 @@ lexscope/decl.rs	K	FN	Decl::with	IN:local	&str	ENTER:carried	-
 lexscope/decl.rs	K	FN	Decl::with	RET	Self	PASS	-
 lexscope/mod.rs	-	USE	decl::Decl	-	-	PASS	-
 lexscope/mod.rs	-	USE	decl::MintClass	-	-	PASS	-
+# §5.2 Q-NAMERES S4.4b (2026-12-18): 12 row(s) the test asked for -- the S4.4b items of lexscope/decl.rs (FrameKey / DeclTag and accessors, Decl::tag / class, Scopes::frame_key, the Outgoing impls) and obj.rs ObjId::raw
+lexscope/decl.rs	-	IMPL	Outgoing for DeclTag	-	-	PASS	-
+lexscope/decl.rs	-	IMPL	Outgoing for FrameKey	-	-	PASS	-
+lexscope/decl.rs	-	TYPE	DeclTag	-	-	PASS	-
+lexscope/decl.rs	-	TYPE	FrameKey	-	-	PASS	-
+lexscope/decl.rs	K	FN	Decl::class	RET	MintClass	PASS	-
+lexscope/decl.rs	K	FN	Decl::tag	RET	DeclTag	PASS	-
+lexscope/decl.rs	K	FN	DeclTag::is_mint	RET	bool	PASS	-
+lexscope/decl.rs	K	FN	DeclTag::recorded	RET	bool	PASS	-
+lexscope/decl.rs	K	FN	FrameKey::no_object	RET	bool	PASS	-
+lexscope/decl.rs	K	FN	Scopes::frame_key	RET	FrameKey	PASS	-
+lexscope/mod.rs	-	USE	decl::DeclTag	-	-	PASS	-
+lexscope/mod.rs	-	USE	decl::FrameKey	-	-	PASS	-
 == SURF_OUT_TYPES
 # SURF_OUT_TYPES, the closed list J1 asked for: the distinct normalised OUT types
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameStack<V> and FrDepth
@@ -794,6 +828,10 @@ Option<&T>
 # §5.2 Q-NETBIND U1 (2026-12-16): LabelRef (label_open's RET) and ObjDrain (obj_out's RET)
 LabelRef
 ObjDrain
+# §5.2 Q-NAMERES S4.4b (2026-12-18): 3 row(s) the test asked for
+DeclTag
+FrameKey
+MintClass
 == SURF_LEAVE
 # LEAVE: text out, counted, each with its closing unit (DELTA10 L1: L0 BOUNDARY, L1-L5 ; DELTA13 D2: L6) — empty
 # until the module exists ; a row matching no failing position fails STALE
@@ -1045,6 +1083,10 @@ ShownCtx	Vec<diag::Frame>
 AmbigCounts	(u32, u32, u32)
 # §5.2 Q-NETBIND U1 (2026-12-16): a FOURTH impl: the object records (counts, scope texts, label index sets, definition names) leave through scope_out for escatom.rs's dual_drain (DualOut.obj, read by cli/tests/escatom_dual.rs only)
 ObjDrain	crate::escatom::ObjOut
+# §5.2 Q-NAMERES S4.4b (2026-12-18): the frame record's two opaque keys (lexscope/decl.rs): a FrameKey (the frame: an object or a text
+# scope) and a DeclTag (a mint's DeclId) leave only as their plain text, through scope_out into frame_dual.rs pair_show (HOUT)
+FrameKey	String
+DeclTag	String
 == SURF_E
 # E: the Elaborator-taking fns, OUT-F / OUT-C / OUT-M by (fn, name, count) ; FLOW (hand) in /
 # payload / text:<sink> (BODY moved to SURF_BODY: BODY-ALL, DELTA11 R2)
@@ -1653,6 +1695,8 @@ Elaborator::key_spells_indexed_singleton	Elaborator::dual_seen	1	none	-
 Elaborator::scoped_key_at_or_above	Elaborator::dual_seen	1	none	-
 Elaborator::walk_out_from	Elaborator::dual_seen	1	none	-
 Elaborator::walk_rtn_scopes	Elaborator::dual_seen	1	none	-
+# §5.2 Q-NAMERES S4.4b (2026-12-18): 1 row(s) the test asked for -- Scopes::frame_key's `o.raw()`: see SURF_OUTCALL_COUNTS
+Scopes::frame_key	.raw	1	none	-
 == SURF_OUTCALL_BLIND
 # OUTCALL's blind list (§5.2 Q-DECLKEY DK1-6): a method name both a std type and a fn defined outside the file set carry — a call
 # `<expr>.<name>(..)` on a receiver other than the Elaborator's `self` is NOT resolved (syntax does not know the receiver's type) ;
@@ -1681,7 +1725,10 @@ Elaborator::error_at
 # §5.2 Q-ESCATOM EA1 (build): [self=27 recv=1 free=2 rows=28 blind_names=1 blind_calls=53] -> [self=27 recv=1 free=2 rows=28 blind_names=1 blind_calls=52]
 # §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): [self=27 recv=1 free=2 rows=28 blind_names=1 blind_calls=52] -> [self=26 recv=1 free=2 rows=27 blind_names=1 blind_calls=50]
 # §5.2 Q-NAMERES S3 (2026-12-15, judge probe measure): [self=26 recv=1 free=2 rows=27 blind_names=1 blind_calls=50] -> [self=26 recv=1 free=2 rows=27 blind_names=1 blind_calls=51]
-self=26 recv=1 free=2 rows=27 blind_names=1 blind_calls=51
+# §5.2 Q-NAMERES S4.4b (2026-12-18): [self=26 recv=1 free=2 rows=27 blind_names=1 blind_calls=51] -> [self=26 recv=2 free=2 rows=28 blind_names=1 blind_calls=51] -- Scopes::frame_key's `o.raw()` (ObjId::raw, lexscope/obj.rs) is a RECV call
+# read by its NAME (N4's shape): `raw` names proc_builder.rs BlockId::raw(self) -> u32 outside the file set -> its row, class none (no text
+# parameter), as Elaborator::decl_probe_key · .declares
+self=26 recv=2 free=2 rows=28 blind_names=1 blind_calls=51
 == SURF_CARD
 # CARD (DELTA11 R2): an OUT position holding Option / Vec / a slice / an array / two or more
 # `bool`, with MEANS (hand): caller | hit:<question> | list:<what> ; a missing row FAILS CARD,
@@ -2221,6 +2268,16 @@ lexscope/decl.rs	Decl::probe	3dfdafc189fad59f1f4b68d6901200fdecd674667e5719bee6a
 lexscope/decl.rs	Decl::text	97624dc44212b02d5c5e15f4e7bbe11853f4795e33b669b79fbc5efa4277847e
 lexscope/decl.rs	Decl::with	3d1855df90c25a7ae7aab53e42eef546a754232124c5198e0e4da21bad0756de
 lexscope/decl.rs	DeclId::recorded	40fd6de200807e9c9e6115ebf0fad1e759b64d2bc69073352ae79110a753fbf9
+# §5.2 Q-NAMERES S4.4b (2026-12-18): 9 row(s) the test asked for -- the S4.4b items of lexscope/decl.rs (FrameKey / DeclTag and accessors, Decl::tag / class, Scopes::frame_key, the Outgoing impls) and obj.rs ObjId::raw
+lexscope/decl.rs	Decl::class	24205b2ef545274470270769bd1a0b2b5351c629609016aed2be8367b9433e5e
+lexscope/decl.rs	Decl::tag	f480cfc6d22a0b73e3e21d6825c631ba957a14e6255466195bc91553eb0d16c4
+lexscope/decl.rs	DeclTag::is_mint	dcd6ac6b0cd0abfe4f3edb76e968c82a3072b0d2024fb849ec48385fb3870551
+lexscope/decl.rs	DeclTag::recorded	d9c073b3b86af5e1234b760a9eafd810a6d642eec8c432bd2f420210514f3412
+lexscope/decl.rs	FrameKey::no_object	6420178acd855ce45ee6345840b87467bdfaa17e5ffe5fb45b637622f229e76e
+lexscope/obj.rs	ObjId::raw	1e7c1e733228338213e5eb2c03ee8ada83462d7a0979e7a3ccef257bcf898634
+lexscope/decl.rs	Outgoing for DeclTag::plain	e0ac32c7571bd8776b4f71d2abf118d7abc2e0f1c3d7060e86520f8675282a20
+lexscope/decl.rs	Outgoing for FrameKey::plain	13d43e7106721a57f1981c12d0762af776f792d1805921ae63834f271a4fbec9
+lexscope/decl.rs	Scopes::frame_key	2b77e07c29fabbe87506d60c30fe20be56432cf9770fddf80a3aa66b9756fe8e
 == SURF_INTERIOR
 # INTERIOR (LS1 part 6): the exemptions, each a counted, named row (as LEAVE / ENTER are):
 # item, position, the path of names INTERIOR follows to the carrier, why (hand). A row whose

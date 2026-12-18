@@ -144,6 +144,7 @@ impl Elaborator<'_> {
 
     /// A `real` or `string` holder named `name`; `None` for any other `held`, or when the
     /// arena refused it.
+    #[cfg_attr(debug_assertions, track_caller)]
     pub(crate) fn add_typed_holder(&mut self, name: &str, held: Held) -> Option<u32> {
         let nv = Self::typed_holder_net(held)?;
         let id = self.nets.len() as u32;

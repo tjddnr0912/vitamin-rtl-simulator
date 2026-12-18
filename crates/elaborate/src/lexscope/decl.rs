@@ -51,6 +51,8 @@ pub(crate) enum MintClass {
     /// A source-visible name no declaration declares (8.11 `this`): minted as a Mint, classed apart
     /// so a use that finds it is not read as a frame miss.
     Text,
+    /// A declaration that joins a key already minted in its scope (no mint of its own).
+    Coalesce,
     Probe,
     Import,
     Alias,
@@ -142,5 +144,95 @@ impl<'a> Decl<'a> {
     pub(crate) fn classed(mut self, class: MintClass) -> Self {
         self.class = class;
         self
+    }
+}
+
+/// The frame a mint is recorded in (opaque: compared by the record, its text only through
+/// [`super::scope_out`]): the current scope's object, or (no object: a block-local initializer's
+/// re-entry, `scope_reenter_init`) the current scope's interned text.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[allow(dead_code)] // read by the debug record only (frame_dual.rs)
+pub(crate) struct FrameKey(FrameAt);
+
+/// [`FrameKey`]'s two kinds (lexscope's own).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum FrameAt {
+    Obj(u32),
+    Text(u32),
+}
+
+/// The frame record's handle of a declaration's [`DeclId`] (opaque: compared by the record, its
+/// text only through [`super::scope_out`] ; the DeclId stays lexscope's own).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[allow(dead_code)] // read by the debug record only (frame_dual.rs)
+pub(crate) struct DeclTag(DeclId);
+
+// release-dead outside the debug record: named in conf/r8_expected.tsv (R8), no allow (b10-s4-plan5)
+impl FrameKey {
+    /// No object: a mint under `scope_reenter_init` (the frame is the scope's text).
+    pub(crate) fn no_object(self) -> bool {
+        matches!(self.0, FrameAt::Text(_))
+    }
+}
+
+// release-dead outside the debug record: named in conf/r8_expected.tsv (R8), no allow (b10-s4-plan5)
+impl DeclTag {
+    /// The kinds the frame record keeps ([`DeclId::recorded`]).
+    pub(crate) fn recorded(self) -> bool {
+        self.0.recorded()
+    }
+    /// A Mint id: a minting site, not one declaration (FRAME-SPLIT does not count its pair).
+    pub(crate) fn is_mint(self) -> bool {
+        matches!(self.0, DeclId::Mint(_))
+    }
+}
+
+// release-dead outside the debug record: named in conf/r8_expected.tsv (R8), no allow (b10-s4-plan5)
+impl Decl<'_> {
+    /// The identity the frame record keys this declaration by.
+    pub(crate) fn tag(&self) -> DeclTag {
+        DeclTag(self.id)
+    }
+    /// The site class the record counts.
+    pub(crate) fn class(&self) -> MintClass {
+        self.class
+    }
+}
+
+/// The frame's text in the record's report (the text a derived `Debug` gave).
+impl super::Outgoing for FrameKey {
+    type Plain = String;
+    fn plain(self) -> String {
+        match self.0 {
+            FrameAt::Obj(n) => format!("Obj({n})"),
+            FrameAt::Text(n) => format!("Text({n})"),
+        }
+    }
+}
+
+/// The id's text in the record's report (the text a derived `Debug` gave).
+impl super::Outgoing for DeclTag {
+    type Plain = String;
+    fn plain(self) -> String {
+        match self.0 {
+            DeclId::Decl(u) => format!("Decl({u:?})"),
+            DeclId::Implicit(u) => format!("Implicit({u:?})"),
+            DeclId::Construct(lo) => format!("Construct({lo})"),
+            DeclId::Mint(m) => format!("Mint({m})"),
+            DeclId::Probe => "Probe".to_string(),
+            DeclId::Import => "Import".to_string(),
+            DeclId::Alias => "Alias".to_string(),
+        }
+    }
+}
+
+#[allow(dead_code)] // read by the debug record only (frame_dual.rs)
+impl super::Scopes {
+    /// The frame the current scope records its mints in.
+    pub(crate) fn frame_key(&self) -> FrameKey {
+        FrameKey(match self.cur_obj {
+            Some(o) => FrameAt::Obj(o.raw()),
+            None => FrameAt::Text(self.cur.0),
+        })
     }
 }

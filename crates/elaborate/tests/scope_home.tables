@@ -1278,10 +1278,18 @@ Atom	lexscope/mod.rs	0	String	NOT	CTX	SCOPE
 # §5.2 Q-ESCATOM EA1 (build): gone: ReadSet · lexscope/mod.rs · rtns
 # §5.2 Q-NAMERES S2 (2026-12-15): Bindings.pkgs, the record's package name space (a filed package's name -> its own parameter, enum-label and net / variable names, raw text, filed once by bind_unit ; `OwnNames` = (String, Vec<(usize, usize)>): the names back to back in one String + one sorted span per name, round 2's cheaper filing) ; BINDING V (it binds what `p::x` names ; the value tables stay the Elaborator's), STORE `-` (raw declared names, no minted key or scope text)
 Bindings	lexscope/bind.rs	pkgs	BTreeMap<String, OwnNames>	BINDING	V	-
+# §5.2 Q-NAMERES S4.4b (2026-12-18): the frame record's name-typed fields (frame_dual.rs, filled in a debug build only, read by frame_drain) -- NOT CHK (a check
+# record, as decl_collide.rs DeclSite.name) ; holders / PairRec.texts hold a minted key's key_show text (KEY), none_mints / PairRec.site a
+# (file, line) caller site (-)
+Inner	frame_dual.rs	holders	BTreeMap<String, BTreeSet<(FrameKey, DeclTag)>>	NOT	CHK	KEY
+Inner	frame_dual.rs	none_mints	BTreeMap<(&str, u32), u64>	NOT	CHK	-
+PairRec	frame_dual.rs	site	(&str, u32)	NOT	CHK	-
+PairRec	frame_dual.rs	texts	BTreeSet<String>	NOT	CHK	KEY
 == H5_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [fields 193 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 11, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 4}]
 # §5.2 Q-NAMERES S2 (2026-12-15): was [fields 194 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}] ; + Bindings.pkgs (BINDING V, STORE -)
-fields 195 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 132, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}
+# §5.2 Q-NAMERES S4.4b (2026-12-18): the frame record's 4 H5 rows -- fields 195 -> 199, NOT:CHK 2 -> 6, stores - 132 -> 134, KEY 4 -> 6
+fields 199 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 6, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 134, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}
 == H5_V
 # H5_V: one row per H5 row of CODE V, with the door and `by` the H5 test computes from src (h5_v_check, the definitions
 # below) ; `owner` (hand) is read on an `open` row only: the row that owns the field, or `none yet` (`-` on every other door).
@@ -1740,6 +1748,11 @@ escatom.rs	dual_drain	scope_out	self.ambig_counts(&r)	RECV:.field 0	1
 escatom.rs	dual_drain	scope_out	self.lex.obj_out()	FIELD:DualOut.obj	1
 # §5.2 Q-NAMERES S4.4a (2026-12-18, shape ii): add_net's body is add_net_decl's (add_net = add_net_decl(&Decl::mint(..))) -- its key_show into self.error moves with it, net_util.rs add_net's row gone
 net_util.rs	add_net_decl	scope_out	key_show(&key)	MAC:format>ARG:self.error	1
+# §5.2 Q-NAMERES S4.4b (2026-12-18): frame_seen's minted-key text into note() (ARG:note) ; pair_show's FrameKey / DeclTag plain text into the record's pair string
+# (MAC:format>RET: an opaque lexscope value leaving through scope_out into a debug record, as escatom.rs dual_drain's AmbigCounts / ObjDrain)
+frame_dual.rs	frame_seen	scope_out	crate::lexscope::key_show(k)	ARG:note	1
+frame_dual.rs	pair_show	scope_out	*d	MAC:format>RET	1
+frame_dual.rs	pair_show	scope_out	*f	MAC:format>RET	1
 == HOUT_COUNTS
 # SAVE 10 = the 9 saves + enter_frame_scope_root's own (its return, RET) until LS2-d ; from LS2-d SAVE 16 = the 9
 # call-site saves (now the Saved* entries) + the 7 inside lexscope (4 in mod.rs's entries, disp.rs's
@@ -1759,7 +1772,8 @@ net_util.rs	add_net_decl	scope_out	key_show(&key)	MAC:format>ARG:self.error	1
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 1, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 51, "shown_from_spelling": 1, "stmt_loc_instance": 1}]
 # §5.2 Q-ESCATOM EA1 (build): was [{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 2, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 52, "shown_from_spelling": 1, "stmt_loc_instance": 1}]
 # §5.2 Q-NETBIND U1 (2026-12-16): was [{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 2, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 53, "shown_from_spelling": 1, "stmt_loc_instance": 1}] (scope_out 53 -> 54: dual_drain's DualOut.obj)
-{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 2, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 54, "shown_from_spelling": 1, "stmt_loc_instance": 1}
+# §5.2 Q-NAMERES S4.4b (2026-12-18): scope_out 54 -> 57 (frame_seen's key_show, pair_show's FrameKey / DeclTag)
+{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 2, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 57, "shown_from_spelling": 1, "stmt_loc_instance": 1}
 == HDBG
 # HDBG (§5.2 Q-LEXSCOPE LS2a ; DELTA9 N-8, DELTA10 N-g): lexscope's debug-only code. The identifier
 # `debug_assertions` occurs 0 times in lexscope's files (every file of the directory, any spelling: cfg,
@@ -2326,8 +2340,11 @@ sva_clocking.rs	lower_clocking_blocks	show_miss	2
 systask.rs	lower_systask	show_miss	1
 # §5.2 Q-NAMERES S4.4a (2026-12-18, shape ii): the key_show site moves from add_net into add_net_decl (sites 12 unchanged), add_net's row gone
 net_util.rs	add_net_decl	key_show	1
+# §5.2 Q-NAMERES S4.4b (2026-12-18): frame_seen's key_show (the record's text of the minted key ; its Shown goes to note(), HOUT's ARG:note row)
+frame_dual.rs	frame_seen	key_show	1
 == HSHOW_COUNTS
-entries=2 sites=12
+# §5.2 Q-NAMERES S4.4b (2026-12-18): sites 12 -> 13 (frame_seen's key_show)
+entries=2 sites=13
 == HCALL
 # HCALL (§5.2 Q-DECLKEY DK4 (2026-11-27), R-K18 N1, R-K20 / R-K21 D8 ; engine test hcall_the_watched_outside_callers_are_pinned): the
 # callers OUTSIDE lexscope, by (file, fn, entry) with a count, of held.rs's `hit_clk_refused` (0: its one caller is lexscope/walk.rs
@@ -2755,6 +2772,8 @@ wext.rs	mod	tests	cfg(test)	1
 # §5.2 Q-ESCATOM EA1 (build round d, agy gem_diff2 F2-3): 1 row the test asked for — rtn.rs's `#[cfg(test)] mod birth_tests;` (the file
 # lexscope/rtn/birth_tests.rs: the R1' unit test, no design of the lane reaches R1' on an unmarked entry), as lexscope/mod.rs's `mod tests`
 lexscope/rtn.rs	mod	birth_tests	cfg(test)	1
+# §5.2 Q-NAMERES S4.4b (2026-12-18): frame_dual.rs's unit tests read the record, which a release build leaves empty
+frame_dual.rs	mod	tests	cfg(all (test , debug_assertions))	1
 == SITE_OPAQUE
 # SITE_OPAQUE (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21J J1.1 C6 OPQ): the token streams syn's traversal holds unparsed outside
 # macros (G3: an attribute's list arguments, a Verbatim node), by (kind, name, n) — `attr` an attribute's list by its name ;
@@ -2768,24 +2787,31 @@ lexscope/rtn.rs	mod	birth_tests	cfg(test)	1
 # §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S2 run (i)): allow 23 -> 27 (decl_count.rs count_names' type_complexity ; body.rs agrees_uses / agrees_kinds' type_complexity, open_use_carrier's too_many_arguments) ; derive 126 -> 130 (body.rs Cx ; decl_count.rs CarrierKind, Form ; certify.rs RtnClass).
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): the derives of ScopeKind (B01) and Node (B02)
 kind	name	n
-attr	allow	28
+attr	allow	37
 # §5.2 Q-SCOPEBIND B1a (plan pass 2 probe, 2026-12-05): attr · derive 147 -> 148: lexscope/body.rs's private `Slot` derives Clone (Cx is Clone)
 # §5.2 Q-NAMERES S1 (2026-12-14): attr · derive 148 -> 150: lexscope/bind.rs's private `Def` (Clone, Copy, PartialEq, Eq) and `Bindings` (Default: the empty record of an Elaborator that never ran)
 # §5.2 Q-NETBIND U1 (2026-12-16): attr · derive 150 -> 152: lexscope/obj.rs's private `ObjId` (Clone, Copy, PartialEq, Eq) and escatom.rs's `ObjOut` (Debug, Clone, Default, PartialEq, Eq: the drain's plain data, as DualOut)
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · derive 152 -> 155: lexscope/decl.rs's DeclId and MintClass (Clone, Copy, PartialEq, Eq, PartialOrd, Ord) and Decl (Clone, Copy)
-attr	derive	155
+attr	derive	163
 # §5.2 Q-NAMERES S4.3 (2026-12-18): attr · inline 35 -> 37: const_fn.rs's release twins of const_seed_read and const_seed (`#[cfg(not(debug_assertions))] #[inline(always)]` no-ops)
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · inline 37 -> 38: frame_dual.rs's frame_seen hook (`#[inline(always)]`, a no-op until S4.4b's record)
-attr	inline	38
+attr	inline	39
 attr	repr	1
 attr	serde	3
 opq	target names in unread tokens	0
 verbatim	-	0
 # §5.2 Q-ESCATOM EA1 (probe P1'): 1 row(s) the test asked for ; changed: attr · allow [27] -> [28] ; changed: attr · derive [132] -> [146] ; changed: attr · inline [34] -> [35]
 # §5.2 Q-NAMERES S4.3 (2026-12-18, W2 / HREL v2): attr · cfg 2 -> 7: const_fn.rs's const_seed_read, const_seed_read_at and const_seed under cfg(debug_assertions) (the record const_seed_reads and its producer, read in a debug build only) and the cfg(not(debug_assertions)) twins of const_seed_read and const_seed
-attr	cfg	7
+attr	cfg	14
 # §5.2 Q-ESCATOM EA1 (build): changed: attr · derive [146] -> [147]
 # §5.2 Q-NAMERES S4.4a (2026-12-18): changed: attr · derive [152] -> [155] ; changed: attr · inline [37] -> [38]
+# §5.2 Q-NAMERES S4.4b (2026-12-18): the frame record (SiteV's counts) -- allow 28 -> 37: 9 `#[allow(dead_code)]` on the release side of the debug-only record
+# (frame_dual.rs PairRec, Inner, FrameLog.inner, pair_show ; lib.rs Elaborator.frames ; lexscope/decl.rs the types FrameKey, DeclTag and
+# Scopes::frame_key's impl ; lexscope/obj.rs ObjId::raw: lexscope holds no debug_assertions token, HDBG ; the accessor impls of FrameKey,
+# DeclTag and Decl carry none: their release-dead methods and Decl.id are named in conf/r8_expected.tsv, R8) ; cfg 7 -> 14 (frame_dual.rs's debug hooks, note() and their release twins) ; derive 155 -> 163
+# (frame_dual.rs's 5 record types, decl.rs FrameKey / FrameAt / DeclTag) ; inline 38 -> 39 (frame_dual.rs's release twins) ; cfg_attr
+# NEW 7 (`cfg_attr(debug_assertions, track_caller)`: the caller's Location reaches frame_seen in a debug build only)
+attr	cfg_attr	7
 == FORM_MATRIX
 # FORM_MATRIX (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21I I2.5, DELTA21J J1.4 C8 C14): every (form, engine) pair of FORMS x
 # FORM_ENGINES, by (form, engine, verdict) — READ: the form's template with the engine's one target (HRK1 rtn_show, HRKQ

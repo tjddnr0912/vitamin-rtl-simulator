@@ -274,6 +274,7 @@ impl Elaborator<'_> {
     ///   dynamic / non-simple element): a 1-elem net marked `frame_array_local` so
     ///   `mem[k]` element access stays loud (correct-or-loud), as before.
     /// - a scalar / multi-dim PACKED local: the widen + `register_frame_packed` path.
+    #[cfg_attr(debug_assertions, track_caller)]
     pub(crate) fn reserve_frame_local_decl(
         &mut self,
         name: &str,
