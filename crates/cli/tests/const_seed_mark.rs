@@ -8,7 +8,9 @@
 //! bit, and a live record re-declared in the flat env is cleared by no write.
 //! No user-visible output moves: every pin here also fixes the exit code and the design's own
 //! lines, which are PRE's.  The accessor is read here and by no product code (RULINGS-dr1 B2: the
-//! W3056 reader was false on run-time calls and on right values).
+//! W3056 reader was false on run-time calls and on right values).  So the record is kept in a debug
+//! build only (Q-NAMERES S4.3, structure review W2): the accessor is compared in a debug build (the
+//! gate's profile) ; a release test run checks the exit code and the value lines alone.
 //!
 //! Teeth: `marks_*` are red on a tree with the accessor and no recording (K/r1/stub.patch),
 //! `unmarked_*` green there.  Each doc comment carries the raw oracle lines: iverilog 13.0 +
@@ -62,6 +64,9 @@ fn run(src: &str) -> (i32, String) {
 #[track_caller]
 fn check(src: &str, rc: i32, value: &str, want: &[(&str, &str)]) {
     assert_eq!(run(src), (rc, value.to_string()), "rc and value lines");
+    if !cfg!(debug_assertions) {
+        return;
+    }
     let reads = seed_reads(src);
     let got: Vec<(&str, &str)> = reads
         .iter()

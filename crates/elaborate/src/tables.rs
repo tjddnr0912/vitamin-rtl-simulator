@@ -511,7 +511,8 @@ pub struct Sidecars {
     /// loop count). It over-marks (`crates/cli/tests/const_seed_mark.rs`, `marks_over_*`). It
     /// speaks of vita's own run, not an IEEE run (ROADMAP §5.2 Q-AESINK).
     /// Read by that test only: not serialized, and no decision reads it yet (ROADMAP §5.2, the
-    /// 4-state rule: no per-step stand-down, in any lane).
+    /// 4-state rule: no per-step stand-down, in any lane). Filled in a debug build only (Q-NAMERES
+    /// S4.3, structure review W2: a record with no release reader is gated) ; empty in release.
     pub const_seed_reads: std::collections::BTreeSet<ConstSeedRead>,
     /// §5.2 Q-ESCATOM EA1: the dual's drained log (its rows, per-question counts and `tw_late` are
     /// empty in a release build ; its two ambiguity counters are the records' own, written in every

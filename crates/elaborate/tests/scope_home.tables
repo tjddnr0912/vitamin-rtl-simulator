@@ -2767,13 +2767,15 @@ attr	allow	28
 # §5.2 Q-NAMERES S1 (2026-12-14): attr · derive 148 -> 150: lexscope/bind.rs's private `Def` (Clone, Copy, PartialEq, Eq) and `Bindings` (Default: the empty record of an Elaborator that never ran)
 # §5.2 Q-NETBIND U1 (2026-12-16): attr · derive 150 -> 152: lexscope/obj.rs's private `ObjId` (Clone, Copy, PartialEq, Eq) and escatom.rs's `ObjOut` (Debug, Clone, Default, PartialEq, Eq: the drain's plain data, as DualOut)
 attr	derive	152
-attr	inline	35
+# §5.2 Q-NAMERES S4.3 (2026-12-18): attr · inline 35 -> 37: const_fn.rs's release twins of const_seed_read and const_seed (`#[cfg(not(debug_assertions))] #[inline(always)]` no-ops)
+attr	inline	37
 attr	repr	1
 attr	serde	3
 opq	target names in unread tokens	0
 verbatim	-	0
 # §5.2 Q-ESCATOM EA1 (probe P1'): 1 row(s) the test asked for ; changed: attr · allow [27] -> [28] ; changed: attr · derive [132] -> [146] ; changed: attr · inline [34] -> [35]
-attr	cfg	2
+# §5.2 Q-NAMERES S4.3 (2026-12-18, W2 / HREL v2): attr · cfg 2 -> 7: const_fn.rs's const_seed_read, const_seed_read_at and const_seed under cfg(debug_assertions) (the record const_seed_reads and its producer, read in a debug build only) and the cfg(not(debug_assertions)) twins of const_seed_read and const_seed
+attr	cfg	7
 # §5.2 Q-ESCATOM EA1 (build): changed: attr · derive [146] -> [147]
 == FORM_MATRIX
 # FORM_MATRIX (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21I I2.5, DELTA21J J1.4 C8 C14): every (form, engine) pair of FORMS x

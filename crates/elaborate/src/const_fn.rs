@@ -966,6 +966,9 @@ impl Elaborator<'_> {
     /// §5.2 Q-AESINK: `name`'s `width` bits are fabricated from here on, in the storage `decl`
     /// declares. `insert`: a loop body's declaration re-arms, and keeps a shadowed record shadowed.
     /// Width 0 is an unknown width, every bit (no select write can reach it).
+    /// Kept in a debug build only (Q-NAMERES S4.3): its records feed `const_seed_reads` alone, so a
+    /// release build keeps the table empty and `const_unwritten_live` 0, and their users short-cut.
+    #[cfg(debug_assertions)]
     fn const_seed(&self, name: &str, width: u32, decl: ast::Span, numbered: bool) {
         let bits = if width == 0 || width >= 64 {
             u64::MAX
@@ -991,6 +994,11 @@ impl Elaborator<'_> {
         });
         live.set(live.get() + 1);
     }
+
+    /// Release: no record (the debug twin above says why).
+    #[cfg(not(debug_assertions))]
+    #[inline(always)]
+    fn const_seed(&self, _name: &str, _width: u32, _decl: ast::Span, _numbered: bool) {}
 
     /// `name`'s record in the running call: `const_unwritten` from `const_unwritten_base` up.
     fn const_record<'t>(
@@ -1044,6 +1052,9 @@ impl Elaborator<'_> {
     /// is the whole variable's, so a read of a written bit of a partly written local records too
     /// (over-mark). The one env read that is not a read of the value is the select merge
     /// (`exec_const_select_write`): a function building its value bit by bit never reads a seed.
+    /// Kept in a debug build only (Q-NAMERES S4.3, structure review W2): the record's one reader
+    /// is `crates/cli/tests/const_seed_mark.rs`, and the gate runs debug.
+    #[cfg(debug_assertions)]
     #[inline]
     fn const_seed_read(&self, name: &str) {
         if self.const_unwritten_live.get() != 0 {
@@ -1051,6 +1062,12 @@ impl Elaborator<'_> {
         }
     }
 
+    /// Release: nothing is recorded (the record has no release reader).
+    #[cfg(not(debug_assertions))]
+    #[inline(always)]
+    fn const_seed_read(&self, _name: &str) {}
+
+    #[cfg(debug_assertions)]
     #[inline(never)]
     fn const_seed_read_at(&self, name: &str) {
         let mut table = self.const_unwritten.borrow_mut();

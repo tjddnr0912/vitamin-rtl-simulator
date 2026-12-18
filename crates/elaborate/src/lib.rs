@@ -613,7 +613,7 @@ struct Elaborator<'s> {
     /// The running call's records with bits: 0 is all the read and write paths test.
     const_unwritten_live: std::cell::Cell<u32>,
     /// §5.2 Q-AESINK: what `const_unwritten` read, for the whole elaboration, never cleared;
-    /// drained last into `Sidecars.const_seed_reads`.
+    /// drained last into `Sidecars.const_seed_reads` (written in a debug build only).
     const_seed_reads: std::cell::RefCell<BTreeSet<ConstSeedRead>>,
     /// §5.2 Q-ESCATOM EA1: the dual's log (filled in a debug build only), drained into
     /// `Sidecars.escatom_dual`.
