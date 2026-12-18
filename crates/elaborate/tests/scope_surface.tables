@@ -168,7 +168,8 @@ present
 # §5.2 Q-NAMERES S2 (2026-12-15, delta (d)): [present=present files=12 rows=470 out_types=54 e_fns=91 text_flows=82] -> [present=present files=12 rows=474 out_types=54 e_fns=91 text_flows=82] (Bindings::pkg_get: IN pkg / name / table, RET)
 # §5.2 Q-NAMERES S3 (2026-12-15): [present=present files=12 rows=474 out_types=54 e_fns=91 text_flows=82] -> [present=present files=12 rows=478 out_types=55 e_fns=91 text_flows=82] (Bindings::formal / is_formal: IN id x2, RET x2 ; Option<&T>)
 # §5.2 Q-NETBIND U1 (2026-12-16): [present=present files=12 rows=478 out_types=55 e_fns=91 text_flows=82] -> [present=present files=13 rows=486 out_types=57 e_fns=91 text_flows=82] (lexscope/obj.rs ; LabelRef / ObjDrain, label_open, obj_out, the `def` positions)
-present=present files=13 rows=486 out_types=57 e_fns=91 text_flows=82
+# §5.2 Q-NAMERES S4.1 (2026-12-18, Bindings::pkg_filed: IN pkg / name, RET): [present=present files=13 rows=486 out_types=57 e_fns=91 text_flows=82] -> [present=present files=13 rows=489 out_types=57 e_fns=91 text_flows=82]
+present=present files=13 rows=489 out_types=57 e_fns=91 text_flows=82
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -677,6 +678,10 @@ lexscope/mod.rs	K	FN	Scopes::label_open	RET	LabelRef	PASS	-
 lexscope/mod.rs	K	FN	Scopes::obj_out	RET	ObjDrain	PASS	-
 lexscope/mod.rs	K	FN	Scopes::scope_child	IN:def	&str	ENTER:carried	-
 lexscope/mod.rs	K	FN	Scopes::scope_child_idx	IN:def	&str	ENTER:carried	-
+# §5.2 Q-NAMERES S4.1 (2026-12-18, R10-1 Q1 variant (B)): Bindings::pkg_filed, the filing check pkg_get's debug_assert asks (the pair compared with the filed names ; no text out)
+lexscope/bind.rs	K	FN	Bindings::pkg_filed	IN:name	&str	ENTER:lookup	-
+lexscope/bind.rs	K	FN	Bindings::pkg_filed	IN:pkg	&str	ENTER:lookup	-
+lexscope/bind.rs	K	FN	Bindings::pkg_filed	RET	bool	PASS	-
 == SURF_OUT_TYPES
 # SURF_OUT_TYPES, the closed list J1 asked for: the distinct normalised OUT types
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameStack<V> and FrDepth
@@ -947,6 +952,9 @@ Bindings::pkg_get	table	lookup	TEXT String
 Scopes::scope_child	def	carried	TEXT str
 Scopes::scope_child_idx	def	carried	TEXT str
 Scopes::label_open	name	carried	TEXT str
+# §5.2 Q-NAMERES S4.1 (2026-12-18): Bindings::pkg_filed `pkg` / `name` (the spelled pair, compared with the filed names: lookup)
+Bindings::pkg_filed	name	lookup	TEXT str
+Bindings::pkg_filed	pkg	lookup	TEXT str
 == SURF_ENUMS
 # crate-visible enums allowed (payload-free): the mark selector at LS3
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind, the kind of a producer's entry (13 variants, payload-free)
@@ -2118,9 +2126,9 @@ lexscope/bind.rs	Binder::items	4587881a5b126576cd8141598b06405e422844a36fa9a8c37
 lexscope/bind.rs	Bindings::def	f72c09c913f0470ffa7af4fadfd4cfe4fe3870039d1ddd0837c589a4c5f2f348
 lexscope/bind.rs	Bindings::is_iface	9745991a7e8978ea21e51958cb40f5da537fbad8554799a7be807a6d2bd031b3
 lexscope/bind.rs	Bindings::module	b325ac18fe550fa5a32782c028a5ee979afdd3d36559fff642aa9aef1db3df8f
-lexscope/bind.rs	bind_unit	cdf45052fa63e62fa9eab4be77639cb5b135baca4bc0b6e7050ceed38f4205d4
+lexscope/bind.rs	bind_unit	bc0093c068efaa1299d9a9182b7cefddaf53a54b140766b6eb3d87aee2f13f60
 lexscope/bind.rs	Binder::packages	f37738f86de3a8cd66acf9cdca59207aa6378a54cbee2039dcb9102e8a12e8af
-lexscope/bind.rs	Bindings::pkg_get	0814eb89c2f158e3a93ee480cb4abcd098d3b4631e3d64f17a2fbce958bab4ff
+lexscope/bind.rs	Bindings::pkg_get	2e6377eb0fc82440ff8d18586b0c6c55c697de2beeae7ad20f2c8cb927e919fd
 lexscope/bind.rs	own_names	9e24008df0c7c407a4f4c5d5fffe7048110598b69b38eeca1b2425c8641684fe
 lexscope/bind.rs	Bindings::formal	b9403d8cbf8239e7e9f42c2a64783608c934fdd6cc17563ec41de016083be917
 lexscope/bind.rs	Bindings::is_formal	0c6bce959fb618c14029ab0de56438923a34a5435dc35ea629c0a0c2128a088a
@@ -2139,6 +2147,8 @@ lexscope/obj.rs	Objs::new	33ff1e979f84991536823af687b8ae31aed75d873a60deab250eee
 lexscope/obj.rs	Objs::obj_open	be5c995f684d6bbc3e2d6cd2ab61772bab0726eaad5c3c7511999a5fd21d7686
 lexscope/obj.rs	Objs::out	8cd31702a01ec7ddd43e47be9234b05814bf0ff889ab129b73dfd8418cdf478c
 lexscope/obj.rs	class	eb4858fc5403a2b7eb23b45a054105a0cb5f9af0ca08e491496e299aefce3f09
+# §5.2 Q-NAMERES S4.1 (2026-12-18): Bindings::pkg_filed new ; pkg_get re-pinned (the table alone answers, debug_assert of the filing) ; bind_unit re-pinned (`file_pkgs`: the package filing runs when driver.rs passes cfg!(debug_assertions))
+lexscope/bind.rs	Bindings::pkg_filed	0bf0c65c182eddac6873dd42b04d26078c1c2fdd216ec3ef42c4e8eab96c57bf
 == SURF_INTERIOR
 # INTERIOR (LS1 part 6): the exemptions, each a counted, named row (as LEAVE / ENTER are):
 # item, position, the path of names INTERIOR follows to the carrier, why (hand). A row whose

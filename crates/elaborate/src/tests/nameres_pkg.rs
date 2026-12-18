@@ -122,7 +122,7 @@ fn nr_pkg_get_files_packages_in_item_order() {
         ],
         span: SP,
     };
-    let b = crate::lexscope::bind_unit(&unit, 0);
+    let b = crate::lexscope::bind_unit(&unit, 0, true);
     // the caller's table holds every asked pair, filed or not: the record decides
     let mut table: BTreeMap<String, BTreeMap<String, u32>> = BTreeMap::new();
     let asked = [
@@ -151,6 +151,7 @@ fn nr_pkg_get_files_packages_in_item_order() {
             .insert(n.to_string(), k as u32);
     }
     let hit = |p: &str, n: &str| b.pkg_get(&table, p, n).copied();
+    let filed = |p: &str, n: &str| b.pkg_filed(p, n);
     let at = |p: &str, n: &str| table[p][n];
     for (p, n) in [
         ("p", "X"),
@@ -183,11 +184,22 @@ fn nr_pkg_get_files_packages_in_item_order() {
         ("p", "x", "names compare as raw text"),
         ("z", "X", "no such package"),
     ] {
-        assert_eq!(hit(p, n), None, "{p}::{n}: {why}");
+        assert!(!filed(p, n), "{p}::{n}: {why}");
     }
     // An Elaborator that never ran has the empty record.
-    assert_eq!(
-        crate::lexscope::Bindings::default().pkg_get(&table, "p", "X"),
-        None
-    );
+    assert!(!crate::lexscope::Bindings::default().pkg_filed("p", "X"));
+}
+
+/// Q-NAMERES S4.1 (MP2's killer): a table hit on a pair the filing refuses panics in a debug
+/// build, on the certificate's own message (a foreign panic in the body cannot pass it).
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "Q-NAMERES S4.1")]
+fn nr_pkg_get_refuses_an_unfiled_table_hit_in_debug() {
+    let mut table: BTreeMap<String, BTreeMap<String, u32>> = BTreeMap::new();
+    table
+        .entry("p".to_string())
+        .or_default()
+        .insert("X".to_string(), 7);
+    let _ = crate::lexscope::Bindings::default().pkg_get(&table, "p", "X");
 }

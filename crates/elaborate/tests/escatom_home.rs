@@ -726,11 +726,16 @@ fn hdp_census(files: &[(String, syn::File)]) -> Hdp {
 const HDP_DBG_OTHER: &[(&str, usize)] = &[
     ("block_local/certify.rs", 1),
     ("block_local_feed.rs", 1),
+    // Q-NAMERES S4.1 (R10-1 Q1, variant (B)): run passes `cfg!(debug_assertions)` to bind_unit
+    // (the package filing, a debug certificate of pkg_get) ; nameres_pkg.rs's killer of an
+    // unfiled hit runs in a debug build only
+    ("driver.rs", 1),
     ("iface_inst.rs", 1),
     ("instance.rs", 2),
     ("ports.rs", 1),
     ("read_set.rs", 2),
     ("tests/mod.rs", 3),
+    ("tests/nameres_pkg.rs", 1),
     ("value/arms.rs", 1),
     ("wext.rs", 2),
 ];

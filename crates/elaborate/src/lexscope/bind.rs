@@ -5,8 +5,9 @@
 //!
 //! Q-NAMERES S2: the package name space, [`Bindings::pkg_get`] — which package `p` a
 //! `p::x` names and whether `x` is one of that package's own names, filed once here and asked
-//! by the 41 package-scoped reads (each still reads its own value table, at the record's
-//! spelling of the pair). The filing is `run`'s item loop (driver.rs): in item order, a
+//! by the 41 package-scoped reads (each still reads its own value table). Q-NAMERES S4.1: a
+//! release read is the table alone (`pkg_get`), the filing a debug certificate of it. The
+//! filing is `run`'s item loop (driver.rs), in a debug build only: in item order, a
 //! package named like a module, like an interface met EARLIER in the loop, or like an earlier
 //! package is not filed (E2001 there) ; a filed package's own names are its parameters, its
 //! enum typedefs' labels and its net / variable declarations' names — every name
@@ -100,17 +101,13 @@ impl Bindings {
         matches!(self.def(id), Def::Iface)
     }
 
-    /// The entry `table` holds for `pkg::name`, read at the record's spelling of the pair:
-    /// `None` when `pkg` is not a filed package or `name` not one of its own names (the
-    /// reader's miss), else the table's own answer at that pair. A filed pair is never a
+    /// The entry `table` holds for `pkg::name` (`table` is the caller's: a package value table,
+    /// package name -> its names -> value). Q-NAMERES S4.1 (owner R10-1 Q1, variant (B)): the
+    /// table alone answers -- every pair a table holds is filed (the tables' one writer is
+    /// `elaborate_package`, run only for a package the filing keeps, driver.rs) -- and a debug
+    /// build checks that certificate on every hit ([`Self::pkg_filed`]). A filed pair is never a
     /// value: the table may still lack it (a package declared after its use, or its own fold
-    /// reading it before the tables are written). `table` is the caller's (a package value
-    /// table, package name -> its names -> value): no text of the record leaves here.
-    ///
-    /// The table is read first: a pair the table lacks answers `None` whether or not it is
-    /// filed, so the record's search runs only for a pair the table holds (most reads
-    /// probe several side tables, most of them without the pair). Same answer as filing
-    /// first: the record's key text equals `pkg` / `name` byte for byte.
+    /// reading it before the tables are written).
     pub(crate) fn pkg_get<'t, V>(
         &self,
         table: &'t BTreeMap<String, BTreeMap<String, V>>,
@@ -118,11 +115,21 @@ impl Bindings {
         name: &str,
     ) -> Option<&'t V> {
         let v = table.get(pkg)?.get(name)?;
-        let (text, spans) = self.pkgs.get(pkg)?;
-        spans
-            .binary_search_by(|&(s, e)| text[s..e].cmp(name))
-            .ok()
-            .map(|_| v)
+        debug_assert!(
+            self.pkg_filed(pkg, name),
+            "Q-NAMERES S4.1: a package table holds a pair the filing refuses"
+        );
+        Some(v)
+    }
+
+    /// Whether `pkg::name` is filed: `pkg` a filed package and `name` one of its own names (the
+    /// record's spelling of the pair, a binary search by text).
+    pub(crate) fn pkg_filed(&self, pkg: &str, name: &str) -> bool {
+        self.pkgs.get(pkg).is_some_and(|(text, spans)| {
+            spans
+                .binary_search_by(|&(s, e)| text[s..e].cmp(name))
+                .is_ok()
+        })
     }
 
     /// Whether occurrence `id` is a named-association formal (`.p(expr)` / `#(.P(v))`) ;
@@ -158,7 +165,7 @@ impl Bindings {
 
 /// Bind every module-instantiation name of `unit`, whose occurrences are numbered `0..n`
 /// (`hdl_ast::number::number_walk`).
-pub(crate) fn bind_unit(unit: &ast::SourceUnit, n: u32) -> Bindings {
+pub(crate) fn bind_unit(unit: &ast::SourceUnit, n: u32, file_pkgs: bool) -> Bindings {
     let mut b = Binder {
         defs: vec![Def::NotAsked; n as usize],
         modules: BTreeMap::new(),
@@ -169,7 +176,9 @@ pub(crate) fn bind_unit(unit: &ast::SourceUnit, n: u32) -> Bindings {
         formals: vec![NOT_FORMAL; n as usize],
     };
     b.definitions(unit);
-    b.packages(unit);
+    if file_pkgs {
+        b.packages(unit);
+    }
     for it in &unit.items {
         match it {
             ast::TopItem::Module(m) | ast::TopItem::Interface(m) | ast::TopItem::Package(m) => {

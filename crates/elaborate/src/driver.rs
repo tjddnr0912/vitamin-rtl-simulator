@@ -664,7 +664,7 @@ impl<'s> Elaborator<'s> {
         // (velab maxrss +51..59 %) (COSTATTR Q3). The ids are off the wire and out of
         // every compare, so numbering the caller's unit moves no output.
         let n = hdl_ast::number::number_walk(unit);
-        self.nr = lexscope::bind_unit(unit, n);
+        self.nr = lexscope::bind_unit(unit, n, cfg!(debug_assertions));
         let unit: &ast::SourceUnit = unit;
         // Before anything lowers: the parser's design-wide record of `inside` used as a
         // name (one per parsed unit; a library compose merges several units).

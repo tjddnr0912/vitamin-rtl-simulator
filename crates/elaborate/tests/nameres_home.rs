@@ -937,8 +937,8 @@ fn controls_nameres_s1_planted_defects_fail() {
     let p = planted(
         &fs,
         RUN_FILE,
-        "let n = hdl_ast::number::number_walk(unit);\n        self.nr = lexscope::bind_unit(unit, n);\n        let unit: &ast::SourceUnit = unit;",
-        "let mut numbered = unit.clone();\n        let n = hdl_ast::number::number_walk(&mut numbered);\n        self.nr = lexscope::bind_unit(&numbered, n);\n        let unit = &numbered;",
+        "let n = hdl_ast::number::number_walk(unit);\n        self.nr = lexscope::bind_unit(unit, n, cfg!(debug_assertions));\n        let unit: &ast::SourceUnit = unit;",
+        "let mut numbered = unit.clone();\n        let n = hdl_ast::number::number_walk(&mut numbered);\n        self.nr = lexscope::bind_unit(&numbered, n, cfg!(debug_assertions));\n        let unit = &numbered;",
     );
     let m = check(&p);
     assert_eq!(

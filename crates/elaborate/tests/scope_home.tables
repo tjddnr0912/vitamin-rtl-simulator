@@ -1775,8 +1775,11 @@ lexscope/mod.rs	drop	debug_assert	1
 lexscope/mod.rs	intern	debug_assert_eq	3
 lexscope/mod.rs	keys_under_cur	debug_assert	1
 lexscope/mod.rs	scope_witness_check	debug_assert_eq	1
+# §5.2 Q-NAMERES S4.1 (2026-12-18, R10-1 Q1 variant (B)): bind.rs Bindings::pkg_get's debug_assert (the filing as a debug certificate of a table hit) ; its argument `self.pkg_filed(pkg, name)` is a &self binary search over the record, no side effect
+lexscope/bind.rs	pkg_get	debug_assert	1
 == HDBG_COUNTS
-ident=0 asserts=8
+# §5.2 Q-NAMERES S4.1 (2026-12-18): asserts 8 -> 9 (Bindings::pkg_get's debug_assert)
+ident=0 asserts=9
 == HBR
 # HBR (LS2a ; DELTA10 w1, L1): every read through a bridge entry (SURF_LEAVE's items: L1 cur_prefix_text,
 # L2 walk_rtn_scopes, L3 cur_gen_rtn_key) outside lexscope, by (file, fn, entry, SINK) with a count ; SINK
