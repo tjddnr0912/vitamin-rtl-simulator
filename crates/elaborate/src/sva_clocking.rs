@@ -710,7 +710,11 @@ impl Elaborator<'_> {
                         }
                         let hid = self.lookup_net_scoped(&clean).unwrap_or(hid_before);
                         // Alias `cb.sig` → holding net (writable — NOT added to clocking_hold_nets).
-                        let alias = self.lex.new_key(&format!("{}.{}", cb_name, it.name.name));
+                        let alias = self.mint_key(&Decl::with(
+                            it.name.id,
+                            &format!("{}.{}", cb_name, it.name.name),
+                            MintClass::Clocking,
+                        ));
                         self.symbols.insert_new(alias, hid);
                         // Store output pair for this block's commit proc.
                         out_pairs.push((src_id, hid)); // (source_net, holding_net)
@@ -788,7 +792,11 @@ impl Elaborator<'_> {
                 let hid = self.lookup_net_scoped(&clean).unwrap_or(hid_before);
                 // Alias `cb.sig` → the holding net (resolution only; the net keeps its
                 // clean VCD name). Manual insert mirrors interface-member aliasing.
-                let alias = self.lex.new_key(&format!("{}.{}", cb_name, it.name.name));
+                let alias = self.mint_key(&Decl::with(
+                    it.name.id,
+                    &format!("{}.{}", cb_name, it.name.name),
+                    MintClass::Clocking,
+                ));
                 self.symbols.insert_new(alias, hid);
                 pairs.push((hid, src_id));
                 self.clocking_inputs.insert(src_id);

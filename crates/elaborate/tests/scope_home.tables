@@ -1701,7 +1701,6 @@ lexscope/mod.rs	disp_root_swap_empty	SAVE:disp_root	.replace(String::new())	ARG:
 lexscope/mod.rs	scope_child	child_prefix	inst_name	LOCAL:text#2	1
 lexscope/mod.rs	scope_out	plain	-	RET	1
 lvalue.rs	check_lvalue_kind	scope_out	fn-value	ARG:self.net_key_shown(c.net).map	1
-net_util.rs	add_net	scope_out	key_show(&key)	MAC:format>ARG:self.error	1
 net_util.rs	declare_implicit_net	scope_out	key_show(&fq)	MAC:format>ARG:self.warn_code	1
 net_util.rs	warn_implicit_net_truncation	scope_out	self.lex.show_miss(n)	MAC:format>ARG:self.warn_code	1
 netdecl.rs	check_whole_net_multidriver	scope_out	fn-value	ARG:self.net_key_shown(net).map	1
@@ -1739,6 +1738,8 @@ escatom.rs	dual_drain	scope_out	self.ambig_counts(&all)	OTHER:let-pattern	1
 escatom.rs	dual_drain	scope_out	self.ambig_counts(&r)	RECV:.field 0	1
 # §5.2 Q-NETBIND U1 (2026-12-16): the object records leave in the DualOut literal's own field (no local: HC LOCAL stays 5)
 escatom.rs	dual_drain	scope_out	self.lex.obj_out()	FIELD:DualOut.obj	1
+# §5.2 Q-NAMERES S4.4a (2026-12-18, shape ii): add_net's body is add_net_decl's (add_net = add_net_decl(&Decl::mint(..))) -- its key_show into self.error moves with it, net_util.rs add_net's row gone
+net_util.rs	add_net_decl	scope_out	key_show(&key)	MAC:format>ARG:self.error	1
 == HOUT_COUNTS
 # SAVE 10 = the 9 saves + enter_frame_scope_root's own (its return, RET) until LS2-d ; from LS2-d SAVE 16 = the 9
 # call-site saves (now the Saved* entries) + the 7 inside lexscope (4 in mod.rs's entries, disp.rs's
@@ -1856,7 +1857,10 @@ instance.rs	elaborate_instance	names_with_pkg_var_aliases	LOCAL:shadow_names#4	2
 dynarr.rs	dyn_blocking_special	bare_name_of_net	LOCAL:tid#2	1
 frames_body.rs	note_subroutine_route	rtn_obs_name	OTHER:tuple	1
 frames_body.rs	seed_subroutine_routes	rtn_obs_name	OTHER:tuple	2
-inline_task.rs	inline_static_task	taskarg_net_name	LOCAL:lname#2	1
+# Q-NAMERES S4.4a (2026-12-18, b10-s4-plan5): the SINK LOCAL:lname#2 -> #3: add_net_decl takes the bare name beside the Decl (Decl.local
+# is lexscope's own, HT-SURF) -- the same text, which reached the same explicit-import diagnostic through d.local ; the read count (1) and
+# HBR_END's L15 row are unchanged
+inline_task.rs	inline_static_task	taskarg_net_name	LOCAL:lname#3	1
 package.rs	rtn_key_pkg	rtn_scoped_pkg	COND	1
 # §5.2 Q-ESCATOM EA1 (probe P1'): 1 row(s) the test asked for ; gone: pkg_body_scope.rs · with_rtn_default_scope · rtn_bare_name · ARG:self.push_rtn_pkg_scope
 pkg_body_scope.rs	with_rtn_default_scope	rtn_bare_name	LOCAL:bare#3	1
@@ -2315,12 +2319,13 @@ bound/write.rs	bind_param_range	key_show	1
 cover.rs	register_cover_instance	key_show	1
 inline_task_locals.rs	hoist_inline_task_locals	show_miss	1
 instance_array.rs	elaborate_instance_array	show_miss	1
-net_util.rs	add_net	key_show	1
 net_util.rs	declare_implicit_net	key_show	1
 net_util.rs	warn_implicit_net_truncation	show_miss	1
 scope.rs	resolve_net	show_miss	1
 sva_clocking.rs	lower_clocking_blocks	show_miss	2
 systask.rs	lower_systask	show_miss	1
+# §5.2 Q-NAMERES S4.4a (2026-12-18, shape ii): the key_show site moves from add_net into add_net_decl (sites 12 unchanged), add_net's row gone
+net_util.rs	add_net_decl	key_show	1
 == HSHOW_COUNTS
 entries=2 sites=12
 == HCALL
@@ -2519,12 +2524,10 @@ frames_classify_write.rs	refuse_body_write_call	rtn_show	1
 frames_reserve.rs	reserve_frame_func	disp_frame_path_of	1
 frames_reserve.rs	reserve_frame_func	is_gen_scoped	1
 frames_reserve.rs	reserve_frame_func	is_pkg_scoped	1
-frames_reserve.rs	reserve_frame_func	new_key_of_rtn	1
 frames_reserve.rs	reserve_frame_func	with_func_scope	1
 frames_reserve.rs	reserve_frame_task	disp_frame_path_of	1
 frames_reserve.rs	reserve_frame_task	is_gen_scoped	1
 frames_reserve.rs	reserve_frame_task	is_pkg_scoped	1
-frames_reserve.rs	reserve_frame_task	new_key_of_rtn	1
 frames_reserve.rs	reserve_frame_task	with_func_scope	1
 generate.rs	register_gen_func	cur_gen_rtn_key	1
 generate.rs	register_gen_func	rtn_key_bound	1
@@ -2595,10 +2598,13 @@ pkg_scoped_frames.rs	scoped_reachable_callees	filed	2
 rtn_decl.rs	register_declared_routine	rtn_birth_func	1
 rtn_decl.rs	register_declared_routine	rtn_birth_task	1
 # §5.2 Q-ESCATOM EA1 (build): changed: escatom.rs · dual_drain · ambig_counts [1] -> [2]
+# §5.2 Q-NAMERES S4.4a (2026-12-18): the routine key mints go through Elaborator::mint_key_of_rtn (frame_dual.rs, the one caller of new_key_of_rtn outside lexscope, HMINT) ; reserve_frame_func / _task call the wrapper, their two rows gone
+frame_dual.rs	mint_key_of_rtn	new_key_of_rtn	1
 == HRK_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [entries=25 sites=79]
 # §5.2 Q-ESCATOM EA1 (build): was [entries=33 sites=128]
-entries=33 sites=129
+# §5.2 Q-NAMERES S4.4a (2026-12-18): sites 129 -> 128 (reserve_frame_func / _task's two new_key_of_rtn calls -> mint_key_of_rtn's one)
+entries=33 sites=128
 == HRK_UNWALKED
 # HRK_UNWALKED (§5.2 Q-RTNSCOPE RS1 u9): the sites per unwalked entry (a spelling taken as a routine key without the scope
 # walk: b5 rtn_key_unwalked / rtn_key_unwalked_owned, the text head with_default_arg_scope, the index's get_unwalked) — may
@@ -2766,9 +2772,11 @@ attr	allow	28
 # §5.2 Q-SCOPEBIND B1a (plan pass 2 probe, 2026-12-05): attr · derive 147 -> 148: lexscope/body.rs's private `Slot` derives Clone (Cx is Clone)
 # §5.2 Q-NAMERES S1 (2026-12-14): attr · derive 148 -> 150: lexscope/bind.rs's private `Def` (Clone, Copy, PartialEq, Eq) and `Bindings` (Default: the empty record of an Elaborator that never ran)
 # §5.2 Q-NETBIND U1 (2026-12-16): attr · derive 150 -> 152: lexscope/obj.rs's private `ObjId` (Clone, Copy, PartialEq, Eq) and escatom.rs's `ObjOut` (Debug, Clone, Default, PartialEq, Eq: the drain's plain data, as DualOut)
-attr	derive	152
+# §5.2 Q-NAMERES S4.4a (2026-12-18): attr · derive 152 -> 155: lexscope/decl.rs's DeclId and MintClass (Clone, Copy, PartialEq, Eq, PartialOrd, Ord) and Decl (Clone, Copy)
+attr	derive	155
 # §5.2 Q-NAMERES S4.3 (2026-12-18): attr · inline 35 -> 37: const_fn.rs's release twins of const_seed_read and const_seed (`#[cfg(not(debug_assertions))] #[inline(always)]` no-ops)
-attr	inline	37
+# §5.2 Q-NAMERES S4.4a (2026-12-18): attr · inline 37 -> 38: frame_dual.rs's frame_seen hook (`#[inline(always)]`, a no-op until S4.4b's record)
+attr	inline	38
 attr	repr	1
 attr	serde	3
 opq	target names in unread tokens	0
@@ -2777,6 +2785,7 @@ verbatim	-	0
 # §5.2 Q-NAMERES S4.3 (2026-12-18, W2 / HREL v2): attr · cfg 2 -> 7: const_fn.rs's const_seed_read, const_seed_read_at and const_seed under cfg(debug_assertions) (the record const_seed_reads and its producer, read in a debug build only) and the cfg(not(debug_assertions)) twins of const_seed_read and const_seed
 attr	cfg	7
 # §5.2 Q-ESCATOM EA1 (build): changed: attr · derive [146] -> [147]
+# §5.2 Q-NAMERES S4.4a (2026-12-18): changed: attr · derive [152] -> [155] ; changed: attr · inline [37] -> [38]
 == FORM_MATRIX
 # FORM_MATRIX (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21I I2.5, DELTA21J J1.4 C8 C14): every (form, engine) pair of FORMS x
 # FORM_ENGINES, by (form, engine, verdict) — READ: the form's template with the engine's one target (HRK1 rtn_show, HRKQ

@@ -297,7 +297,7 @@ impl Elaborator<'_> {
                             );
                             elem_ids.push(net);
                         }
-                        let key = self.lex.new_key(&decl.name.name);
+                        let key = self.mint_key(&Decl::of(&decl.name));
                         self.string_array_elems
                             .insert_new(key, (min, max, elem_ids));
                         continue;
@@ -347,8 +347,9 @@ impl Elaborator<'_> {
                         continue;
                     }
                     let next_id = self.nets.len() as u32;
-                    self.add_net(
+                    self.add_net_decl(
                         &decl.name.name,
+                        &Decl::of(&decl.name),
                         ir::NetVar {
                             kind,
                             width: 0,
@@ -420,8 +421,9 @@ impl Elaborator<'_> {
                     );
                     continue;
                 }
-                self.add_net(
+                self.add_net_decl(
                     &decl.name.name,
+                    &Decl::of(&decl.name),
                     ir::NetVar {
                         kind: ir::NetKind::String,
                         width: 0,
@@ -539,8 +541,9 @@ impl Elaborator<'_> {
                     continue;
                 }
                 let next_id = self.nets.len() as u32;
-                self.add_net(
+                self.add_net_decl(
                     &decl.name.name,
+                    &Decl::of(&decl.name),
                     ir::NetVar {
                         kind: handle_kind,
                         width,
@@ -639,8 +642,9 @@ impl Elaborator<'_> {
                     continue;
                 }
                 let next_id = self.nets.len() as u32;
-                self.add_net(
+                self.add_net_decl(
                     &decl.name.name,
+                    &Decl::of(&decl.name),
                     ir::NetVar {
                         kind: ir::NetKind::Integer,
                         width: 32,
@@ -696,8 +700,9 @@ impl Elaborator<'_> {
             // it still produces no event and still lands before every user process.
             let init = default_init(self.shape_kind(d.dtype.net(), &d.shape_param), width);
             let net = self.nets.len() as u32;
-            self.add_net(
+            self.add_net_decl(
                 &decl.name.name,
+                &Decl::of(&decl.name),
                 ir::NetVar {
                     kind: map_net_kind_or_wire(self.shape_kind(d.dtype.net(), &d.shape_param)),
                     width,

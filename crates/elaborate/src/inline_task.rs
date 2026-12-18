@@ -441,8 +441,9 @@ impl Elaborator<'_> {
                     self.decl_exit(armed);
                     let local = self.nets.len() as u32;
                     let lname = lexscope::taskarg_net_name(&tname, &p.name.name, local);
-                    self.add_net(
+                    self.add_net_decl(
                         &lname,
+                        &Decl::with(p.name.id, &lname, MintClass::Decl),
                         ir::NetVar {
                             // `frame_local_net_kind`, not `map_net_kind_or_wire`: a
                             // `string` formal needs a real heap-backed `NetKind::String`

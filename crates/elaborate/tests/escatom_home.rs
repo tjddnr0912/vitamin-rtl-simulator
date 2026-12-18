@@ -1387,6 +1387,8 @@ struct HrelWalk {
     derives: BTreeMap<String, Vec<String>>,
     /// `self.<m>(..)` calls per (file, fn): a feeder walk follows them into `Elaborator::<m>`
     mcalls: BTreeMap<(String, String), std::collections::BTreeSet<String>>,
+    /// `new_key` / `new_key_of_rtn` calls (HMINT)
+    calls: Vec<HmintCall>,
 }
 
 impl HrelWalk {
@@ -1470,6 +1472,15 @@ impl HrelWalk {
                     self.built_at(n.to_string());
                 }
                 TokenTree::Group(g) => self.macro_tokens(g.stream()),
+                TokenTree::Ident(n) if n == "new_key" || n == "new_key_of_rtn" => {
+                    self.calls.push(HmintCall {
+                        file: self.file.clone(),
+                        func: self.cur(),
+                        method: n.to_string(),
+                        gated: self.off > 0,
+                        ctor: None,
+                    });
+                }
                 TokenTree::Punct(p) if p.as_char() == '.' => {
                     if let Some(TokenTree::Ident(f)) = toks.get(i + 1) {
                         let base = match i.checked_sub(1).and_then(|j| toks.get(j)) {
@@ -1707,6 +1718,29 @@ impl<'ast> Visit<'ast> for HrelWalk {
                 self.in_lit += 1;
                 syn::visit::visit_expr(self, e);
                 self.in_lit -= 1;
+            }
+            syn::Expr::MethodCall(mc)
+                if mc.method == "new_key" || mc.method == "new_key_of_rtn" =>
+            {
+                self.calls.push(HmintCall {
+                    file: self.file.clone(),
+                    func: self.cur(),
+                    method: mc.method.to_string(),
+                    gated: self.off > 0,
+                    ctor: hmint_ctor(&mc.args),
+                });
+                syn::visit::visit_expr(self, e);
+            }
+            // the same mint as a path call: `Scopes::new_key(&self.lex, &Decl::of(..))`
+            syn::Expr::Call(c) if hmint_path_mint(&c.func).is_some() => {
+                self.calls.push(HmintCall {
+                    file: self.file.clone(),
+                    func: self.cur(),
+                    method: hmint_path_mint(&c.func).unwrap_or_default(),
+                    gated: self.off > 0,
+                    ctor: hmint_ctor(&c.args),
+                });
+                syn::visit::visit_expr(self, e);
             }
             _ => syn::visit::visit_expr(self, e),
         }
@@ -2655,4 +2689,289 @@ fn hrel_negative_control() {
             o.msgs
         );
     }
+}
+
+// =====================================================================================
+// HMINT: every key mint goes through the frame record's wrapper (Q-NAMERES S4.4a ; plan pass 4,
+// E6: PLAN 3.3's "a pin keeps new_key's callers = the wrapper (and the PROBE form)")
+// Spellings HMINT reads (each planted, PLAN-s4 sec 7 / sec 9): a method call `x.new_key(..)` /
+// `x.new_key_of_rtn(..)` ; a path call whose last segment is one of them (`Scopes::new_key(&self.lex,
+// ..)`) ; either name in the tokens of a macro the walk cannot parse (a `macro_rules` body included:
+// a direct mint, no constructor read, so it fails) ; the constructor as the last argument's
+// `Decl::<ctor>(..)`. NOT-PROMISED: a mint inside lexscope/ (HT-SURF's BODY rows see a new lexscope
+// fn) ; a mint through a fn value (`let f = Scopes::new_key ; f(..)`) ; a trait method of another
+// name that mints. The failing side (refused): a Decl held in a local, built by a helper, a
+// closure, or a constructor spelled with `Self { .. }`.
+// =====================================================================================
+
+#[derive(Clone, Debug)]
+struct HmintCall {
+    file: String,
+    func: String,
+    method: String,
+    gated: bool,
+    ctor: Option<String>,
+}
+
+/// The `Decl` constructor of a mint's last argument (`&Decl::<ctor>(..)`), None for any other.
+fn hmint_ctor(args: &syn::punctuated::Punctuated<syn::Expr, syn::Token![,]>) -> Option<String> {
+    args.last().and_then(|a| match hrel_strip(a) {
+        syn::Expr::Call(c) => match &*c.func {
+            syn::Expr::Path(p) if p.path.segments.len() >= 2 => {
+                let n = p.path.segments.len();
+                (p.path.segments[n - 2].ident == "Decl")
+                    .then(|| p.path.segments[n - 1].ident.to_string())
+            }
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+/// A path call's callee when its last segment is `new_key` / `new_key_of_rtn`.
+fn hmint_path_mint(f: &syn::Expr) -> Option<String> {
+    match f {
+        syn::Expr::Path(p) => p
+            .path
+            .segments
+            .last()
+            .map(|l| l.ident.to_string())
+            .filter(|l| l == "new_key" || l == "new_key_of_rtn"),
+        _ => None,
+    }
+}
+
+/// The direct `Scopes::new_key` / `new_key_of_rtn` calls outside lexscope (production, release),
+/// each with an inline `Decl` constructor of a kind the frame record does not keep:
+/// (file, fn, constructor) -> count. A new one fails until it is read and entered here.
+const HMINT_DIRECT: &[(&str, usize)] = &[
+    ("block_local/hoist.rs\thoist_one_block_local\tprobe", 1),
+    ("package.rs\tapply_import_consts\timport", 4),
+    ("package.rs\tpush_pkg_consts_skipping\talias", 2),
+    ("ports.rs\telaborate_virtual_iface\talias", 1),
+    ("struct_arm.rs\trecord_pattern_target\tprobe", 1),
+];
+
+/// The `Decl` constructors whose `DeclId` the frame record does not keep, derived from
+/// `lexscope/decl.rs`: the variants of `enum DeclId` that `DeclId::recorded`'s `matches!` does not
+/// name, and the `impl Decl` fns whose `Decl { id: .. }` literal sets one of them.
+fn hmint_unkept_ctors(
+    elab: &[(String, String)],
+) -> (std::collections::BTreeSet<String>, Vec<String>) {
+    fn kept_of(ts: proc_macro2::TokenStream, out: &mut std::collections::BTreeSet<String>) {
+        use proc_macro2::TokenTree;
+        let toks: Vec<TokenTree> = ts.into_iter().collect();
+        for (i, t) in toks.iter().enumerate() {
+            match t {
+                TokenTree::Group(g) => kept_of(g.stream(), out),
+                TokenTree::Ident(id) if id == "DeclId" => {
+                    if let (
+                        Some(TokenTree::Punct(a)),
+                        Some(TokenTree::Punct(b)),
+                        Some(TokenTree::Ident(v)),
+                    ) = (toks.get(i + 1), toks.get(i + 2), toks.get(i + 3))
+                    {
+                        if a.as_char() == ':' && b.as_char() == ':' {
+                            out.insert(v.to_string());
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    struct IdOf(Option<String>);
+    impl<'ast> Visit<'ast> for IdOf {
+        fn visit_expr_struct(&mut self, s: &'ast syn::ExprStruct) {
+            if s.path.segments.last().is_some_and(|x| x.ident == "Decl") {
+                for f in &s.fields {
+                    if matches!(&f.member, syn::Member::Named(m) if m == "id") {
+                        let p = match hrel_strip(&f.expr) {
+                            syn::Expr::Path(p) => Some(&p.path),
+                            syn::Expr::Call(c) => match &*c.func {
+                                syn::Expr::Path(p) => Some(&p.path),
+                                _ => None,
+                            },
+                            _ => None,
+                        };
+                        self.0 = p
+                            .and_then(|p| p.segments.last())
+                            .map(|s| s.ident.to_string());
+                    }
+                }
+            }
+            syn::visit::visit_expr_struct(self, s);
+        }
+    }
+    let mut msgs = Vec::new();
+    let Some((_, text)) = elab.iter().find(|x| x.0 == "lexscope/decl.rs") else {
+        return (
+            Default::default(),
+            vec!["HMINT: no lexscope/decl.rs".to_string()],
+        );
+    };
+    let f = syn::parse_file(text).expect("parse lexscope/decl.rs");
+    let mut variants = std::collections::BTreeSet::new();
+    let mut kept = std::collections::BTreeSet::new();
+    let mut ctors: BTreeMap<String, String> = BTreeMap::new();
+    for item in &f.items {
+        match item {
+            syn::Item::Enum(e) if e.ident == "DeclId" => {
+                variants.extend(e.variants.iter().map(|v| v.ident.to_string()));
+            }
+            syn::Item::Impl(im) => {
+                let me = match &*im.self_ty {
+                    syn::Type::Path(p) => p
+                        .path
+                        .segments
+                        .last()
+                        .map(|s| s.ident.to_string())
+                        .unwrap_or_default(),
+                    _ => String::new(),
+                };
+                for ii in &im.items {
+                    let syn::ImplItem::Fn(func) = ii else {
+                        continue;
+                    };
+                    if me == "DeclId" && func.sig.ident == "recorded" {
+                        for st in &func.block.stmts {
+                            if let syn::Stmt::Expr(syn::Expr::Macro(m), _) = st {
+                                kept_of(m.mac.tokens.clone(), &mut kept);
+                            }
+                        }
+                    }
+                    if me == "Decl" {
+                        let mut v = IdOf(None);
+                        v.visit_block(&func.block);
+                        if let Some(id) = v.0 {
+                            ctors.insert(func.sig.ident.to_string(), id);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if variants.is_empty() || kept.is_empty() || ctors.is_empty() {
+        msgs.push(format!(
+            "HMINT: lexscope/decl.rs read no DeclId ({variants:?}), no recorded() ({kept:?}) or no constructor ({ctors:?})"
+        ));
+    }
+    let unkept = ctors
+        .into_iter()
+        .filter(|(_, id)| variants.contains(id) && !kept.contains(id))
+        .map(|(c, _)| c)
+        .collect();
+    (unkept, msgs)
+}
+
+/// The direct mints by (file, fn, constructor), the wrapper's calls, and every other direct mint.
+fn hmint_census(
+    calls: &[HmintCall],
+    unkept: &std::collections::BTreeSet<String>,
+) -> (BTreeMap<String, usize>, usize, Vec<String>) {
+    let mut got: BTreeMap<String, usize> = BTreeMap::new();
+    let mut wrapper = 0;
+    let mut bad = Vec::new();
+    for c in calls {
+        if c.file.starts_with("lexscope/") || c.gated {
+            continue;
+        }
+        if c.file == "frame_dual.rs" && (c.func == "mint_key" || c.func == "mint_key_of_rtn") {
+            wrapper += 1;
+            continue;
+        }
+        match &c.ctor {
+            Some(k) if unkept.contains(k) => *got.entry(format!("{}\t{}\t{k}", c.file, c.func)).or_default() += 1,
+            k => bad.push(format!(
+                "HMINT {} {}: `{}(.., &Decl::{}(..))` mints a key the frame record does not see -- call mint_key / \
+                 mint_key_of_rtn (or pass a Decl kind the record does not keep)",
+                c.file,
+                c.func,
+                c.method,
+                k.as_deref().unwrap_or("?")
+            )),
+        }
+    }
+    (got, wrapper, bad)
+}
+
+#[test]
+fn hmint_every_mint_goes_through_the_wrapper() {
+    let elab = hrel_read_src("elaborate");
+    let (unkept, mut msgs) = hmint_unkept_ctors(&elab);
+    let w = hrel_walk(&elab, "", &BTreeMap::new());
+    let (got, wrapper, bad) = hmint_census(&w.calls, &unkept);
+    msgs.extend(bad);
+    if wrapper != 2 {
+        msgs.push(format!(
+            "HMINT: the wrapper's calls {wrapper}, want 2 (mint_key, mint_key_of_rtn)"
+        ));
+    }
+    msgs.extend(diff("HMINT_DIRECT", &got, HMINT_DIRECT));
+    println!(
+        "HMINT unkept constructors {unkept:?} ; direct mints {} ; wrapper calls {wrapper}",
+        got.values().sum::<usize>()
+    );
+    assert!(msgs.is_empty(), "{}", msgs.join("\n"));
+}
+
+#[test]
+fn hmint_negative_control() {
+    let decl = "pub(crate) enum DeclId { Decl(u32), Probe, Alias }\n\
+                impl DeclId { pub(crate) fn recorded(self) -> bool { matches!(self, DeclId::Decl(_)) } }\n\
+                impl<'a> Decl<'a> {\n\
+                pub(crate) fn of(i: &'a Ident) -> Self { Decl { id: DeclId::Decl(i.id), local: &i.name } }\n\
+                pub(crate) fn probe(l: &'a str) -> Self { Decl { id: DeclId::Probe, local: l } }\n\
+                }\n";
+    let wrap = "impl Elaborator<'_> { fn mint_key(&self, d: &Decl) -> NewKey { self.lex.new_key(d) } \
+                fn mint_key_of_rtn(&self, r: &RtnKey, d: &Decl) -> NewKey { self.lex.new_key_of_rtn(r, d) } }";
+    let run = |body: &str| {
+        let elab = vec![
+            ("lexscope/decl.rs".to_string(), decl.to_string()),
+            (
+                "lexscope/mod.rs".to_string(),
+                "impl Scopes { fn k(&self) { self.new_key(&Decl::of(i)); } }".to_string(),
+            ),
+            ("frame_dual.rs".to_string(), wrap.to_string()),
+            (
+                "net.rs".to_string(),
+                format!("impl Elaborator<'_> {{ fn put(&self) {{ {body} }} }}"),
+            ),
+        ];
+        let (u, m) = hmint_unkept_ctors(&elab);
+        assert!(m.is_empty(), "{m:?}");
+        assert_eq!(
+            u.iter().cloned().collect::<Vec<_>>(),
+            vec!["probe".to_string()]
+        );
+        let w = hrel_walk(&elab, "", &BTreeMap::new());
+        hmint_census(&w.calls, &u)
+    };
+    let (_, wrapper, bad) = run("let k = self.mint_key(&Decl::of(i));");
+    assert_eq!((wrapper, bad.len()), (2, 0), "{bad:?}");
+    // MB1 / MB2's shape: a declaration minted straight through Scopes::new_key
+    let (_, _, bad) = run("let k = self.lex.new_key(&Decl::of(i));");
+    assert_eq!(bad.len(), 1, "{bad:?}");
+    let (_, _, bad) = run("let d = Decl::probe(n); let k = self.lex.new_key(&d);");
+    assert_eq!(bad.len(), 1, "a Decl held in a local is not read: it fails");
+    let (got, _, bad) = run("let k = self.lex.new_key(&Decl::probe(n));");
+    assert!(bad.is_empty(), "{bad:?}");
+    assert_eq!(got.get("net.rs\tput\tprobe"), Some(&1));
+    let (_, _, bad) = run("#[cfg(debug_assertions)] let k = self.lex.new_key(&Decl::of(i));");
+    assert!(bad.is_empty(), "a debug-only key text is no mint: {bad:?}");
+    // premise3 M6: the mint as a path call ; with an unkept constructor it is a direct row
+    let (_, _, bad) = run("let k = crate::lexscope::Scopes::new_key(&self.lex, &Decl::of(i));");
+    assert_eq!(bad.len(), 1, "{bad:?}");
+    let (got, _, bad) = run("let k = Scopes::new_key(&self.lex, &Decl::probe(n));");
+    assert!(bad.is_empty(), "{bad:?}");
+    assert_eq!(got.get("net.rs\tput\tprobe"), Some(&1));
+    // premise3 M7: a macro_rules body that mints (the walk cannot parse it): a mint, no ctor read
+    let (_, _, bad) = run(
+        "macro_rules! p_mint { ($s:ident => $d:expr) => { $s.lex.new_key(&$d) }; } let k = p_mint!(self => Decl::of(i));",
+    );
+    assert_eq!(bad.len(), 1, "{bad:?}");
+    // a parsed macro's mint is read once, by its expression
+    let (_, _, bad) = run("let k = vec![self.lex.new_key(&Decl::of(i))];");
+    assert_eq!(bad.len(), 1, "{bad:?}");
 }

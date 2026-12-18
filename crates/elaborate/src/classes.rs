@@ -63,6 +63,8 @@ pub(crate) enum HKind {
 #[derive(Clone)]
 pub(crate) struct ClassMethod {
     pub(crate) name: String,
+    /// The method's name Ident: the declarator its return variable is implied by (13.4.1, Q-NAMERES S4.4a).
+    pub(crate) name_id: ast::UseId,
     pub(crate) is_virtual: bool,
     /// IEEE §8.18 access control (`local`/`protected`/public).
     pub(crate) vis: ast::Visibility,
@@ -161,6 +163,7 @@ impl Elaborator<'_> {
                         def,
                     } => methods.push(ClassMethod {
                         name: def.name.name.clone(),
+                        name_id: def.name.id,
                         is_virtual: *is_virtual,
                         vis: *vis,
                         func: Some(def.clone()),
@@ -176,6 +179,7 @@ impl Elaborator<'_> {
                         def,
                     } => methods.push(ClassMethod {
                         name: def.name.name.clone(),
+                        name_id: def.name.id,
                         is_virtual: *is_virtual,
                         vis: *vis,
                         func: None,
@@ -607,8 +611,9 @@ impl Elaborator<'_> {
         let this_net = self.with_scope(crate::ScopeKind::ClassMethod, &scope_seg, |s| {
             // slot 0: implicit `this` (a 32-bit class handle).
             let tn = s.nets.len() as u32;
-            s.add_net(
+            s.add_net_decl(
                 "this",
+                &Decl::text("this"),
                 ir::NetVar {
                     kind: ir::NetKind::Integer,
                     width: 32,
@@ -634,8 +639,9 @@ impl Elaborator<'_> {
                     s.shape_signed(p.dtype.signed, &p.shape_param),
                 );
                 let net = s.nets.len() as u32;
-                s.add_net(
+                s.add_net_decl(
                     &p.name.name,
+                    &Decl::of(&p.name),
                     ir::NetVar {
                         kind: map_net_kind_or_wire(kind),
                         width: w,
@@ -657,8 +663,9 @@ impl Elaborator<'_> {
             // range check passes; only a FUNCTION's body assigns it.
             let _ = is_func;
             let ret_net = s.nets.len() as u32;
-            s.add_net(
+            s.add_net_decl(
                 &mname,
+                &Decl::implicit(method.name_id, &mname),
                 ir::NetVar {
                     kind: if ret_is_real {
                         ir::NetKind::Real
@@ -698,7 +705,12 @@ impl Elaborator<'_> {
             // registers packed_dims/dim_desc — same net-based reserve as a frame local).
             for d in &body_decls {
                 for decl in &d.names {
-                    s.reserve_frame_local_decl(&decl.name.name, d, &decl.unpacked);
+                    s.reserve_frame_local_decl(
+                        &decl.name.name,
+                        &Decl::of(&decl.name),
+                        d,
+                        &decl.unpacked,
+                    );
                 }
             }
             // A frame-local 64-bit scratch slot for discarding nested void-call

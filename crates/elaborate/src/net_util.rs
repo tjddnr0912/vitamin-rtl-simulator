@@ -569,7 +569,7 @@ impl Elaborator<'_> {
                         Some(w) => Self::const_mask(v, w, *signed),
                         None => v,
                     };
-                    let key = self.lex.new_key(&lab.name.name);
+                    let key = self.mint_key(&Decl::of(&lab.name));
                     // V33-3: a body-local label is a label too (diagnostic-only map —
                     // see `enum_label_types`; deliberately NOT in the save-list, since
                     // the message that reads it is written long after the unwind).
@@ -617,11 +617,11 @@ impl Elaborator<'_> {
     /// continuous assignment to one silently loses its top bits in every simulator.
     /// `check_implicit_net_width` makes that case loud rather than leaving it to the
     /// reader (the reporter found a live 12→1 bit truncation this way).
-    pub(crate) fn declare_implicit_net(&mut self, name: &str) -> bool {
+    pub(crate) fn declare_implicit_net(&mut self, name: &str, d: &Decl<'_>) -> bool {
         if self.cur_nettype_none {
             return false;
         }
-        let fq = self.lex.new_key(name);
+        let fq = self.mint_key(d);
         let fq2 = fq.clone();
         self.warn_code(
             MsgCode::ParseImplicitNet,
@@ -633,8 +633,9 @@ impl Elaborator<'_> {
             ),
         );
         self.implicit_nets.insert_new(fq2);
-        self.add_net(
+        self.add_net_decl(
             name,
+            d,
             ir::NetVar {
                 kind: ir::NetKind::Wire,
                 width: 1,
@@ -655,8 +656,15 @@ impl Elaborator<'_> {
         self.lookup_net_scoped(name).is_none() && self.lookup_scoped(name).is_none()
     }
 
+    /// Shape (ii): a vita-made net (no source declaration): the record sees a Mint.
     pub(crate) fn add_net(&mut self, name: &str, net: ir::NetVar) {
-        let key = self.lex.new_key(name);
+        self.add_net_decl(name, &Decl::mint(1, name), net);
+    }
+
+    /// A declared net: its key is minted from `d` ; `name` is the bare name `d` spells (the caller's
+    /// text: the explicit-import diagnostic below prints it).
+    pub(crate) fn add_net_decl(&mut self, name: &str, d: &Decl<'_>, net: ir::NetVar) {
+        let key = self.mint_key(d);
         // A2b-prereq S3: when a local decl shadows a wildcard alias, the alias
         // entry is removed only AFTER the budget check below passes — an early
         // return must leave the maps consistent.
@@ -819,10 +827,10 @@ pub(crate) fn bare_lvalue_name(lv: &ast::Lvalue) -> Option<&str> {
 
 /// Collect the bare single-segment identifiers an expression reads. Used only for a
 /// GATE-desugared continuous assign, where every terminal is a §3.5 position.
-pub(crate) fn collect_bare_idents(e: &ast::Expr, out: &mut Vec<String>) {
+pub(crate) fn collect_bare_idents(e: &ast::Expr, out: &mut Vec<(String, hdl_ast::UseId)>) {
     if let ast::ExprKind::Ident(p) = &e.kind {
         if let [seg] = p.segments.as_slice() {
-            out.push(seg.name.clone());
+            out.push((seg.name.clone(), seg.id));
             return;
         }
     }
@@ -898,13 +906,15 @@ impl Elaborator<'_> {
             })
             .flatten()
             .collect();
-        let mut want: Vec<String> = Vec::new();
+        let mut want: Vec<(String, hdl_ast::UseId)> = Vec::new();
         for item in body {
             match item {
                 ast::ModuleItem::ContAssign(ca) => {
                     for (lv, rhs) in &ca.assigns {
-                        if let Some(n) = bare_lvalue_name(lv) {
-                            want.push(n.to_string());
+                        if let ast::Lvalue::Ident(p) = lv {
+                            if let [seg] = p.segments.as_slice() {
+                                want.push((seg.name.clone(), seg.id));
+                            }
                         }
                         if ca.from_gate {
                             collect_bare_idents(rhs, &mut want);
@@ -930,7 +940,7 @@ impl Elaborator<'_> {
                         for a in actuals {
                             if let ast::ExprKind::Ident(p) = &a.kind {
                                 if let [seg] = p.segments.as_slice() {
-                                    want.push(seg.name.clone());
+                                    want.push((seg.name.clone(), seg.id));
                                 }
                             }
                         }
@@ -940,11 +950,11 @@ impl Elaborator<'_> {
             }
         }
         for n in want {
-            if iface_insts.contains(n.as_str()) {
+            if iface_insts.contains(n.0.as_str()) {
                 continue;
             }
-            if self.net_is_undeclared(&n) {
-                self.declare_implicit_net(&n);
+            if self.net_is_undeclared(&n.0) {
+                self.declare_implicit_net(&n.0, &Decl::implicit(n.1, &n.0));
             }
         }
         self.warn_implicit_net_truncation(body);

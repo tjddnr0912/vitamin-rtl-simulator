@@ -1644,7 +1644,7 @@ impl Elaborator<'_> {
             return;
         }
         if let Some(vals) = ovr.arrays.get(name) {
-            let key = self.lex.new_key(name);
+            let key = self.mint_key(&Decl::of(&p.name));
             self.array_param_overrides.insert_new(key, vals.clone());
         } else if ovr.targets(name) {
             self.error(
@@ -1883,7 +1883,7 @@ impl Elaborator<'_> {
                 }
             };
             if let Some(raw) = str_val {
-                let key = self.lex.new_key(&p.name.name);
+                let key = self.mint_key(&Decl::of(&p.name));
                 self.set_str(key, raw);
                 return;
             }
@@ -1929,14 +1929,14 @@ impl Elaborator<'_> {
                 if let (Some(rv), Some(Some(ov))) =
                     (ovr_real, ovr_by_name.get(p.name.name.as_str()).copied())
                 {
-                    let key = self.lex.new_key(&p.name.name);
+                    let key = self.mint_key(&Decl::of(&p.name));
                     let hier = self.bind_real_override(key.clone(), rv, ov, saved);
                     self.publish_hier(key, hier);
                     return;
                 }
             }
             if let Some((v, exact)) = real_default {
-                let key = self.lex.new_key(&p.name.name);
+                let key = self.mint_key(&Decl::of(&p.name));
                 // A string override of a DECLARED real (an untyped target took the
                 // string route above): the string's integral value (§5.9) converted to
                 // real — both oracles bind `#(.R("a"))` onto `real R` as 97.0.
@@ -2394,7 +2394,7 @@ impl Elaborator<'_> {
                 0
             });
             let v = self.coerce_param_value_with(v, meta);
-            let key = self.lex.new_key(&p.name.name);
+            let key = self.mint_key(&Decl::of(&p.name));
             // Persistent copy for hierarchical reads (`dut.WIDTH`) — `self.params`
             // is restored after the instance, so the read side needs this.
             // DECL-ORDER (`bound/write.rs`): the hier copy, the meta, the range, the

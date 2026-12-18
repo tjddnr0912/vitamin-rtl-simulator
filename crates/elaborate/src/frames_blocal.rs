@@ -66,7 +66,12 @@ impl Elaborator<'_> {
                 continue; // coalesce with an already-reserved formal/local
             }
             let slot = self.nets.len() as u32 - base_net;
-            self.reserve_frame_local_decl(&decl.name.name, d, &decl.unpacked);
+            self.reserve_frame_local_decl(
+                &decl.name.name,
+                &Decl::of(&decl.name),
+                d,
+                &decl.unpacked,
+            );
             if d.lifetime == Some(true) && slot < 64 {
                 auto_override |= 1u64 << slot;
             }

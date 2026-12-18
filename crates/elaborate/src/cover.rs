@@ -214,7 +214,7 @@ impl Elaborator<'_> {
         }
         // Slice C: resolve crosses (cartesian product of constituents' counting bins).
         let crosses = self.resolve_crosses(&cg.crosses, &trackers);
-        let key = self.lex.new_key(&ci.name.name);
+        let key = self.mint_key(&Decl::of(&ci.name));
         // OBS-1b: record this instance's coverage manifest for the end-of-run
         // coverage.json. Resolve each hit-bitmap net id HERE (the fresh `__sva_cov_*`
         // names are visible in this scope) and mirror `synth_cover_get`'s item set:

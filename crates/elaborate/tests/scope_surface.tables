@@ -113,6 +113,10 @@ Bindings	struct
 # §5.2 Q-NETBIND U1 (2026-12-16): LabelRef (a label object carried from its opener to its iterations / elements: opaque, no Clone) and ObjDrain (the object records at the drain, plain only through scope_out)
 LabelRef	struct
 ObjDrain	struct
+# §5.2 Q-NAMERES S4.4a (2026-12-18): Decl (a key mint's declaration handle ; its id, local text and class are pub(super), read inside
+# lexscope only) and MintClass (its site class: payload-free, on ENUMS) of lexscope/decl.rs ; DeclId stays lexscope's own (pub(super))
+Decl	struct
+MintClass	enum
 == SURF_KEY_DERIVES
 # KEY-DERIVE (§5.2 Q-RTNSCOPE RS1, R-M9): the comparison derives of RtnKey (lexscope/rtn.rs) ; ALLOWED_DERIVES is not widened
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind Copy (the stub's derive, P1 3.1: a payload-free kind passed by value into each Node)
@@ -144,6 +148,18 @@ SegRec	PartialEq
 ObjId	Copy
 ObjId	Eq
 ObjId	PartialEq
+# §5.2 Q-NAMERES S4.4a (2026-12-18): 11 row(s) the test asked for
+Decl	Copy
+DeclId	Copy
+DeclId	Eq
+DeclId	Ord
+DeclId	PartialEq
+DeclId	PartialOrd
+MintClass	Copy
+MintClass	Eq
+MintClass	Ord
+MintClass	PartialEq
+MintClass	PartialOrd
 == SURF_TRAITS
 # the crate-visible traits allowed (plan10/g/surface.tsv: 1, the boundary trait)
 name
@@ -169,7 +185,8 @@ present
 # §5.2 Q-NAMERES S3 (2026-12-15): [present=present files=12 rows=474 out_types=54 e_fns=91 text_flows=82] -> [present=present files=12 rows=478 out_types=55 e_fns=91 text_flows=82] (Bindings::formal / is_formal: IN id x2, RET x2 ; Option<&T>)
 # §5.2 Q-NETBIND U1 (2026-12-16): [present=present files=12 rows=478 out_types=55 e_fns=91 text_flows=82] -> [present=present files=13 rows=486 out_types=57 e_fns=91 text_flows=82] (lexscope/obj.rs ; LabelRef / ObjDrain, label_open, obj_out, the `def` positions)
 # §5.2 Q-NAMERES S4.1 (2026-12-18, Bindings::pkg_filed: IN pkg / name, RET): [present=present files=13 rows=486 out_types=57 e_fns=91 text_flows=82] -> [present=present files=13 rows=489 out_types=57 e_fns=91 text_flows=82]
-present=present files=13 rows=489 out_types=57 e_fns=91 text_flows=82
+# §5.2 Q-NAMERES S4.4a (2026-12-18): [present=present files=13 rows=489 out_types=57 e_fns=91 text_flows=82] -> [present=present files=14 rows=515 out_types=57 e_fns=91 text_flows=82]
+present=present files=14 rows=515 out_types=57 e_fns=91 text_flows=82
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -282,7 +299,6 @@ lexscope/key.rs	K	FN	KeyedSet::same_key_count	RET	bool	PASS	-
 lexscope/key.rs	K	FN	KeyedSet::snapshot	RET	Self	PASS	-
 lexscope/key.rs	K	FN	Scopes::at_cur	IN:local	&str	ENTER:lookup	-
 lexscope/key.rs	K	FN	Scopes::at_cur	RET	AtKey	PASS	-
-lexscope/key.rs	K	FN	Scopes::new_key	IN:local	&str	ENTER:lookup	-
 lexscope/key.rs	K	FN	Scopes::new_key	RET	NewKey	PASS	-
 lexscope/key.rs	K	FN	Scopes::new_key_of_rtn	RET	NewKey	PASS	-
 lexscope/key.rs	K	FN	Scopes::show_miss	IN:local	&str	ENTER:to-display	-
@@ -682,6 +698,34 @@ lexscope/mod.rs	K	FN	Scopes::scope_child_idx	IN:def	&str	ENTER:carried	-
 lexscope/bind.rs	K	FN	Bindings::pkg_filed	IN:name	&str	ENTER:lookup	-
 lexscope/bind.rs	K	FN	Bindings::pkg_filed	IN:pkg	&str	ENTER:lookup	-
 lexscope/bind.rs	K	FN	Bindings::pkg_filed	RET	bool	PASS	-
+# §5.2 Q-NAMERES S4.4a (2026-12-18): 27 row(s) the test asked for
+lexscope/decl.rs	-	ENUM	MintClass	-	-	PASS	-
+lexscope/decl.rs	-	TYPE	Decl	-	-	PASS	-
+lexscope/decl.rs	K	FN	Decl::alias	IN:local	&str	ENTER:carried	-
+lexscope/decl.rs	K	FN	Decl::alias	RET	Self	PASS	-
+lexscope/decl.rs	K	FN	Decl::classed	RET	Self	PASS	-
+lexscope/decl.rs	K	FN	Decl::construct	IN:lo	u32	ENTER:carried	-
+lexscope/decl.rs	K	FN	Decl::construct	IN:local	&str	ENTER:carried	-
+lexscope/decl.rs	K	FN	Decl::construct	RET	Self	PASS	-
+lexscope/decl.rs	K	FN	Decl::implicit	IN:by	UseId	ENTER:carried	-
+lexscope/decl.rs	K	FN	Decl::implicit	IN:local	&str	ENTER:carried	-
+lexscope/decl.rs	K	FN	Decl::implicit	RET	Self	PASS	-
+lexscope/decl.rs	K	FN	Decl::import	IN:local	&str	ENTER:carried	-
+lexscope/decl.rs	K	FN	Decl::import	RET	Self	PASS	-
+lexscope/decl.rs	K	FN	Decl::mint	IN:local	&str	ENTER:carried	-
+lexscope/decl.rs	K	FN	Decl::mint	IN:site	u16	ENTER:carried	-
+lexscope/decl.rs	K	FN	Decl::mint	RET	Self	PASS	-
+lexscope/decl.rs	K	FN	Decl::of	IN:i	&Ident	ENTER:lookup	-
+lexscope/decl.rs	K	FN	Decl::of	RET	Self	PASS	-
+lexscope/decl.rs	K	FN	Decl::probe	IN:local	&str	ENTER:carried	-
+lexscope/decl.rs	K	FN	Decl::probe	RET	Self	PASS	-
+lexscope/decl.rs	K	FN	Decl::text	IN:local	&str	ENTER:carried	-
+lexscope/decl.rs	K	FN	Decl::text	RET	Self	PASS	-
+lexscope/decl.rs	K	FN	Decl::with	IN:id	UseId	ENTER:carried	-
+lexscope/decl.rs	K	FN	Decl::with	IN:local	&str	ENTER:carried	-
+lexscope/decl.rs	K	FN	Decl::with	RET	Self	PASS	-
+lexscope/mod.rs	-	USE	decl::Decl	-	-	PASS	-
+lexscope/mod.rs	-	USE	decl::MintClass	-	-	PASS	-
 == SURF_OUT_TYPES
 # SURF_OUT_TYPES, the closed list J1 asked for: the distinct normalised OUT types
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameStack<V> and FrDepth
@@ -822,7 +866,7 @@ Elaborator::push_block_local_init	lo	carried	NUMBER u32
 Elaborator::push_block_local_init	lhs	carried	TEXT hdl_ast::Lvalue::Ident.0 -> hdl_ast::HierPath.segments -> hdl_ast::Ident.name -> String
 Elaborator::push_block_local_init	rhs	carried	TEXT hdl_ast::Expr.kind -> hdl_ast::ExprKind::IntLit.raw -> String
 Scopes::cur_shown_quoted_or	none	to-display	TEXT str
-Scopes::new_key	local	lookup	TEXT str
+# §5.2 Q-NAMERES S4.4a (2026-12-18): Scopes::new_key takes a `&Decl` (its text is Decl.local, row `d` below): its `local` row gone
 Scopes::at_cur	local	lookup	TEXT str
 Scopes::show_miss	local	to-display	TEXT str
 Elaborator::hier_resolve	path	lookup	TEXT String
@@ -955,6 +999,20 @@ Scopes::label_open	name	carried	TEXT str
 # §5.2 Q-NAMERES S4.1 (2026-12-18): Bindings::pkg_filed `pkg` / `name` (the spelled pair, compared with the filed names: lookup)
 Bindings::pkg_filed	name	lookup	TEXT str
 Bindings::pkg_filed	pkg	lookup	TEXT str
+# §5.2 Q-NAMERES S4.4a (2026-12-18): 13 row(s) the test asked for (the Decl ctors' text and number IN ; new_key's `d` is a vocabulary IN: no row)
+Decl::alias	local	carried	TEXT str
+Decl::construct	lo	carried	NUMBER u32
+Decl::construct	local	carried	TEXT str
+Decl::implicit	by	carried	NUMBER hdl_ast::UseId.0 -> u32
+Decl::implicit	local	carried	TEXT str
+Decl::import	local	carried	TEXT str
+Decl::mint	local	carried	TEXT str
+Decl::mint	site	carried	NUMBER u16
+Decl::of	i	lookup	TEXT hdl_ast::Ident.name -> String
+Decl::probe	local	carried	TEXT str
+Decl::text	local	carried	TEXT str
+Decl::with	id	carried	NUMBER hdl_ast::UseId.0 -> u32
+Decl::with	local	carried	TEXT str
 == SURF_ENUMS
 # crate-visible enums allowed (payload-free): the mark selector at LS3
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind, the kind of a producer's entry (13 variants, payload-free)
@@ -964,6 +1022,8 @@ ScopeKind
 # §5.2 Q-ESCATOM EA1 (probe P1'): 2 row(s) the test asked for
 BirthMode
 RtnOrigin
+# §5.2 Q-NAMERES S4.4a (2026-12-18): 1 row(s) the test asked for
+MintClass
 == SURF_SHIMS
 # RT-a shims (DELTA10 L2): shim, the private fn it wraps, the wrapper
 shim	private	wrapper
@@ -1820,8 +1880,8 @@ lexscope/key.rs	KeyedSet::remove_new	852accea60eba1849ae7e65c380f3eedfdb93834731
 lexscope/key.rs	KeyedSet::same_key_count	f21aac80cba3ac553f01c37216b9254331b842c74a8725b0aaf458ea87a48c35
 lexscope/key.rs	KeyedSet::snapshot	3f8e64137d3269228e5b56d876023223dd4e94ce60226d4e1fc378fe8d90c792
 lexscope/key.rs	Scopes::at_cur	3d582b863ab0e29f57edea8a089557b3963d49bec59c7917f377289a2af5c7bb
-lexscope/key.rs	Scopes::new_key	90dd5e8de6c4251f8a07e8fefea3668e34f8959476c5118c5d2ae75061e42bd3
-lexscope/key.rs	Scopes::new_key_of_rtn	b89572daa668d5cad66a59c20406c0b21a9911b4476b5376aafa208fb15bfe77
+lexscope/key.rs	Scopes::new_key	7230b9932364b731478631ecbb59f9a77fe2cd77451aa3e5b7dd9afca85aa014
+lexscope/key.rs	Scopes::new_key_of_rtn	e9a5d79f3b9c9b6b00475da862c3c5dc8db073db0ca98ac7a61eb60e26acd5a5
 lexscope/key.rs	Scopes::show_miss	b1f4dc8341919651502a4bffd2103726163292a19a886fb2f728b18b733a7ef8
 lexscope/key.rs	at_same	bf297f95d0e553dd42c2d1c834d4d2e7fc8619999b662301c6e6247a542b7787
 lexscope/key.rs	found_text	80304ba5cdaae492d0bc0ab625c80f4162571f6352864fbed7cc41853ad277ad
@@ -1927,12 +1987,12 @@ lexscope/tests.rs	fb_cur_shown_and_quoted_or	2489a07274b62fa9102312ca429c7d574e9
 lexscope/tests.rs	fb_disp_chain_take_push_pop_restore	2a42b6329bbc34ed7ed14b1c9ab551a7f1196790c190191a88f2c84ebd85ca5b
 lexscope/tests.rs	fb_disp_root_and_method_swap_restore	1602f61170e077d46697843b2dc91cdcc2c946c5eb768296c3a60e80c2b98107
 lexscope/tests.rs	fb_enter_and_restore	8a5a0c8c11bb189e62efcd2b15ce3b9381f46b13be8b3b9c5b6bbacd673e294f
-lexscope/tests.rs	fb_gen_binding_encloses	7e394d7bcedbf746c42de010f54d29962e5e473bff4b8902d14fd23ef603afa7
+lexscope/tests.rs	fb_gen_binding_encloses	aa9cacecf2529de1f7a3898cbbd3b53d8640a63dc07d74cab8663c40779b13c5
 lexscope/tests.rs	fb_key_under_and_scope_debug	bd4586f51c02b8b42932a134a339958ad09d89f9b261eee9f365998879cc8b70
-lexscope/tests.rs	fb_keys_under_cur_orders_and_dedups	eb0c4858b1c9a8c6b34a1e83641fea1ee9ba194ec8546fa91e30037f0541ab85
+lexscope/tests.rs	fb_keys_under_cur_orders_and_dedups	ab6bd248ed675aa524eb512826810e03a97ea327c6c344afd2fe5e50bdb825bd
 lexscope/tests.rs	fb_marks_swap_put_exchange_and_ask	92e969bdba7d81ef98f205fff0fd0aa5f1399696ad430c480357ba20858e64d0
 lexscope/tests.rs	fb_new_is_the_empty_path	f210f156ce27c33ae71711ae50e80b5480712be2487d083c3da71b59ebcff5b4
-lexscope/tests.rs	fb_read_key_meets_the_declared_key	b1f5a1842082aa69fcac670c228c6005db6b00528d0716bd720c36d7ac17cf89
+lexscope/tests.rs	fb_read_key_meets_the_declared_key	4b8b82bac08f99df9cac53e89580ca198ea21f08957b7e5bcadc0cfba5a99b0d
 lexscope/tests.rs	fb_reentry_reuses_the_id	d34ddbd14c63bb69c2cdae54709e9bbbd3756a583d6cd93265340a0e24c8e3d5
 lexscope/tests.rs	fb_scope_child_text_and_reentry	ef7640a754b5707748b47ba2359de240decdd3d52f9d5275ef0a75c251d3b2f9
 lexscope/tests.rs	fb_scope_keyed_push_here	3f39ef102dc816d49494f7ba3da6c274f4d715e12d77379b0635f8a14a5a3dcf
@@ -2149,6 +2209,18 @@ lexscope/obj.rs	Objs::out	8cd31702a01ec7ddd43e47be9234b05814bf0ff889ab129b73dfd8
 lexscope/obj.rs	class	eb4858fc5403a2b7eb23b45a054105a0cb5f9af0ca08e491496e299aefce3f09
 # §5.2 Q-NAMERES S4.1 (2026-12-18): Bindings::pkg_filed new ; pkg_get re-pinned (the table alone answers, debug_assert of the filing) ; bind_unit re-pinned (`file_pkgs`: the package filing runs when driver.rs passes cfg!(debug_assertions))
 lexscope/bind.rs	Bindings::pkg_filed	0bf0c65c182eddac6873dd42b04d26078c1c2fdd216ec3ef42c4e8eab96c57bf
+# §5.2 Q-NAMERES S4.4a (2026-12-18): 11 row(s) the test asked for
+lexscope/decl.rs	Decl::alias	e277d0c448ba00459888ada13b8b71bb55f93dce9a8e6c481d37fe3a878b5cc3
+lexscope/decl.rs	Decl::classed	51c9d89c4ee69668ba1adeb9c15c200b79d28eb15b7e02b342ad6c507e3f6ec3
+lexscope/decl.rs	Decl::construct	0b0a3ff7f5b32d909e1b97db81a00d61b497219abc4a487d5846ec3cea81714a
+lexscope/decl.rs	Decl::implicit	a2b353a06d692d75858a0d4aff3de1b691fb46835c6d54f17a1d458cf7be60f7
+lexscope/decl.rs	Decl::import	30c8442cdd80ef4ecc9320dd0ccfdd6500f054c857369e520406b7a7062459c1
+lexscope/decl.rs	Decl::mint	5939c1a6d33bb4825ea41ab0a7793a8d01446bbf56ea5962df6d55136216c9ea
+lexscope/decl.rs	Decl::of	07b27c37e2c863e68c339d21c750ef580ea86cfbc98526ac4f2c9e9325b55d56
+lexscope/decl.rs	Decl::probe	3dfdafc189fad59f1f4b68d6901200fdecd674667e5719bee6aba0a2d07f3bf1
+lexscope/decl.rs	Decl::text	97624dc44212b02d5c5e15f4e7bbe11853f4795e33b669b79fbc5efa4277847e
+lexscope/decl.rs	Decl::with	3d1855df90c25a7ae7aab53e42eef546a754232124c5198e0e4da21bad0756de
+lexscope/decl.rs	DeclId::recorded	40fd6de200807e9c9e6115ebf0fad1e759b64d2bc69073352ae79110a753fbf9
 == SURF_INTERIOR
 # INTERIOR (LS1 part 6): the exemptions, each a counted, named row (as LEAVE / ENTER are):
 # item, position, the path of names INTERIOR follows to the carrier, why (hand). A row whose

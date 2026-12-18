@@ -881,7 +881,7 @@ impl Elaborator<'_> {
         }
         for decl in &d.names {
             if let Some(vals) = self.const_array_elem_vals(d, decl) {
-                let key = self.lex.new_key(&decl.name.name);
+                let key = self.mint_key(&Decl::of(&decl.name));
                 // §3 ⑤ ⓔ: the geometry rides with the values — same key, same
                 // shape rule, recorded by the same `if`, so neither map has an
                 // entry the other lacks.

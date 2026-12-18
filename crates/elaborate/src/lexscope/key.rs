@@ -102,7 +102,8 @@ pub(crate) struct NewKey(String);
 impl super::Scopes {
     /// The key `local` is declared under in the current scope: `<cur_prefix>.<local>`, or `local`
     /// at the empty scope (the text the deleted `fq` gave), typed.
-    pub(crate) fn new_key(&self, local: &str) -> NewKey {
+    pub(crate) fn new_key(&self, d: &super::Decl<'_>) -> NewKey {
+        let local = d.local;
         if self.cur_prefix.is_empty() {
             NewKey(local.to_string())
         } else {
@@ -111,8 +112,8 @@ impl super::Scopes {
     }
 
     /// D12: the key routine `k`'s declared name is filed under in the current scope (`new_key` of the key's text).
-    pub(crate) fn new_key_of_rtn(&self, k: &super::RtnKey) -> NewKey {
-        self.new_key(&k.0)
+    pub(crate) fn new_key_of_rtn(&self, k: &super::RtnKey, d: &super::Decl<'_>) -> NewKey {
+        self.new_key(&super::Decl { local: &k.0, ..*d })
     }
 
     /// The key a read of `local` in the current scope probes: [`Self::new_key`]'s text (the

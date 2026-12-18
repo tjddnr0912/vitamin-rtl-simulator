@@ -336,7 +336,7 @@ impl Elaborator<'_> {
             let mut dup: Option<(NewKey, ast::Span)> = None;
             let mut kept: Vec<ast::DeclName> = Vec::new();
             for n in &d.names {
-                let key = self.lex.new_key(&n.name.name);
+                let key = self.lex.new_key(&Decl::probe(&n.name.name));
                 if seen.insert_new(key.clone()) {
                     kept.push(n.clone());
                 } else if dup.is_none() {
@@ -748,7 +748,7 @@ impl Elaborator<'_> {
         // sibling `initial`, a continuous assign, an inner generate) picks
         // up one process's private variable instead of the constant.
         for n in &d.names {
-            let k = self.lex.new_key(&n.name.name);
+            let k = self.mint_key(&Decl::of(&n.name));
             // `span` is the DECLARING BLOCK's, not the declaration's: a reader inside
             // that range sees this local, one outside sees whatever the enclosing scope
             // binds. Recorded here because this is the only place that knows both.

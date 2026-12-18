@@ -187,7 +187,7 @@ impl Elaborator<'_> {
         };
         for n in &d.names {
             let vif = &n.name.name;
-            let k = self.lex.new_key(vif);
+            let k = self.mint_key(&Decl::of(&n.name));
             self.vif_handles.insert_new(k);
             // collect the distinct instances `vif` is bound to.
             let mut bound: Vec<String> = Vec::new();
@@ -242,7 +242,7 @@ impl Elaborator<'_> {
             let members = self.iface_member_names(&actual_iface);
             for m in members {
                 let src = key_in(&inst_path, &m);
-                let dst = self.lex.new_key(&format!("{vif}.{m}"));
+                let dst = self.lex.new_key(&Decl::alias(&format!("{vif}.{m}")));
                 if let Some(&net) = self.symbols.get_at(&src) {
                     self.symbols.insert_new(dst, net);
                     if let Some(c) = self.net_class.get(&net).cloned() {
@@ -932,8 +932,9 @@ impl Elaborator<'_> {
                     continue;
                 }
                 let net = self.nets.len() as u32;
-                self.add_net(
+                self.add_net_decl(
                     &p.name.name,
+                    &Decl::of(&p.name),
                     ir::NetVar {
                         kind: map_net_kind_or_wire(kind),
                         width,

@@ -291,7 +291,7 @@ fn fb_gen_binding_encloses() {
     let mut s = Scopes::new();
     let a = s.scope_swap_text("top".to_string(), rec());
     let old = s.mark_swap_here(Mark::Inst);
-    let gv = s.new_key("i");
+    let gv = s.new_key(&super::Decl::mint(0, "i"));
     assert!(
         s.gen_binding_encloses(&k("top.P"), "P", sp(5, 6)),
         "the instance's own scope"
@@ -473,7 +473,7 @@ fn fb_read_key_meets_the_declared_key() {
     let mut s = Scopes::new();
     let mut m: Keyed<u32> = Keyed::default();
     let mut set = KeyedSet::default();
-    m.insert_new(s.new_key("a"), 1);
+    m.insert_new(s.new_key(&super::Decl::mint(0, "a")), 1);
     assert_eq!(m.get_at(&s.at_cur("a")), Some(&1));
     assert_eq!(s.at_cur("a").0, "a");
     assert_eq!(scope_out(s.show_miss("a")), "a");
@@ -483,8 +483,8 @@ fn fb_read_key_meets_the_declared_key() {
         None,
         "the outer scope's key is not the current one's"
     );
-    m.insert_new(s.new_key("a"), 2);
-    set.insert_new(s.new_key("w"));
+    m.insert_new(s.new_key(&super::Decl::mint(0, "a")), 2);
+    set.insert_new(s.new_key(&super::Decl::mint(0, "w")));
     assert_eq!(m.get_at(&s.at_cur("a")), Some(&2));
     assert!(m.contains_at(&s.at_cur("a")));
     assert!(set.contains_at(&s.at_cur("w")));
@@ -507,8 +507,15 @@ fn fb_keys_under_cur_orders_and_dedups() {
     let mut s = Scopes::new();
     let p = s.scope_swap_pkg("pk");
     // the value table saved W, B, N ; the meta table saved B (again) and A
-    let saved = [s.new_key("W"), s.new_key("B"), s.new_key("N")];
-    let saved_meta = [s.new_key("B"), s.new_key("A")];
+    let saved = [
+        s.new_key(&super::Decl::mint(0, "W")),
+        s.new_key(&super::Decl::mint(0, "B")),
+        s.new_key(&super::Decl::mint(0, "N")),
+    ];
+    let saved_meta = [
+        s.new_key(&super::Decl::mint(0, "B")),
+        s.new_key(&super::Decl::mint(0, "A")),
+    ];
     let keys: Vec<_> = saved.iter().chain(saved_meta.iter()).collect();
     let got: Vec<&str> = s.keys_under_cur(keys).into_iter().map(key_text).collect();
     assert_eq!(

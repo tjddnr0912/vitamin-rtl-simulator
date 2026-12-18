@@ -527,7 +527,7 @@ impl Elaborator<'_> {
             if skip.contains(cname) {
                 continue;
             }
-            let key = self.lex.new_key(cname);
+            let key = self.lex.new_key(&Decl::alias(cname));
             saved_p.push((key.clone(), self.bind_param_value(key.clone(), v)));
             if let Some(&m) = metas.get(cname) {
                 saved_m.push((key.clone(), self.set_meta(key, m)));
@@ -546,7 +546,7 @@ impl Elaborator<'_> {
             if skip.contains(&cname) {
                 continue;
             }
-            let key = self.lex.new_key(&cname);
+            let key = self.lex.new_key(&Decl::alias(&cname));
             self.set_wide_raw(key, cv);
         }
         (saved_p, saved_m)
@@ -771,7 +771,7 @@ impl Elaborator<'_> {
                             ),
                         );
                     }
-                    let key = self.lex.new_key(&p.name.name);
+                    let key = self.mint_key(&Decl::of(&p.name));
                     param_names.insert(p.name.name.clone());
                     // §3 ⑨: this was the FOURTH copy of the parameter-declaration fold
                     // and the only one that never learned the string / real domains, so
@@ -963,7 +963,7 @@ impl Elaborator<'_> {
                             // auto-increment (twin of the module-scope and body-local
                             // enum loops).
                             next = v.wrapping_add(1);
-                            let key = self.lex.new_key(&l.name.name);
+                            let key = self.mint_key(&Decl::of(&l.name));
                             // Capture the prior range BEFORE binding — `bind_param_value`
                             // clears it, so this is the only moment it can be saved, and
                             // the restore list must hold the prior state and not a blanket
@@ -1388,7 +1388,7 @@ impl Elaborator<'_> {
                     if local_names.contains(&name) {
                         continue;
                     }
-                    let key = self.lex.new_key(&name);
+                    let key = self.lex.new_key(&Decl::import(&name));
                     // An explicit import of this name always wins — skip the wildcard.
                     if explicit_imports.contains_new(&key) {
                         continue;
@@ -1457,7 +1457,7 @@ impl Elaborator<'_> {
                     if local_names.contains(&name) {
                         continue;
                     }
-                    let key = self.lex.new_key(&name);
+                    let key = self.lex.new_key(&Decl::import(&name));
                     if explicit_imports.contains_new(&key) {
                         continue;
                     }
@@ -1509,7 +1509,7 @@ impl Elaborator<'_> {
                     if local_names.contains(&name) {
                         continue;
                     }
-                    let key = self.lex.new_key(&name);
+                    let key = self.lex.new_key(&Decl::import(&name));
                     if explicit_imports.contains_new(&key) {
                         continue;
                     }
@@ -1597,7 +1597,7 @@ impl Elaborator<'_> {
                 // package twice stays idempotent (all three tools run it), and a
                 // `$unit` import is an outer scope this one's import replaces, never a
                 // collision (the recorded `same_scope` flag).
-                let key = self.lex.new_key(&sym.name);
+                let key = self.lex.new_key(&Decl::import(&sym.name));
                 let offers_value = self
                     .pkg_wide_bits
                     .get(pkg)

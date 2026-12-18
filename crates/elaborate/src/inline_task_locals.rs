@@ -153,8 +153,9 @@ impl Elaborator<'_> {
             if odd_bound {
                 self.record_declared_bounds_for(odd_net, d.dtype.range.as_ref());
             }
-            self.add_net(
+            self.add_net_decl(
                 &decl.name.name,
+                &Decl::of(&decl.name),
                 ir::NetVar {
                     // R22: `frame_local_net_kind`, NOT `map_net_kind_or_wire` — a body-local
                     // `string` is WRITTEN by the body, so it needs a heap-backed

@@ -3,8 +3,9 @@
 //! and an item under `#[cfg(test)]` are test code, not counted):
 //!
 //! - N1 FORGED: the nodes elaborate builds itself carry `UseId::FORGED` (or come from
-//!   `Ident::forged`): their sites are counted, `== 42` (PREMISE b9-n1 P5: 42 sites in 18
-//!   files at 24271146, none building a module name) — a new forged site is a unit's
+//!   `Ident::forged`): their sites are counted, `== 43` (PREMISE b9-n1 P5: 42 sites in 18
+//!   files at 24271146, none building a module name ; Q-NAMERES S4.4a's generate.rs FORGED
+//!   compare the 43rd) — a new forged site is a unit's
 //!   decision, not a silent addition (the plan's `<= 44` left two slots unseen).
 //! - N2 no raw id: no production `UseId(..)` construction (the ids are `number_walk`'s
 //!   alone).
@@ -44,7 +45,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use syn::visit::{self, Visit};
 
-const FORGED_SITES: usize = 42;
+// Q-NAMERES S4.4a (2026-12-18): 42 -> 43, generate.rs's unnamed-label test `l.id == UseId::FORGED`
+// (the label id of an unnamed generate construct is DeclId::Construct(span lo), PLAN-s4 3.2 C2)
+const FORGED_SITES: usize = 43;
 
 /// N3: (file, fn, method) -> count.
 const READS: &[(&str, &str, &str, usize)] = &[
@@ -904,7 +907,7 @@ fn controls_nameres_s1_planted_defects_fail() {
     );
     assert!(check(&p)
         .iter()
-        .any(|m| m.starts_with("N1 FORGED sites 43")));
+        .any(|m| m.starts_with("N1 FORGED sites 44")));
     // N2: a raw id
     let p = planted(
         &fs,

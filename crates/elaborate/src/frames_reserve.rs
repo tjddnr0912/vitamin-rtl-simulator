@@ -277,6 +277,7 @@ impl Elaborator<'_> {
     pub(crate) fn reserve_frame_local_decl(
         &mut self,
         name: &str,
+        decl: &Decl<'_>,
         d: &ast::NetVarDecl,
         unpacked: &[ast::Dim],
     ) -> u32 {
@@ -308,8 +309,9 @@ impl Elaborator<'_> {
                     self.shape_signed(d.dtype.signed, &d.shape_param),
                 );
                 let net = self.nets.len() as u32;
-                self.add_net(
+                self.add_net_decl(
                     name,
+                    decl,
                     ir::NetVar {
                         kind: ir::NetKind::DynArray,
                         // A string element has no packed width; the handle carries 0 so
@@ -347,8 +349,9 @@ impl Elaborator<'_> {
             if str_elem && d.dtype.packed_dims().is_empty() {
                 if let Some(geom) = self.fixed_string_geom(unpacked) {
                     let net = self.nets.len() as u32;
-                    self.add_net(
+                    self.add_net_decl(
                         name,
+                        decl,
                         ir::NetVar {
                             kind: ir::NetKind::DynArray,
                             width: 0,
@@ -380,8 +383,9 @@ impl Elaborator<'_> {
                 let ext = Self::array_formal_ext_dims(&af.dims, elem_w);
                 let w = count.saturating_mul(elem_w).max(1);
                 let net = self.nets.len() as u32;
-                self.add_net(
+                self.add_net_decl(
                     name,
+                    decl,
                     ir::NetVar {
                         // Whole md-packed slot is unsigned (`signed:false`); the element's
                         // signedness lives in `frame_arr_formal_meta` (`$signed` re-stamp).
@@ -431,8 +435,9 @@ impl Elaborator<'_> {
         }
         let net = self.nets.len() as u32;
         self.record_declared_bounds_for(net, d.dtype.range.as_ref());
-        self.add_net(
+        self.add_net_decl(
             name,
+            decl,
             ir::NetVar {
                 kind: frame_local_net_kind(self.shape_kind(d.dtype.net(), &d.shape_param)),
                 width: w,
@@ -730,7 +735,7 @@ impl Elaborator<'_> {
                     )
             })
         {
-            let key = self.lex.new_key_of_rtn(name);
+            let key = self.mint_key_of_rtn(name, &Decl::of(&func.name));
             self.hier_funcs.insert_new(key, fid);
         }
         // v7: per-formal `string` bitmask — a `string` formal lowers to a 1-bit
@@ -810,8 +815,9 @@ impl Elaborator<'_> {
                         s.shape_signed(p.dtype.signed, &p.shape_param),
                     );
                     let net = s.nets.len() as u32;
-                    s.add_net(
+                    s.add_net_decl(
                         &p.name.name,
+                        &Decl::of(&p.name),
                         ir::NetVar {
                             kind: ir::NetKind::DynArray,
                             width: w.max(1),
@@ -844,8 +850,9 @@ impl Elaborator<'_> {
                             let ext = Self::array_formal_ext_dims(&af.dims, elem_w);
                             let w = count.saturating_mul(elem_w).max(1);
                             let net = s.nets.len() as u32;
-                            s.add_net(
+                            s.add_net_decl(
                                 &p.name.name,
+                                &Decl::of(&p.name),
                                 ir::NetVar {
                                     kind: ir::NetKind::Reg,
                                     width: w,
@@ -889,8 +896,9 @@ impl Elaborator<'_> {
                                 p.dtype.range.as_ref(),
                                 s.shape_signed(p.dtype.signed, &p.shape_param),
                             );
-                            s.add_net(
+                            s.add_net_decl(
                                 &p.name.name,
+                                &Decl::of(&p.name),
                                 ir::NetVar {
                                     kind: ir::NetKind::Reg,
                                     width: w,
@@ -920,8 +928,9 @@ impl Elaborator<'_> {
                 );
                 let net = s.nets.len() as u32;
                 s.record_declared_bounds_for(net, p.dtype.range.as_ref());
-                s.add_net(
+                s.add_net_decl(
                     &p.name.name,
+                    &Decl::of(&p.name),
                     ir::NetVar {
                         // R5-B: an output/inout `string` formal needs a real assignable
                         // `NetKind::String` slot (mirrors reserve_frame_task). For an
@@ -947,8 +956,9 @@ impl Elaborator<'_> {
             // [n_params]: the function-named RETURN var (declared range/sign).
             let ret_net = s.nets.len() as u32;
             s.record_declared_bounds_for(ret_net, func.dtype.range.as_ref());
-            s.add_net(
+            s.add_net_decl(
                 &ret_name,
+                &Decl::implicit(func.name.id, &ret_name),
                 ir::NetVar {
                     // R4: a `string` return uses a heap-backed `NetKind::String` slot
                     // (procedurally assignable, the frame body writes it and the copy-out
@@ -1009,7 +1019,12 @@ impl Elaborator<'_> {
             let mut slot = n_params + 1; // formals + return var
             for d in &func.body_decls {
                 for decl in &d.names {
-                    s.reserve_frame_local_decl(&decl.name.name, d, &decl.unpacked);
+                    s.reserve_frame_local_decl(
+                        &decl.name.name,
+                        &Decl::of(&decl.name),
+                        d,
+                        &decl.unpacked,
+                    );
                     if d.lifetime == Some(true) && slot < 64 {
                         auto_override |= 1u64 << slot;
                     }
@@ -1163,7 +1178,7 @@ impl Elaborator<'_> {
                 scalar_ok || fixed_array_ok
             })
         {
-            let key = self.lex.new_key_of_rtn(name);
+            let key = self.mint_key_of_rtn(name, &Decl::of(&task.name));
             self.hier_tasks.insert_new(key, fid);
             self.hier_task_port_dirs
                 .insert(fid, task.ports.iter().map(|p| p.dir).collect());
@@ -1225,8 +1240,9 @@ impl Elaborator<'_> {
                 // dyn formal reserves the SAME `DynArray` net — the body writes it and the
                 // engine deep-copies it out to the caller at exit (INOUT also copies in).
                 if s.is_input_dyn_array_formal(p) || s.is_output_or_inout_dyn_array_formal(p) {
-                    s.add_net(
+                    s.add_net_decl(
                         &p.name.name,
+                        &Decl::of(&p.name),
                         ir::NetVar {
                             kind: ir::NetKind::DynArray,
                             width: w.max(1),
@@ -1265,8 +1281,9 @@ impl Elaborator<'_> {
                         // (`int m[2][2]`); byte-identical to `array_formal_ext` for 1-D.
                         let ext = Self::array_formal_ext_dims(&af.dims, elem_w);
                         let w = count.saturating_mul(elem_w).max(1);
-                        s.add_net(
+                        s.add_net_decl(
                             &p.name.name,
+                            &Decl::of(&p.name),
                             ir::NetVar {
                                 kind: ir::NetKind::Reg,
                                 width: w,
@@ -1303,8 +1320,9 @@ impl Elaborator<'_> {
                 // N1: a `string` OUTPUT/INOUT formal is a real `NetKind::String` slot
                 // (procedurally assignable) instead of the input-only 1-bit Wire — the
                 // body writes it and the frame copy-out moves the string to the actual.
-                s.add_net(
+                s.add_net_decl(
                     &p.name.name,
+                    &Decl::of(&p.name),
                     ir::NetVar {
                         kind: formal_net_kind(kind, p.dir),
                         width: w,
@@ -1326,7 +1344,12 @@ impl Elaborator<'_> {
             let mut slot = n_params; // tasks have no return var
             for d in &task.body_decls {
                 for decl in &d.names {
-                    s.reserve_frame_local_decl(&decl.name.name, d, &decl.unpacked);
+                    s.reserve_frame_local_decl(
+                        &decl.name.name,
+                        &Decl::of(&decl.name),
+                        d,
+                        &decl.unpacked,
+                    );
                     if d.lifetime == Some(true) && slot < 64 {
                         auto_override |= 1u64 << slot;
                     }

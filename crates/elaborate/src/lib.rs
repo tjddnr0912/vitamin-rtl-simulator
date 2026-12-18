@@ -87,6 +87,7 @@ mod decl_collide;
 mod decl_scope;
 mod driver;
 mod escatom;
+mod frame_dual;
 pub use escatom::{DualOut, DualQ, DualRow, DualSeen, ObjOut};
 mod dyn_md_elem;
 mod dynarr;
@@ -139,7 +140,7 @@ use lexscope::{
     at_same, key_in, key_same, key_show, scope_out, shown_from_spelling, AtKey, DeclKey, Keyed,
     KeyedSet, Mark, NewKey, ReportedAt, ScopeKeyed, ScopeKind, ScopeRef, Shown, ShownCtx,
 };
-use lexscope::{RtnEntry, RtnKey};
+use lexscope::{Decl, MintClass, RtnEntry, RtnKey};
 mod limits;
 mod lvalue;
 mod multidriver;

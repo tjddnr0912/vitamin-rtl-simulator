@@ -157,7 +157,7 @@ impl Elaborator<'_> {
                 body,
                 span: for_span,
             } => {
-                let gv_key = self.lex.new_key(&init.lvalue.name);
+                let gv_key = self.mint_key(&Decl::of(&init.lvalue).classed(MintClass::ForInit));
                 let gen_no = self.next_gen_construct();
 
                 // INIT value, const-eval'd in the current scope.
@@ -255,7 +255,10 @@ impl Elaborator<'_> {
                     // §27.4: these blocks are an ARRAY — record the label so a bare
                     // (unindexed) hierarchical reference to it stays loud even when
                     // the loop happens to run exactly once. See `gen_loop_labels`.
-                    let loop_label_key = self.lex.new_key(lbl);
+                    let loop_label_key = self.mint_key(&match label {
+                        Some(l) => Decl::of(l).classed(MintClass::Label),
+                        None => Decl::construct(for_span.lo, lbl),
+                    });
                     self.gen_loop_labels.insert_new(loop_label_key);
 
                     // Each iteration's block is a scope of its own: §27.6 numbering
@@ -453,7 +456,11 @@ impl Elaborator<'_> {
                 // nets THROUGH it (a plain `label` would be read as an instance
                 // boundary, stopping the outward walk → `t.g.y` undeclared).
                 let seg = format!("{}[0]", l.name);
-                let key = self.lex.new_key(&l.name);
+                let key = self.mint_key(&if l.id == hdl_ast::UseId::FORGED {
+                    Decl::construct(text.lo, &l.name)
+                } else {
+                    Decl::of(l).classed(MintClass::Label)
+                });
                 self.gen_singleton_labels.insert_new(key);
                 // A generate block is a scope of its own for §27.6 numbering too:
                 // its constructs count from 1.
@@ -694,7 +701,7 @@ impl Elaborator<'_> {
                 // `localparam real R = 4;` usable in integral contexts here too.
                 // Idempotent across generate phases, like the integer arm.
                 if let Some((rv, exact)) = self.param_real_value(p) {
-                    let key = self.lex.new_key(&p.name.name);
+                    let key = self.mint_key(&Decl::of(&p.name));
                     self.set_real(key.clone(), rv);
                     if let Some(i) = exact {
                         self.publish_hier(key.clone(), i);
@@ -706,7 +713,7 @@ impl Elaborator<'_> {
                 // the real case above, and without this a `localparam string S = "x";`
                 // inside a generate block is loud on its own declared default.
                 if let Some(raw) = self.param_str_or_folded(p, false) {
-                    let key = self.lex.new_key(&p.name.name);
+                    let key = self.mint_key(&Decl::of(&p.name));
                     self.set_str(key, raw);
                     return;
                 }
@@ -731,7 +738,7 @@ impl Elaborator<'_> {
                         // The width the caller just resolved, not a re-derivation:
                         // this scope has no override channel, so `meta` is authoritative.
                         let v = self.coerce_param_value_with(v, meta);
-                        let key = self.lex.new_key(&p.name.name);
+                        let key = self.mint_key(&Decl::of(&p.name));
                         // DECL-ORDER (`bound/write.rs`), as the module-body and header
                         // paths. ⚠️ The declared width/sign and range were once NOT
                         // recorded here, while both those paths record them. So a

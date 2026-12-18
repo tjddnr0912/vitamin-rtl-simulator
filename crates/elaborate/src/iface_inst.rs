@@ -155,7 +155,7 @@ impl Elaborator<'_> {
                 &item.name.name,
                 &decl.name.name,
             );
-            let path_key = self.lex.new_key(&item.name.name);
+            let path_key = self.mint_key(&Decl::of(&item.name));
             if !self.iface_insts.contains_new(&path_key) {
                 let saved_prefix = self.lex.scope_swap(&path);
                 let saved_module_span = self.cur_module_span.replace(decl.span);
@@ -597,7 +597,7 @@ impl Elaborator<'_> {
                         // `ifc #(.R(7)) i();` over `parameter real R = 4` read `i.R` as
                         // 4 where both oracles read 7.
                         if self.param_real_value(pp).is_some() {
-                            let key = self.lex.new_key(&pp.name.name);
+                            let key = self.mint_key(&Decl::of(&pp.name));
                             if let Some(&i) = self.params.get_new(&key) {
                                 self.publish_hier(key, i);
                             }

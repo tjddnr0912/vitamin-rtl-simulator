@@ -167,7 +167,7 @@ impl Elaborator<'_> {
                     Some(w) => Self::const_mask(v, w, *signed),
                     None => v,
                 };
-                let key = self.lex.new_key(&lab.name.name);
+                let key = self.mint_key(&Decl::of(&lab.name));
                 // V33-3: remember that this constant is a LABEL and which enum
                 // declared it, so `LA.name()` can be told from `u1.f(x)` when
                 // the deferred hierarchical-call resolver writes its message —
@@ -741,7 +741,7 @@ impl Elaborator<'_> {
                     // value, so record its raw literal (FQ-keyed, persistent — walk_scopes_key
                     // only matches from the declaring prefix) and skip the numeric fold.
                     if let Some(raw) = self.param_str_or_folded(p, false) {
-                        let key = self.lex.new_key(&p.name.name);
+                        let key = self.mint_key(&Decl::of(&p.name));
                         self.set_str(key, raw);
                     } else if let Some((v, exact)) = self.param_real_value(p) {
                         // r19: a REAL-valued parameter has no i64 value — same shape as
@@ -750,7 +750,7 @@ impl Elaborator<'_> {
                         // initializer DID fold to an exact i64, register both: the two
                         // representations agree, so `R/2` divides in the real domain and
                         // `logic [R-1:0]` keeps working in the integer domain.
-                        let key = self.lex.new_key(&p.name.name);
+                        let key = self.mint_key(&Decl::of(&p.name));
                         self.set_real(key.clone(), v);
                         if let Some(i) = exact {
                             // The LOCAL integer view only — an exact-integer real stays
@@ -787,7 +787,7 @@ impl Elaborator<'_> {
                         // Same as the generate-scope twin: `meta` already encodes
                         // that no override reached this body parameter.
                         let v = self.coerce_param_value_with(v, meta);
-                        let key = self.lex.new_key(&p.name.name);
+                        let key = self.mint_key(&Decl::of(&p.name));
                         // DECL-ORDER (`bound/write.rs`): a persistent copy for a
                         // hierarchical read (`dut.LP`) of a body parameter/localparam
                         // (mirrors the header path in bind_params), the meta, the range,
@@ -830,7 +830,7 @@ impl Elaborator<'_> {
                 // constant-shadow guard must see them at any lowering point.
                 ast::ModuleItem::Genvar { names, .. } => {
                     for n in names {
-                        let key = self.lex.new_key(&n.name);
+                        let key = self.mint_key(&Decl::of(n));
                         self.genvar_decls.insert_new(key);
                     }
                 }
@@ -1038,8 +1038,9 @@ impl Elaborator<'_> {
                         continue;
                     }
                     let net = self.nets.len() as u32;
-                    self.add_net(
+                    self.add_net_decl(
                         &name.name,
+                        &Decl::of(name),
                         ir::NetVar {
                             kind: map_net_kind_or_wire(kind),
                             width,

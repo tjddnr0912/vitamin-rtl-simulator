@@ -35,7 +35,7 @@ impl Elaborator<'_> {
         if members.is_empty() {
             return;
         }
-        let key = self.lex.new_key(name);
+        let key = self.lex.new_key(&Decl::probe(name));
         let Some(&id) = self.symbols.get_new(&key) else {
             return;
         };
