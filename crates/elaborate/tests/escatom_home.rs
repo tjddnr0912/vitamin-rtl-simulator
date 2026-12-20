@@ -340,41 +340,319 @@ const HB8_MOVES: &[(&str, usize)] = &[
     ("package.rs\tapply_import_routines\ttask_table.remove", 2),
 ];
 
-fn diff(name: &str, got: &BTreeMap<String, usize>, want: &[(&str, usize)]) -> Vec<String> {
+// =====================================================================================
+// PIN1 (PLAN-pinform C4 PF-REST): every check of this file in the one form of tests/pinform/mod.rs. A pinned row of
+// HB8_BIRTHS / HB8_MOVES / HMINT_DIRECT / HDP_DBG_OTHER / REL_STORES / REL_DRAINS / the baseline (HSR) is a TABLE line (its
+// subject and the counter's typed evidence) ; HDP_CELL_FIELDS a DERIVED line (the field's declarations, crate-wide) ; a
+// REL_ROWS / REL_FEEDER_ROWS row (a member owed or kept by ruling) a RULED line ; every other message a CODE line.
+// =====================================================================================
+
+/// the cut methods HSR counts, as the evidence of an HSR row
+const PF_CUTS: &[&str] = &[
+    "split",
+    "split_once",
+    "rsplit",
+    "rsplit_once",
+    "splitn",
+    "rsplitn",
+    "find",
+    "rfind",
+    "strip_prefix",
+    "strip_suffix",
+    "trim_start_matches",
+    "trim_end_matches",
+    "split_terminator",
+    "char_indices",
+    "starts_with",
+    "ends_with",
+];
+
+/// a key's (file, item) ; a key's typed evidence tokens (POS, token)
+type PfSite = (String, Option<String>);
+type PfItems = Vec<(String, String)>;
+
+/// the census root of elaborate (`PIN_SRC`'s under the gate's pass 2)
+fn esc_src() -> PathBuf {
+    root().join("crates/elaborate/src")
+}
+
+/// a predicate's failure: one CODE line
+fn esc_code(rule: &str, msg: &str) -> String {
+    pinform::line(
+        "escatom_home",
+        rule,
+        "CODE",
+        "FAIL",
+        "-",
+        "-",
+        "-",
+        "-",
+        &format!("msg:{msg}"),
+    )
+}
+
+/// one pinned table's rows (`<file>\t<fn>\t..` -> count, or `<file>` alone) against its const: a TABLE line per moved key,
+/// subject `src:<file>[::<fn>]`, evidence the typed tokens `ev` names for that key
+fn esc_table(
+    rule: &str,
+    cnst: &str,
+    got: &BTreeMap<String, usize>,
+    want: &[(&str, usize)],
+    at: &dyn Fn(&[&str]) -> PfSite,
+    ev: &dyn Fn(&[&str]) -> PfItems,
+) -> Vec<String> {
     let want: BTreeMap<String, usize> = want.iter().map(|(k, n)| (k.to_string(), *n)).collect();
-    let mut msgs = Vec::new();
-    for (k, n) in got {
-        match want.get(k) {
-            None => msgs.push(format!("{name} new row: {k}\t{n}")),
-            Some(w) if w != n => msgs.push(format!("{name} moved: {k}\t{w} -> {n}")),
-            _ => {}
+    let mut keys: Vec<&String> = got.keys().chain(want.keys()).collect();
+    keys.sort();
+    keys.dedup();
+    let src = esc_src();
+    let mut out = Vec::new();
+    for k in keys {
+        let (n, w) = (got.get(k).copied(), want.get(k).copied());
+        if n == w {
+            continue;
+        }
+        let kind = match (w, n) {
+            (None, _) => "NEW",
+            (_, None) => "GONE",
+            _ => "CHANGED",
+        };
+        let cols: Vec<&str> = k.split('\t').collect();
+        let (file, item) = at(&cols);
+        let items = ev(&cols);
+        let items: Vec<(&str, &str)> = items
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect();
+        let subject = match &item {
+            Some(i) => format!("src:{file}::{i}"),
+            None => format!("src:{file}"),
+        };
+        let s = |x: Option<usize>| x.map_or_else(|| "-".to_string(), |v| v.to_string());
+        out.push(pinform::line(
+            "escatom_home",
+            rule,
+            "TABLE",
+            kind,
+            &subject,
+            &pinform::evidence(&src, &file, item.as_deref(), &items),
+            &s(w),
+            &s(n),
+            &format!("code:escatom_home.rs#{cnst}:{}", k.replace('\t', " · ")),
+        ));
+    }
+    out
+}
+
+/// `<file>\t<fn>\t..` -> (file, fn)
+fn esc_at_fn(c: &[&str]) -> PfSite {
+    (c[0].to_string(), c.get(1).map(|s| s.to_string()))
+}
+
+/// HSR: the baseline's rows (an owned pin, PIN_OLD's copy under the gate) against the census, a TABLE line per moved row ;
+/// a message no row explains stays a CODE line
+fn esc_hsr_lines(
+    got: &BTreeMap<String, usize>,
+    want: &BTreeMap<String, usize>,
+    msgs: &[String],
+) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut keys: Vec<&String> = got.keys().chain(want.keys()).collect();
+    keys.sort();
+    keys.dedup();
+    for k in keys {
+        let n = got.get(k).copied().unwrap_or(0);
+        let w = want.get(k).copied();
+        let kind = match w {
+            None if n > 0 => "NEW",
+            Some(w) if n > w => "CHANGED",
+            Some(w) if n < w && n == 0 => "GONE",
+            Some(w) if n < w => "CHANGED",
+            _ => continue,
+        };
+        let c: Vec<&str> = k.split('\t').collect();
+        let (krate, file, f) = (
+            c[0],
+            c.get(1).copied().unwrap_or(""),
+            c.get(2).copied().unwrap_or(""),
+        );
+        let items: Vec<(&str, &str)> = PF_CUTS.iter().map(|m| ("CALL", *m)).collect();
+        // the evidence's parent side is elaborate's (PIN_PRE_SRC) ; another crate's row has none (`?`: F5 cannot admit it)
+        let ev = if krate == "elaborate" {
+            pinform::evidence(&esc_src(), file, Some(f), &items)
+        } else {
+            "?".to_string()
+        };
+        let ev: Vec<&str> = ev.split(';').filter(|x| !x.ends_with("=0->0")).collect();
+        let ev = if ev.is_empty() {
+            "NONE".to_string()
+        } else {
+            ev.join(";")
+        };
+        out.push(pinform::line(
+            "escatom_home",
+            "HSR",
+            "TABLE",
+            kind,
+            &format!("src:{file}::{f}"),
+            &ev,
+            &w.map_or_else(|| "-".to_string(), |x| x.to_string()),
+            &n.to_string(),
+            &format!("escatom_home.baseline:{}", k.replace('\t', " · ")),
+        ));
+    }
+    if out.is_empty() {
+        out.extend(msgs.iter().map(|m| esc_code("HSR", m)));
+    }
+    out
+}
+
+/// HDP: HDP_CELL_FIELDS DERIVED (a field's declarations crate-wide) ; every other message CODE
+fn esc_hdp_lines(msgs: &[String]) -> Vec<String> {
+    let src = esc_src();
+    let mut out = Vec::new();
+    for m in msgs {
+        let tick = |s: &str| s.split('`').nth(1).unwrap_or("").to_string();
+        if m.starts_with("HDP_CELL_FIELDS misses") || m.starts_with("HDP_CELL_FIELDS stale") {
+            let f = tick(m);
+            let (kind, old, new) = if m.contains("misses") {
+                ("NEW", "-".to_string(), f.clone())
+            } else {
+                ("GONE", f.clone(), "-".to_string())
+            };
+            out.push(pinform::line(
+                "escatom_home",
+                "HDP_CELL_FIELDS",
+                "DERIVED",
+                kind,
+                "src:*",
+                &pinform::evidence(&src, "*", None, &[("PARAM", &f)]),
+                &old,
+                &new,
+                &format!("code:escatom_home.rs#HDP_CELL_FIELDS:{f}"),
+            ));
+        } else {
+            out.push(esc_code("HDP", m));
         }
     }
-    for (k, w) in &want {
-        if !got.contains_key(k) {
-            msgs.push(format!("{name} stale row: {k}\t{w}"));
-        }
+    out
+}
+
+/// HREL: a REL_ROWS / REL_FEEDER_ROWS row (a member owed or kept by ruling) is a RULED line naming its struct and field ;
+/// every other message CODE
+fn esc_rel_lines(msgs: &[String]) -> Vec<String> {
+    let src = esc_src();
+    let mut out = Vec::new();
+    for m in msgs {
+        let ruled = [
+            ("HREL NEW RECORD ", "REL_ROWS", "NEW"),
+            ("HREL STALE row ", "REL_ROWS", "GONE"),
+            ("HREL NEW FEEDER `", "REL_FEEDER_ROWS", "NEW"),
+            ("HREL STALE feeder row ", "REL_FEEDER_ROWS", "GONE"),
+        ]
+        .into_iter()
+        .find_map(|(p, c, k)| m.strip_prefix(p).map(|r| (r, c, k)));
+        let Some((rest, cnst, kind)) = ruled else {
+            out.push(esc_code("HREL", m));
+            continue;
+        };
+        let name: String = rest
+            .chars()
+            .take_while(|c| !c.is_whitespace() && *c != '`')
+            .collect();
+        // a member `Struct.field` is declared in its struct ; a feeder is an Elaborator field
+        let (ty, field) = name
+            .split_once('.')
+            .unwrap_or(("Elaborator", name.as_str()));
+        let file = pinform::item_file(&src, ty);
+        let (subject, ev) = match &file {
+            Some(f) => (
+                format!("src:{f}::{ty}"),
+                pinform::evidence(&src, f, Some(ty), &[("PARAM", field)]),
+            ),
+            None => (
+                "src:*".to_string(),
+                pinform::evidence(&src, "*", None, &[("PARAM", field)]),
+            ),
+        };
+        let (old, new) = if kind == "NEW" {
+            ("-", name.as_str())
+        } else {
+            (name.as_str(), "-")
+        };
+        out.push(pinform::line(
+            "escatom_home",
+            cnst,
+            "RULED",
+            kind,
+            &subject,
+            &ev,
+            old,
+            new,
+            &format!("code:escatom_home.rs#{cnst}:{name}"),
+        ));
     }
-    msgs
+    out
+}
+
+/// the failing test's message: its header and exactly its PIN1 lines
+fn esc_finish(name: &str, lines: &[String]) {
+    assert!(
+        lines.is_empty(),
+        "{name}: {} difference(s):\n{}",
+        lines.len(),
+        lines.join("\n")
+    );
 }
 
 #[test]
 fn hb8_a_table_entry_is_born_only_in_the_door() {
     let files = crate_files("elaborate");
     let v = hb8_census(&files);
-    let mut msgs: Vec<String> = v
+    let mut lines: Vec<String> = v
         .writes
         .iter()
-        .map(|(k, n)| format!("HB8a a write of a routine table outside the door: {k}\t{n}"))
+        .map(|(k, n)| {
+            esc_code(
+                "HB8a",
+                &format!("HB8a a write of a routine table outside the door: {k}\t{n}"),
+            )
+        })
         .collect();
-    msgs.extend(diff("HB8_BIRTHS", &v.births, HB8_BIRTHS));
-    msgs.extend(diff("HB8_MOVES", &v.moves, HB8_MOVES));
+    lines.extend(esc_table(
+        "HB8_BIRTHS",
+        "HB8_BIRTHS",
+        &v.births,
+        HB8_BIRTHS,
+        &esc_at_fn,
+        &|c| vec![("CALL".to_string(), c.get(2).unwrap_or(&"").to_string())],
+    ));
+    lines.extend(esc_table(
+        "HB8_MOVES",
+        "HB8_MOVES",
+        &v.moves,
+        HB8_MOVES,
+        &esc_at_fn,
+        &|c| {
+            let (t, verb) = c.get(2).and_then(|s| s.split_once('.')).unwrap_or(("", ""));
+            vec![
+                (
+                    "CALL".to_string(),
+                    verb.trim_start_matches("mem::").to_string(),
+                ),
+                ("FIELD".to_string(), t.to_string()),
+            ]
+        },
+    ));
     // B-c: a Pkg birth's fn calls rtn_key_scoped — or, a row of HB8C_KEY_PARAM, takes its key as a
     // parameter from a named caller that does (the caller is checked).
     for (birth, caller) in HB8C_KEY_PARAM {
         if !v.scoped_calls.contains_key(*caller) {
-            msgs.push(format!(
-                "HB8c HB8C_KEY_PARAM's caller calls no rtn_key_scoped: {birth} <- {caller}"
+            lines.push(esc_code(
+                "HB8c",
+                &format!(
+                    "HB8c HB8C_KEY_PARAM's caller calls no rtn_key_scoped: {birth} <- {caller}"
+                ),
             ));
         }
     }
@@ -382,13 +660,14 @@ fn hb8_a_table_entry_is_born_only_in_the_door() {
         if k.ends_with("\tPkg") {
             let f = k.split('\t').take(2).collect::<Vec<_>>().join("\t");
             if !v.scoped_calls.contains_key(&f) && !HB8C_KEY_PARAM.iter().any(|(b, _)| *b == f) {
-                msgs.push(format!(
-                    "HB8c a Pkg birth's fn calls no rtn_key_scoped: {f}"
+                lines.push(esc_code(
+                    "HB8c",
+                    &format!("HB8c a Pkg birth's fn calls no rtn_key_scoped: {f}"),
                 ));
             }
         }
     }
-    assert!(msgs.is_empty(), "{}", msgs.join("\n"));
+    esc_finish("HB8", &lines);
 }
 
 #[test]
@@ -857,9 +1136,17 @@ fn hdp_the_dual_is_pure() {
         }
     }
     got.retain(|k, _| k != "escatom.rs" && !k.starts_with("lexscope/"));
-    msgs.extend(diff("HDP_DBG_OTHER", &got, HDP_DBG_OTHER));
+    let mut lines = esc_hdp_lines(&msgs);
+    lines.extend(esc_table(
+        "HDP_DBG_OTHER",
+        "HDP_DBG_OTHER",
+        &got,
+        HDP_DBG_OTHER,
+        &|c| (c[0].to_string(), None),
+        &|_| vec![("WORD".to_string(), "debug_assertions".to_string())],
+    ));
     println!("HDP hooks={} record_fns={}", v.hooks, v.rec_fns);
-    assert!(msgs.is_empty(), "{}", msgs.join("\n"));
+    esc_finish("HDP", &lines);
 }
 
 #[test]
@@ -1029,7 +1316,7 @@ fn hsr_text_cuts_only_fall() {
         got.len(),
         got.values().sum::<usize>()
     );
-    assert!(msgs.is_empty(), "{}", msgs.join("\n"));
+    esc_finish("HSR", &esc_hsr_lines(&got, &want, &msgs));
 }
 
 #[test]
@@ -2441,11 +2728,15 @@ fn hrel_every_record_is_read_gated_or_owed() {
         .collect();
     let want_drains: Vec<(&str, usize)> =
         want_drains.iter().map(|(k, n)| (k.as_str(), *n)).collect();
-    msgs.extend(diff(
-        "HREL REL_DRAINS (a changed drain: re-read its members' rows, then re-pin)",
+    // a changed drain: re-read its members' rows, then re-pin
+    let mut tables = esc_table(
+        "REL_DRAINS",
+        "REL_DRAINS",
         &drains,
         &want_drains,
-    ));
+        &|c| (c.get(1).unwrap_or(&"").to_string(), Some(c[0].to_string())),
+        &|_| vec![("BODY".to_string(), String::new())],
+    );
     let mut stores: std::collections::BTreeSet<&str> = REL_STORES.iter().map(|r| r.1).collect();
     for (m, x) in &out.member {
         if let (Some(s), Some(c)) = (x.via.split('`').nth(1), rows.get(m.as_str())) {
@@ -2469,7 +2760,14 @@ fn hrel_every_record_is_read_gated_or_owed() {
         .collect();
     let want_stores: Vec<(&str, usize)> =
         want_stores.iter().map(|(k, n)| (k.as_str(), *n)).collect();
-    msgs.extend(diff("HREL REL_STORES", &got, &want_stores));
+    tables.extend(esc_table(
+        "REL_STORES",
+        "REL_STORES",
+        &got,
+        &want_stores,
+        &|c| (c.get(1).unwrap_or(&"").to_string(), None),
+        &|c| vec![("FIELD".to_string(), c[0].to_string())],
+    ));
     let read = out.read.values().filter(|v| !v.is_empty()).count();
     println!(
         "HREL Sidecars fields {} (read in release {read}) ; reader-less members {} (gated {}) ; rows {} ; consumers {consumers:?}",
@@ -2490,7 +2788,9 @@ fn hrel_every_record_is_read_gated_or_owed() {
             x.store, x.held, x.by
         );
     }
-    assert!(msgs.is_empty(), "{}", msgs.join("\n"));
+    let mut lines = esc_rel_lines(&msgs);
+    lines.extend(tables);
+    esc_finish("HREL", &lines);
 }
 
 #[test]
@@ -2920,12 +3220,20 @@ fn hmint_every_mint_goes_through_the_wrapper() {
             "HMINT: the wrapper's calls {wrapper}, want 2 (mint_key, mint_key_of_rtn)"
         ));
     }
-    msgs.extend(diff("HMINT_DIRECT", &got, HMINT_DIRECT));
+    let mut lines: Vec<String> = msgs.iter().map(|m| esc_code("HMINT", m)).collect();
+    lines.extend(esc_table(
+        "HMINT_DIRECT",
+        "HMINT_DIRECT",
+        &got,
+        HMINT_DIRECT,
+        &esc_at_fn,
+        &|c| vec![("CALL".to_string(), c.get(2).unwrap_or(&"").to_string())],
+    ));
     println!(
         "HMINT unkept constructors {unkept:?} ; direct mints {} ; wrapper calls {wrapper}",
         got.values().sum::<usize>()
     );
-    assert!(msgs.is_empty(), "{}", msgs.join("\n"));
+    esc_finish("HMINT", &lines);
 }
 
 #[test]

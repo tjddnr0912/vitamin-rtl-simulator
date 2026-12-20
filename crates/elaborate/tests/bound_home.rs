@@ -625,6 +625,243 @@ fn in_home(rel: &str) -> bool {
     rel.starts_with(HOME)
 }
 
+// =====================================================================================
+// PIN1 (PLAN-pinform C4 PF-REST): every check of this file in the one form of tests/pinform/mod.rs. Each assert_eq! map is
+// diffed per key: a pinned row (WRITERS W1_NEW W2_F4 W2_OTHER_STRUCT PKG_STORE W4_CALLERS W5D_CALLS W6_CALLS F0_WRITES
+// F1_CALLS F3_NEW F3_MUT F4_WIDTHS F5C_CALLS F5D_WIDTHS) is a TABLE line (subject `src:<file>::<fn>`, the counter's typed
+// evidence for the key), an order (W4_ORDER F2_ORDER F5R_BODIES) a TABLE line on its fn with every listed token as evidence,
+// an exception row (W5A_EXCEPT W5B_EXCEPT W5C_EXCEPT F5_LEFT: a reason, never a count's re-pin) a RULED line, a total over a
+// table (F3 26, F5c 17) an AGG line ; every other check (a want-0 shape, P51, an unread home) a CODE line.
+// =====================================================================================
+
+/// a key's columns -> its value, as text (one compared map)
+type PfMap = BTreeMap<Vec<String>, String>;
+
+/// a key's (file, item) ; a key's typed evidence tokens (POS, token)
+type PfSite = (String, Option<String>);
+type PfItems = Vec<(String, String)>;
+
+/// a predicate's failure: one CODE line
+fn bh_code(rule: &str, msg: &str) -> String {
+    pinform::line(
+        "bound_home",
+        rule,
+        "CODE",
+        "FAIL",
+        "-",
+        "-",
+        "-",
+        "-",
+        &format!("msg:{msg}"),
+    )
+}
+
+/// a total over a table's rows: one AGG line
+fn bh_agg(rule: &str, cnst: &str, want: usize, got: usize) -> String {
+    pinform::line(
+        "bound_home",
+        &format!("{rule} COUNT"),
+        "AGG",
+        "CHANGED",
+        "-",
+        &format!("ROWS:{rule}"),
+        &want.to_string(),
+        &got.to_string(),
+        &format!("code:bound_home.rs#{cnst}"),
+    )
+}
+
+/// One compared map, key by key. `at` gives a key's file (workspace-relative) and item ; `ev` its typed tokens.
+#[allow(clippy::too_many_arguments)]
+fn bh_table(
+    rule: &dyn Fn(&[String]) -> String,
+    class: &str,
+    cnst: &dyn Fn(&[String]) -> String,
+    got: &PfMap,
+    want: &PfMap,
+    at: &dyn Fn(&[String]) -> PfSite,
+    ev: &dyn Fn(&[String]) -> PfItems,
+) -> Vec<String> {
+    let src = workspace_root().join(SRC);
+    let mut keys: Vec<&Vec<String>> = got.keys().chain(want.keys()).collect();
+    keys.sort();
+    keys.dedup();
+    let mut out = Vec::new();
+    for k in keys {
+        let (n, w) = (got.get(k), want.get(k));
+        if n == w {
+            continue;
+        }
+        let kind = match (w, n) {
+            (None, _) => "NEW",
+            (_, None) => "GONE",
+            _ => "CHANGED",
+        };
+        let (rel, item) = at(k);
+        let items = ev(k);
+        let items: Vec<(&str, &str)> = items
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect();
+        let (subject, evidence) = match rel.strip_prefix("crates/elaborate/src/") {
+            Some(r) => (
+                match &item {
+                    Some(i) => format!("src:{r}::{i}"),
+                    None => format!("src:{r}"),
+                },
+                pinform::evidence(&src, r, item.as_deref(), &items),
+            ),
+            None => (
+                format!("src:{rel}::{}", item.clone().unwrap_or_default()),
+                "?".to_string(),
+            ),
+        };
+        let s = |x: Option<&String>| x.cloned().unwrap_or_else(|| "-".to_string());
+        out.push(pinform::line(
+            "bound_home",
+            &rule(k),
+            class,
+            kind,
+            &subject,
+            &evidence,
+            &s(w),
+            &s(n),
+            &format!("code:bound_home.rs#{}:{}", cnst(k), k.join(" · ")),
+        ));
+    }
+    out
+}
+
+/// (lane, file, fn) / (file, fn) -> count maps as text
+fn bh_map3(m: &BTreeMap<(String, String, String), usize>) -> PfMap {
+    m.iter()
+        .map(|((a, b, c), n)| (vec![a.clone(), b.clone(), c.clone()], n.to_string()))
+        .collect()
+}
+
+fn bh_map2(m: &BTreeMap<(String, String), usize>) -> PfMap {
+    m.iter()
+        .map(|((a, b), n)| (vec![a.clone(), b.clone()], n.to_string()))
+        .collect()
+}
+
+/// an order or a list of names keyed by its fn: the joined list
+fn bh_list(m: &BTreeMap<String, Vec<String>>) -> PfMap {
+    m.iter()
+        .map(|(k, v)| (vec![k.clone()], v.join(",")))
+        .collect()
+}
+
+/// a set of keys (present = 1)
+fn bh_set(v: &[Vec<String>]) -> PfMap {
+    v.iter().map(|k| (k.clone(), "1".to_string())).collect()
+}
+
+/// the file of a fn named `f` under elaborate's src (an order or a signature names its fn only)
+fn bh_fn_file(f: &str) -> String {
+    let src = workspace_root().join(SRC);
+    match pinform::item_file(&src, f) {
+        Some(r) => format!("{SRC}/{r}"),
+        None => format!("{SRC}/?"),
+    }
+}
+
+/// the leading identifier of a listed token (`3:range ( self )` -> `range`, `env.contains_key` -> `env`, `contains_key`)
+fn bh_words(list: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for t in list.split(',') {
+        let t = t.split_once(':').map_or(t, |(_, b)| b);
+        for w in t.split('.') {
+            let w: String = w
+                .trim()
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            if !w.is_empty() && !out.contains(&w) {
+                out.push(w);
+            }
+        }
+    }
+    out
+}
+
+/// an order's evidence: every listed name of either side as a CALL (a field of `env.<verb>` as a FIELD)
+fn bh_order_ev(got: &PfMap, want: &PfMap) -> impl Fn(&[String]) -> PfItems {
+    let (got, want) = (got.clone(), want.clone());
+    move |k: &[String]| {
+        let mut out: Vec<(String, String)> = Vec::new();
+        for side in [got.get(k), want.get(k)].into_iter().flatten() {
+            for t in side.split(',') {
+                let t = t.split_once(':').map_or(t, |(_, b)| b);
+                if let Some((f, v)) = t.split_once('.') {
+                    for x in [("FIELD", f), ("CALL", v)] {
+                        let x = (x.0.to_string(), x.1.to_string());
+                        if !out.contains(&x) {
+                            out.push(x);
+                        }
+                    }
+                } else {
+                    for w in bh_words(t).into_iter().take(1) {
+                        let x = ("CALL".to_string(), w);
+                        if !out.contains(&x) {
+                            out.push(x);
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+/// the failing test's message: its header and exactly its PIN1 lines
+fn bh_finish(name: &str, lines: &[String]) {
+    assert!(
+        lines.is_empty(),
+        "{name}: {} difference(s):\n{}",
+        lines.len(),
+        lines.join("\n")
+    );
+}
+
+/// a key's own column as its rule / its const named once
+fn bh_fixed(s: &'static str) -> impl Fn(&[String]) -> String {
+    move |_: &[String]| s.to_string()
+}
+
+/// (lane, file, fn) -> (file, fn)
+fn bh_at3(k: &[String]) -> PfSite {
+    (k[1].clone(), Some(k[2].clone()))
+}
+
+/// (file, fn) -> (file, fn)
+fn bh_at2(k: &[String]) -> PfSite {
+    (k[0].clone(), Some(k[1].clone()))
+}
+
+/// the lane of a (lane, file, fn) key as the call it counts
+fn bh_call0(k: &[String]) -> PfItems {
+    vec![("CALL".to_string(), k[0].clone())]
+}
+
+/// W5d / W6: a lane's calls per (lane, file, fn) against its table
+fn bh_calls(
+    rule: &'static str,
+    cnst: &'static str,
+    prefix: &str,
+    rows: &[(&str, &str, &str, usize)],
+) -> Vec<String> {
+    bh_table(
+        &bh_fixed(rule),
+        "TABLE",
+        &bh_fixed(cnst),
+        &bh_map3(&calls_table(prefix)),
+        &bh_map3(&want_table(rows)),
+        &bh_at3,
+        &bh_call0,
+    )
+}
+
 #[test]
 fn the_read_lanes_are_named() {
     let root = workspace_root();
@@ -647,10 +884,29 @@ fn the_read_lanes_are_named() {
     for (f, k, n, _) in W5C_EXCEPT {
         want.insert(("W5c".into(), f.to_string(), k.to_string()), *n);
     }
-    assert_eq!(
-        got, want,
-        "W5 outside {HOME}: a meta / real walk, a multi-map closure or a scope-walk hit spelled at its site instead of `bound/read.rs` (a new exception is a row with its reason)"
+    // W5 outside the home: a meta / real walk, a multi-map closure or a scope-walk hit spelled at its site instead of
+    // `bound/read.rs` -- every row is an exception with its reason (RULED)
+    let lines = bh_table(
+        &|k| k[0].split(':').next().unwrap_or("W5").to_string(),
+        "RULED",
+        &|k| match k[0].as_str() {
+            "W5b" => "W5B_EXCEPT".to_string(),
+            "W5c" => "W5C_EXCEPT".to_string(),
+            _ => "W5A_EXCEPT".to_string(),
+        },
+        &bh_map3(&got),
+        &bh_map3(&want),
+        &bh_at3,
+        &|k| match k[0].as_str() {
+            "W5b" => NINE
+                .iter()
+                .map(|m| ("FIELD".to_string(), m.to_string()))
+                .collect(),
+            "W5c" => vec![("CALL".to_string(), "walk_scopes_key".to_string())],
+            _ => vec![("CALL".to_string(), "walk_scopes".to_string())],
+        },
     );
+    bh_finish("W5", &lines);
 }
 
 /// The read lanes of `bound/read.rs` (W5d).
@@ -776,29 +1032,28 @@ fn the_walk_names_no_guarded_map() {
         let t = tokens(&src);
         n += (0..t.len()).filter(|&i| field_at(&t, i, &NINE)).count();
     }
-    assert_eq!(
-        (files, n),
-        (1, 0),
-        "P51: lexscope/walk.rs names a guarded map as a field (or is not read) -- a hit set over one of the nine is a `hit_*` lane of {HOME}"
-    );
+    let mut lines = Vec::new();
+    if (files, n) != (1, 0) {
+        lines.push(bh_code(
+            "P51",
+            &format!("P51: lexscope/walk.rs read {files} time(s), {n} guarded-map field token(s) (want 1, 0) -- a hit set over one of the nine is a `hit_*` lane of {HOME}"),
+        ));
+    }
+    bh_finish("P51", &lines);
 }
 
 #[test]
 fn the_read_lane_calls_are_counted() {
-    assert_eq!(
-        calls_table("W5d:"),
-        want_table(W5D_CALLS),
-        "W5d outside {HOME}: a read lane's calls per (lane, file, fn) moved -- a lane call dropped, added, replaced by a bare-key read or by a neighbouring rule (a new site is a row)"
-    );
+    // W5d outside the home: a read lane's calls per (lane, file, fn) -- a lane call dropped, added, replaced by a bare-key
+    // read or by a neighbouring rule (a new site is a row)
+    bh_finish("W5d", &bh_calls("W5d", "W5D_CALLS", "W5d:", W5D_CALLS));
 }
 
 #[test]
 fn the_raw_primitives_have_their_callers() {
-    assert_eq!(
-        calls_table("W6:"),
-        want_table(W6_CALLS),
-        "W6 outside {HOME}: a caller of `set_range_raw` / `clear_range_raw` / `drop_value_raw` was added or moved (each lane has its listed callers)"
-    );
+    // W6 outside the home: a caller of `set_range_raw` / `clear_range_raw` / `drop_value_raw` (each lane has its listed
+    // callers)
+    bh_finish("W6", &bh_calls("W6", "W6_CALLS", "W6:", W6_CALLS));
 }
 
 #[test]
@@ -863,15 +1118,24 @@ fn the_nine_maps_are_written_in_the_home() {
             }
         }
     }
-    assert!(seen_home, "no file under {HOME}");
+    let mut lines = Vec::new();
+    if !seen_home {
+        lines.push(bh_code("W0", &format!("no file under {HOME}")));
+    }
     let want_w0: BTreeMap<(String, String), usize> = WRITERS
         .iter()
         .map(|(f, k, n, _)| ((f.to_string(), k.to_string()), *n))
         .collect();
-    assert_eq!(
-        w0, want_w0,
-        "W0: the home's writer table moved (a new writer is a row with its reason)"
-    );
+    // W0: the home's writer table (a new writer is a row with its reason)
+    lines.extend(bh_table(
+        &bh_fixed("W0"),
+        "TABLE",
+        &bh_fixed("WRITERS"),
+        &bh_map2(&w0),
+        &bh_map2(&want_w0),
+        &|k| (format!("{HOME}{}", k[0]), Some(k[1].clone())),
+        &|_| vec![("CALL".to_string(), "w".to_string())],
+    ));
     let mut want: BTreeMap<(String, String, String), usize> = BTreeMap::new();
     want.insert(("W1".into(), W1_NEW.0.into(), W1_NEW.1.into()), W1_NEW.2);
     want.insert(("W2F4".into(), W2_F4.0.into(), W2_F4.1.into()), W2_F4.2);
@@ -891,19 +1155,64 @@ fn the_nine_maps_are_written_in_the_home() {
     for (f, k, n, _) in W4_CALLERS {
         want.insert(("W4c".into(), f.to_string(), k.to_string()), *n);
     }
-    assert_eq!(
-        outside, want,
-        "W1-W4 outside {HOME}: a guarded field written by place, a second constructor, a package-store writer, or a DECL-ORDER caller moved"
-    );
+    // W1-W4 outside the home: a pinned row (W1_NEW W2_F4 W2_OTHER_STRUCT PKG_STORE W4_CALLERS) is a TABLE line ; a
+    // field written by place with no pin (W2F1, W2F3, W2F2 / W2F4 off their rows) is a CODE line
+    let tabled = |r: &str| matches!(r, "W1" | "W2F4" | "W2F2" | "W4c") || r.starts_with("W3:");
+    let (t_got, c_got): (Vec<_>, Vec<_>) = outside.iter().partition(|((r, _, _), _)| tabled(r));
+    let t_got: BTreeMap<(String, String, String), usize> =
+        t_got.into_iter().map(|(k, v)| (k.clone(), *v)).collect();
+    for ((r, f, k), n) in c_got {
+        lines.push(bh_code(
+            r,
+            &format!("{r} outside {HOME}: a guarded field written by place: {f} {k} {n}"),
+        ));
+    }
+    lines.extend(bh_table(
+        &|k| k[0].split(':').next().unwrap_or("W").to_string(),
+        "TABLE",
+        &|k| match k[0].as_str() {
+            "W1" => "W1_NEW".to_string(),
+            "W2F4" => "W2_F4".to_string(),
+            "W2F2" => "W2_OTHER_STRUCT".to_string(),
+            "W4c" => "W4_CALLERS".to_string(),
+            _ => "PKG_STORE".to_string(),
+        },
+        &bh_map3(&t_got),
+        &bh_map3(&want),
+        &bh_at3,
+        &|k| match k[0].as_str() {
+            "W1" => vec![("CALL".to_string(), "new_empty".to_string())],
+            "W2F4" => vec![
+                ("WORD".to_string(), "Self".to_string()),
+                ("WORD".to_string(), "Elaborator".to_string()),
+            ],
+            "W2F2" => vec![("FIELD".to_string(), "params".to_string())],
+            "W4c" => vec![("CALL".to_string(), "bind_decl".to_string())],
+            r => vec![("FIELD".to_string(), r.trim_start_matches("W3:").to_string())],
+        },
+    ));
     let want_o: Vec<String> = W4_ORDER
         .iter()
         .enumerate()
         .map(|(i, s)| format!("{i}:{s}"))
         .collect();
-    assert_eq!(
-        w4o, want_o,
-        "W4: bind_decl's body left PRE's order (hier, meta, range fold, value, range, guessed test, mark)"
-    );
+    // W4: bind_decl's body in PRE's order (hier, meta, range fold, value, range, guessed test, mark)
+    let order = |v: Vec<String>| -> PfMap {
+        [(vec!["bind_decl".to_string()], v.join(","))]
+            .into_iter()
+            .collect()
+    };
+    let (g, w) = (order(w4o), order(want_o));
+    lines.extend(bh_table(
+        &bh_fixed("W4"),
+        "TABLE",
+        &bh_fixed("W4_ORDER"),
+        &g,
+        &w,
+        &|_| (format!("{HOME}write.rs"), Some("bind_decl".to_string())),
+        &bh_order_ev(&g, &w),
+    ));
+    bh_finish("W0-W4", &lines);
 }
 
 fn count(rule: &str, src: &str) -> usize {
@@ -1411,23 +1720,61 @@ fn the_const_frame_has_one_writer_set() {
             }
         }
     }
-    assert!(seen_frame, "no {FRAME}");
+    let mut lines = Vec::new();
+    if !seen_frame {
+        lines.push(bh_code("F0", &format!("no {FRAME}")));
+    }
     let want0: BTreeMap<String, usize> = F0_WRITES
         .iter()
         .map(|(k, f, v, n)| (format!("F0:{k}:{f}:{v}"), *n))
         .collect();
-    assert_eq!(
-        f0, want0,
-        "F0: in {FRAME} each writer is one map verb on its own field, nothing else writes a field, no `&mut` to a field is taken or returned"
-    );
+    // F0: in frame.rs each writer is one map verb on its own field ; a field written otherwise or `&mut` to a field taken
+    // or returned (F0amut / F0ret: no row) is a CODE line
+    for (r, n) in f0.iter().filter(|(r, _)| !r.starts_with("F0:")) {
+        lines.push(bh_code(
+            "F0",
+            &format!("F0: in {FRAME} {r} {n} (a field written otherwise, or `&mut` to a field taken or returned)"),
+        ));
+    }
+    let f0k = |m: &BTreeMap<String, usize>| -> PfMap {
+        m.iter()
+            .filter(|(r, _)| r.starts_with("F0:"))
+            .map(|(r, n)| {
+                (
+                    r.split(':').skip(1).map(str::to_string).collect(),
+                    n.to_string(),
+                )
+            })
+            .collect()
+    };
+    lines.extend(bh_table(
+        &bh_fixed("F0"),
+        "TABLE",
+        &bh_fixed("F0_WRITES"),
+        &f0k(&f0),
+        &f0k(&want0),
+        &|k| (FRAME.to_string(), k.first().cloned()),
+        &|k| {
+            vec![
+                ("CALL".to_string(), k.get(2).cloned().unwrap_or_default()),
+                ("FIELD".to_string(), k.get(1).cloned().unwrap_or_default()),
+            ]
+        },
+    ));
     let want1: BTreeMap<(String, String, String), usize> = F1_CALLS
         .iter()
         .map(|(w, f, k, n)| ((w.to_string(), f.to_string(), k.to_string()), *n))
         .collect();
-    assert_eq!(
-        f1, want1,
-        "F1: a frame writer is called from a new (file, fn) or a different number of times (a new writer site is a row)"
-    );
+    // F1: a frame writer's calls per (writer, file, fn) (a new writer site is a row)
+    lines.extend(bh_table(
+        &bh_fixed("F1"),
+        "TABLE",
+        &bh_fixed("F1_CALLS"),
+        &bh_map3(&f1),
+        &bh_map3(&want1),
+        &bh_at3,
+        &bh_call0,
+    ));
     let want2: BTreeMap<String, Vec<String>> = F2_ORDER
         .iter()
         .map(|(k, names)| {
@@ -1441,41 +1788,75 @@ fn the_const_frame_has_one_writer_set() {
             )
         })
         .collect();
-    assert_eq!(
-        f2, want2,
-        "F2: a frame write left PRE's place in bind_const_decl / eval_const_call_at"
-    );
+    // F2: a frame write's place in bind_const_decl / eval_const_call_at (PRE's order)
+    let (g2, w2) = (bh_list(&f2), bh_list(&want2));
+    lines.extend(bh_table(
+        &bh_fixed("F2"),
+        "TABLE",
+        &bh_fixed("F2_ORDER"),
+        &g2,
+        &w2,
+        &|k| (bh_fn_file(&k[0]), Some(k[0].clone())),
+        &bh_order_ev(&g2, &w2),
+    ));
     let want3: BTreeMap<(String, String), usize> = F3_NEW
         .iter()
         .map(|(f, k, n)| ((f.to_string(), k.to_string()), *n))
         .collect();
-    assert_eq!(
-        f3, want3,
-        "F3: `ConstFrame::new(` per (file, fn) moved (an empty frame or a new frame is a row)"
+    // F3: `ConstFrame::new(` per (file, fn) (an empty frame or a new frame is a row) ; 26 outside #[cfg(test)]
+    let f3_rows = bh_table(
+        &bh_fixed("F3"),
+        "TABLE",
+        &bh_fixed("F3_NEW"),
+        &bh_map2(&f3),
+        &bh_map2(&want3),
+        &bh_at2,
+        &|_| vec![("CALL".to_string(), "new".to_string())],
     );
-    assert_eq!(
-        f3.values().sum::<usize>(),
-        26,
-        "F3: 26 `ConstFrame::new(` outside #[cfg(test)]"
-    );
+    lines.extend(f3_rows);
+    let n3 = f3.values().sum::<usize>();
+    if n3 != 26 {
+        lines.push(bh_agg("F3", "F3_NEW", 26, n3));
+    }
+    // F3: a signature that takes `&mut ConstFrame` (only the three writers' hosts write the frame)
     f3m.sort();
-    assert_eq!(
-        f3m, F3_MUT,
-        "F3: a signature took `&mut ConstFrame` (only the three writers' hosts write the frame)"
-    );
-    assert!(
-        f4a.is_empty(),
-        "F4a: a fn takes `BTreeMap<String, i64>` beside `ConstWidths` (the two maps travel as one `ConstFrame`): {f4a:?}"
-    );
+    let one = |v: &[String]| -> Vec<Vec<String>> { v.iter().map(|s| vec![s.clone()]).collect() };
+    let want3m: Vec<String> = F3_MUT.iter().map(|s| s.to_string()).collect();
+    lines.extend(bh_table(
+        &bh_fixed("F3mut"),
+        "TABLE",
+        &bh_fixed("F3_MUT"),
+        &bh_set(&one(&f3m)),
+        &bh_set(&one(&want3m)),
+        &|k| (bh_fn_file(&k[0]), Some(k[0].clone())),
+        &|_| vec![("TYPE".to_string(), "ConstFrame".to_string())],
+    ));
+    // F4a: a fn takes `BTreeMap<String, i64>` beside `ConstWidths` (the two maps travel as one `ConstFrame`)
+    for f in &f4a {
+        lines.push(bh_code(
+            "F4a",
+            &format!("F4a: a fn takes `BTreeMap<String, i64>` beside `ConstWidths`: {f}"),
+        ));
+    }
+    // F4b: the fns that take `ConstWidths` alone (a frame fn takes `&ConstFrame`)
     f4b.sort();
     let want4b: Vec<(String, String)> = F4_WIDTHS
         .iter()
         .map(|(f, k)| (f.to_string(), k.to_string()))
         .collect();
-    assert_eq!(
-        f4b, want4b,
-        "F4b: the fns that take `ConstWidths` alone moved (a frame fn takes `&ConstFrame`)"
-    );
+    let two = |v: &[(String, String)]| -> Vec<Vec<String>> {
+        v.iter().map(|(a, b)| vec![a.clone(), b.clone()]).collect()
+    };
+    lines.extend(bh_table(
+        &bh_fixed("F4b"),
+        "TABLE",
+        &bh_fixed("F4_WIDTHS"),
+        &bh_set(&two(&f4b)),
+        &bh_set(&two(&want4b)),
+        &bh_at2,
+        &|_| vec![("TYPE".to_string(), "ConstWidths".to_string())],
+    ));
+    bh_finish("F0-F4", &lines);
 }
 
 fn count_f(rule: &str, src: &str, frame_file: bool) -> usize {
@@ -1759,35 +2140,71 @@ fn the_const_frame_reads_through_its_lanes() {
         .iter()
         .map(|(k, b)| (k.to_string(), b.iter().map(|s| s.to_string()).collect()))
         .collect();
-    assert_eq!(
-        f5r, want_r,
-        "F5r: in {FRAME} a read lane is not its one map verb in its sites' order"
-    );
+    let mut lines = Vec::new();
+    // F5r: in frame.rs a read lane is its one map verb on its fields in its sites' order
+    let (gr, wr) = (bh_list(&f5r), bh_list(&want_r));
+    lines.extend(bh_table(
+        &bh_fixed("F5r"),
+        "TABLE",
+        &bh_fixed("F5R_BODIES"),
+        &gr,
+        &wr,
+        &|k| (FRAME.to_string(), Some(k[0].clone())),
+        &bh_order_ev(&gr, &wr),
+    ));
     let want_ab: BTreeMap<(String, String), usize> = F5_LEFT
         .iter()
         .map(|(f, k, n, _)| ((f.to_string(), k.to_string()), *n))
         .collect();
-    assert_eq!(
-        f5ab, want_ab,
-        "F5a / F5b: a raw read verb on the frame's stores outside {FRAME} (`.env()` or `.widths().<verb>(`) that is not a listed left site"
-    );
+    // F5a / F5b: a raw read verb on the frame's stores outside frame.rs (`.env()` or `.widths().<verb>(`) is a listed
+    // left site with its reason (RULED)
+    lines.extend(bh_table(
+        &bh_fixed("F5ab"),
+        "RULED",
+        &bh_fixed("F5_LEFT"),
+        &bh_map2(&f5ab),
+        &bh_map2(&want_ab),
+        &bh_at2,
+        &|_| {
+            vec![
+                ("CALL".to_string(), "env".to_string()),
+                ("CALL".to_string(), "widths".to_string()),
+            ]
+        },
+    ));
     let want_c: BTreeMap<(String, String, String), usize> = F5C_CALLS
         .iter()
         .map(|(l, f, k, n)| ((l.to_string(), f.to_string(), k.to_string()), *n))
         .collect();
-    assert_eq!(
-        f5c, want_c,
-        "F5c: a read lane is called from a new (file, fn) or a different number of times (a new read site is a row)"
-    );
-    assert_eq!(f5c.values().sum::<usize>(), 17, "F5c: 17 read sites");
+    // F5c: a read lane's calls per (lane, file, fn) (a new read site is a row) ; 17 read sites
+    lines.extend(bh_table(
+        &bh_fixed("F5c"),
+        "TABLE",
+        &bh_fixed("F5C_CALLS"),
+        &bh_map3(&f5c),
+        &bh_map3(&want_c),
+        &bh_at3,
+        &bh_call0,
+    ));
+    let n5 = f5c.values().sum::<usize>();
+    if n5 != 17 {
+        lines.push(bh_agg("F5c", "F5C_CALLS", 17, n5));
+    }
     let want_d: BTreeMap<(String, String), usize> = F5D_WIDTHS
         .iter()
         .map(|(f, k, n)| ((f.to_string(), k.to_string()), *n))
         .collect();
-    assert_eq!(
-        f5d, want_d,
-        "F5d: `.widths()` per (file, fn) moved (it only hands `envw` to a width-only fn)"
-    );
+    // F5d: `.widths()` per (file, fn) (it only hands `envw` to a width-only fn)
+    lines.extend(bh_table(
+        &bh_fixed("F5d"),
+        "TABLE",
+        &bh_fixed("F5D_WIDTHS"),
+        &bh_map2(&f5d),
+        &bh_map2(&want_d),
+        &bh_at2,
+        &|_| vec![("CALL".to_string(), "widths".to_string())],
+    ));
+    bh_finish("F5", &lines);
 }
 
 fn count_f5(rule: &str, src: &str, frame_file: bool) -> usize {

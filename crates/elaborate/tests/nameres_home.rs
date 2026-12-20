@@ -878,16 +878,256 @@ fn check(files: &[(String, String)]) -> Vec<String> {
     msgs
 }
 
+// =====================================================================================
+// PIN1 (PLAN-pinform C4 PF-REST): every check of this file in the one form of tests/pinform/mod.rs. N1 is one DERIVED line
+// per forged site that moved (the census on the parent's src, PIN_PRE_SRC, against this one) and its count's AGG line ; a
+// row of READS (N3) / TEXT_READS (N4) / FORMAL_READS (N7) / PKG_READS (N8) / PKG_DIRECT (N9) a TABLE line (its (file, fn)
+// and the counter's typed evidence) ; N2 / N5 / N6 CODE. The controls judge what their plant ADDS (`nr_rel`).
+// =====================================================================================
+
+/// a key's typed evidence tokens (POS, token)
+type PfItems = Vec<(String, String)>;
+
+/// a predicate's failure: one CODE line (its rule = the message's first word)
+fn nr_code(m: &str) -> String {
+    pinform::line(
+        "nameres_home",
+        m.split_whitespace().next().unwrap_or("N"),
+        "CODE",
+        "FAIL",
+        "-",
+        "-",
+        "-",
+        "-",
+        &format!("msg:{m}"),
+    )
+}
+
+/// one per-(file, fn[, x]) table against its const: a TABLE line per moved key ; `ev` = the typed tokens of a key
+fn nr_table(
+    rule: &str,
+    cnst: &str,
+    got: &BTreeMap<Vec<String>, usize>,
+    want: &BTreeMap<Vec<String>, usize>,
+    ev: &dyn Fn(&[String]) -> PfItems,
+) -> Vec<String> {
+    let mut keys: Vec<&Vec<String>> = got.keys().chain(want.keys()).collect();
+    keys.sort();
+    keys.dedup();
+    let src = src_root();
+    let mut out = Vec::new();
+    for k in keys {
+        let (n, w) = (got.get(k).copied(), want.get(k).copied());
+        if n == w {
+            continue;
+        }
+        let kind = match (w, n) {
+            (None, _) => "NEW",
+            (_, None) => "GONE",
+            _ => "CHANGED",
+        };
+        let items = ev(k);
+        let items: Vec<(&str, &str)> = items
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect();
+        let s = |x: Option<usize>| x.map_or_else(|| "-".to_string(), |v| v.to_string());
+        out.push(pinform::line(
+            "nameres_home",
+            rule,
+            "TABLE",
+            kind,
+            &format!("src:{}::{}", k[0], k[1]),
+            &pinform::evidence(&src, &k[0], Some(&k[1]), &items),
+            &s(w),
+            &s(n),
+            &format!("code:nameres_home.rs#{cnst}:{}", k.join(" · ")),
+        ));
+    }
+    out
+}
+
+/// a key's third column as the call it counts
+fn nr_call2(k: &[String]) -> PfItems {
+    vec![("CALL".to_string(), k[2].clone())]
+}
+
+fn nr_keys3(m: &BTreeMap<(String, String, String), usize>) -> BTreeMap<Vec<String>, usize> {
+    m.iter()
+        .map(|((a, b, c), n)| (vec![a.clone(), b.clone(), c.clone()], *n))
+        .collect()
+}
+
+fn nr_rows3(t: &[(&str, &str, &str, usize)]) -> BTreeMap<Vec<String>, usize> {
+    t.iter()
+        .map(|(a, b, c, n)| (vec![a.to_string(), b.to_string(), c.to_string()], *n))
+        .collect()
+}
+
+/// N1: the forged sites of the parent's src (PIN_PRE_SRC) and of this one, per site
+fn nr_forged_lines(now: &[String], post: &[String]) -> Vec<String> {
+    let pre = match pinform::pre_root() {
+        Some(r) => {
+            let mut v = Vec::new();
+            production(&r, "", &mut v);
+            census(&v).forged
+        }
+        None => Vec::new(),
+    };
+    let mut d: BTreeMap<String, i64> = BTreeMap::new();
+    for s in post {
+        *d.entry(s.clone()).or_default() += 1;
+    }
+    for s in &pre {
+        *d.entry(s.clone()).or_default() -= 1;
+    }
+    let mut out = Vec::new();
+    for (site, n) in d {
+        if n == 0 {
+            continue;
+        }
+        let (f, func) = site.split_once(" · ").unwrap_or((site.as_str(), ""));
+        let kind = if n > 0 { "NEW" } else { "GONE" };
+        let ev = pinform::evidence(
+            &src_root(),
+            f,
+            Some(func),
+            &[("CALL", "forged"), ("WORD", "FORGED")],
+        );
+        out.push(pinform::line(
+            "nameres_home",
+            "N1",
+            "DERIVED",
+            kind,
+            &format!("src:{f}::{func}"),
+            &ev,
+            "-",
+            &format!("{n:+}"),
+            "code:nameres_home.rs#FORGED_SITES",
+        ));
+    }
+    out.push(pinform::line(
+        "nameres_home",
+        "N1 COUNT",
+        "AGG",
+        "CHANGED",
+        "-",
+        "ROWS:N1",
+        &FORGED_SITES.to_string(),
+        now.first().map_or("?", |s| s.as_str()),
+        "code:nameres_home.rs#FORGED_SITES",
+    ));
+    out
+}
+
+/// every message of `check` as PIN1 lines (a table message that no key explains stays a CODE line)
+fn nr_pin_lines(msgs: &[String], fs: &[(String, String)]) -> Vec<String> {
+    if msgs.is_empty() {
+        return Vec::new();
+    }
+    let c = census(fs);
+    let mut out = Vec::new();
+    for m in msgs {
+        let rule = m.split_whitespace().next().unwrap_or("");
+        let lines = match rule {
+            "N1" => {
+                let now: Vec<String> = m
+                    .strip_prefix("N1 FORGED sites ")
+                    .and_then(|r| r.split_whitespace().next())
+                    .map(|s| vec![s.to_string()])
+                    .unwrap_or_default();
+                nr_forged_lines(&now, &c.forged)
+            }
+            "N3" => nr_table(
+                "N3",
+                "READS",
+                &nr_keys3(&c.reads),
+                &nr_rows3(READS),
+                &nr_call2,
+            ),
+            "N4" => {
+                let got = c
+                    .text
+                    .iter()
+                    .map(|((a, b), n)| (vec![a.clone(), b.clone()], *n))
+                    .collect();
+                let want = TEXT_READS
+                    .iter()
+                    .map(|(a, b, n)| (vec![a.to_string(), b.to_string()], *n))
+                    .collect();
+                nr_table("N4", "TEXT_READS", &got, &want, &|_| {
+                    vec![("FIELD".to_string(), "module_name".to_string())]
+                })
+            }
+            "N7" => nr_table(
+                "N7",
+                "FORMAL_READS",
+                &nr_keys3(&c.formals),
+                &nr_rows3(FORMAL_READS),
+                &nr_call2,
+            ),
+            "N8" => nr_table(
+                "N8",
+                "PKG_READS",
+                &nr_keys3(&c.pkg_reads),
+                &nr_rows3(PKG_READS),
+                &|k| {
+                    vec![
+                        ("CALL".to_string(), "pkg_get".to_string()),
+                        ("FIELD".to_string(), k[2].clone()),
+                    ]
+                },
+            ),
+            "N9" => nr_table(
+                "N9",
+                "PKG_DIRECT",
+                &nr_keys3(&c.pkg_direct),
+                &nr_rows3(PKG_DIRECT),
+                &|k| vec![("FIELD".to_string(), k[2].clone())],
+            ),
+            _ => Vec::new(),
+        };
+        if lines.is_empty() {
+            out.push(nr_code(m));
+        } else {
+            out.extend(lines);
+        }
+    }
+    out
+}
+
+/// A control judges what its plant ADDS: a message whose rule (its first two words) the unplanted tree's check already
+/// prints is left out (so a control holds on a tree that fails the rule itself).
+fn nr_rel(m: Vec<String>, base: &[String]) -> Vec<String> {
+    let rule = |s: &str| s.split_whitespace().take(2).collect::<Vec<_>>().join(" ");
+    let base: Vec<String> = base.iter().map(|s| rule(s)).collect();
+    m.into_iter().filter(|s| !base.contains(&rule(s))).collect()
+}
+
+/// the failing test's message: its header and exactly its PIN1 lines
+fn nr_finish(name: &str, lines: &[String]) {
+    assert!(
+        lines.is_empty(),
+        "{name}: {} difference(s):\n{}",
+        lines.len(),
+        lines.join("\n")
+    );
+}
+
 #[test]
 fn nameres_s1_reads_and_forged_sites_are_pinned() {
-    let m = check(&files());
-    assert!(m.is_empty(), "{}", m.join("\n"));
+    let fs = files();
+    let m = check(&fs);
+    nr_finish("nameres_s1", &nr_pin_lines(&m, &fs));
 }
 
 #[test]
 fn nameres_s1_one_numbering_point() {
     let m = check_numbering(&workspace_files());
-    assert!(m.is_empty(), "{}", m.join("\n"));
+    nr_finish(
+        "nameres_n5",
+        &m.iter().map(|s| nr_code(s)).collect::<Vec<_>>(),
+    );
 }
 
 fn planted(files: &[(String, String)], file: &str, from: &str, to: &str) -> Vec<(String, String)> {
@@ -901,6 +1141,7 @@ fn planted(files: &[(String, String)], file: &str, from: &str, to: &str) -> Vec<
 #[test]
 fn controls_nameres_s1_planted_defects_fail() {
     let fs = files();
+    let base = check(&fs);
     // N1: one more forged site
     let p = planted(
         &fs,
@@ -908,9 +1149,10 @@ fn controls_nameres_s1_planted_defects_fail() {
         "pub(crate) fn collect_instantiated",
         "fn _f() { let _ = hdl_ast::UseId::FORGED; }\npub(crate) fn collect_instantiated",
     );
-    assert!(check(&p)
-        .iter()
-        .any(|m| m.starts_with("N1 FORGED sites 44")));
+    assert!(check(&p).iter().any(|m| m.starts_with(&format!(
+        "N1 FORGED sites {} ",
+        census(&fs).forged.len() + 1
+    ))));
     // N2: a raw id
     let p = planted(
         &fs,
@@ -926,7 +1168,7 @@ fn controls_nameres_s1_planted_defects_fail() {
         "self.nr.is_iface(mi.module_name.id)",
         "self.ifaces.contains_key(mi.module_name.name.as_str())",
     );
-    let m = check(&p);
+    let m = nr_rel(check(&p), &base);
     assert!(m.iter().any(|m| m.starts_with("N3 READS")), "{m:?}");
     assert!(m.iter().any(|m| m.starts_with("N4 TEXT")), "{m:?}");
     // N3: the module pick on text
@@ -936,7 +1178,7 @@ fn controls_nameres_s1_planted_defects_fail() {
         "self.nr.module(mi.module_name.id, &map.order)",
         "map.by_name.get(mi.module_name.name.as_str()).map(|(d, _)| *d)",
     );
-    let m = check(&p);
+    let m = nr_rel(check(&p), &base);
     assert!(m.iter().any(|m| m.starts_with("N3 READS")), "{m:?}");
     assert!(m.iter().any(|m| m.starts_with("N4 TEXT")), "{m:?}");
     // N6: S1's shape, a numbered clone of the unit (signature kept `&mut`)
@@ -946,7 +1188,7 @@ fn controls_nameres_s1_planted_defects_fail() {
         "let n = hdl_ast::number::number_walk(unit);\n        self.nr = lexscope::bind_unit(unit, n, cfg!(debug_assertions));\n        let unit: &ast::SourceUnit = unit;",
         "let mut numbered = unit.clone();\n        let n = hdl_ast::number::number_walk(&mut numbered);\n        self.nr = lexscope::bind_unit(&numbered, n, cfg!(debug_assertions));\n        let unit = &numbered;",
     );
-    let m = check(&p);
+    let m = nr_rel(check(&p), &base);
     assert_eq!(
         m,
         [
@@ -962,7 +1204,7 @@ fn controls_nameres_s1_planted_defects_fail() {
         "let n = hdl_ast::number::number_walk(unit);",
         "let _c = ast::SourceUnit::clone(unit);\n        let n = hdl_ast::number::number_walk(unit);",
     );
-    let m = check(&p);
+    let m = nr_rel(check(&p), &base);
     assert_eq!(
         m,
         ["N6 IN PLACE run clones unit: [\"ast::SourceUnit::clone(unit)\"]"],
@@ -975,7 +1217,7 @@ fn controls_nameres_s1_planted_defects_fail() {
         "pub(crate) fn run(&mut self, unit: &mut ast::SourceUnit)",
         "pub(crate) fn run(&mut self, unit: &ast::SourceUnit)",
     );
-    let m = check(&p);
+    let m = nr_rel(check(&p), &base);
     assert_eq!(
         m,
         ["N6 IN PLACE run's unit input is Some(\"&ast::SourceUnit\") (want &mut ast::SourceUnit)"],
@@ -986,6 +1228,7 @@ fn controls_nameres_s1_planted_defects_fail() {
 #[test]
 fn controls_nameres_s3_formal_and_pkg_reads_planted_defects_fail() {
     let fs = files();
+    let base = check(&fs);
     // N7 (S3): the `.*` explicit check reverted to the connection's text
     let p = planted(
         &fs,
@@ -993,7 +1236,7 @@ fn controls_nameres_s3_formal_and_pkg_reads_planted_defects_fail() {
         ".any(|c| self.conn_is_port(c, pname, &ports))",
         ".any(|c| &c.name.name == pname)",
     );
-    let m = check(&p);
+    let m = nr_rel(check(&p), &base);
     assert_eq!(m.len(), 1, "{m:?}");
     assert!(m[0].starts_with("N7 FORMALS"), "{m:?}");
     // N7 (S3): the parameter override's target lookup reverted to the text
@@ -1003,7 +1246,7 @@ fn controls_nameres_s3_formal_and_pkg_reads_planted_defects_fail() {
         "Some(id) if self.nr.is_formal(id) => self\n                        .nr\n                        .formal(id, &ports)\n                        .and_then(|d| ports.iter().find(|p| p.name.name == d.name.name)),",
         "Some(_) => ports.iter().find(|p| p.name.name == n),",
     );
-    let m = check(&p);
+    let m = nr_rel(check(&p), &base);
     assert_eq!(m.len(), 1, "{m:?}");
     assert!(m[0].starts_with("N7 FORMALS"), "{m:?}");
     // N8 + N9 (S2): expr_main.rs's `pkg_consts` read reverted to the table's own text
@@ -1013,7 +1256,7 @@ fn controls_nameres_s3_formal_and_pkg_reads_planted_defects_fail() {
         "match self.nr.pkg_get(&self.pkg_consts, &pkg.name, &name.name) {",
         "match self.pkg_consts.get(&pkg.name).and_then(|t| t.get(&name.name)) {",
     );
-    let m = check(&p);
+    let m = nr_rel(check(&p), &base);
     assert_eq!(m.len(), 2, "{m:?}");
     assert!(m[0].starts_with("N8 PKG READS"), "{m:?}");
     assert!(
@@ -1026,6 +1269,8 @@ fn controls_nameres_s3_formal_and_pkg_reads_planted_defects_fail() {
 #[test]
 fn controls_nameres_s1_numbering_point_planted_defects_fail() {
     let ws = workspace_files();
+    // the plant's count relative to the unplanted tree's (a control judges what its plant adds)
+    let at = census(&ws).numbering.len();
     // N5: a second numbering pass at run's caller
     let p = planted(
         &ws,
@@ -1035,7 +1280,7 @@ fn controls_nameres_s1_numbering_point_planted_defects_fail() {
     );
     let m = check_numbering(&p);
     assert!(
-        m.len() == 1 && m[0].starts_with("N5 NUMBERING points 2 "),
+        m.len() == 1 && m[0].starts_with(&format!("N5 NUMBERING points {} ", at + 1)),
         "{m:?}"
     );
     // N5: the numbering point moved out of run (to its caller)
@@ -1053,7 +1298,7 @@ fn controls_nameres_s1_numbering_point_planted_defects_fail() {
     );
     let m = check_numbering(&p);
     assert!(
-        m.len() == 1 && m[0].starts_with("N5 NUMBERING points 1 "),
+        m.len() == 1 && m[0].starts_with(&format!("N5 NUMBERING points {at} ")),
         "{m:?}"
     );
     // N5: a call inside a macro counts
@@ -1065,7 +1310,7 @@ fn controls_nameres_s1_numbering_point_planted_defects_fail() {
     );
     let m = check_numbering(&p);
     assert!(
-        m.len() == 1 && m[0].starts_with("N5 NUMBERING points 2 "),
+        m.len() == 1 && m[0].starts_with(&format!("N5 NUMBERING points {} ", at + 1)),
         "{m:?}"
     );
 }
