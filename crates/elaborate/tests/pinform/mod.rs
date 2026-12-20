@@ -658,9 +658,18 @@ pub fn section_rows(data: &str, name: &str) -> Vec<String> {
         .collect()
 }
 
+/// the rows of `file#section` read through `routed` (PLAN-pinform C5: a pin moved out of a test's code is read back by this),
+/// PF-DATA v1's inverse: the header and `#` / blank lines left out, each row split at TAB, every cell trimmed
+pub fn data_rows(file: &str, section: &str, reader: &str) -> Vec<Vec<String>> {
+    section_rows(routed(file, section, reader), section)
+        .iter()
+        .map(|r| r.split('\t').map(|c| c.trim().to_string()).collect())
+        .collect()
+}
+
 // ---------------------------------------------------------------- fold 1 (premise round 1 B4 / B5a): ONE role file
 /// tests/pinform/roles.tsv: every section of every data file the home tests read, its role per reader (PIN | INPUT | RULED |
-/// SPLIT:<cols> | FIXTURE ; CODEPIN / VOCAB for in-code consts). Read by `routed` (every data read), `input_lines` (every
+/// SPLIT:<cols> | FIXTURE ; CODEPIN / VOCAB for in-code consts ; a PIN may carry a form, PIN:COUNT / PIN:ORDER / PIN:LABEL=<cols>). Read by `routed` (every data read), `input_lines` (every
 /// pin_inputs_<file> test) and the gate's F8 (pfgate.py --roles) -- no hand copy anywhere else.
 pub const ROLES: &str = include_str!("roles.tsv");
 
@@ -694,9 +703,25 @@ pub fn role(file: &str, section: &str, reader: &str) -> String {
             best = Some((s + r, c[3].to_string()));
         }
     }
-    best.map(|b| b.1).unwrap_or_else(|| {
+    let r = best.map(|b| b.1).unwrap_or_else(|| {
         panic!("pinform/roles.tsv names no role for {file}#{section} (reader {reader})")
-    })
+    });
+    if let Some(form) = r.strip_prefix("PIN:") {
+        // plan pass 3 (PLAN-pinform C5, E3 E4 E6): a PIN role's form ; any other suffix is no role (fail-closed)
+        let label = form.strip_prefix("LABEL=").is_some_and(|c| {
+            !c.is_empty() && c.split(',').all(|x| x.trim().parse::<usize>().is_ok())
+        });
+        assert!(
+            form == "COUNT" || form == "ORDER" || label,
+            "pinform/roles.tsv: role {r} of {file}#{section} is no PIN form (PIN:COUNT | PIN:ORDER | PIN:LABEL=<cols>)"
+        );
+    }
+    r
+}
+
+/// a role read as PIN: `PIN` and its forms (`PIN:COUNT`, `PIN:ORDER`, `PIN:LABEL=<cols>` -- `role` refuses any other)
+pub fn is_pin(role: &str) -> bool {
+    role == "PIN" || role.starts_with("PIN:")
 }
 
 /// `$<env>/<file>` (else the tree's tests dir), read once ; None when the file does not exist there
@@ -733,14 +758,14 @@ fn cur_text(file: &str) -> &'static str {
 }
 
 /// the text a reader parses `file#section` from (`section` `*` / `-`: the whole file), routed by the role file:
-///   PIN      the parent's copy ($PIN_OLD) ; a file or a section the parent lacks falls back to this tree's copy (B5a:
+///   PIN      (and its forms PIN:COUNT / PIN:ORDER / PIN:LABEL=<cols>, PLAN C5) the parent's copy ($PIN_OLD) ; a file or a section the parent lacks falls back to this tree's copy (B5a:
 ///            PF_NEWFILE / PF_NEWSECTION, printed by pin_inputs_<file> as RULED and judged by F4 + F8's moved-pin equality)
 ///   INPUT | RULED | FIXTURE  this tree's copy ($PIN_CUR)
 ///   SPLIT:<cols>  this tree's key set, each key's row taken from the parent's copy when the parent has that key
 /// With PIN_OLD / PIN_CUR unset both copies are the tree's own (the ordinary run is unchanged).
 pub fn routed(file: &str, section: &str, reader: &str) -> &'static str {
     let r = role(file, section, reader);
-    if r == "PIN" {
+    if is_pin(&r) {
         return match env_text("PIN_OLD", file) {
             Some(own)
                 if section == "*"
@@ -1017,7 +1042,7 @@ pub fn newsection_fallback_lines(stem: &str, file: &str, reader: &str) -> Vec<St
     }
     let mut out = Vec::new();
     for name in sections_of(cur) {
-        if has_section(old, &name) || role(file, &name, reader) != "PIN" {
+        if has_section(old, &name) || !is_pin(&role(file, &name, reader)) {
             continue;
         }
         if section_rows(routed(file, &name, reader), &name) != section_rows(cur, &name) {

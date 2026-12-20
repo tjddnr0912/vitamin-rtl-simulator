@@ -1,0 +1,116 @@
+# escatom_home.tables -- the pins of escatom_home.rs moved out of its code (PLAN-pinform.txt C5 PF-PINS ; PF-DATA v1): a section per moved
+# const, its first line the const's field names (a header, skipped by the reader) ; read through pinform::routed by the
+# role file (tests/pinform/roles.tsv: `escatom_home.tables * * PIN`). Each section was written by pf_moved_pins.py --write from
+# the parent's literal ; re-pin a row here as a const was re-pinned before.
+
+== HDP_CELL_FIELDS
+# moved from escatom_home.rs#HDP_CELL_FIELDS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+field
+const_call_fn
+const_unwritten
+const_unwritten_base
+const_unwritten_live
+const_seed_reads
+const_call_pkg
+decl_arm
+decl_phase
+decl_hdr
+decl_reentered
+decl_wins
+dual
+frames
+
+== HDP_DBG_OTHER
+# moved from escatom_home.rs#HDP_DBG_OTHER (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	count
+block_local/certify.rs	1
+block_local_feed.rs	1
+const_fn.rs	5
+driver.rs	1
+frame_dual.rs	10
+frames_reserve.rs	1
+held.rs	1
+iface_inst.rs	1
+instance.rs	2
+net_util.rs	3
+ports.rs	1
+read_set.rs	2
+tests/mod.rs	3
+tests/nameres_pkg.rs	1
+value/arms.rs	1
+wext.rs	2
+
+== HB8_BIRTHS
+# moved from escatom_home.rs#HB8_BIRTHS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	door	mode	origin	count
+generate.rs	register_gen_func	rtn_birth_func	Insert	Bound	1
+generate.rs	register_gen_func	rtn_birth_func	Insert	Gen	1
+generate.rs	register_gen_task	rtn_birth_task	Insert	Bound	1
+generate.rs	register_gen_task	rtn_birth_task	Insert	Gen	1
+package.rs	apply_import_routines	rtn_birth_func	Insert	Import	1
+package.rs	apply_import_routines	rtn_birth_func	Overwrite	Import	1
+package.rs	apply_import_routines	rtn_birth_task	Insert	Import	1
+package.rs	apply_import_routines	rtn_birth_task	Overwrite	Import	1
+package.rs	inject_pkg_callees	rtn_birth_func	KeepExisting	Pkg	1
+package.rs	inject_pkg_callees	rtn_birth_task	KeepExisting	Pkg	1
+pkg_scoped_frames.rs	frame_scoped_pkg_routines	rtn_birth_func	KeepExisting	Pkg	1
+rtn_decl.rs	register_declared_routine	rtn_birth_func	Insert	Bound	1
+rtn_decl.rs	register_declared_routine	rtn_birth_task	Insert	Bound	1
+
+== HB8_MOVES
+# moved from escatom_home.rs#HB8_MOVES (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	move	count
+iface_rtn_scope.rs	take_routine_scope	func_table.mem::take	1
+iface_rtn_scope.rs	take_routine_scope	task_table.mem::take	1
+instance.rs	elaborate_instance	func_table.mem::swap	2
+instance.rs	elaborate_instance	func_table.mem::take	1
+instance.rs	elaborate_instance	task_table.mem::swap	2
+instance.rs	elaborate_instance	task_table.mem::take	1
+package.rs	apply_import_routines	func_table.remove	2
+package.rs	apply_import_routines	task_table.remove	2
+
+== HMINT_DIRECT
+# moved from escatom_home.rs#HMINT_DIRECT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	constructor	count
+block_local/hoist.rs	hoist_one_block_local	probe	1
+package.rs	apply_import_consts	import	4
+package.rs	push_pkg_consts_skipping	alias	2
+ports.rs	elaborate_virtual_iface	alias	1
+struct_arm.rs	record_pattern_target	probe	1
+
+== REL_ROWS
+# moved from escatom_home.rs#REL_ROWS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+member	class	note
+DualOut.rows	DEBUG-FILLED dual	dual_seen fills `dual` in a debug build only
+DualOut.seen	DEBUG-FILLED dual	dual_seen fills `dual` in a debug build only
+DualOut.tw_late	DEBUG-FILLED dual	over the read sets dual_seen keeps (debug only)
+DualOut.ambig_scopes	KNOWN_DEBT D1	EA1 counter `ambig_marks` (lexscope interner) ; first release reader S10 (e6) / U3 (K1 c1)
+DualOut.ambig_rtns	KNOWN_DEBT D1	EA1 counter `rtn_ambig_marks` (lexscope birth door) ; first release reader S10 (e6) / U3 (K1 c1)
+ObjOut.objs	KNOWN_DEBT D1	lexscope Objs (obj_open / label_obj_open / attach) ; first release reader S10 (e6) / U3 (K1 c1)
+ObjOut.multi	KNOWN_DEBT D1	lexscope Objs ; first release reader S10 (e6) / U3 (K1 c1)
+ObjOut.labels	KNOWN_DEBT D1	lexscope Objs ; first release reader S10 (e6) / U3 (K1 c1)
+ObjOut.defs	KNOWN_DEBT D1	lexscope Objs ; first release reader S10 (e6) / U3 (K1 c1)
+Sidecars.write_view	KNOWN_DEBT D2	build_write_view (wext.rs) ; first release reader Q-MDRVMIX (lib.rs, parked)
+
+== REL_DRAINS
+# moved from escatom_home.rs#REL_DRAINS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+fn	file	hash
+dual_drain	escatom.rs	50954484ab08c70d
+
+== REL_STORES
+# moved from escatom_home.rs#REL_STORES (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+debt	store	file	count
+D1	objs	lexscope/mod.rs	8
+D1	objs	lexscope/obj.rs	17
+D1	ambig_marks	lexscope/mod.rs	1
+D1	ambig_marks	lexscope/rtn.rs	1
+D1	rtn_ambig_marks	lexscope/rtn.rs	3
+D2	wext	wext.rs	1
+
+== REL_FEEDER_ROWS
+# moved from escatom_home.rs#REL_FEEDER_ROWS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+field	why
+const_call_fn	shared: the running function's name ; release readers decl_scope.rs (the callee probe) and const_fn.rs (package resolution)
+const_unwritten_live	the live count of `const_unwritten`'s records: 0 in release (its one incrementer `const_seed` is debug-only) ; the release short-cuts read it
+const_unwritten_base	the running call's first record in `const_unwritten`: set per call from the table's length, 0 in release (its one pusher `const_seed` is debug-only) ; read only by const_record, whose release callers short-cut on const_unwritten_live 0
+lex	shared: the lexical scopes (lexscope::Scopes), read in release by every name lookup ; frame_seen reads the frame key

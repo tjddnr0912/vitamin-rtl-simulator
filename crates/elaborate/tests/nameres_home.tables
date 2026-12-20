@@ -1,0 +1,118 @@
+# nameres_home.tables -- the pins of nameres_home.rs moved out of its code (PLAN-pinform.txt C5 PF-PINS ; PF-DATA v1): a section per moved
+# const, its first line the const's field names (a header, skipped by the reader) ; read through pinform::routed by the
+# role file (tests/pinform/roles.tsv: `nameres_home.tables * * PIN`). Each section was written by pf_moved_pins.py --write from
+# the parent's literal ; re-pin a row here as a const was re-pinned before.
+
+== FORGED_SITES
+# moved from nameres_home.rs#FORGED_SITES (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+count
+43
+
+== READS
+# moved from nameres_home.rs#READS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	method	count
+instance.rs	elaborate_child_instances_inner	is_iface	1
+instance.rs	elaborate_child_instances_inner	module	1
+instance.rs	elaborate_instance	is_iface	1
+net_util.rs	declare_implicit_nets	is_iface	1
+toplevel.rs	from_item	module	1
+
+== FORMAL_READS
+# moved from nameres_home.rs#FORMAL_READS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	method	count
+instance_array.rs	elaborate_instance_array	formal	1
+instance_array.rs	elaborate_instance_array	is_formal	1
+params.rs	resolve_param_overrides	formal	1
+params.rs	resolve_param_overrides	is_formal	1
+ports.rs	conn_is_port	formal	1
+ports.rs	conn_is_port	is_formal	1
+ports.rs	wire_ports	conn_is_port	2
+ports.rs	wire_ports	formal	1
+ports.rs	wire_ports	is_formal	1
+
+== PKG_READS
+# moved from nameres_home.rs#PKG_READS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	table	count
+array_geom.rs	base_is_array_net	pkg_vars	1
+const_array.rs	const_array_ref_of_base	pkg_array_const_vals	1
+const_bound.rs	ast_const_leaves_min32	pkg_const_meta	1
+const_decl_width.rs	pkg_const_decl_width	pkg_const_meta	1
+const_decl_width.rs	pkg_const_decl_width	pkg_const_range	1
+const_decl_width.rs	pkg_const_decl_width	pkg_consts	1
+const_eval.rs	const_expr_signed	pkg_const_meta	1
+const_eval.rs	nonconst_bound_reason	pkg_real_val	1
+const_eval.rs	nonconst_bound_reason	pkg_str_raw	1
+const_eval.rs	nonconst_bound_reason	pkg_vars	1
+const_fn.rs	const_eval_in_scope	pkg_consts	1
+const_fn_width.rs	const_self_width	pkg_const_meta	1
+const_fn_width/fold_x.rs	names_real_binding	pkg_real_val	1
+const_real.rs	const_eval_real_in_scope	pkg_consts	1
+const_real.rs	const_eval_real_in_scope	pkg_real_val	1
+const_select.rs	pkg_const_select_base	pkg_array_const_vals	1
+const_select.rs	pkg_const_select_base	pkg_const_meta	1
+const_select.rs	pkg_const_select_base	pkg_const_range	1
+const_select.rs	pkg_const_select_base	pkg_consts	1
+const_select.rs	pkg_const_select_base	pkg_wide_bits	1
+const_str.rs	const_str_at	pkg_str_raw	1
+const_wide.rs	pkg_const_narrow_bits	pkg_const_meta	1
+const_wide.rs	pkg_const_narrow_bits	pkg_const_range	1
+const_wide.rs	pkg_const_narrow_bits	pkg_consts	1
+const_wide.rs	wide_name_bits	pkg_wide_bits	1
+expr_main.rs	lower_expr_ungated	pkg_const_meta	1
+expr_main.rs	lower_expr_ungated	pkg_consts	1
+expr_main.rs	lower_expr_ungated	pkg_enum_labels	1
+expr_main.rs	lower_expr_ungated	pkg_real_val	1
+expr_main.rs	lower_expr_ungated	pkg_str_raw	1
+expr_main.rs	lower_expr_ungated	pkg_vars	1
+expr_main.rs	lower_expr_ungated	pkg_wide_bits	1
+expr_size_ctx.rs	pkg_const_read_signed	pkg_const_meta	1
+expr_size_ctx.rs	pkg_const_read_signed	pkg_consts	1
+expr_size_ctx.rs	pkg_const_read_signed	pkg_real_val	1
+expr_size_ctx.rs	pkg_const_read_signed	pkg_str_raw	1
+expr_size_ctx.rs	pkg_const_read_signed	pkg_vars	1
+expr_size_ctx.rs	pkg_const_read_signed	pkg_wide_bits	1
+expr_size_ctx.rs	pkg_const_read_width	pkg_const_meta	1
+expr_size_ctx.rs	pkg_const_read_width	pkg_consts	1
+expr_size_ctx.rs	pkg_const_read_width	pkg_real_val	1
+expr_size_ctx.rs	pkg_const_read_width	pkg_str_raw	1
+expr_size_ctx.rs	pkg_const_read_width	pkg_vars	1
+expr_size_ctx.rs	pkg_const_read_width	pkg_wide_bits	1
+expr_size_ctx.rs	select_chain	pkg_consts	1
+expr_size_ctx.rs	select_chain	pkg_vars	1
+expr_size_ctx.rs	select_chain	pkg_wide_bits	1
+expr_size_hier.rs	env_fold	pkg_consts	1
+ident_route.rs	pkg_scoped_binds_constant	pkg_consts	1
+ident_route.rs	pkg_scoped_binds_constant	pkg_real_val	1
+ident_route.rs	pkg_scoped_binds_constant	pkg_str_raw	1
+ident_route.rs	pkg_scoped_binds_constant	pkg_wide_bits	1
+override_type.rs	expr_result_is_real	pkg_real_val	1
+package.rs	pkg_scoped_var_net	pkg_consts	1
+package.rs	pkg_scoped_var_net	pkg_vars	1
+packed_pattern.rs	integral_operand	pkg_consts	1
+packed_pattern.rs	integral_operand	pkg_real_val	1
+packed_pattern.rs	integral_operand	pkg_str_raw	1
+packed_pattern.rs	integral_operand	pkg_vars	1
+packed_pattern.rs	integral_operand	pkg_wide_bits	1
+param_query.rs	count_reads_real_param	pkg_real_val	1
+params.rs	param_decl_width_opt	pkg_const_meta	1
+params.rs	param_sel_range	pkg_const_range	1
+strings.rs	expr_mentions_real_opt	pkg_real_val	1
+
+== PKG_DIRECT
+# moved from nameres_home.rs#PKG_DIRECT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	table	count
+
+== TEXT_READS
+# moved from nameres_home.rs#TEXT_READS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	count
+driver.rs	run	2
+expr_size_hier.rs	module_facts	1
+iface_inst.rs	elaborate_iface_instances	1
+instance.rs	elaborate_child_instances_inner	1
+lexscope/bind.rs	instance	1
+toplevel.rs	from_item	1
+
+== NUMBERING_AT
+# moved from nameres_home.rs#NUMBERING_AT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn
+elaborate/src/driver.rs	run

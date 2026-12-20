@@ -47,253 +47,80 @@ use syn::visit::{self, Visit};
 
 mod pinform;
 
-// Q-NAMERES S4.4a (2026-12-18): 42 -> 43, generate.rs's unnamed-label test `l.id == UseId::FORGED`
-// (the label id of an unnamed generate construct is DeclId::Construct(span lo), PLAN-s4 3.2 C2)
-const FORGED_SITES: usize = 43;
+/// The rows of a section of nameres_home.tables (PLAN-pinform C5: the pins this file held as consts until C5, each read
+/// back here through the role file ; cells trimmed, the header left out).
+fn nr_data(section: &str) -> Vec<Vec<String>> {
+    pinform::data_rows("nameres_home.tables", section, "nameres_home")
+}
 
-/// N3: (file, fn, method) -> count.
-const READS: &[(&str, &str, &str, usize)] = &[
-    (
-        "instance.rs",
-        "elaborate_child_instances_inner",
-        "is_iface",
-        1,
-    ),
-    (
-        "instance.rs",
-        "elaborate_child_instances_inner",
-        "module",
-        1,
-    ),
-    ("instance.rs", "elaborate_instance", "is_iface", 1),
-    ("net_util.rs", "declare_implicit_nets", "is_iface", 1),
-    ("toplevel.rs", "from_item", "module", 1),
-];
+/// a row's count cell
+fn nr_count(section: &str, r: &[String], i: usize) -> usize {
+    r.get(i).and_then(|c| c.parse().ok()).unwrap_or_else(|| {
+        panic!("nameres_home.tables#{section}: row {r:?} has no count in column {i}")
+    })
+}
+
+/// a (file, fn, x, count) section
+fn nr_data3(section: &str) -> Vec<(String, String, String, usize)> {
+    nr_data(section)
+        .iter()
+        .map(|r| {
+            assert_eq!(r.len(), 4, "nameres_home.tables#{section}: row {r:?}");
+            (
+                r[0].clone(),
+                r[1].clone(),
+                r[2].clone(),
+                nr_count(section, r, 3),
+            )
+        })
+        .collect()
+}
+
+/// N1: the forged sites' count (nameres_home.tables#FORGED_SITES, PIN:COUNT). Q-NAMERES S4.4a (2026-12-18): 42 -> 43,
+/// generate.rs's unnamed-label test `l.id == UseId::FORGED` (the label id of an unnamed generate construct is
+/// DeclId::Construct(span lo), PLAN-s4 3.2 C2)
+fn forged_sites() -> usize {
+    let r = nr_data("FORGED_SITES");
+    assert!(
+        r.len() == 1 && r[0].len() == 1,
+        "nameres_home.tables#FORGED_SITES is one count, not {r:?}"
+    );
+    r[0][0]
+        .parse()
+        .unwrap_or_else(|e| panic!("FORGED_SITES {r:?}: {e}"))
+}
+
+/// N3: (file, fn, method) -> count (nameres_home.tables#READS).
+fn reads() -> Vec<(String, String, String, usize)> {
+    nr_data3("READS")
+}
 
 /// N7: (file, fn, method) -> count (PREMISE b9-n3 C4 / E1.8: the five reads, through the
-/// record ; `conn_is_port` holds two of them).
-const FORMAL_READS: &[(&str, &str, &str, usize)] = &[
-    ("instance_array.rs", "elaborate_instance_array", "formal", 1),
-    (
-        "instance_array.rs",
-        "elaborate_instance_array",
-        "is_formal",
-        1,
-    ),
-    ("params.rs", "resolve_param_overrides", "formal", 1),
-    ("params.rs", "resolve_param_overrides", "is_formal", 1),
-    ("ports.rs", "conn_is_port", "formal", 1),
-    ("ports.rs", "conn_is_port", "is_formal", 1),
-    ("ports.rs", "wire_ports", "conn_is_port", 2),
-    ("ports.rs", "wire_ports", "formal", 1),
-    ("ports.rs", "wire_ports", "is_formal", 1),
-];
+/// record ; `conn_is_port` holds two of them) (nameres_home.tables#FORMAL_READS).
+fn formal_reads() -> Vec<(String, String, String, usize)> {
+    nr_data3("FORMAL_READS")
+}
 
-/// N8: (file, fn, table) -> count ; 64 rows of 1 (S2's rewritten package reads).
-const PKG_READS: &[(&str, &str, &str, usize)] = &[
-    ("array_geom.rs", "base_is_array_net", "pkg_vars", 1),
-    (
-        "const_array.rs",
-        "const_array_ref_of_base",
-        "pkg_array_const_vals",
-        1,
-    ),
-    (
-        "const_bound.rs",
-        "ast_const_leaves_min32",
-        "pkg_const_meta",
-        1,
-    ),
-    (
-        "const_decl_width.rs",
-        "pkg_const_decl_width",
-        "pkg_const_meta",
-        1,
-    ),
-    (
-        "const_decl_width.rs",
-        "pkg_const_decl_width",
-        "pkg_const_range",
-        1,
-    ),
-    (
-        "const_decl_width.rs",
-        "pkg_const_decl_width",
-        "pkg_consts",
-        1,
-    ),
-    ("const_eval.rs", "const_expr_signed", "pkg_const_meta", 1),
-    ("const_eval.rs", "nonconst_bound_reason", "pkg_real_val", 1),
-    ("const_eval.rs", "nonconst_bound_reason", "pkg_str_raw", 1),
-    ("const_eval.rs", "nonconst_bound_reason", "pkg_vars", 1),
-    ("const_fn.rs", "const_eval_in_scope", "pkg_consts", 1),
-    ("const_fn_width.rs", "const_self_width", "pkg_const_meta", 1),
-    (
-        "const_fn_width/fold_x.rs",
-        "names_real_binding",
-        "pkg_real_val",
-        1,
-    ),
-    ("const_real.rs", "const_eval_real_in_scope", "pkg_consts", 1),
-    (
-        "const_real.rs",
-        "const_eval_real_in_scope",
-        "pkg_real_val",
-        1,
-    ),
-    (
-        "const_select.rs",
-        "pkg_const_select_base",
-        "pkg_array_const_vals",
-        1,
-    ),
-    (
-        "const_select.rs",
-        "pkg_const_select_base",
-        "pkg_const_meta",
-        1,
-    ),
-    (
-        "const_select.rs",
-        "pkg_const_select_base",
-        "pkg_const_range",
-        1,
-    ),
-    ("const_select.rs", "pkg_const_select_base", "pkg_consts", 1),
-    (
-        "const_select.rs",
-        "pkg_const_select_base",
-        "pkg_wide_bits",
-        1,
-    ),
-    ("const_str.rs", "const_str_at", "pkg_str_raw", 1),
-    (
-        "const_wide.rs",
-        "pkg_const_narrow_bits",
-        "pkg_const_meta",
-        1,
-    ),
-    (
-        "const_wide.rs",
-        "pkg_const_narrow_bits",
-        "pkg_const_range",
-        1,
-    ),
-    ("const_wide.rs", "pkg_const_narrow_bits", "pkg_consts", 1),
-    ("const_wide.rs", "wide_name_bits", "pkg_wide_bits", 1),
-    ("expr_main.rs", "lower_expr_ungated", "pkg_const_meta", 1),
-    ("expr_main.rs", "lower_expr_ungated", "pkg_consts", 1),
-    ("expr_main.rs", "lower_expr_ungated", "pkg_enum_labels", 1),
-    ("expr_main.rs", "lower_expr_ungated", "pkg_real_val", 1),
-    ("expr_main.rs", "lower_expr_ungated", "pkg_str_raw", 1),
-    ("expr_main.rs", "lower_expr_ungated", "pkg_vars", 1),
-    ("expr_main.rs", "lower_expr_ungated", "pkg_wide_bits", 1),
-    (
-        "expr_size_ctx.rs",
-        "pkg_const_read_signed",
-        "pkg_const_meta",
-        1,
-    ),
-    ("expr_size_ctx.rs", "pkg_const_read_signed", "pkg_consts", 1),
-    (
-        "expr_size_ctx.rs",
-        "pkg_const_read_signed",
-        "pkg_real_val",
-        1,
-    ),
-    (
-        "expr_size_ctx.rs",
-        "pkg_const_read_signed",
-        "pkg_str_raw",
-        1,
-    ),
-    ("expr_size_ctx.rs", "pkg_const_read_signed", "pkg_vars", 1),
-    (
-        "expr_size_ctx.rs",
-        "pkg_const_read_signed",
-        "pkg_wide_bits",
-        1,
-    ),
-    (
-        "expr_size_ctx.rs",
-        "pkg_const_read_width",
-        "pkg_const_meta",
-        1,
-    ),
-    ("expr_size_ctx.rs", "pkg_const_read_width", "pkg_consts", 1),
-    (
-        "expr_size_ctx.rs",
-        "pkg_const_read_width",
-        "pkg_real_val",
-        1,
-    ),
-    ("expr_size_ctx.rs", "pkg_const_read_width", "pkg_str_raw", 1),
-    ("expr_size_ctx.rs", "pkg_const_read_width", "pkg_vars", 1),
-    (
-        "expr_size_ctx.rs",
-        "pkg_const_read_width",
-        "pkg_wide_bits",
-        1,
-    ),
-    ("expr_size_ctx.rs", "select_chain", "pkg_consts", 1),
-    ("expr_size_ctx.rs", "select_chain", "pkg_vars", 1),
-    ("expr_size_ctx.rs", "select_chain", "pkg_wide_bits", 1),
-    ("expr_size_hier.rs", "env_fold", "pkg_consts", 1),
-    (
-        "ident_route.rs",
-        "pkg_scoped_binds_constant",
-        "pkg_consts",
-        1,
-    ),
-    (
-        "ident_route.rs",
-        "pkg_scoped_binds_constant",
-        "pkg_real_val",
-        1,
-    ),
-    (
-        "ident_route.rs",
-        "pkg_scoped_binds_constant",
-        "pkg_str_raw",
-        1,
-    ),
-    (
-        "ident_route.rs",
-        "pkg_scoped_binds_constant",
-        "pkg_wide_bits",
-        1,
-    ),
-    ("override_type.rs", "expr_result_is_real", "pkg_real_val", 1),
-    ("package.rs", "pkg_scoped_var_net", "pkg_consts", 1),
-    ("package.rs", "pkg_scoped_var_net", "pkg_vars", 1),
-    ("packed_pattern.rs", "integral_operand", "pkg_consts", 1),
-    ("packed_pattern.rs", "integral_operand", "pkg_real_val", 1),
-    ("packed_pattern.rs", "integral_operand", "pkg_str_raw", 1),
-    ("packed_pattern.rs", "integral_operand", "pkg_vars", 1),
-    ("packed_pattern.rs", "integral_operand", "pkg_wide_bits", 1),
-    (
-        "param_query.rs",
-        "count_reads_real_param",
-        "pkg_real_val",
-        1,
-    ),
-    ("params.rs", "param_decl_width_opt", "pkg_const_meta", 1),
-    ("params.rs", "param_sel_range", "pkg_const_range", 1),
-    ("strings.rs", "expr_mentions_real_opt", "pkg_real_val", 1),
-];
+/// N8: (file, fn, table) -> count ; 64 rows of 1 (S2's rewritten package reads) (nameres_home.tables#PKG_READS).
+fn pkg_reads() -> Vec<(String, String, String, usize)> {
+    nr_data3("PKG_READS")
+}
 
-/// N9: (file, fn, table) -> count ; none.
-const PKG_DIRECT: &[(&str, &str, &str, usize)] = &[];
+/// N9: (file, fn, table) -> count ; none (nameres_home.tables#PKG_DIRECT).
+fn pkg_direct() -> Vec<(String, String, String, usize)> {
+    nr_data3("PKG_DIRECT")
+}
 
-/// N4: (file, fn) -> count of `<e>.module_name.name`.
-const TEXT_READS: &[(&str, &str, usize)] = &[
-    ("driver.rs", "run", 2),
-    ("expr_size_hier.rs", "module_facts", 1),
-    ("iface_inst.rs", "elaborate_iface_instances", 1),
-    ("instance.rs", "elaborate_child_instances_inner", 1),
-    ("lexscope/bind.rs", "instance", 1),
-    ("toplevel.rs", "from_item", 1),
-];
+/// N4: (file, fn) -> count of `<e>.module_name.name` (nameres_home.tables#TEXT_READS).
+fn text_reads() -> Vec<(String, String, usize)> {
+    nr_data("TEXT_READS")
+        .iter()
+        .map(|r| {
+            assert_eq!(r.len(), 3, "nameres_home.tables#TEXT_READS: row {r:?}");
+            (r[0].clone(), r[1].clone(), nr_count("TEXT_READS", r, 2))
+        })
+        .collect()
+}
 
 #[derive(Default)]
 struct Census {
@@ -791,18 +618,28 @@ fn workspace_files() -> Vec<(String, String)> {
     v
 }
 
-/// N5's want: the one numbering point.
-const NUMBERING_AT: &str = "elaborate/src/driver.rs · run";
+/// N5's want: the one numbering point (nameres_home.tables#NUMBERING_AT: its two cells, `<file> · <fn>` as the census
+/// writes it).
+fn numbering_at() -> String {
+    let r = nr_data("NUMBERING_AT");
+    assert_eq!(
+        r.len(),
+        1,
+        "nameres_home.tables#NUMBERING_AT is one point, not {r:?}"
+    );
+    r[0].join(" · ")
+}
 
 /// The violations of N5 over the workspace's `files`.
 fn check_numbering(files: &[(String, String)]) -> Vec<String> {
     let c = census(files);
     let at: Vec<&str> = c.numbering.iter().map(|(a, _)| a.as_str()).collect();
-    if at == [NUMBERING_AT] {
+    let numbering_at = numbering_at();
+    if at == [numbering_at.as_str()] {
         Vec::new()
     } else {
         vec![format!(
-            "N5 NUMBERING points {} (want 1, {NUMBERING_AT}): {:?}",
+            "N5 NUMBERING points {} (want 1, {numbering_at}): {:?}",
             at.len(),
             c.numbering
         )]
@@ -813,9 +650,10 @@ fn check_numbering(files: &[(String, String)]) -> Vec<String> {
 fn check(files: &[(String, String)]) -> Vec<String> {
     let c = census(files);
     let mut msgs = Vec::new();
-    if c.forged.len() != FORGED_SITES {
+    let forged_sites = forged_sites();
+    if c.forged.len() != forged_sites {
         msgs.push(format!(
-            "N1 FORGED sites {} (want {FORGED_SITES}): {:?}",
+            "N1 FORGED sites {} (want {forged_sites}): {:?}",
             c.forged.len(),
             c.forged
         ));
@@ -823,32 +661,31 @@ fn check(files: &[(String, String)]) -> Vec<String> {
     if !c.raw_ids.is_empty() {
         msgs.push(format!("N2 raw UseId(..) in production: {:?}", c.raw_ids));
     }
-    let want: BTreeMap<(String, String, String), usize> = READS
-        .iter()
-        .map(|(f, g, m, n)| ((f.to_string(), g.to_string(), m.to_string()), *n))
+    let want: BTreeMap<(String, String, String), usize> = reads()
+        .into_iter()
+        .map(|(f, g, m, n)| ((f, g, m), n))
         .collect();
     if c.reads != want {
         msgs.push(format!("N3 READS now {:?}", c.reads));
     }
-    let want: BTreeMap<(String, String), usize> = TEXT_READS
-        .iter()
-        .map(|(f, g, n)| ((f.to_string(), g.to_string()), *n))
+    let want: BTreeMap<(String, String), usize> = text_reads()
+        .into_iter()
+        .map(|(f, g, n)| ((f, g), n))
         .collect();
     if c.text != want {
         msgs.push(format!("N4 TEXT now {:?}", c.text));
     }
-    let want3 = |t: &[(&str, &str, &str, usize)]| -> BTreeMap<(String, String, String), usize> {
-        t.iter()
-            .map(|(f, g, m, n)| ((f.to_string(), g.to_string(), m.to_string()), *n))
-            .collect()
-    };
-    if c.formals != want3(FORMAL_READS) {
+    let want3 =
+        |t: Vec<(String, String, String, usize)>| -> BTreeMap<(String, String, String), usize> {
+            t.into_iter().map(|(f, g, m, n)| ((f, g, m), n)).collect()
+        };
+    if c.formals != want3(formal_reads()) {
         msgs.push(format!("N7 FORMALS now {:?}", c.formals));
     }
-    if c.pkg_reads != want3(PKG_READS) {
+    if c.pkg_reads != want3(pkg_reads()) {
         msgs.push(format!("N8 PKG READS now {:?}", c.pkg_reads));
     }
-    if c.pkg_direct != want3(PKG_DIRECT) {
+    if c.pkg_direct != want3(pkg_direct()) {
         msgs.push(format!("N9 PKG ARMS now {:?}", c.pkg_direct));
     }
     if c.run_unit.as_deref() != Some("&mut ast::SourceUnit") {
@@ -882,7 +719,9 @@ fn check(files: &[(String, String)]) -> Vec<String> {
 // PIN1 (PLAN-pinform C4 PF-REST): every check of this file in the one form of tests/pinform/mod.rs. N1 is one DERIVED line
 // per forged site that moved (the census on the parent's src, PIN_PRE_SRC, against this one) and its count's AGG line ; a
 // row of READS (N3) / TEXT_READS (N4) / FORMAL_READS (N7) / PKG_READS (N8) / PKG_DIRECT (N9) a TABLE line (its (file, fn)
-// and the counter's typed evidence) ; N2 / N5 / N6 CODE. The controls judge what their plant ADDS (`nr_rel`).
+// and the counter's typed evidence) ; N2 / N5 / N6 CODE. The controls judge what their plant ADDS (`nr_rel`). Since
+// PLAN-pinform C5 the pins are sections of nameres_home.tables and a line's rows name the section's row (`<section>:<key>` ;
+// N1's lines keyless: FORGED_SITES is PIN:COUNT).
 // =====================================================================================
 
 /// a key's typed evidence tokens (POS, token)
@@ -941,7 +780,7 @@ fn nr_table(
             &pinform::evidence(&src, &k[0], Some(&k[1]), &items),
             &s(w),
             &s(n),
-            &format!("code:nameres_home.rs#{cnst}:{}", k.join(" · ")),
+            &format!("nameres_home.tables#{cnst}:{}", k.join(" · ")),
         ));
     }
     out
@@ -958,9 +797,9 @@ fn nr_keys3(m: &BTreeMap<(String, String, String), usize>) -> BTreeMap<Vec<Strin
         .collect()
 }
 
-fn nr_rows3(t: &[(&str, &str, &str, usize)]) -> BTreeMap<Vec<String>, usize> {
-    t.iter()
-        .map(|(a, b, c, n)| (vec![a.to_string(), b.to_string(), c.to_string()], *n))
+fn nr_rows3(t: Vec<(String, String, String, usize)>) -> BTreeMap<Vec<String>, usize> {
+    t.into_iter()
+        .map(|(a, b, c, n)| (vec![a, b, c], n))
         .collect()
 }
 
@@ -1003,7 +842,7 @@ fn nr_forged_lines(now: &[String], post: &[String]) -> Vec<String> {
             &ev,
             "-",
             &format!("{n:+}"),
-            "code:nameres_home.rs#FORGED_SITES",
+            "nameres_home.tables#FORGED_SITES",
         ));
     }
     out.push(pinform::line(
@@ -1013,9 +852,9 @@ fn nr_forged_lines(now: &[String], post: &[String]) -> Vec<String> {
         "CHANGED",
         "-",
         "ROWS:N1",
-        &FORGED_SITES.to_string(),
+        &forged_sites().to_string(),
         now.first().map_or("?", |s| s.as_str()),
-        "code:nameres_home.rs#FORGED_SITES",
+        "nameres_home.tables#FORGED_SITES",
     ));
     out
 }
@@ -1042,7 +881,7 @@ fn nr_pin_lines(msgs: &[String], fs: &[(String, String)]) -> Vec<String> {
                 "N3",
                 "READS",
                 &nr_keys3(&c.reads),
-                &nr_rows3(READS),
+                &nr_rows3(reads()),
                 &nr_call2,
             ),
             "N4" => {
@@ -1051,9 +890,9 @@ fn nr_pin_lines(msgs: &[String], fs: &[(String, String)]) -> Vec<String> {
                     .iter()
                     .map(|((a, b), n)| (vec![a.clone(), b.clone()], *n))
                     .collect();
-                let want = TEXT_READS
-                    .iter()
-                    .map(|(a, b, n)| (vec![a.to_string(), b.to_string()], *n))
+                let want = text_reads()
+                    .into_iter()
+                    .map(|(a, b, n)| (vec![a, b], n))
                     .collect();
                 nr_table("N4", "TEXT_READS", &got, &want, &|_| {
                     vec![("FIELD".to_string(), "module_name".to_string())]
@@ -1063,14 +902,14 @@ fn nr_pin_lines(msgs: &[String], fs: &[(String, String)]) -> Vec<String> {
                 "N7",
                 "FORMAL_READS",
                 &nr_keys3(&c.formals),
-                &nr_rows3(FORMAL_READS),
+                &nr_rows3(formal_reads()),
                 &nr_call2,
             ),
             "N8" => nr_table(
                 "N8",
                 "PKG_READS",
                 &nr_keys3(&c.pkg_reads),
-                &nr_rows3(PKG_READS),
+                &nr_rows3(pkg_reads()),
                 &|k| {
                     vec![
                         ("CALL".to_string(), "pkg_get".to_string()),
@@ -1082,7 +921,7 @@ fn nr_pin_lines(msgs: &[String], fs: &[(String, String)]) -> Vec<String> {
                 "N9",
                 "PKG_DIRECT",
                 &nr_keys3(&c.pkg_direct),
-                &nr_rows3(PKG_DIRECT),
+                &nr_rows3(pkg_direct()),
                 &|k| vec![("FIELD".to_string(), k[2].clone())],
             ),
             _ => Vec::new(),
@@ -1312,5 +1151,28 @@ fn controls_nameres_s1_numbering_point_planted_defects_fail() {
     assert!(
         m.len() == 1 && m[0].starts_with(&format!("N5 NUMBERING points {} ", at + 1)),
         "{m:?}"
+    );
+}
+
+/// PLAN-pinform C5: nameres_home.tables (the pins moved out of this file's code) -- with $PIN_OLD set, the rows of its INPUT /
+/// RULED sections this commit changed and a file or section the parent lacks (PF_NEWFILE / PF_NEWSECTION) ; none unset.
+#[test]
+fn pin_inputs_nameres_home() {
+    let mut lines = pinform::input_lines(
+        "nameres_home",
+        "nameres_home.tables",
+        "nameres_home",
+        &src_root(),
+    );
+    lines.extend(pinform::newsection_fallback_lines(
+        "nameres_home",
+        "nameres_home.tables",
+        "nameres_home",
+    ));
+    assert!(
+        lines.is_empty(),
+        "pin_inputs nameres_home.tables: {} difference(s):\n{}",
+        lines.len(),
+        lines.join("\n")
     );
 }

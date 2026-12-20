@@ -125,9 +125,11 @@
 //!   bare declared names (R-K3 q6), takes a row only with the unit that names it, as
 //!   `bare_name_of_net`'s at §5.2 Q-DECLKEY DK3-a) ; and each SURF_LEAVE row closes `permanent`
 //!   exactly when its id is one of `LEAVE_PERMANENT` (L0, L13, L14, L15 ; NP19-7). §5.2 Q-DECLKEY DK4: the
-//!   row's end in code, `HBR_END` (L13's five reads ; since §5.2 Q-RTNSCOPE RS1, R's three closed, L14's two
+//!   row's end, `HBR_END` (L13's five reads ; since §5.2 Q-RTNSCOPE RS1, R's three closed, L14's two
 //!   and L15's four) and `LEAVE_IDS_END` (L0, L13, L14, L15): a read off it or a SURF_LEAVE id off it fails
-//!   `HBR END` by name, a re-pinned table or not ; a read named twice in it fails `HBR END DUP`.
+//!   `HBR END` by name, a re-pinned HBR table or not ; a read named twice in it fails `HBR END DUP`. The three
+//!   lists are sections of scope_home.tables since PLAN-pinform C5 (moved out of this file's code: HBR_END an
+//!   owned pin whose id column is a label, LEAVE_IDS_END / LEAVE_PERMANENT ruled exit lists).
 //! - HC ARGS for every SURF_ENTER row of role to-scope, the token text of the argument at that
 //!   parameter in every call of the entry, crate-wide, by (file, fn, callee, tokens) with a
 //!   count (DELTA11 R4 N-8, DELTA12 S2 r4) ; the entry's name must be unique in the crate.
@@ -2579,7 +2581,7 @@ fn pin_row(test: &str, kind: &str, k: &str, old: &str, new: &str) -> String {
     )
 }
 
-/// The other lines of a failing differ: an aggregate, an in-code pin (HBR_END), else a CODE line.
+/// The other lines of a failing differ: an aggregate, the row's end (HBR_END), else a CODE line.
 fn pin_other(test: &str, m: &str) -> String {
     if m.starts_with("PIN1\t") {
         return m.to_string();
@@ -2613,6 +2615,7 @@ fn pin_other(test: &str, m: &str) -> String {
                 let e = parts[2].split_whitespace().next().unwrap_or("");
                 let ent = e.rsplit("::").next().unwrap_or(e);
                 let ev = pinform::evidence(&src_dir(), f, Some(q), &[("CALL", ent)]);
+                // PLAN-pinform C5 (E6): keyed by HBR_END's key columns (file, fn, entry) ; its id column is a label
                 return pinform::line(
                     "scope_home",
                     "HBR_END",
@@ -2622,7 +2625,7 @@ fn pin_other(test: &str, m: &str) -> String {
                     &ev,
                     "-",
                     r,
-                    "code:scope_home.rs#HBR_END",
+                    &format!("scope_home.tables#HBR_END:{f} · {q} · {e}"),
                 );
             }
         }
@@ -8402,7 +8405,7 @@ fn hbr_the_bridge_reads_are_pinned() {
     // the bridge entries = LEAVE's items (since §5.2 Q-DECLKEY DK3-b: L2 / L3 residue R and L13
     // the permanent class of bare declared names ; L11 / L12 closed) ; not L0, the BOUNDARY
     // `scope_out` / `Outgoing::plain`, whose call sites are HC's (HOUT's rows with their SINK and
-    // HC_LOCAL ; DELTA10 L1). LEAVE_PERMANENT: the ids whose rows close `permanent`.
+    // HC_LOCAL ; DELTA10 L1). LEAVE_PERMANENT (scope_home.tables): the ids whose rows close `permanent`.
     let mut entries: Vec<String> = surf_rows("SURF_LEAVE")
         .iter()
         .filter(|r| r[0] != "L0")
@@ -8457,12 +8460,13 @@ fn hbr_the_bridge_reads_are_pinned() {
             tables::get("HBR_COUNTS")
         ));
     }
+    let leave_permanent = leave_permanent();
     for r in surf_rows("SURF_LEAVE") {
-        let permanent = LEAVE_PERMANENT.contains(&r[0].as_str());
+        let permanent = leave_permanent.contains(&r[0]);
         let closes = r.get(4).map(String::as_str).unwrap_or("");
         if permanent != (closes == "permanent") {
             msgs.push(format!(
-                "HBR LEAVE CLOSES  {} · {} · {} closes `{}` — only {LEAVE_PERMANENT:?} close \
+                "HBR LEAVE CLOSES  {} · {} · {} closes `{}` — only {leave_permanent:?} close \
                  `permanent`, and each of their rows does: a permanent class is a ruling (R-K3 q6), \
                  not a row edit",
                 r[0], r[1], r[2], closes
@@ -8478,78 +8482,47 @@ fn hbr_the_bridge_reads_are_pinned() {
 /// at §5.2 Q-RTNSCOPE RS1 (RS-2) ; L13's five (names_with_pkg_var_aliases 4, bare_name_of_net 1),
 /// L14's two and L15's four (RS-3), by (id, file, fn, entry, count). A re-pinned HBR table does not
 /// move it: a new reader of a permanent class or a moved count fails `HBR END` by name, a read
-/// named twice here `HBR END DUP`.
-const HBR_END: &[(&str, &str, &str, &str, usize)] = &[
-    (
-        "L13",
-        "block_local_feed.rs",
-        "feed_scoped_block_locals",
-        "names_with_pkg_var_aliases",
-        1,
-    ),
-    (
-        "L13",
-        "iface_inst.rs",
-        "elaborate_iface_instances",
-        "names_with_pkg_var_aliases",
-        1,
-    ),
-    (
-        "L13",
-        "instance.rs",
-        "elaborate_instance",
-        "names_with_pkg_var_aliases",
-        2,
-    ),
-    (
-        "L13",
-        "dynarr.rs",
-        "dyn_blocking_special",
-        "bare_name_of_net",
-        1,
-    ),
-    // §5.2 Q-RTNSCOPE RS1 (RS-3): the reads of L14 / L15, the routine key's two permanent leave classes
-    ("L14", "package.rs", "rtn_key_pkg", "rtn_scoped_pkg", 1),
-    (
-        "L14",
-        "pkg_body_scope.rs",
-        "with_rtn_default_scope",
-        "rtn_bare_name",
-        1,
-    ),
-    (
-        "L15",
-        "frames_body.rs",
-        "note_subroutine_route",
-        "rtn_obs_name",
-        1,
-    ),
-    (
-        "L15",
-        "frames_body.rs",
-        "seed_subroutine_routes",
-        "rtn_obs_name",
-        2,
-    ),
-    (
-        "L15",
-        "inline_task.rs",
-        "inline_static_task",
-        "taskarg_net_name",
-        1,
-    ),
-];
+/// named twice here `HBR END DUP`. The rows: scope_home.tables#HBR_END (PLAN-pinform C5: (id, file, fn, entry,
+/// count), an owned pin, PIN:LABEL=0 -- the id is a label no line's key names).
+fn hbr_end() -> Vec<(String, String, String, String, usize)> {
+    table(&tables::get("HBR_END"))
+        .into_iter()
+        .map(|r| {
+            assert_eq!(
+                r.len(),
+                5,
+                "HBR_END row has {} columns, not 5: {r:?}",
+                r.len()
+            );
+            let n = r[4]
+                .parse()
+                .unwrap_or_else(|e| panic!("HBR_END row {r:?}: count {e}"));
+            (r[0].clone(), r[1].clone(), r[2].clone(), r[3].clone(), n)
+        })
+        .collect()
+}
 
 /// The SURF_LEAVE ids the row ends with: L0 (the BOUNDARY), L13, L14 and L15 (permanent).
 /// §5.2 Q-RTNSCOPE RS1: L2 / L3 closed at RS1 (RS-2) ; L14 (a name cut from a routine key) and L15 (a routine key's text
 /// inside an output name) entered, permanent (RS-3).
 /// Any other id (a new bridge, or L4 / L9 / L11 / L12 written back) fails `HBR END LEAVE ID`.
-const LEAVE_IDS_END: &[&str] = &["L0", "L13", "L14", "L15"];
+/// The ids: scope_home.tables#LEAVE_IDS_END (PLAN-pinform C5: a ruled exit list).
+fn leave_ids_end() -> Vec<String> {
+    table(&tables::get("LEAVE_IDS_END"))
+        .into_iter()
+        .map(|r| r[0].clone())
+        .collect()
+}
 
 /// `HBR == the permanent classes` (HBR_END, LEAVE_IDS_END) against the computed reads (`rows`,
 /// keyed `file\tfn\tentry\tsink`) and SURF_LEAVE's rows ; each message names its row.
 fn hbr_end_check(rows: &BTreeMap<String, usize>, leave: &[Vec<String>]) -> Vec<String> {
-    hbr_end_check_with(HBR_END, rows, leave)
+    let end = hbr_end();
+    let end: Vec<(&str, &str, &str, &str, usize)> = end
+        .iter()
+        .map(|(i, f, q, e, n)| (i.as_str(), f.as_str(), q.as_str(), e.as_str(), *n))
+        .collect();
+    hbr_end_check_with(&end, rows, leave)
 }
 
 /// hbr_end_check against the end list `end` (§5.2 Q-RTNSCOPE RS1 u9, RS-13: the list a parameter, so its fixture can name
@@ -8560,6 +8533,7 @@ fn hbr_end_check_with(
     leave: &[Vec<String>],
 ) -> Vec<String> {
     let mut msgs = Vec::new();
+    let leave_ids_end = leave_ids_end();
     let mut got: BTreeMap<(String, String, String), usize> = BTreeMap::new();
     for (k, n) in rows {
         let c: Vec<&str> = k.split('\t').collect();
@@ -8571,9 +8545,9 @@ fn hbr_end_check_with(
     // every SURF_LEAVE id of an item, not only its last row's (a set per item)
     let mut ids: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for r in leave {
-        if !LEAVE_IDS_END.contains(&r[0].as_str()) {
+        if !leave_ids_end.contains(&r[0]) {
             msgs.push(format!(
-                "HBR END LEAVE ID  {} · {} · {} — the row ends with {LEAVE_IDS_END:?} only (L2 / L3 \
+                "HBR END LEAVE ID  {} · {} · {} — the row ends with {leave_ids_end:?} only (L2 / L3 \
                  closed at RS1 ; L0, L13, L14, L15 are permanent): a new LEAVE id is a new bridge, a closed one \
                  written back reopens it",
                 r[0],
@@ -8644,7 +8618,13 @@ fn hbr_end_check_with(
 /// current scope (names_with_pkg_var_aliases, bare_name_of_net). Every other id closes at a unit
 /// (checked only as not `permanent`) ; the check reads the id column alone (NP19-7, HBR's head).
 /// §5.2 Q-RTNSCOPE RS1 (RS-3): L14 and L15, the routine key's two permanent leave classes.
-const LEAVE_PERMANENT: &[&str] = &["L0", "L13", "L14", "L15"];
+/// The ids: scope_home.tables#LEAVE_PERMANENT (PLAN-pinform C5: a ruled exit list).
+fn leave_permanent() -> Vec<String> {
+    table(&tables::get("LEAVE_PERMANENT"))
+        .into_iter()
+        .map(|r| r[0].clone())
+        .collect()
+}
 
 #[test]
 fn hc_carry_the_carried_scope_sinks_are_pinned() {

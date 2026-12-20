@@ -3246,3 +3246,32 @@ Vec
 bool
 i8
 u32
+
+== HBR_END
+# moved from scope_home.rs#HBR_END (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+id	file	fn	entry	count
+L13	block_local_feed.rs	feed_scoped_block_locals	names_with_pkg_var_aliases	1
+L13	iface_inst.rs	elaborate_iface_instances	names_with_pkg_var_aliases	1
+L13	instance.rs	elaborate_instance	names_with_pkg_var_aliases	2
+L13	dynarr.rs	dyn_blocking_special	bare_name_of_net	1
+L14	package.rs	rtn_key_pkg	rtn_scoped_pkg	1
+L14	pkg_body_scope.rs	with_rtn_default_scope	rtn_bare_name	1
+L15	frames_body.rs	note_subroutine_route	rtn_obs_name	1
+L15	frames_body.rs	seed_subroutine_routes	rtn_obs_name	2
+L15	inline_task.rs	inline_static_task	taskarg_net_name	1
+
+== LEAVE_IDS_END
+# moved from scope_home.rs#LEAVE_IDS_END (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+id
+L0
+L13
+L14
+L15
+
+== LEAVE_PERMANENT
+# moved from scope_home.rs#LEAVE_PERMANENT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+id
+L0
+L13
+L14
+L15

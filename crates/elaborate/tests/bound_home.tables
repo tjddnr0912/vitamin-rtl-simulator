@@ -1,0 +1,241 @@
+# bound_home.tables -- the pins of bound_home.rs moved out of its code (PLAN-pinform.txt C5 PF-PINS ; PF-DATA v1): a section per moved
+# const, its first line the const's field names (a header, skipped by the reader) ; read through pinform::routed by the
+# role file (tests/pinform/roles.tsv: `bound_home.tables * * PIN`). Each section was written by pf_moved_pins.py --write from
+# the parent's literal ; re-pin a row here as a const was re-pinned before.
+
+== PKG_STORE
+# moved from bound_home.rs#PKG_STORE (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+map
+pkg_consts
+pkg_types
+pkg_enum_labels
+pkg_const_meta
+pkg_const_range
+pkg_real_val
+pkg_str_raw
+pkg_wide_bits
+pkg_array_const_vals
+pkg_array_const_meta
+
+== WRITERS
+# moved from bound_home.rs#WRITERS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	count	writes
+write.rs	bind_param_value	4	the value funnel: both ranges and the guessed mark cleared, the value bound
+write.rs	unbind_param	2	the local range and the value
+write.rs	bind_param_range	4	both ranges, set or cleared
+write.rs	bind_wide_param	3	the hier range set or cleared, the wide value
+write.rs	set_meta	1	primitive
+write.rs	clear_meta	1	primitive
+write.rs	set_range_raw	1	primitive (PKG-ORDER, no hier twin)
+write.rs	clear_range_raw	1	primitive (PKG-ORDER, no hier twin)
+write.rs	publish_hier	1	primitive
+write.rs	set_real	1	primitive
+write.rs	clear_real	1	primitive (U5's suspend)
+write.rs	set_str	1	primitive
+write.rs	set_wide_raw	1	primitive
+write.rs	clear_wide_raw	1	primitive
+write.rs	mark_guessed	1	primitive
+write.rs	drop_value_raw	1	primitive (U6, RTN-RAW-REMOVE)
+undo.rs	restore_param_meta	2	U2
+undo.rs	decl_keep_restore	6	U4 insert-if-kept
+undo.rs	side_restore	8	U3 SIDE8 whole-map put-back
+undo.rs	put_back_meta	2	U5-U8
+undo.rs	put_back_range_raw	2	U7
+undo.rs	put_back_real	2	U7
+undo.rs	put_back_str	2	U7
+undo.rs	put_back_wide	2	U7
+
+== W1_NEW
+# moved from bound_home.rs#W1_NEW (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	count
+crates/elaborate/src/driver.rs	new	9
+
+== W2_F4
+# moved from bound_home.rs#W2_F4 (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	count
+crates/elaborate/src/driver.rs	new	1
+
+== W2_OTHER_STRUCT
+# moved from bound_home.rs#W2_OTHER_STRUCT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	count
+crates/elaborate/src/expr_size_hier.rs	build_module_facts	1
+crates/elaborate/src/expr_size_hier.rs	module_facts	1
+
+== W4_CALLERS
+# moved from bound_home.rs#W4_CALLERS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	count	reason
+crates/elaborate/src/generate.rs	lower_gen_module_item	1	T2 generate scope (result dropped)
+crates/elaborate/src/instance.rs	elaborate_instance	1	T1 module body
+crates/elaborate/src/params.rs	bind_one_param	1	T3 header
+
+== W4_ORDER
+# moved from bound_home.rs#W4_ORDER (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+name
+publish_hier
+set_meta
+range
+bind_param_value
+bind_param_range
+guessed
+mark_guessed
+
+== W5A_EXCEPT
+# moved from bound_home.rs#W5A_EXCEPT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	map	count	reason
+
+== W5B_EXCEPT
+# moved from bound_home.rs#W5B_EXCEPT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	count	reason
+crates/elaborate/src/decl_scope.rs	decl_keep_snapshot	1	U4's `DeclKept` builder: six `get_new`s (DK1-5b), not a membership test
+crates/elaborate/src/edge_gate.rs	binding_encloses	1	`other_kind` (wide || real || str || symbols): not a rule's set, also asked alone of the value walk's key ; 1 again since §5.2 Q-DECLKEY DK2: `other_kind_at`, its typed twin of DK1-4b-1, left with the walk's candidate (`walk_key_value_or_other_kind`), `other_kind` stays for the found text key
+
+== W5C_EXCEPT
+# moved from bound_home.rs#W5C_EXCEPT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	count	reason
+
+== W5D_CALLS
+# moved from bound_home.rs#W5D_CALLS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+lane	file	fn	count
+hit_any_const	crates/elaborate/src/lexscope/walk.rs	walk_key_any_const	1
+hit_any_const_or_net	crates/elaborate/src/lexscope/walk.rs	walk_key_any_const_or_net	1
+hit_array_const_value_or_net	crates/elaborate/src/lexscope/walk.rs	walk_key_array_const_value_or_net	1
+hit_meta	crates/elaborate/src/lexscope/walk.rs	walk_key_meta	1
+hit_net_or_value	crates/elaborate/src/lexscope/walk.rs	walk_key_net_or_value	1
+hit_real	crates/elaborate/src/lexscope/walk.rs	walk_key_real	1
+hit_real_value_or_net	crates/elaborate/src/lexscope/walk.rs	walk_key_real_value_or_net	1
+hit_str_real_value_wide_or_net	crates/elaborate/src/lexscope/walk.rs	walk_key_str_real_value_wide_or_net	1
+hit_value	crates/elaborate/src/lexscope/walk.rs	walk_key_value	1
+hit_value_or_net	crates/elaborate/src/lexscope/walk.rs	walk_key_value_or_net	1
+hit_value_or_other_kind	crates/elaborate/src/lexscope/walk.rs	walk_key_value_or_other_kind	1
+hit_wide	crates/elaborate/src/lexscope/walk.rs	walk_key_wide	1
+hit_wide_value_or_net	crates/elaborate/src/lexscope/walk.rs	walk_key_wide_value_or_net	1
+name_meta	crates/elaborate/src/const_bound.rs	ast_const_leaves_min32	1
+name_meta	crates/elaborate/src/const_eval.rs	const_expr_signed	1
+name_meta	crates/elaborate/src/const_fn.rs	const_placement_wide	1
+name_meta	crates/elaborate/src/const_fn_width.rs	const_self_width	1
+name_meta	crates/elaborate/src/const_fn_width.rs	const_signed_env	1
+name_meta	crates/elaborate/src/elab_task.rs	elab_arg_shape	1
+name_meta	crates/elaborate/src/expr_special.rs	bits_of_view	1
+name_meta	crates/elaborate/src/ident_route.rs	bare_ident_route	1
+name_real	crates/elaborate/src/const_real.rs	const_eval_real_in_scope	1
+name_real	crates/elaborate/src/expr_special.rs	bits_of_view	1
+name_real	crates/elaborate/src/select_scope.rs	signing_operand_admitted	1
+name_real	crates/elaborate/src/strings.rs	expr_mentions_real_opt	1
+
+== W6_CALLS
+# moved from bound_home.rs#W6_CALLS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+prim	file	fn	count
+clear_range_raw	crates/elaborate/src/package.rs	elaborate_package	1
+drop_value_raw	crates/elaborate/src/frames_reserve.rs	with_rtn_decl_scope	1
+set_range_raw	crates/elaborate/src/package.rs	elaborate_package	1
+
+== F0_WRITES
+# moved from bound_home.rs#F0_WRITES (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+fn	field	verb	count
+bind_shape	envw	insert	1
+bind_value	env	insert	1
+seed_value	env	entry	1
+unbind_value	env	remove	1
+
+== F1_CALLS
+# moved from bound_home.rs#F1_CALLS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+writer	file	fn	count
+bind_shape	crates/elaborate/src/const_fn.rs	bind_const_decl	1
+bind_shape	crates/elaborate/src/const_fn.rs	eval_const_call_at	2
+bind_value	crates/elaborate/src/const_fn.rs	bind_const_decl	2
+bind_value	crates/elaborate/src/const_fn.rs	eval_const_call_at	1
+bind_value	crates/elaborate/src/const_fn.rs	exec_const_select_write	1
+bind_value	crates/elaborate/src/const_fn.rs	exec_const_stmt	1
+seed_value	crates/elaborate/src/const_fn.rs	eval_const_call_at	2
+unbind_value	crates/elaborate/src/const_fn.rs	bind_const_decl	2
+
+== F2_ORDER
+# moved from bound_home.rs#F2_ORDER (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+fn	calls
+bind_const_decl	decl_enter,const_decl_wsign,decl_exit,const_redeclared,bind_shape,bind_value,const_seed,eval_const_assign,bind_value,const_written,unbind_value,const_seed,unbind_value
+eval_const_call_at	const_decl_wsign,eval_const_assign,eval_const_assign,bind_shape,bind_value,seed_value,bind_const_decl,bind_shape,has_value,const_seed,seed_value,exec_const_stmt,decl_enter,decl_exit
+
+== F3_NEW
+# moved from bound_home.rs#F3_NEW (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	count
+crates/elaborate/src/const_array.rs	select_init_meta	1
+crates/elaborate/src/const_eval.rs	delay_plain_units	1
+crates/elaborate/src/const_eval.rs	delay_ticks_in_scope	3
+crates/elaborate/src/const_eval.rs	delay_units_in_scope	1
+crates/elaborate/src/const_fn.rs	const_eval_in_scope	8
+crates/elaborate/src/const_fn.rs	const_int_selfdet	1
+crates/elaborate/src/const_fn.rs	const_placement_wide	1
+crates/elaborate/src/const_fn.rs	eval_const_call_at	1
+crates/elaborate/src/const_fn_width/fold_x.rs	range_bound_fold_ev	1
+crates/elaborate/src/const_select.rs	const_param_select	1
+crates/elaborate/src/const_select.rs	const_select_self_width	1
+crates/elaborate/src/const_select.rs	shifted_select_bits	1
+crates/elaborate/src/param_query.rs	override_self_value	1
+crates/elaborate/src/params.rs	param_decl_width_opt	1
+crates/elaborate/src/params.rs	param_init_x	1
+crates/elaborate/src/value/arms.rs	const_eval_cast	1
+crates/elaborate/src/value/arms.rs	signing_over_size_cast	1
+
+== F3_MUT
+# moved from bound_home.rs#F3_MUT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+fn
+bind_const_decl
+exec_const_select_write
+exec_const_stmt
+
+== F4_WIDTHS
+# moved from bound_home.rs#F4_WIDTHS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn
+crates/elaborate/src/const_fn_width.rs	const_self_width
+crates/elaborate/src/const_fn_width.rs	const_signed_env
+crates/elaborate/src/const_fn_width.rs	ctx_width_names_are_evident
+crates/elaborate/src/const_fn_width.rs	select_base_is_certified
+crates/elaborate/src/const_fn_width/fold_x.rs	names_real_binding
+crates/elaborate/src/const_fn_width/fold_x.rs	x_certified
+crates/elaborate/src/params.rs	concat_width_is_declared
+crates/elaborate/src/params.rs	declared_env_signed
+
+== F5R_BODIES
+# moved from bound_home.rs#F5R_BODIES (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+lane	reads
+has_value	env.contains_key
+is_declared	envw.contains_key
+is_empty	env.is_empty,envw.is_empty
+is_local	env.contains_key,envw.contains_key
+is_local_w	envw.contains_key,env.contains_key
+shape	envw.get
+value	env.get
+
+== F5C_CALLS
+# moved from bound_home.rs#F5C_CALLS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+lane	file	fn	count
+has_value	crates/elaborate/src/const_fn.rs	eval_const_call_at	1
+is_declared	crates/elaborate/src/const_fn.rs	eval_const_env	1
+is_empty	crates/elaborate/src/const_fn.rs	const_clog2_selfdet	1
+is_empty	crates/elaborate/src/const_fn.rs	eval_const_env	2
+is_empty	crates/elaborate/src/const_fn_width/fold.rs	fold_ctx	1
+is_local	crates/elaborate/src/const_fn_width/fold.rs	fold_ctx	1
+is_local	crates/elaborate/src/value/arms.rs	selfdet_truth_arm	1
+is_local_w	crates/elaborate/src/const_fn.rs	const_placement_wide	2
+shape	crates/elaborate/src/const_fn.rs	const_placement_wide	1
+shape	crates/elaborate/src/const_fn.rs	exec_const_select_write	1
+shape	crates/elaborate/src/const_fn.rs	exec_const_stmt	1
+value	crates/elaborate/src/const_fn.rs	const_placement_wide	1
+value	crates/elaborate/src/const_fn.rs	eval_const_call_at	1
+value	crates/elaborate/src/const_fn.rs	eval_const_env	1
+value	crates/elaborate/src/const_fn.rs	exec_const_select_write	1
+
+== F5_LEFT
+# moved from bound_home.rs#F5_LEFT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	count	reason
+
+== F5D_WIDTHS
+# moved from bound_home.rs#F5D_WIDTHS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+file	fn	count
+crates/elaborate/src/const_fn.rs	const_pow_exponent_selfdet	1
+crates/elaborate/src/const_fn.rs	const_unsigned_selfdet	1
+crates/elaborate/src/const_fn_width/fold.rs	fold_assign	2
+crates/elaborate/src/const_fn_width/fold.rs	fold_ctx	7
+crates/elaborate/src/const_fn_width/fold.rs	fold_self	2
+crates/elaborate/src/const_fn_width/fold.rs	fold_shift_count	3
+crates/elaborate/src/value/arms.rs	const_size_cast	1

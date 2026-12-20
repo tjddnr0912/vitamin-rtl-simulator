@@ -71,47 +71,6 @@ escatom_home.baseline	-	*	PIN	G1.c PIN (hsr_text_cuts_only_fall)
 structure_ratchet.baseline	-	*	PIN	G1.c PIN ; reader unconverted (B1 advisory: an edit is UNJUDGED-REPIN)
 pretag_ratchet.baseline	-	*	PIN	G1.c PIN ; reader unconverted (B1 advisory)
 # ---------------------------------------------------------------- in-code consts (census BY USE, premise1 B5b ; C5 moves every CODEPIN)
-scope_home.rs	HBR_END	*	CODEPIN	PLAN C5 -> scope_home.tables#HBR_END
-scope_home.rs	LEAVE_IDS_END	*	CODEPIN	PLAN C5 -> RULED section
-scope_home.rs	LEAVE_PERMANENT	*	CODEPIN	PLAN C5 -> RULED section
-escatom_home.rs	HDP_CELL_FIELDS	*	CODEPIN	PLAN C5
-escatom_home.rs	HDP_DBG_OTHER	*	CODEPIN	PLAN C5
-escatom_home.rs	HB8_BIRTHS	*	CODEPIN	PLAN C5
-escatom_home.rs	HB8_MOVES	*	CODEPIN	PLAN C5
-escatom_home.rs	HMINT_DIRECT	*	CODEPIN	PLAN C5
-escatom_home.rs	REL_ROWS	*	CODEPIN	PLAN C5 (REL_*)
-escatom_home.rs	REL_DRAINS	*	CODEPIN	PLAN C5 (REL_*)
-escatom_home.rs	REL_STORES	*	CODEPIN	PLAN C5 (REL_*)
-escatom_home.rs	REL_FEEDER_ROWS	*	CODEPIN	PLAN C5 (REL_*) ; a RULED list (a row names why it stays)
-nameres_home.rs	FORGED_SITES	*	CODEPIN	PLAN C5
-nameres_home.rs	READS	*	CODEPIN	PLAN C5
-nameres_home.rs	FORMAL_READS	*	CODEPIN	PLAN C5
-nameres_home.rs	PKG_READS	*	CODEPIN	PLAN C5
-nameres_home.rs	PKG_DIRECT	*	CODEPIN	PLAN C5
-nameres_home.rs	TEXT_READS	*	CODEPIN	PLAN C5
-nameres_home.rs	NUMBERING_AT	*	CODEPIN	fold 1 census by use: check_numbering `at == [NUMBERING_AT]` (N5)
-bound_home.rs	PKG_STORE	*	CODEPIN	PLAN C5
-bound_home.rs	WRITERS	*	CODEPIN	PLAN C5
-bound_home.rs	W1_NEW	*	CODEPIN	premise1 B5b
-bound_home.rs	W2_F4	*	CODEPIN	premise1 B5b
-bound_home.rs	W2_OTHER_STRUCT	*	CODEPIN	premise1 B5b
-bound_home.rs	W4_CALLERS	*	CODEPIN	premise1 B5b (plant ic1)
-bound_home.rs	W4_ORDER	*	CODEPIN	premise1 B5b (no count: an ordered list, assert_eq!)
-bound_home.rs	W5A_EXCEPT	*	CODEPIN	premise1 B5b
-bound_home.rs	W5B_EXCEPT	*	CODEPIN	premise1 B5b
-bound_home.rs	W5C_EXCEPT	*	CODEPIN	premise1 B5b
-bound_home.rs	W5D_CALLS	*	CODEPIN	PLAN C5
-bound_home.rs	W6_CALLS	*	CODEPIN	PLAN C5
-bound_home.rs	F0_WRITES	*	CODEPIN	PLAN C5
-bound_home.rs	F1_CALLS	*	CODEPIN	PLAN C5
-bound_home.rs	F2_ORDER	*	CODEPIN	fold 1 census by use: assert_eq!(f2, want2)
-bound_home.rs	F3_NEW	*	CODEPIN	PLAN C5
-bound_home.rs	F3_MUT	*	CODEPIN	fold 1 census by use: assert_eq!(f3m, F3_MUT)
-bound_home.rs	F4_WIDTHS	*	CODEPIN	fold 1 census by use: assert_eq!(f4b, want4b)
-bound_home.rs	F5R_BODIES	*	CODEPIN	fold 1 census by use: assert_eq!(f5r, want_r)
-bound_home.rs	F5C_CALLS	*	CODEPIN	PLAN C5
-bound_home.rs	F5_LEFT	*	CODEPIN	PLAN C5
-bound_home.rs	F5D_WIDTHS	*	CODEPIN	PLAN C5
 # VOCAB: flagged COMPARED by the census, read by hand as vocabulary (a matched token / path) or a driver list whose rows are data pins
 scope_home.rs	VARIANTS	*	VOCAB	`r.variants.len() == VARIANTS.len()`: a classification (every Stmt variant), not a want
 scope_home.rs	LEX_CLOSERS	*	VOCAB	entry-name vocabulary
@@ -136,3 +95,18 @@ scope_surface.rs	MEANS_PREFIXES	*	VOCAB	prefix vocabulary (the census window cau
 scope_surface.rs	CALLS_PREFIXES	*	VOCAB	prefix vocabulary
 nameres_home.rs	RUN_FILE	*	VOCAB	a path the census matches
 bound_home.rs	FRAME	*	VOCAB	a path the census matches
+scope_home.rs	E	*	VOCAB	a OnceLock cache of named_entries (the entries of SRC lexscope/walk.rs), not a want (fold 2, main's G3 ruling 2026-12-20)
+scope_home.rs	CERTIFY_RS	*	VOCAB	a src file name used as a filter (mod sb_b10), not a want (fold 2, main's G3 ruling 2026-12-20)
+scope_home.rs	COMPUTE	*	VOCAB	a src fn name used as a filter (mod sb_b10 c9_allowed), not a want (fold 2, main's G3 ruling 2026-12-20)
+scope_home.rs	FEED	*	VOCAB	a src fn name used as a filter (mod sb_b10 c9_allowed), not a want (fold 2, main's G3 ruling 2026-12-20)
+scope_surface.rs	K	*	VOCAB	the SHA-256 round constants of fn sha256 (FIPS 180-4), not a want (fold 2, main's G3 ruling 2026-12-20)
+# ---------------------------------------------------------------- C5 (plan pass 3): the 41 moved in-code pins
+bound_home.tables	*	*	PIN	C5: the moved in-code pins of bound_home.rs
+escatom_home.tables	*	*	PIN	C5: the moved in-code pins of escatom_home.rs
+nameres_home.tables	*	*	PIN	C5: the moved in-code pins of nameres_home.rs
+scope_home.tables	HBR_END	*	PIN:LABEL=0	C5: moved from scope_home.rs#HBR_END
+scope_home.tables	LEAVE_IDS_END	*	RULED	C5: moved from scope_home.rs#LEAVE_IDS_END
+scope_home.tables	LEAVE_PERMANENT	*	RULED	C5: moved from scope_home.rs#LEAVE_PERMANENT
+escatom_home.tables	REL_STORES	*	PIN:LABEL=0	C5: moved from escatom_home.rs#REL_STORES
+nameres_home.tables	FORGED_SITES	*	PIN:COUNT	C5: moved from nameres_home.rs#FORGED_SITES
+bound_home.tables	W4_ORDER	*	PIN:ORDER	C5: moved from bound_home.rs#W4_ORDER

@@ -260,91 +260,65 @@ fn hb8_census(files: &[(String, syn::File)]) -> Hb8 {
     v
 }
 
-/// The 13 births: (file, fn, door, mode, origin) and their count.
-const HB8_BIRTHS: &[(&str, usize)] = &[
-    (
-        "generate.rs\tregister_gen_func\trtn_birth_func\tInsert\tBound",
-        1,
-    ),
-    (
-        "generate.rs\tregister_gen_func\trtn_birth_func\tInsert\tGen",
-        1,
-    ),
-    (
-        "generate.rs\tregister_gen_task\trtn_birth_task\tInsert\tBound",
-        1,
-    ),
-    (
-        "generate.rs\tregister_gen_task\trtn_birth_task\tInsert\tGen",
-        1,
-    ),
-    (
-        "package.rs\tapply_import_routines\trtn_birth_func\tInsert\tImport",
-        1,
-    ),
-    (
-        "package.rs\tapply_import_routines\trtn_birth_func\tOverwrite\tImport",
-        1,
-    ),
-    (
-        "package.rs\tapply_import_routines\trtn_birth_task\tInsert\tImport",
-        1,
-    ),
-    (
-        "package.rs\tapply_import_routines\trtn_birth_task\tOverwrite\tImport",
-        1,
-    ),
-    (
-        "package.rs\tinject_pkg_callees\trtn_birth_func\tKeepExisting\tPkg",
-        1,
-    ),
-    (
-        "package.rs\tinject_pkg_callees\trtn_birth_task\tKeepExisting\tPkg",
-        1,
-    ),
-    (
-        "pkg_scoped_frames.rs\tframe_scoped_pkg_routines\trtn_birth_func\tKeepExisting\tPkg",
-        1,
-    ),
-    (
-        "rtn_decl.rs\tregister_declared_routine\trtn_birth_func\tInsert\tBound",
-        1,
-    ),
-    (
-        "rtn_decl.rs\tregister_declared_routine\trtn_birth_task\tInsert\tBound",
-        1,
-    ),
-];
+// PLAN-pinform C5 PF-PINS: the pins this file held as consts are sections of escatom_home.tables (role `escatom_home.tables
+// * * PIN`, REL_STORES PIN:LABEL=0), each read back by a reader fn named after its section through the role file.
 
-/// The table moves (not writes), listed.
+/// The rows of a section of escatom_home.tables, each of `width` cells (PF-DATA v1's inverse: the header left out, cells
+/// trimmed).
+fn esc_rows(section: &str, width: usize) -> Vec<Vec<String>> {
+    let rows = pinform::data_rows("escatom_home.tables", section, "escatom_home");
+    for r in &rows {
+        assert_eq!(
+            r.len(),
+            width,
+            "escatom_home.tables#{section}: row {r:?} has {} cells, not {width}",
+            r.len()
+        );
+    }
+    rows
+}
+
+/// a row's count cell
+fn esc_n(section: &str, r: &[String], i: usize) -> usize {
+    r[i].parse()
+        .unwrap_or_else(|e| panic!("escatom_home.tables#{section}: row {r:?} column {i}: {e}"))
+}
+
+/// a (key columns.., count) section as (the key columns rejoined by TAB, count) -- the census's key form
+fn esc_keyed(section: &str) -> Vec<(String, usize)> {
+    pinform::data_rows("escatom_home.tables", section, "escatom_home")
+        .into_iter()
+        .map(|r| {
+            assert!(r.len() >= 2, "escatom_home.tables#{section}: row {r:?}");
+            let n = esc_n(section, &r, r.len() - 1);
+            (r[..r.len() - 1].join("\t"), n)
+        })
+        .collect()
+}
+
+/// The 13 births: (file, fn, door, mode, origin) and their count (escatom_home.tables#HB8_BIRTHS).
+fn hb8_births() -> Vec<(String, usize)> {
+    esc_keyed("HB8_BIRTHS")
+}
+
+/// The table moves (not writes), listed (escatom_home.tables#HB8_MOVES: (file, fn, move) and its count).
 /// §5.2 Q-ESCATOM EA1 (probe P1'): B-c's shape on T — a Pkg birth whose key is a parameter, built by
 /// its one caller with `lexscope::rtn_key_scoped` (inline_fn.rs:679 -> :682). (birth fn, caller fn).
 const HB8C_KEY_PARAM: &[(&str, &str)] = &[(
     "pkg_scoped_frames.rs\tframe_scoped_pkg_routines",
     "inline_fn.rs\tinline_pkg_function",
 )];
-const HB8_MOVES: &[(&str, usize)] = &[
-    (
-        "iface_rtn_scope.rs\ttake_routine_scope\tfunc_table.mem::take",
-        1,
-    ),
-    (
-        "iface_rtn_scope.rs\ttake_routine_scope\ttask_table.mem::take",
-        1,
-    ),
-    ("instance.rs\telaborate_instance\tfunc_table.mem::swap", 2),
-    ("instance.rs\telaborate_instance\tfunc_table.mem::take", 1),
-    ("instance.rs\telaborate_instance\ttask_table.mem::swap", 2),
-    ("instance.rs\telaborate_instance\ttask_table.mem::take", 1),
-    ("package.rs\tapply_import_routines\tfunc_table.remove", 2),
-    ("package.rs\tapply_import_routines\ttask_table.remove", 2),
-];
+fn hb8_moves() -> Vec<(String, usize)> {
+    esc_keyed("HB8_MOVES")
+}
 
 // =====================================================================================
 // PIN1 (PLAN-pinform C4 PF-REST): every check of this file in the one form of tests/pinform/mod.rs. A pinned row of
 // HB8_BIRTHS / HB8_MOVES / HMINT_DIRECT / HDP_DBG_OTHER / REL_STORES / REL_DRAINS / the baseline (HSR) is a TABLE line (its
 // subject and the counter's typed evidence) ; HDP_CELL_FIELDS a DERIVED line (the field's declarations, crate-wide) ; a
-// REL_ROWS / REL_FEEDER_ROWS row (a member owed or kept by ruling) a RULED line ; every other message a CODE line.
+// REL_ROWS / REL_FEEDER_ROWS row (a member owed or kept by ruling) a RULED line ; every other message a CODE line. Since
+// PLAN-pinform C5 those pins are sections of escatom_home.tables and a line's rows name the section's row (`<section>:<key>` ;
+// REL_STORES keyed `<store> · <file>`, its debt column a label).
 // =====================================================================================
 
 /// the cut methods HSR counts, as the evidence of an HSR row
@@ -397,11 +371,11 @@ fn esc_table(
     rule: &str,
     cnst: &str,
     got: &BTreeMap<String, usize>,
-    want: &[(&str, usize)],
+    want: &[(String, usize)],
     at: &dyn Fn(&[&str]) -> PfSite,
     ev: &dyn Fn(&[&str]) -> PfItems,
 ) -> Vec<String> {
-    let want: BTreeMap<String, usize> = want.iter().map(|(k, n)| (k.to_string(), *n)).collect();
+    let want: BTreeMap<String, usize> = want.iter().cloned().collect();
     let mut keys: Vec<&String> = got.keys().chain(want.keys()).collect();
     keys.sort();
     keys.dedup();
@@ -438,7 +412,7 @@ fn esc_table(
             &pinform::evidence(&src, &file, item.as_deref(), &items),
             &s(w),
             &s(n),
-            &format!("code:escatom_home.rs#{cnst}:{}", k.replace('\t', " · ")),
+            &format!("escatom_home.tables#{cnst}:{}", k.replace('\t', " · ")),
         ));
     }
     out
@@ -529,7 +503,7 @@ fn esc_hdp_lines(msgs: &[String]) -> Vec<String> {
                 &pinform::evidence(&src, "*", None, &[("PARAM", &f)]),
                 &old,
                 &new,
-                &format!("code:escatom_home.rs#HDP_CELL_FIELDS:{f}"),
+                &format!("escatom_home.tables#HDP_CELL_FIELDS:{f}"),
             ));
         } else {
             out.push(esc_code("HDP", m));
@@ -589,7 +563,7 @@ fn esc_rel_lines(msgs: &[String]) -> Vec<String> {
             &ev,
             old,
             new,
-            &format!("code:escatom_home.rs#{cnst}:{name}"),
+            &format!("escatom_home.tables#{cnst}:{name}"),
         ));
     }
     out
@@ -623,7 +597,7 @@ fn hb8_a_table_entry_is_born_only_in_the_door() {
         "HB8_BIRTHS",
         "HB8_BIRTHS",
         &v.births,
-        HB8_BIRTHS,
+        &hb8_births(),
         &esc_at_fn,
         &|c| vec![("CALL".to_string(), c.get(2).unwrap_or(&"").to_string())],
     ));
@@ -631,7 +605,7 @@ fn hb8_a_table_entry_is_born_only_in_the_door() {
         "HB8_MOVES",
         "HB8_MOVES",
         &v.moves,
-        HB8_MOVES,
+        &hb8_moves(),
         &esc_at_fn,
         &|c| {
             let (t, verb) = c.get(2).and_then(|s| s.split_once('.')).unwrap_or(("", ""));
@@ -686,23 +660,12 @@ fn hb8_negative_control() {
 
 // ── HDP ──
 
-const HDP_CELL_FIELDS: [&str; 13] = [
-    "const_call_fn",
-    "const_unwritten",
-    "const_unwritten_base",
-    "const_unwritten_live",
-    "const_seed_reads",
-    "const_call_pkg",
-    "decl_arm",
-    "decl_phase",
-    "decl_hdr",
-    "decl_reentered",
-    "decl_wins",
-    "dual",
-    // Q-NAMERES S4.4b (2026-12-18): the frame record (FrameLog's RefCell<Inner>, filled in a debug
-    // build only ; frame_drain returns FrameOut::default() in release)
-    "frames",
-];
+fn hdp_cell_fields() -> Vec<String> {
+    esc_rows("HDP_CELL_FIELDS", 1)
+        .into_iter()
+        .map(|r| r[0].clone())
+        .collect()
+}
 
 const HDP_CALLS: [&str; 30] = [
     "add_net",
@@ -877,6 +840,8 @@ fn is_record_fn(name: &str) -> bool {
 #[derive(Default)]
 struct Impure {
     in_escatom: bool,
+    /// HDP_CELL_FIELDS (escatom_home.tables), read once per visitor
+    cells: Vec<String>,
     found: Vec<String>,
 }
 
@@ -942,7 +907,7 @@ impl<'ast> Visit<'ast> for Impure {
             if n == "sink" {
                 self.found.push(".sink".into());
             }
-            if HDP_CELL_FIELDS.contains(&n.as_str()) && !(n == "dual" && self.in_escatom) {
+            if self.cells.contains(&n) && !(n == "dual" && self.in_escatom) {
                 self.found.push(format!("cell field {n}"));
             }
         }
@@ -953,6 +918,7 @@ impl<'ast> Visit<'ast> for Impure {
 fn impure(e: &dyn Fn(&mut Impure), in_escatom: bool) -> Vec<String> {
     let mut v = Impure {
         in_escatom,
+        cells: hdp_cell_fields(),
         found: Vec::new(),
     };
     e(&mut v);
@@ -1047,33 +1013,9 @@ fn hdp_census(files: &[(String, syn::File)]) -> Hdp {
 
 /// `debug_assertions` per file of `elaborate/src`, on T (ee4bf330) — the other users the clause
 /// "only in escatom.rs" does not hold for.
-const HDP_DBG_OTHER: &[(&str, usize)] = &[
-    ("block_local/certify.rs", 1),
-    ("block_local_feed.rs", 1),
-    // Q-NAMERES S4.3 (W2, HREL v2): const_seed_read / const_seed_read_at / const_seed under the
-    // debug switch and two release no-op twins (the record const_seed_reads, read in debug only)
-    ("const_fn.rs", 5),
-    // Q-NAMERES S4.1 (R10-1 Q1, variant (B)): run passes `cfg!(debug_assertions)` to bind_unit
-    // (the package filing, a debug certificate of pkg_get) ; nameres_pkg.rs's killer of an
-    // unfiled hit runs in a debug build only
-    ("driver.rs", 1),
-    // Q-NAMERES S4.4b (2026-12-18): the frame record -- frame_dual.rs's debug hooks and their release
-    // no-op twins (10), `cfg_attr(debug_assertions, track_caller)` on reserve_frame_local_decl (1),
-    // held.rs's hook site (1) and declare_implicit_net / add_net / add_net_decl (3): the caller's
-    // Location reaches frame_seen in a debug build only
-    ("frame_dual.rs", 10),
-    ("frames_reserve.rs", 1),
-    ("held.rs", 1),
-    ("iface_inst.rs", 1),
-    ("instance.rs", 2),
-    ("net_util.rs", 3),
-    ("ports.rs", 1),
-    ("read_set.rs", 2),
-    ("tests/mod.rs", 3),
-    ("tests/nameres_pkg.rs", 1),
-    ("value/arms.rs", 1),
-    ("wext.rs", 2),
-];
+fn hdp_dbg_other() -> Vec<(String, usize)> {
+    esc_keyed("HDP_DBG_OTHER")
+}
 
 fn count_ident(ts: proc_macro2::TokenStream, name: &str) -> usize {
     ts.into_iter()
@@ -1093,8 +1035,7 @@ fn hdp_the_dual_is_pure() {
     let mut msgs: Vec<String> = v.rows.iter().map(|r| format!("HDP impure: {r}")).collect();
     // the field list follows the Elaborator's field types
     let derived = derived_cell_fields(&files);
-    let listed: std::collections::BTreeSet<String> =
-        HDP_CELL_FIELDS.iter().map(|s| s.to_string()).collect();
+    let listed: std::collections::BTreeSet<String> = hdp_cell_fields().into_iter().collect();
     for f in derived.difference(&listed) {
         msgs.push(format!(
             "HDP_CELL_FIELDS misses `{f}`: its type reaches a cell"
@@ -1141,7 +1082,7 @@ fn hdp_the_dual_is_pure() {
         "HDP_DBG_OTHER",
         "HDP_DBG_OTHER",
         &got,
-        HDP_DBG_OTHER,
+        &hdp_dbg_other(),
         &|c| (c[0].to_string(), None),
         &|_| vec![("WORD".to_string(), "debug_assertions".to_string())],
     ));
@@ -1341,45 +1282,45 @@ fn hsr_negative_control() {
 /// names the reader to come (T3: a third id fails). `DEBUG-FILLED <store>`: the drain hands out
 /// what `<store>` holds, and every release access of `<store>` outside the drain is debug / test
 /// code (derived on every run). `NAMED <reader>`: a release reader the syntax does not see.
-const REL_ROWS: &[(&str, &str, &str)] = &[
-    ("DualOut.rows", "DEBUG-FILLED dual", "dual_seen fills `dual` in a debug build only"),
-    ("DualOut.seen", "DEBUG-FILLED dual", "dual_seen fills `dual` in a debug build only"),
-    ("DualOut.tw_late", "DEBUG-FILLED dual", "over the read sets dual_seen keeps (debug only)"),
-    ("DualOut.ambig_scopes", "KNOWN_DEBT D1", "EA1 counter `ambig_marks` (lexscope interner) ; first release reader S10 (e6) / U3 (K1 c1)"),
-    ("DualOut.ambig_rtns", "KNOWN_DEBT D1", "EA1 counter `rtn_ambig_marks` (lexscope birth door) ; first release reader S10 (e6) / U3 (K1 c1)"),
-    ("ObjOut.objs", "KNOWN_DEBT D1", "lexscope Objs (obj_open / label_obj_open / attach) ; first release reader S10 (e6) / U3 (K1 c1)"),
-    ("ObjOut.multi", "KNOWN_DEBT D1", "lexscope Objs ; first release reader S10 (e6) / U3 (K1 c1)"),
-    ("ObjOut.labels", "KNOWN_DEBT D1", "lexscope Objs ; first release reader S10 (e6) / U3 (K1 c1)"),
-    ("ObjOut.defs", "KNOWN_DEBT D1", "lexscope Objs ; first release reader S10 (e6) / U3 (K1 c1)"),
-    ("Sidecars.write_view", "KNOWN_DEBT D2", "build_write_view (wext.rs) ; first release reader Q-MDRVMIX (lib.rs, parked)"),
-];
+fn rel_rows() -> Vec<(String, String, String)> {
+    esc_rows("REL_ROWS", 3)
+        .into_iter()
+        .map(|r| (r[0].clone(), r[1].clone(), r[2].clone()))
+        .collect()
+}
 
 /// The drains a row's member comes out of: (fn, file, FNV-1a 64 of the token text of its bodies
 /// in that file). A changed drain re-opens its rows' claims: re-read them, then re-pin.
-const REL_DRAINS: &[(&str, &str, &str)] = &[("dual_drain", "escatom.rs", "50954484ab08c70d")];
+fn rel_drains() -> Vec<(String, String, String)> {
+    esc_rows("REL_DRAINS", 3)
+        .into_iter()
+        .map(|r| (r[0].clone(), r[1].clone(), r[2].clone()))
+        .collect()
+}
 
 /// The release accesses (`.<store>` outside debug / test code and the `Sidecars` literal) of the
 /// stores behind the KNOWN_DEBT rows, per file: (debt, store, file, count). D1's stores are
 /// lexscope's own (private to it ; every lexscope body is ht_surf's BODY row), D2's the
 /// Elaborator's `wext` (the store a `Sidecars` field is taken from is derived ; this pins it).
-const REL_STORES: &[(&str, &str, &str, usize)] = &[
-    ("D1", "objs", "lexscope/mod.rs", 8),
-    ("D1", "objs", "lexscope/obj.rs", 17),
-    ("D1", "ambig_marks", "lexscope/mod.rs", 1),
-    ("D1", "ambig_marks", "lexscope/rtn.rs", 1),
-    ("D1", "rtn_ambig_marks", "lexscope/rtn.rs", 3),
-    ("D2", "wext", "wext.rs", 1),
-];
+fn rel_stores() -> Vec<(String, String, String, usize)> {
+    esc_rows("REL_STORES", 4)
+        .into_iter()
+        .map(|r| {
+            let n = esc_n("REL_STORES", &r, 3);
+            (r[0].clone(), r[1].clone(), r[2].clone(), n)
+        })
+        .collect()
+}
 
 /// The feeders (`hrel_feeders`) nothing derived shows to hold nothing in release -- shared state the
 /// record's code reads for its own purpose, or a count that stays 0: (Elaborator field, why it stays
 /// in every profile). A row on a feeder the derivation already clears, or on no feeder, is stale.
-const REL_FEEDER_ROWS: &[(&str, &str)] = &[
-    ("const_call_fn", "shared: the running function's name ; release readers decl_scope.rs (the callee probe) and const_fn.rs (package resolution)"),
-    ("const_unwritten_live", "the live count of `const_unwritten`'s records: 0 in release (its one incrementer `const_seed` is debug-only) ; the release short-cuts read it"),
-    ("const_unwritten_base", "the running call's first record in `const_unwritten`: set per call from the table's length, 0 in release (its one pusher `const_seed` is debug-only) ; read only by const_record, whose release callers short-cut on const_unwritten_live 0"),
-    ("lex", "shared: the lexical scopes (lexscope::Scopes), read in release by every name lookup ; frame_seen reads the frame key"),
-];
+fn rel_feeder_rows() -> Vec<(String, String)> {
+    esc_rows("REL_FEEDER_ROWS", 2)
+        .into_iter()
+        .map(|r| (r[0].clone(), r[1].clone()))
+        .collect()
+}
 
 #[derive(Clone, Debug)]
 struct HrelSite {
@@ -2635,8 +2576,12 @@ fn hrel_now() -> (HrelOut, Vec<String>) {
 fn hrel_every_record_is_read_gated_or_owed() {
     let (out, consumers) = hrel_now();
     let mut msgs = out.msgs.clone();
-    let rows: BTreeMap<&str, &str> = REL_ROWS.iter().map(|r| (r.0, r.1)).collect();
-    if rows.len() != REL_ROWS.len() {
+    let rel_rows = rel_rows();
+    let rows: BTreeMap<&str, &str> = rel_rows
+        .iter()
+        .map(|r| (r.0.as_str(), r.1.as_str()))
+        .collect();
+    if rows.len() != rel_rows.len() {
         msgs.push("HREL: a member has two REL_ROWS rows".to_string());
     }
     for (m, x) in &out.member {
@@ -2685,7 +2630,11 @@ fn hrel_every_record_is_read_gated_or_owed() {
             ));
         }
     }
-    let frows: BTreeMap<&str, &str> = REL_FEEDER_ROWS.iter().copied().collect();
+    let rel_feeder_rows = rel_feeder_rows();
+    let frows: BTreeMap<&str, &str> = rel_feeder_rows
+        .iter()
+        .map(|(f, why)| (f.as_str(), why.as_str()))
+        .collect();
     let owed = |x: &HrelFeeder| x.held.is_empty() || !x.rel.is_empty();
     for (f, x) in &out.feeders {
         if frows.contains_key(f.as_str()) {
@@ -2706,8 +2655,8 @@ fn hrel_every_record_is_read_gated_or_owed() {
             ));
         }
     }
-    for (f, why) in REL_FEEDER_ROWS {
-        if !out.feeders.get(*f).is_some_and(owed) {
+    for (f, why) in &rel_feeder_rows {
+        if !out.feeders.get(f.as_str()).is_some_and(owed) {
             msgs.push(format!(
                 "HREL STALE feeder row {f} ({why}): no feeder of that name, or one the derivation shows holds nothing in \
                  release -- drop the row"
@@ -2722,12 +2671,10 @@ fn hrel_every_record_is_read_gated_or_owed() {
         .iter()
         .map(|(d, (f, h))| (format!("{d}\t{f}\t{h}"), 1))
         .collect();
-    let want_drains: Vec<(String, usize)> = REL_DRAINS
+    let want_drains: Vec<(String, usize)> = rel_drains()
         .iter()
         .map(|(d, f, h)| (format!("{d}\t{f}\t{h}"), 1))
         .collect();
-    let want_drains: Vec<(&str, usize)> =
-        want_drains.iter().map(|(k, n)| (k.as_str(), *n)).collect();
     // a changed drain: re-read its members' rows, then re-pin
     let mut tables = esc_table(
         "REL_DRAINS",
@@ -2737,7 +2684,9 @@ fn hrel_every_record_is_read_gated_or_owed() {
         &|c| (c.get(1).unwrap_or(&"").to_string(), Some(c[0].to_string())),
         &|_| vec![("BODY".to_string(), String::new())],
     );
-    let mut stores: std::collections::BTreeSet<&str> = REL_STORES.iter().map(|r| r.1).collect();
+    let rel_stores = rel_stores();
+    let mut stores: std::collections::BTreeSet<&str> =
+        rel_stores.iter().map(|r| r.1.as_str()).collect();
     for (m, x) in &out.member {
         if let (Some(s), Some(c)) = (x.via.split('`').nth(1), rows.get(m.as_str())) {
             if c.starts_with("KNOWN_DEBT") && x.drain.is_none() && !stores.contains(s) {
@@ -2754,12 +2703,10 @@ fn hrel_every_record_is_read_gated_or_owed() {
             }
         }
     }
-    let want_stores: Vec<(String, usize)> = REL_STORES
+    let want_stores: Vec<(String, usize)> = rel_stores
         .iter()
         .map(|r| (format!("{}\t{}", r.1, r.2), r.3))
         .collect();
-    let want_stores: Vec<(&str, usize)> =
-        want_stores.iter().map(|(k, n)| (k.as_str(), *n)).collect();
     tables.extend(esc_table(
         "REL_STORES",
         "REL_STORES",
@@ -2774,7 +2721,7 @@ fn hrel_every_record_is_read_gated_or_owed() {
         out.read.len(),
         out.member.len(),
         out.member.values().filter(|m| m.gated).count(),
-        REL_ROWS.len()
+        rel_rows.len()
     );
     for (m, x) in &out.member {
         println!("HREL member {m}\tgated={}\t{}", x.gated, x.via);
@@ -3056,13 +3003,9 @@ fn hmint_path_mint(f: &syn::Expr) -> Option<String> {
 /// The direct `Scopes::new_key` / `new_key_of_rtn` calls outside lexscope (production, release),
 /// each with an inline `Decl` constructor of a kind the frame record does not keep:
 /// (file, fn, constructor) -> count. A new one fails until it is read and entered here.
-const HMINT_DIRECT: &[(&str, usize)] = &[
-    ("block_local/hoist.rs\thoist_one_block_local\tprobe", 1),
-    ("package.rs\tapply_import_consts\timport", 4),
-    ("package.rs\tpush_pkg_consts_skipping\talias", 2),
-    ("ports.rs\telaborate_virtual_iface\talias", 1),
-    ("struct_arm.rs\trecord_pattern_target\tprobe", 1),
-];
+fn hmint_direct() -> Vec<(String, usize)> {
+    esc_keyed("HMINT_DIRECT")
+}
 
 /// The `Decl` constructors whose `DeclId` the frame record does not keep, derived from
 /// `lexscope/decl.rs`: the variants of `enum DeclId` that `DeclId::recorded`'s `matches!` does not
@@ -3225,7 +3168,7 @@ fn hmint_every_mint_goes_through_the_wrapper() {
         "HMINT_DIRECT",
         "HMINT_DIRECT",
         &got,
-        HMINT_DIRECT,
+        &hmint_direct(),
         &esc_at_fn,
         &|c| vec![("CALL".to_string(), c.get(2).unwrap_or(&"").to_string())],
     ));
@@ -3315,6 +3258,29 @@ fn pin_inputs_escatom_home() {
     assert!(
         lines.is_empty(),
         "pin_inputs escatom_home.baseline: {} difference(s):\n{}",
+        lines.len(),
+        lines.join("\n")
+    );
+}
+
+/// PLAN-pinform C5: escatom_home.tables (the pins moved out of this file's code) -- with $PIN_OLD set, the rows of its INPUT /
+/// RULED sections this commit changed and a file or section the parent lacks (PF_NEWFILE / PF_NEWSECTION) ; none unset.
+#[test]
+fn pin_inputs_escatom_home_tables() {
+    let mut lines = pinform::input_lines(
+        "escatom_home",
+        "escatom_home.tables",
+        "escatom_home",
+        &root().join("crates/elaborate/src"),
+    );
+    lines.extend(pinform::newsection_fallback_lines(
+        "escatom_home",
+        "escatom_home.tables",
+        "escatom_home",
+    ));
+    assert!(
+        lines.is_empty(),
+        "pin_inputs escatom_home.tables: {} difference(s):\n{}",
         lines.len(),
         lines.join("\n")
     );
