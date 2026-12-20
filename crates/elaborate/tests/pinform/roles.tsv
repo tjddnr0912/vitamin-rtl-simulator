@@ -1,0 +1,138 @@
+# pinform/roles.tsv -- Q-PINFORM's ONE data-role file (fold 1, premise round 1 B4 / B5b). Read by: every home test's data routing
+# (pinform::routed), every pin_inputs_<file> test (pinform::input_lines) and the gate's F8 (pfgate.py --roles). No other copy.
+# Columns (TAB): file  section  reader  role  note
+#   file     a data file of crates/elaborate/tests, or a home test source (`<test>.rs`) for an in-code const
+#   section  a `== NAME` section ; `*` = every section of the file not named on its own row ; `-` = a flat file (no sections)
+#   reader   the reading test ; `*` = every reader. The most specific row wins: (section, reader) > (section, *) > (*, reader) > (*, *)
+#   role     PIN      an owned pin: read from the PARENT's copy (PIN_OLD) ; a section / file the parent lacks falls back to this tree's
+#                     copy (PF_NEWSECTION / PF_NEWFILE, class RULED, printed by pin_inputs_<file>) ; F8: every edited row is claimed by
+#                     an admitted line of its rows key, a new section's rows by pf_moved_pins.py's MOVED-EQUAL line only
+#            INPUT    a rule input: read from THIS tree's copy (PIN_CUR) ; pin_inputs_<file> prints every changed row (class INPUT) ;
+#                     F8: every edited row is claimed by an admitted INPUT line
+#            RULED    an exit / allowance list: as INPUT, the line's class RULED (F4: EXPECT-named with a ruling id or plan unit)
+#            SPLIT:<cols>  key columns INPUT (0-based <cols>: this tree's key set ; a key change is an INPUT line), the other
+#                     columns PIN (each key's values from the parent's row ; a value change is the reader's own TABLE line)
+#            FIXTURE  the engine's own controls: rule code, read at the commit (PIN_CUR) ; judged by pass 2, never re-pinned ; F8 skips
+#            CODEPIN  an in-code const compared against a census output (census BY USE, tools/pf_constuse.py): until C5 moves it to a
+#                     data section, F8 STOPs any edit of its literal (IN-CODE-PIN: no pass judges a want compiled into the commit)
+#            VOCAB    an in-code const the by-use census flags COMPARED that is vocabulary (a token / path the census matches, or a
+#                     driver list whose rows are pinned in data) -- named here so F8's UNNAMED-CODE-PIN guard can tell them apart
+# Sources: G1.c deletion flips (OUT/run/g1/class_*.tsv) + G1.d add flips (OUT/run/g1/addflip) [method 1 + 2] ; the hand-read verdict
+# inputs of G1.c ; the by-use const census (OUT/fold1/census/constuse_T.tsv). OUT/tools/pf_roles.py lints this file against them.
+#
+# ---------------------------------------------------------------- scope_home.tables (87 sections ; reader scope_home, AST_* scope_ast_home + lexwalk.rs)
+scope_home.tables	*	*	PIN	83 sections G1.c PIN + SB_STATICS (NONE: inert last row ; owned, fail-closed) ; AST_* readers unconverted (B1 advisory)
+scope_home.tables	HS_STORES	*	INPUT	G1.c: the store vocabulary drives HS (82 lines)
+scope_home.tables	HC_CARRY_LOCAL	*	INPUT	G1.c: a policy count
+scope_home.tables	W12_SCOPEQ	*	INPUT	G1.c: moves hc_scopeq AND hwrap ; G1.d OTHER
+# ---------------------------------------------------------------- scope_surface.tables (51 sections ; reader scope_surface, 3 also scope_home)
+scope_surface.tables	*	*	PIN	G1.c PIN (SURF_ROWS SURF_COUNTS SURF_OUT_TYPES SURF_OUTCALL_COUNTS SURF_PRESENT SURF_PLAN_COUNTS SURF_E SURF_OUTCALL SURF_BODY SURF_ADDR_CALLS ADDR_TOOLCHAIN FIX_ROWS FIX_OUT_TYPES FIX_OUTCALL_COUNTS)
+scope_surface.tables	ADDR_NAMES	*	INPUT	G1.c NONE (inert last row) ; the address-fn vocabulary (prototype hand list)
+scope_surface.tables	SURF_ADDR	*	INPUT	G1.c INPUT: moves the CALLS check (premise1 B4: missing from the prototype's PF_INPUTS)
+scope_surface.tables	SURF_VOCAB	*	INPUT	G1.c INPUT ; G1.d FILTER
+scope_surface.tables	SURF_TRAITS	*	INPUT	G1.c INPUT (677 lines, both scope_surface tests) ; G1.d FILTER
+scope_surface.tables	SURF_MACROS	*	INPUT	G1.c INPUT (premise1 B4: missing from the prototype's PF_INPUTS ; plant n5)
+scope_surface.tables	SURF_ENTER	*	INPUT	G1.c hand-read verdict input (a SURF_ROWS verdict pair moves) ; also scope_home's
+scope_surface.tables	SURF_ENUMS	*	INPUT	G1.c hand-read verdict input
+scope_surface.tables	SURF_CARD	*	INPUT	G1.c hand-read verdict input
+scope_surface.tables	SURF_CB	*	INPUT	G1.c hand-read verdict input
+scope_surface.tables	SURF_INTERIOR	*	INPUT	G1.c hand-read verdict input
+scope_surface.tables	SURF_LEAVE	*	RULED	G1.c INPUT (8 lines: RULED TEXT / NUMBER / UNKNOWN fails) ; exits ; also scope_home's
+scope_surface.tables	SURF_OUTCALL_BLIND	*	RULED	G1.c INPUT (41) ; an allowance list
+scope_surface.tables	SURF_OUTCALL_SINKS	*	RULED	G1.c hand-read allow / policy list
+scope_surface.tables	SURF_KEY_DERIVES	*	RULED	G1.c hand-read allow / policy list
+scope_surface.tables	SURF_OUTGOING	*	RULED	G1.c hand-read allow / policy list
+scope_surface.tables	SURF_SHIMS	*	RULED	G1.c NONE (inert last row) ; allow list (prototype hand list)
+scope_surface.tables	SURF_UNWIND	*	RULED	G1.c NONE (inert last row) ; allow list (prototype hand list)
+scope_surface.tables	SURF_PLAN	*	SPLIT:1,2	G1.c INPUT + G1.d OTHER: keys (fn, file) SELECT the judged fns, values compared per fn (premise1 B4)
+scope_surface.tables	SURF_ROWS	scope_home	INPUT	G1.c DOUBLE ROLE: scope_surface's pin, scope_home's rule input (hc_scopeq)
+scope_surface.tables	FIX_LEAVE	*	INPUT	G1.c INPUT: the fixture test's config
+scope_surface.tables	FIX_ENTER	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_ADDR	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_ADDR_CALLS	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_UNWIND	*	INPUT	G1.c NONE (inert last row) ; fixture config like its siblings
+scope_surface.tables	FIX_ENUMS	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_SHIMS	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_OUTGOING	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_E	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_OUTCALL	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_OUTCALL_BLIND	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_OUTCALL_SINKS	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_INTERIOR	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_CARD	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_CB	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_BODY	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_MACROS	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_KEY_DERIVES	*	INPUT	G1.c INPUT
+scope_surface.tables	FIX_EXPECT	*	INPUT	G1.c INPUT
+# ---------------------------------------------------------------- the other data files
+scope_surface.fixtures	*	*	FIXTURE	G1.c: every flip moves ht_surf_engine_on_fixtures only (the engine's own controls)
+escatom_home.baseline	-	*	PIN	G1.c PIN (hsr_text_cuts_only_fall)
+structure_ratchet.baseline	-	*	PIN	G1.c PIN ; reader unconverted (B1 advisory: an edit is UNJUDGED-REPIN)
+pretag_ratchet.baseline	-	*	PIN	G1.c PIN ; reader unconverted (B1 advisory)
+# ---------------------------------------------------------------- in-code consts (census BY USE, premise1 B5b ; C5 moves every CODEPIN)
+scope_home.rs	HBR_END	*	CODEPIN	PLAN C5 -> scope_home.tables#HBR_END
+scope_home.rs	LEAVE_IDS_END	*	CODEPIN	PLAN C5 -> RULED section
+scope_home.rs	LEAVE_PERMANENT	*	CODEPIN	PLAN C5 -> RULED section
+escatom_home.rs	HDP_CELL_FIELDS	*	CODEPIN	PLAN C5
+escatom_home.rs	HDP_DBG_OTHER	*	CODEPIN	PLAN C5
+escatom_home.rs	HB8_BIRTHS	*	CODEPIN	PLAN C5
+escatom_home.rs	HB8_MOVES	*	CODEPIN	PLAN C5
+escatom_home.rs	HMINT_DIRECT	*	CODEPIN	PLAN C5
+escatom_home.rs	REL_ROWS	*	CODEPIN	PLAN C5 (REL_*)
+escatom_home.rs	REL_DRAINS	*	CODEPIN	PLAN C5 (REL_*)
+escatom_home.rs	REL_STORES	*	CODEPIN	PLAN C5 (REL_*)
+escatom_home.rs	REL_FEEDER_ROWS	*	CODEPIN	PLAN C5 (REL_*) ; a RULED list (a row names why it stays)
+nameres_home.rs	FORGED_SITES	*	CODEPIN	PLAN C5
+nameres_home.rs	READS	*	CODEPIN	PLAN C5
+nameres_home.rs	FORMAL_READS	*	CODEPIN	PLAN C5
+nameres_home.rs	PKG_READS	*	CODEPIN	PLAN C5
+nameres_home.rs	PKG_DIRECT	*	CODEPIN	PLAN C5
+nameres_home.rs	TEXT_READS	*	CODEPIN	PLAN C5
+nameres_home.rs	NUMBERING_AT	*	CODEPIN	fold 1 census by use: check_numbering `at == [NUMBERING_AT]` (N5)
+bound_home.rs	PKG_STORE	*	CODEPIN	PLAN C5
+bound_home.rs	WRITERS	*	CODEPIN	PLAN C5
+bound_home.rs	W1_NEW	*	CODEPIN	premise1 B5b
+bound_home.rs	W2_F4	*	CODEPIN	premise1 B5b
+bound_home.rs	W2_OTHER_STRUCT	*	CODEPIN	premise1 B5b
+bound_home.rs	W4_CALLERS	*	CODEPIN	premise1 B5b (plant ic1)
+bound_home.rs	W4_ORDER	*	CODEPIN	premise1 B5b (no count: an ordered list, assert_eq!)
+bound_home.rs	W5A_EXCEPT	*	CODEPIN	premise1 B5b
+bound_home.rs	W5B_EXCEPT	*	CODEPIN	premise1 B5b
+bound_home.rs	W5C_EXCEPT	*	CODEPIN	premise1 B5b
+bound_home.rs	W5D_CALLS	*	CODEPIN	PLAN C5
+bound_home.rs	W6_CALLS	*	CODEPIN	PLAN C5
+bound_home.rs	F0_WRITES	*	CODEPIN	PLAN C5
+bound_home.rs	F1_CALLS	*	CODEPIN	PLAN C5
+bound_home.rs	F2_ORDER	*	CODEPIN	fold 1 census by use: assert_eq!(f2, want2)
+bound_home.rs	F3_NEW	*	CODEPIN	PLAN C5
+bound_home.rs	F3_MUT	*	CODEPIN	fold 1 census by use: assert_eq!(f3m, F3_MUT)
+bound_home.rs	F4_WIDTHS	*	CODEPIN	fold 1 census by use: assert_eq!(f4b, want4b)
+bound_home.rs	F5R_BODIES	*	CODEPIN	fold 1 census by use: assert_eq!(f5r, want_r)
+bound_home.rs	F5C_CALLS	*	CODEPIN	PLAN C5
+bound_home.rs	F5_LEFT	*	CODEPIN	PLAN C5
+bound_home.rs	F5D_WIDTHS	*	CODEPIN	PLAN C5
+# VOCAB: flagged COMPARED by the census, read by hand as vocabulary (a matched token / path) or a driver list whose rows are data pins
+scope_home.rs	VARIANTS	*	VOCAB	`r.variants.len() == VARIANTS.len()`: a classification (every Stmt variant), not a want
+scope_home.rs	LEX_CLOSERS	*	VOCAB	entry-name vocabulary
+scope_home.rs	HK_ENTRY_ARG	*	VOCAB	arg-index vocabulary (premise1 R7) ; its fixture checks the two readers agree
+scope_home.rs	FRAMES_FILE	*	VOCAB	a path the census matches
+scope_home.rs	HOUT_SAVE_ENTRIES	*	VOCAB	entry vocabulary ; HOUT / HWRAP rows are data pins
+scope_home.rs	HOUT_SET	*	VOCAB	a type string the census matches
+scope_home.rs	HSTAY_FNS	*	VOCAB	driver list ; its rows and count are data pins (HSTAY, HSTAY_COUNTS)
+scope_home.rs	HSHOW_ENTRIES	*	VOCAB	driver list ; rows pinned in data (HSHOW, HSHOW_COUNTS)
+scope_home.rs	HCALL_ENTRIES	*	VOCAB	driver list ; rows pinned in data (HCALL, HCALL_COUNTS)
+scope_home.rs	HRK_UNWALKED	*	VOCAB	key list cross-checked both ways against data HRK_UNWALKED (NEW ROW / GONE ROW) ; the rows are data pins
+scope_home.rs	HTWO_ENUMS	*	VOCAB	driver list ; rows and count pinned in data (HTWO, HTWO_COUNTS)
+scope_home.rs	HTWO_HEADS	*	VOCAB	driver list ; rows and count pinned in data (HTWO, HTWO_COUNTS)
+scope_home.rs	FORMS	*	VOCAB	the form matrix's spellings ; cells pinned in data (FORM_MATRIX, FORM_MATRIX_COUNTS)
+scope_home.rs	FORM_ENGINES	*	VOCAB	the form matrix's engines ; cells pinned in data
+scope_home.rs	C	*	VOCAB	fixture text (htwo_self_use_fixture)
+scope_home.rs	S	*	VOCAB	fixture token (h6c_rows `a.0 == "S"`)
+scope_surface.rs	MODULE	*	VOCAB	a path the engine matches
+scope_surface.rs	ELAB	*	VOCAB	a path the engine matches
+scope_surface.rs	BOUNDARY_TRAIT	*	VOCAB	a trait name the engine matches
+scope_surface.rs	MEANS_PREFIXES	*	VOCAB	prefix vocabulary (the census window caught `m == "caller"`)
+scope_surface.rs	CALLS_PREFIXES	*	VOCAB	prefix vocabulary
+nameres_home.rs	RUN_FILE	*	VOCAB	a path the census matches
+bound_home.rs	FRAME	*	VOCAB	a path the census matches
