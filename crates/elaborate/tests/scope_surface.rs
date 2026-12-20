@@ -7019,6 +7019,8 @@ fn ht_surf_engine_on_fixtures() {
             ));
         }
     }
+    // the engine's controls are rule code: each difference a CODE line (PLAN-pinform C3)
+    let msgs: Vec<String> = msgs.iter().map(|m| pf_fixture_line(m)).collect();
     assert!(
         msgs.is_empty(),
         "HT-SURF on fixtures: {} difference(s):\n{}",
@@ -7171,6 +7173,7 @@ fn ht_surf_the_lexscope_surface_is_pinned() {
                 && s.macro_hashes.is_empty()
         );
     }
+    let msgs = surf_pin_lines(&s, &msgs);
     assert!(
         msgs.is_empty(),
         "HT-SURF on the crate: {} difference(s):\n{}",
@@ -7483,4 +7486,316 @@ fn pin_inputs_scope_surface_fixtures() {
         lines.len(),
         lines.join("\n")
     );
+}
+
+// =====================================================================================
+// PIN1 (PLAN-pinform C3): the crate test's
+// differences in the one form of tests/pinform/mod.rs, built from the engine's structured fails and
+// rows (a `-` file resolved by the item's home) ; the fixture test's differences are CODE lines.
+// =====================================================================================
+
+const PF_RULED: &[&str] = &["TEXT", "NUMBER", "UNKNOWN"];
+
+fn pf_last(t: &str) -> String {
+    let t = t.trim().trim_start_matches('.');
+    let t = t.rsplit("::").next().unwrap_or(t);
+    t.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|x| !x.is_empty())
+        .next_back()
+        .unwrap_or("")
+        .to_string()
+}
+
+fn pf_file_of(file: &str, item: &str) -> String {
+    if file != "-" && !file.is_empty() {
+        return file.to_string();
+    }
+    let it = item.split(" for ").last().unwrap_or(item);
+    pinform::item_file(&src_dir(), it)
+        .or_else(|| pinform::pre_root().and_then(|r| pinform::item_file(&r, it)))
+        .unwrap_or_else(|| "?".to_string())
+}
+
+fn pf_ev(file: &str, item: Option<&str>, items: &[(&str, &str)]) -> String {
+    let e = pinform::evidence(&src_dir(), file, item, items);
+    let kept: Vec<&str> = e.split(';').filter(|x| !x.ends_with("=0->0")).collect();
+    if kept.is_empty() {
+        "NONE".to_string()
+    } else {
+        kept.join(";")
+    }
+}
+
+fn pf_fail(f: &Fail) -> String {
+    let file = pf_file_of(&f.file, &f.item);
+    let item = f.item.split(" for ").last().unwrap_or(&f.item).to_string();
+    let subject = format!("src:{file}::{item}");
+    let rule = format!("HT-SURF:{}", f.rule);
+    let line = |class: &str, kind: &str, ev: String| {
+        pinform::line(
+            "scope_surface",
+            &rule,
+            class,
+            kind,
+            &subject,
+            &ev,
+            &f.pos,
+            &f.detail,
+            &format!("scope_surface.tables#SURF:{} · {}", f.item, f.pos),
+        )
+    };
+    // fold 1 (F8 over every role-file data file): a pinned-row fail names its OWNED section row (the rows key F8 claims by) --
+    // SURF_BODY `<file> · <fn>`, SURF_E `<item> · <kind>[ · <name>]`, SURF_OUTCALL `<item> · <callee>`
+    let line_at = |class: &str, kind: &str, ev: String, rows: String| {
+        pinform::line(
+            "scope_surface",
+            &rule,
+            class,
+            kind,
+            &subject,
+            &ev,
+            &f.pos,
+            &f.detail,
+            &format!("scope_surface.tables#{rows}"),
+        )
+    };
+    let kind_of = |d: &str| {
+        if d.starts_with("a new row") || d.starts_with("an outward call with no") {
+            "NEW"
+        } else if d.starts_with("a pinned row gone") || f.rule == "STALE" {
+            "GONE"
+        } else {
+            "CHANGED"
+        }
+    };
+    if PF_RULED.contains(&f.rule.as_str()) {
+        return line(
+            "RULED",
+            "FAIL",
+            pf_ev(&file, Some(&item), &[("SUBJECT", "")]),
+        );
+    }
+    match f.rule.as_str() {
+        "BODY" => line_at(
+            "TABLE",
+            kind_of(&f.detail),
+            pf_ev(&file, Some(&item), &[("BODY", "")]),
+            format!("SURF_BODY:{file} · {}", f.item),
+        ),
+        "OUTCALL" | "STALE" if f.pos.starts_with("OUT:") => {
+            let tok = pf_last(&f.pos[4..]);
+            line_at(
+                "TABLE",
+                kind_of(&f.detail),
+                pf_ev(&file, Some(&item), &[("CALL", &tok)]),
+                format!("SURF_OUTCALL:{} · {}", f.item, &f.pos[4..]),
+            )
+        }
+        "ENTER" if f.pos.starts_with("IN:") => line(
+            "DERIVED",
+            "CHANGED",
+            pf_ev(&file, Some(&item), &[("PARAM", &f.pos[3..]), ("BODY", "")]),
+        ),
+        "OUT-C" | "OUT-M" | "OUT-F" => {
+            let pos = if f.rule == "OUT-F" { "FIELD" } else { "CALL" };
+            // `a new row <item> · <KIND> · <tok> = n` / `a pinned row gone ...` name the token ; `pinned w now v` does not:
+            // its evidence is every SURF_E constituent of the item and kind
+            let d = &f.detail;
+            if let Some(rest) = d.split(&format!(" · {} · ", f.rule)).nth(1) {
+                let raw = rest.split(" = ").next().unwrap_or(rest).trim();
+                let tok = pf_last(raw);
+                return line_at(
+                    "TABLE",
+                    kind_of(d),
+                    pf_ev(&file, Some(&item), &[(pos, &tok)]),
+                    format!("SURF_E:{} · {} · {raw}", f.item, f.rule),
+                );
+            }
+            let toks: Vec<String> = table(&tables::get("SURF_E"))
+                .iter()
+                .filter(|r| r.len() >= 3 && r[0] == f.item && r[1] == f.rule)
+                .map(|r| pf_last(&r[2]))
+                .collect();
+            let items: Vec<(&str, &str)> = toks.iter().map(|t| (pos, t.as_str())).collect();
+            line_at(
+                "DERIVED",
+                "CHANGED",
+                pf_ev(&file, Some(&item), &items),
+                format!("SURF_E:{} · {}", f.item, f.rule),
+            )
+        }
+        "E-LIST" | "TYPE-UNLISTED" | "ENUM" => line(
+            "DERIVED",
+            kind_of(&f.detail),
+            pf_ev(&file, Some(&item), &[("SUBJECT", "")]),
+        ),
+        "DERIVE" => {
+            let tr = f
+                .detail
+                .trim_start_matches("derive(")
+                .trim_end_matches(')')
+                .to_string();
+            line(
+                "DERIVED",
+                "NEW",
+                pf_ev(&file, Some(&item), &[("WORD", &tr), ("SUBJECT", "")]),
+            )
+        }
+        _ => pinform::line(
+            "scope_surface",
+            &rule,
+            "CODE",
+            "FAIL",
+            &subject,
+            "-",
+            &f.pos,
+            &f.detail,
+            "-",
+        ),
+    }
+}
+
+fn pf_surf_row(kind: &str, x: &str) -> String {
+    let c: Vec<&str> = x.split('\t').collect();
+    let (file, what, item, pos, ty, verdict) = (
+        c[0],
+        c.get(2).copied().unwrap_or(""),
+        c.get(3).copied().unwrap_or("-"),
+        c.get(4).copied().unwrap_or("-"),
+        c.get(5).copied().unwrap_or("-"),
+        c.get(6).copied().unwrap_or("-"),
+    );
+    let mut items: Vec<(String, String)> = vec![("SUBJECT".into(), String::new())];
+    let subj_item: Option<String> = match what {
+        "USE" => {
+            items = vec![("WORD".into(), pf_last(item))];
+            None
+        }
+        _ if item == "-" => None,
+        _ => Some(item.to_string()),
+    };
+    if let Some(p) = pos.strip_prefix("IN:") {
+        items.push(("PARAM".into(), p.to_string()));
+    } else if pos == "RET" {
+        items.push(("TYPE".into(), pf_last(ty)));
+    }
+    let mut ev = {
+        let it: Vec<(&str, &str)> = items
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect();
+        pf_ev(file, subj_item.as_deref(), &it)
+    };
+    for (pfx, sec) in [
+        ("LEAVE:", "SURF_LEAVE"),
+        ("ENTER:", "SURF_ENTER"),
+        ("CARD:", "SURF_CARD"),
+        ("CB:", "SURF_CB"),
+        ("INTERIOR:", "SURF_INTERIOR"),
+    ] {
+        if let Some(id) = verdict.strip_prefix(pfx) {
+            ev.push_str(&format!(
+                ";IN:scope_surface.tables#{sec}:{}",
+                id.split(':').next().unwrap_or(id)
+            ));
+        }
+    }
+    let subject = match &subj_item {
+        Some(i) => format!("src:{file}::{i}"),
+        None => format!("src:{file}"),
+    };
+    pinform::line(
+        "scope_surface",
+        "SURF_ROWS",
+        "DERIVED",
+        kind,
+        &subject,
+        &ev,
+        if kind == "GONE" { verdict } else { "-" },
+        if kind == "NEW" { verdict } else { "-" },
+        &format!("scope_surface.tables#SURF_ROWS:{}", x.replace('\t', " · ")),
+    )
+}
+
+/// every line of the crate test as PIN1
+fn surf_pin_lines(s: &Surface, msgs: &[String]) -> Vec<String> {
+    let fails: BTreeMap<String, &Fail> = s.fails.iter().map(|f| (f.line(), f)).collect();
+    let mut out = Vec::new();
+    for m in msgs {
+        if let Some(f) = fails.get(m) {
+            out.push(pf_fail(f));
+            continue;
+        }
+        let row_of = |pfx: &str| -> Option<String> {
+            m.strip_prefix(pfx)
+                .map(|r| r.split(" — ").next().unwrap_or(r).replace(" · ", "\t"))
+        };
+        if let Some(x) = row_of("SURF_ROWS NEW ROW  ") {
+            out.push(pf_surf_row("NEW", &x));
+        } else if let Some(x) = row_of("SURF_ROWS GONE ROW ") {
+            out.push(pf_surf_row("GONE", &x));
+        } else if let Some(x) =
+            row_of("SURF_OUT_TYPES NEW ROW  ").or_else(|| row_of("SURF_OUT_TYPES GONE ROW "))
+        {
+            let kind = if m.contains(" NEW ROW") {
+                "NEW"
+            } else {
+                "GONE"
+            };
+            let ev = pf_ev("*", None, &[("TYPE", &pf_last(&x))]);
+            out.push(pinform::line(
+                "scope_surface",
+                "SURF_OUT_TYPES",
+                "TABLE",
+                kind,
+                "src:*",
+                &ev,
+                "-",
+                &x,
+                &format!("scope_surface.tables#SURF_OUT_TYPES:{x}"),
+            ));
+        } else if let Some((head, rest)) = m.split_once(" table [") {
+            let (a, b) = rest.split_once("] now [").unwrap_or((rest, ""));
+            let b = b.split(']').next().unwrap_or(b);
+            out.push(pinform::line(
+                "scope_surface",
+                head,
+                "AGG",
+                "CHANGED",
+                "-",
+                &format!("ROWS:{head}"),
+                a,
+                b,
+                &format!("scope_surface.tables#{head}"),
+            ));
+        } else {
+            out.push(pinform::line(
+                "scope_surface",
+                "HT-SURF",
+                "CODE",
+                "FAIL",
+                "-",
+                "-",
+                "-",
+                "-",
+                &format!("msg:{m}"),
+            ));
+        }
+    }
+    out
+}
+
+/// a difference of the fixture test (the engine's controls: rule code) as one CODE line
+fn pf_fixture_line(m: &str) -> String {
+    pinform::line(
+        "scope_surface",
+        "HT-SURF-FIX",
+        "CODE",
+        "FAIL",
+        "-",
+        "-",
+        "-",
+        "-",
+        &format!("msg:{}", m.trim()),
+    )
 }

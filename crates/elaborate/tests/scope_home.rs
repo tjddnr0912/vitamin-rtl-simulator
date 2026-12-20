@@ -2343,40 +2343,301 @@ fn diff_rows(
     new_row: &str,
     gone_row: &str,
 ) -> Vec<String> {
-    let show = |s: &str| s.replace('\t', " · ");
+    // PIN1 (PLAN-pinform C3): one line per difference in the form ; the remedies stay in the source
+    let _ = (new_row, gone_row);
     let mut msgs = Vec::new();
     for (k, v) in got {
         match want.get(k) {
-            None => msgs.push(format!("{test} NEW ROW  {}  [{}] — {new_row}", show(k), show(v))),
-            Some(w) if w != v => msgs.push(format!(
-                "{test} CHANGED  {}  table [{}]  code [{}] — the row's arms / forms / hit / tier moved: \
-                 re-read the site, name the unit that moved it, and set the row in the same commit",
-                show(k),
-                show(w),
-                show(v)
-            )),
+            None => msgs.push(pin_row(test, "NEW", k, "-", v)),
+            Some(w) if w != v => msgs.push(pin_row(test, "CHANGED", k, w, v)),
             _ => {}
         }
     }
     for (k, w) in want {
         if !got.contains_key(k) {
-            msgs.push(format!(
-                "{test} GONE ROW {}  [{}] — {gone_row}",
-                show(k),
-                show(w)
-            ));
+            msgs.push(pin_row(test, "GONE", k, w, "-"));
         }
     }
     msgs
 }
 
 fn finish(test: &str, msgs: &[String]) {
+    let lines: Vec<String> = msgs.iter().map(|m| pin_other(test, m)).collect();
     assert!(
-        msgs.is_empty(),
+        lines.is_empty(),
         "{test}: {} difference(s) between the census and its table:\n{}",
-        msgs.len(),
-        msgs.join("\n")
+        lines.len(),
+        lines.join("\n")
     );
+}
+
+// =====================================================================================
+// PIN1 (PLAN-pinform C3): every difference of
+// this file in the one form of tests/pinform/mod.rs. PIN_SPEC names, per differ, its section, its subject column(s), its
+// evidence (a key column at a typed position ; BODY = the subject's own syntax ; VOCAB_COMP = the
+// composite's consults ; HOLDER) and its class.
+// =====================================================================================
+
+/// (differ, section, item column [`col@fixed file`], evidence column, position, class)
+const PIN_SPEC: &[(&str, &str, &str, &str, &str, &str)] = &[
+    ("H2", "H2", "fn", "", "BODY", "DERIVED"),
+    ("H3", "H3", "fn", "", "BODY", "DERIVED"),
+    ("H6", "H6", "fn", "entry", "CALL", "TABLE"),
+    (
+        "H6A",
+        "H6A",
+        "entry@lexscope/walk.rs",
+        "",
+        "BODY",
+        "DERIVED",
+    ),
+    ("H6c", "H6C", "fn", "", "VOCAB_COMP", "DERIVED"),
+    ("H7", "H7", "fn", "", "BODY", "DERIVED"),
+    ("H7-untyped", "H7", "fn", "", "BODY", "DERIVED"),
+    ("HM", "HM", "fn", "name", "CALL", "TABLE"),
+    ("HS", "HS", "fn", "method", "CALL", "TABLE"),
+    ("HH", "HH", "fn", "store", "FIELD", "TABLE"),
+    ("HSEG", "HSEG", "fn", "method", "CALL", "TABLE"),
+    ("H5", "H5", "struct", "field", "PARAM", "TABLE"),
+    ("H5_V", "H5_V", "struct", "field", "PARAM", "TABLE"),
+    ("HD", "HD", "fn", "field", "FIELD", "TABLE"),
+    ("HK", "HK", "fn", "what", "WORD", "TABLE"),
+    ("HF", "HF", "fn", "", "BODY", "DERIVED"),
+    ("HF_CALLS", "HF_CALLS", "fn", "callee", "CALL", "TABLE"),
+    ("HOUT", "HOUT", "fn", "what", "CALL", "TABLE"),
+    ("HDBG", "HDBG", "fn", "macro", "CALL", "TABLE"),
+    ("HBR", "HBR", "fn", "entry", "CALL", "TABLE"),
+    ("HC_CARRY", "HC_CARRY", "fn", "entry", "CALL", "TABLE"),
+    ("HC_SCOPEQ", "HC_SCOPEQ", "fn", "entry", "CALL", "TABLE"),
+    ("HXF", "HXF", "fn", "entry", "CALL", "TABLE"),
+    ("HKI", "HKI", "fn", "entry", "CALL", "TABLE"),
+    ("HSTAY", "HSTAY", "fn", "call", "CALL", "TABLE"),
+    (
+        "HSTAY_CALLERS",
+        "HSTAY_CALLERS",
+        "fn",
+        "entry",
+        "CALL",
+        "TABLE",
+    ),
+    ("HC_ARGS", "HC_ARGS", "fn", "callee", "CALL", "TABLE"),
+    ("HOLDERS", "HOLDERS", "item", "position", "HOLDER", "TABLE"),
+    ("HKC", "HKC", "", "type", "WORD", "TABLE"),
+    ("HSHOW", "HSHOW", "fn", "entry", "CALL", "TABLE"),
+    ("HCALL", "HCALL", "fn", "entry", "CALL", "TABLE"),
+    ("HKT", "HKT", "", "thing", "WORD", "DERIVED"),
+    ("HTWO", "HTWO", "fn", "form", "WORD", "TABLE"),
+    ("HWRAP", "HWRAP", "fn", "callee", "CALL", "TABLE"),
+    ("HRK", "HRK", "fn", "entry", "CALL", "TABLE"),
+    ("SITE_MAC", "SITE_MAC", "", "macro", "CALL", "TABLE"),
+    ("SITE_CUT", "SITE_CUT", "", "name", "WORD", "DERIVED"),
+    ("SITE_OPAQUE", "SITE_OPAQUE", "", "name", "ATTR", "TABLE"),
+    ("FORM_MATRIX", "FORM_MATRIX", "", "", "", "CODE"),
+];
+
+fn pin_is_ident(s: &str) -> bool {
+    !s.is_empty()
+        && s.chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+fn pin_row(test: &str, kind: &str, k: &str, old: &str, new: &str) -> String {
+    let spec = PIN_SPEC.iter().find(|s| s.0 == test);
+    let (section, item_col, ev_col, pos, class) = match spec {
+        Some(s) => (s.1, s.2, s.3, s.4, s.5),
+        None => (test, "", "", "", "UNSPEC"),
+    };
+    let header: Vec<String> = tables::get(section)
+        .lines()
+        .next()
+        .unwrap_or("")
+        .split('\t')
+        .map(|c| c.trim().to_string())
+        .collect();
+    let cols: Vec<&str> = k.split('\t').collect();
+    let col = |name: &str| -> Option<String> {
+        header
+            .iter()
+            .position(|h| h == name)
+            .and_then(|i| cols.get(i))
+            .map(|s| s.to_string())
+    };
+    let (mut file, item) = match item_col.split_once('@') {
+        Some((ic, fixed)) => (Some(fixed.to_string()), col(ic)),
+        None => (
+            col("file"),
+            if item_col.is_empty() {
+                None
+            } else {
+                col(item_col)
+            },
+        ),
+    };
+    let mut items: Vec<(String, String)> = Vec::new();
+    // HKC's position follows its form column: a ctor is a call of the type, a value use a path, an alias a type, a write
+    // one of HKC_MUT's in-place String methods (the rule's own vocabulary, read by the neutral counter)
+    let pos = if test == "HKC" { "HKC_FORM" } else { pos };
+    match pos {
+        "HKC_FORM" => {
+            let ty = col("type").unwrap_or_default();
+            match col("form").as_deref() {
+                Some("ctor") => items.push(("CALL".into(), ty)),
+                Some("value") => items.push(("VALUE".into(), ty)),
+                Some("alias") => items.push(("TYPE".into(), ty)),
+                _ => {
+                    for m in HKC_MUT {
+                        items.push(("CALL".into(), m.to_string()));
+                    }
+                }
+            }
+        }
+        "BODY" => items.push(("BODY".into(), String::new())),
+        "VOCAB_COMP" => {
+            for t in COMP_WALK.iter().chain(COMP_STACK.iter()) {
+                items.push(("CALL".into(), t.to_string()));
+            }
+            for t in COMP_FIELDS {
+                items.push((
+                    "FIELD".into(),
+                    t.rsplit('.').next().unwrap_or(t).to_string(),
+                ));
+            }
+        }
+        "HOLDER" => {
+            let p = col(ev_col).unwrap_or_default();
+            if let Some(x) = p.strip_prefix("IN:") {
+                items.push(("PARAM".into(), x.to_string()));
+            } else if let Some((_, f)) = item.as_deref().unwrap_or("").split_once('.') {
+                items.push(("PARAM".into(), f.to_string()));
+            } else {
+                items.push(("BODY".into(), String::new()));
+            }
+        }
+        "ATTR" => {
+            if col("kind").as_deref() == Some("attr") {
+                file = Some("*".into());
+                if let Some(t) = col(ev_col) {
+                    items.push(("ATTR".into(), t));
+                }
+            }
+        }
+        "" => {}
+        p => {
+            if let Some(t) = col(ev_col) {
+                let t = t
+                    .rsplit("::")
+                    .next()
+                    .unwrap_or(&t)
+                    .trim_start_matches('.')
+                    .to_string();
+                if pin_is_ident(&t) {
+                    items.push((p.to_string(), t));
+                }
+            }
+        }
+    }
+    let item = item.map(|i| {
+        if item_col == "item" {
+            i.split('.').next().unwrap_or(&i).to_string()
+        } else {
+            i
+        }
+    });
+    let subject = match (&file, &item) {
+        (Some(f), Some(i)) => format!("src:{f}::{i}"),
+        (Some(f), None) => format!("src:{f}"),
+        _ => "-".to_string(),
+    };
+    let ev = match &file {
+        Some(f) => {
+            let it: Vec<(&str, &str)> = items
+                .iter()
+                .map(|(a, b)| (a.as_str(), b.as_str()))
+                .collect();
+            let e = pinform::evidence(&src_dir(), f, item.as_deref(), &it);
+            let kept: Vec<&str> = e.split(';').filter(|x| !x.ends_with("=0->0")).collect();
+            if kept.is_empty() {
+                "NONE".to_string()
+            } else {
+                kept.join(";")
+            }
+        }
+        None => "-".to_string(),
+    };
+    pinform::line(
+        "scope_home",
+        test,
+        class,
+        kind,
+        &subject,
+        &ev,
+        old,
+        new,
+        &format!("scope_home.tables#{section}:{}", k.replace('\t', " · ")),
+    )
+}
+
+/// The other lines of a failing differ: an aggregate, an in-code pin (HBR_END), else a CODE line.
+fn pin_other(test: &str, m: &str) -> String {
+    if m.starts_with("PIN1\t") {
+        return m.to_string();
+    }
+    if let Some((head, rest)) = m.split_once(" COUNTS table [") {
+        if let Some((a, b)) = rest.split_once("] now [") {
+            let b = b.split(']').next().unwrap_or(b);
+            return pinform::line(
+                "scope_home",
+                &format!("{head} COUNTS"),
+                "AGG",
+                "CHANGED",
+                "-",
+                &format!("ROWS:{head}"),
+                a,
+                b,
+                &format!("scope_home.tables#{}_COUNTS", head.to_uppercase()),
+            );
+        }
+    }
+    for (pfx, kind) in [
+        ("HBR END NEW READ", "NEW"),
+        ("HBR END GONE", "GONE"),
+        ("HBR END COUNT", "CHANGED"),
+    ] {
+        if let Some(r) = m.strip_prefix(pfx) {
+            let r = r.split(" — ").next().unwrap_or(r).trim();
+            let parts: Vec<&str> = r.split(" · ").map(str::trim).collect();
+            if parts.len() >= 3 {
+                let (f, q) = (parts[0], parts[1]);
+                let e = parts[2].split_whitespace().next().unwrap_or("");
+                let ent = e.rsplit("::").next().unwrap_or(e);
+                let ev = pinform::evidence(&src_dir(), f, Some(q), &[("CALL", ent)]);
+                return pinform::line(
+                    "scope_home",
+                    "HBR_END",
+                    "TABLE",
+                    kind,
+                    &format!("src:{f}::{q}"),
+                    &ev,
+                    "-",
+                    r,
+                    "code:scope_home.rs#HBR_END",
+                );
+            }
+        }
+    }
+    pinform::line(
+        "scope_home",
+        test,
+        "CODE",
+        "FAIL",
+        "-",
+        "-",
+        "-",
+        "-",
+        &format!("msg:{m}"),
+    )
 }
 
 fn key(file: &str, f: &str) -> String {
