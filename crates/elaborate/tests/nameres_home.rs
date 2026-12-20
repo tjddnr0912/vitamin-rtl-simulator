@@ -1096,12 +1096,12 @@ fn nr_pin_lines(msgs: &[String], fs: &[(String, String)]) -> Vec<String> {
     out
 }
 
-/// A control judges what its plant ADDS: a message whose rule (its first two words) the unplanted tree's check already
-/// prints is left out (so a control holds on a tree that fails the rule itself).
+/// A control judges what its plant ADDS: a message the unplanted tree's check already prints WORD FOR WORD is left out
+/// (F-NRREL, main's ruling on build round 3: whole messages, not a rule's first two words -- a plant that moves a rule
+/// the tree already fails changes that rule's message and is still seen, so a control holds on a tree that fails a rule
+/// itself without going blind to the rule its own plant moves).
 fn nr_rel(m: Vec<String>, base: &[String]) -> Vec<String> {
-    let rule = |s: &str| s.split_whitespace().take(2).collect::<Vec<_>>().join(" ");
-    let base: Vec<String> = base.iter().map(|s| rule(s)).collect();
-    m.into_iter().filter(|s| !base.contains(&rule(s))).collect()
+    m.into_iter().filter(|s| !base.contains(s)).collect()
 }
 
 /// the failing test's message: its header and exactly its PIN1 lines
