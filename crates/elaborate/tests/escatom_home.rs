@@ -76,13 +76,13 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use syn::visit::Visit;
 
+mod pinform;
+
 const BASELINE: &str = "tests/escatom_home.baseline";
 
+/// The workspace the census reads (`PIN_SRC`'s, the PIN1 gate's pass 2, else this one).
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("workspace root")
+    pinform::workspace_root()
 }
 
 fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -992,8 +992,8 @@ fn hsr_text_cuts_only_fall() {
         ("elaborate", crate_files("elaborate")),
         ("hdl-parser", crate_files("hdl-parser")),
     ]);
-    let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(BASELINE))
-        .expect("baseline");
+    // the baseline through the role file (`pinform::routed`: an owned pin, the parent's copy under the gate)
+    let text = pinform::routed(BASELINE.trim_start_matches("tests/"), "-", "escatom_home");
     let mut want: BTreeMap<String, usize> = BTreeMap::new();
     for l in text.lines() {
         let l = l.split(" #").next().unwrap_or(l).trim_end();
@@ -2986,4 +2986,28 @@ fn hmint_negative_control() {
     // a parsed macro's mint is read once, by its expression
     let (_, _, bad) = run("let k = vec![self.lex.new_key(&Decl::of(i))];");
     assert_eq!(bad.len(), 1, "{bad:?}");
+}
+
+/// PIN1 INPUT (PLAN-pinform C2): the rule-input / ruled rows of `escatom_home.baseline` this commit changed (roles from tests/pinform/roles.tsv),
+/// a section or file the parent lacks (PF_NEWSECTION / PF_NEWFILE, RULED) and the fallback that reads it. No difference when
+/// $PIN_OLD is unset.
+#[test]
+fn pin_inputs_escatom_home() {
+    let mut lines = pinform::input_lines(
+        "escatom_home",
+        "escatom_home.baseline",
+        "escatom_home",
+        &root().join("crates/elaborate/src"),
+    );
+    lines.extend(pinform::newsection_fallback_lines(
+        "escatom_home",
+        "escatom_home.baseline",
+        "escatom_home",
+    ));
+    assert!(
+        lines.is_empty(),
+        "pin_inputs escatom_home.baseline: {} difference(s):\n{}",
+        lines.len(),
+        lines.join("\n")
+    );
 }

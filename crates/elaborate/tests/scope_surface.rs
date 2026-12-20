@@ -181,7 +181,8 @@
 //! parameter IN-TOTAL finds).
 //!
 //! Environment (negative-control doors, unset in the gate): `SCOPE_HOME_SRC` reads another
-//! copy of the crate's `src` ; `SCOPE_SURFACE_FIXTURES` reads another fixture file ;
+//! copy of the crate's `src` (else `PIN_SRC`, the PIN1 gate's census root, tests/pinform/mod.rs ;
+//! the data is read through its role file: `PIN_OLD` / `PIN_CUR`) ; `SCOPE_SURFACE_FIXTURES` reads another fixture file ;
 //! `SCOPE_SURFACE_DUMP=<dir>` writes each computed table to `<dir>/<name>.tsv` (and, from the
 //! crate test, INTERIOR's census of the crate's types and of every fn parameter, IN-TOTAL's
 //! index by crate (IN_INDEX) and the foreign names in crate-visible fns' parameters
@@ -196,6 +197,8 @@ use syn::parse::Parser;
 use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 use syn::{Expr, FnArg, Item, Token, Type, TypeParamBound};
+
+mod pinform;
 
 // =====================================================================================
 // The rules' word lists (the rule, not a pin)
@@ -291,7 +294,7 @@ type Vfs = BTreeMap<String, String>;
 fn src_dir() -> PathBuf {
     match std::env::var("SCOPE_HOME_SRC") {
         Ok(p) if !p.is_empty() => PathBuf::from(p),
-        _ => Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        _ => pinform::src_root(),
     }
 }
 
@@ -6741,7 +6744,7 @@ fn fixtures() -> BTreeMap<String, Vfs> {
         Ok(p) if !p.is_empty() => {
             std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {p}: {e}"))
         }
-        _ => include_str!("scope_surface.fixtures").to_string(),
+        _ => pinform::routed("scope_surface.fixtures", "*", "scope_surface").to_string(),
     };
     let mut sections: Vec<(String, Vec<&str>)> = Vec::new();
     for l in text.lines() {
@@ -7414,9 +7417,10 @@ fn ht_surf_plan_today_signatures_are_pinned() {
 }
 
 mod tables {
-    //! The pins of `scope_surface.rs`, one section per table (`== NAME`), `#` lines notes.
+    //! The pins of `scope_surface.rs`, one section per table (`== NAME`), `#` lines notes ;
+    //! read through the role file (`pinform::routed`).
     pub fn get(name: &str) -> String {
-        let data = include_str!("scope_surface.tables");
+        let data = super::pinform::routed("scope_surface.tables", name, "scope_surface");
         let open = format!("== {name}");
         let mut lines = data.lines().skip_while(|l| l.trim_end() != open);
         assert!(
@@ -7431,4 +7435,52 @@ mod tables {
             .trim()
             .to_string()
     }
+}
+
+/// PIN1 INPUT (PLAN-pinform C2): the rule-input / ruled rows of `scope_surface.tables` this commit changed (roles from tests/pinform/roles.tsv),
+/// a section or file the parent lacks (PF_NEWSECTION / PF_NEWFILE, RULED) and the fallback that reads it. No difference when
+/// $PIN_OLD is unset.
+#[test]
+fn pin_inputs_scope_surface() {
+    let mut lines = pinform::input_lines(
+        "scope_surface",
+        "scope_surface.tables",
+        "scope_surface",
+        &src_dir(),
+    );
+    lines.extend(pinform::newsection_fallback_lines(
+        "scope_surface",
+        "scope_surface.tables",
+        "scope_surface",
+    ));
+    assert!(
+        lines.is_empty(),
+        "pin_inputs scope_surface.tables: {} difference(s):\n{}",
+        lines.len(),
+        lines.join("\n")
+    );
+}
+
+/// PIN1 INPUT (PLAN-pinform C2): the rule-input / ruled rows of `scope_surface.fixtures` this commit changed (roles from tests/pinform/roles.tsv),
+/// a section or file the parent lacks (PF_NEWSECTION / PF_NEWFILE, RULED) and the fallback that reads it. No difference when
+/// $PIN_OLD is unset.
+#[test]
+fn pin_inputs_scope_surface_fixtures() {
+    let mut lines = pinform::input_lines(
+        "scope_surface",
+        "scope_surface.fixtures",
+        "scope_surface",
+        &src_dir(),
+    );
+    lines.extend(pinform::newsection_fallback_lines(
+        "scope_surface",
+        "scope_surface.fixtures",
+        "scope_surface",
+    ));
+    assert!(
+        lines.is_empty(),
+        "pin_inputs scope_surface.fixtures: {} difference(s):\n{}",
+        lines.len(),
+        lines.join("\n")
+    );
 }

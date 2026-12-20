@@ -28,7 +28,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use syn::visit::{self, Visit};
 
-const DATA: &str = include_str!("scope_home.tables");
+mod pinform;
+
 const ROOTS: [&str; 3] = ["ProceduralBlock", "FunctionDef", "TaskDef"];
 const BOUND: [&str; 5] = ["ProceduralBlock", "FunctionDef", "TaskDef", "Stmt", "Expr"];
 const LEAFT: [&str; 2] = ["Ident", "HierPath"];
@@ -36,7 +37,9 @@ const MAXLEN: usize = 12;
 
 fn section(name: &str) -> Vec<Vec<String>> {
     let open = format!("== {name}");
-    let mut lines = DATA.lines().skip_while(|l| l.trim_end() != open);
+    let mut lines = pinform::routed("scope_home.tables", name, "scope_ast_home")
+        .lines()
+        .skip_while(|l| l.trim_end() != open);
     assert!(
         lines.next().is_some(),
         "scope_home.tables has no section `{name}`"

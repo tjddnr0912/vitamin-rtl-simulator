@@ -25,7 +25,8 @@
 //! Data routing: `roles.tsv` beside this file names the role of every section of every data file the home tests read, per
 //! reader (PIN | INPUT | RULED | SPLIT:<cols> | FIXTURE ; CODEPIN / VOCAB for the in-code consts) ; `routed` reads by it.
 //! Environment (all unset in the ordinary run, which then reads this tree's own copies): PIN_OLD (the parent's tests dir),
-//! PIN_CUR (this commit's tests dir), PIN_PRE_SRC (the parent's src: the evidence's left side).
+//! PIN_CUR (this commit's tests dir), PIN_PRE_SRC (the parent's src: the evidence's left side), PIN_SRC (the census root:
+//! the gate's pass 2 points it at the parent's `crates/elaborate/src`, so every line it prints is made by this commit's rules).
 #![allow(dead_code)]
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -78,6 +79,32 @@ pub fn refused(stem: &str, rule: &str, why: &str) -> String {
         "-",
         &format!("refused:{rule} ({why})"),
     )
+}
+
+/// The census root every home test reads: `$PIN_SRC` (the gate's pass 2: the parent's `crates/elaborate/src`) else this
+/// crate's `src` (PLAN-pinform C2).
+pub fn src_root() -> PathBuf {
+    match std::env::var("PIN_SRC") {
+        Ok(p) if !p.is_empty() => PathBuf::from(p),
+        _ => Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+    }
+}
+
+/// The workspace `src_root()` is `crates/elaborate/src` of (the readers of other crates' sources and manifests read there,
+/// so pass 2 reads the parent's workspace whole) ; a `$PIN_SRC` that is not `<workspace>/crates/elaborate/src` panics.
+pub fn workspace_root() -> PathBuf {
+    let src = src_root();
+    let root = src
+        .join("../../..")
+        .canonicalize()
+        .unwrap_or_else(|e| panic!("pinform: no workspace above {}: {e}", src.display()));
+    let back = root.join("crates/elaborate/src").canonicalize().ok();
+    assert!(
+        back.is_some() && back == src.canonicalize().ok(),
+        "pinform: {} is not <workspace>/crates/elaborate/src",
+        src.display()
+    );
+    root
 }
 
 pub fn pre_root() -> Option<PathBuf> {
@@ -910,6 +937,13 @@ pub fn input_lines(stem: &str, file: &str, reader: &str, src: &Path) -> Vec<Stri
             // the row's subject: the first column naming an item of the crate (this tree's, else the parent's)
             let mut subject = format!("data:{file}#{name}");
             let mut ev = "-".to_string();
+            let is_word = |x: &str| {
+                !x.is_empty()
+                    && x.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                    && x.chars()
+                        .next()
+                        .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
+            };
             for col in row.split('\t') {
                 let c = col.trim();
                 if c.is_empty() || c == "-" || c.contains(' ') {
@@ -937,6 +971,19 @@ pub fn input_lines(stem: &str, file: &str, reader: &str, src: &Path) -> Vec<Stri
                     ev = evidence(src, &f, Some(c), &items);
                     subject = format!("src:{f}::{c}");
                     break;
+                }
+            }
+            if subject.starts_with("data:") {
+                // no column names an item: the subject is the crate, each identifier column a WORD counted crate-wide (C2)
+                let words: Vec<&str> = row
+                    .split('\t')
+                    .map(|x| x.trim())
+                    .filter(|x| is_word(x))
+                    .collect();
+                if !words.is_empty() {
+                    let items: Vec<(&str, &str)> = words.iter().map(|w| ("WORD", *w)).collect();
+                    ev = evidence(src, "*", None, &items);
+                    subject = "src:*".to_string();
                 }
             }
             out.push(line(

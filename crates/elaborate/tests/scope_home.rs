@@ -174,7 +174,9 @@
 //!
 //! Environment (a negative control's door, unset in the gate): `SCOPE_HOME_SRC` reads
 //! another copy of the crate's `src` ; `SCOPE_HOME_DUMP=<dir>` writes each computed
-//! census to `<dir>/<H>.tsv` before comparing.
+//! census to `<dir>/<H>.tsv` before comparing. The PIN1 gate's doors (tests/pinform/mod.rs):
+//! `PIN_SRC` (the census root, else this crate's `src`), `PIN_OLD` / `PIN_CUR` (the data
+//! copies the role file routes each section to), `PIN_PRE_SRC` (the evidence's parent side).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -184,6 +186,8 @@ use syn::parse::{ParseStream, Parser};
 use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 use syn::{Expr, Pat, Token, UseTree};
+
+mod pinform;
 
 // =====================================================================================
 // The source
@@ -198,7 +202,7 @@ struct Src {
 fn src_dir() -> PathBuf {
     match std::env::var("SCOPE_HOME_SRC") {
         Ok(p) if !p.is_empty() => PathBuf::from(p),
-        _ => Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        _ => pinform::src_root(),
     }
 }
 
@@ -7971,12 +7975,11 @@ fn hout_the_display_outputs_are_pinned() {
 // =====================================================================================
 
 /// The sections of `scope_surface.tables` these three are keyed by (LEAVE, ENTER): the
-/// module's own lists, so an entry added there is watched here with no edit.
-const SURF_DATA: &str = include_str!("scope_surface.tables");
-
+/// module's own lists, so an entry added there is watched here with no edit. Read through
+/// the role file (`pinform::routed`: a rule input is this commit's copy).
 fn surf_rows(name: &str) -> Vec<Vec<String>> {
     let open = format!("== {name}");
-    let body: Vec<&str> = SURF_DATA
+    let body: Vec<&str> = pinform::routed("scope_surface.tables", name, "scope_home")
         .lines()
         .skip_while(|l| l.trim_end() != open)
         .skip(1)
@@ -10172,13 +10175,16 @@ fn hkt_the_key_types_and_zn_lines_are_pinned() {
 
 mod tables {
     //! The tables live in ONE data file beside this test, `scope_home.tables` (moved out of
-    //! this file in LS1 part 2, when it passed ~4500 lines): a section per table.
-    const DATA: &str = include_str!("scope_home.tables");
+    //! this file in LS1 part 2, when it passed ~4500 lines): a section per table, read through
+    //! the role file (`pinform::routed`: an owned pin is the parent's copy under the gate, a
+    //! rule input this commit's).
 
     /// The section `name`, its `#` note lines left out.
     pub fn get(name: &str) -> String {
         let open = format!("== {name}");
-        let mut lines = DATA.lines().skip_while(|l| l.trim_end() != open);
+        let mut lines = super::pinform::routed("scope_home.tables", name, "scope_home")
+            .lines()
+            .skip_while(|l| l.trim_end() != open);
         assert!(
             lines.next().is_some(),
             "scope_home.tables has no section `{name}`"
@@ -14852,4 +14858,72 @@ mod sb_b10 {
     pub(super) fn src_root() -> PathBuf {
         src_dir()
     }
+}
+
+/// PIN1 INPUT (PLAN-pinform C2): the rule-input / ruled rows of `scope_home.tables` this commit changed (roles from tests/pinform/roles.tsv),
+/// a section or file the parent lacks (PF_NEWSECTION / PF_NEWFILE, RULED) and the fallback that reads it. No difference when
+/// $PIN_OLD is unset.
+#[test]
+fn pin_inputs_scope_home() {
+    let mut lines =
+        pinform::input_lines("scope_home", "scope_home.tables", "scope_home", &src_dir());
+    lines.extend(pinform::newsection_fallback_lines(
+        "scope_home",
+        "scope_home.tables",
+        "scope_home",
+    ));
+    assert!(
+        lines.is_empty(),
+        "pin_inputs scope_home.tables: {} difference(s):\n{}",
+        lines.len(),
+        lines.join("\n")
+    );
+}
+
+/// PIN1 INPUT (PLAN-pinform C2): the rule-input / ruled rows of `structure_ratchet.baseline` this commit changed (roles from tests/pinform/roles.tsv),
+/// a section or file the parent lacks (PF_NEWSECTION / PF_NEWFILE, RULED) and the fallback that reads it. No difference when
+/// $PIN_OLD is unset.
+#[test]
+fn pin_inputs_structure_ratchet() {
+    let mut lines = pinform::input_lines(
+        "scope_home",
+        "structure_ratchet.baseline",
+        "structure_ratchet",
+        &src_dir(),
+    );
+    lines.extend(pinform::newsection_fallback_lines(
+        "scope_home",
+        "structure_ratchet.baseline",
+        "structure_ratchet",
+    ));
+    assert!(
+        lines.is_empty(),
+        "pin_inputs structure_ratchet.baseline: {} difference(s):\n{}",
+        lines.len(),
+        lines.join("\n")
+    );
+}
+
+/// PIN1 INPUT (PLAN-pinform C2): the rule-input / ruled rows of `pretag_ratchet.baseline` this commit changed (roles from tests/pinform/roles.tsv),
+/// a section or file the parent lacks (PF_NEWSECTION / PF_NEWFILE, RULED) and the fallback that reads it. No difference when
+/// $PIN_OLD is unset.
+#[test]
+fn pin_inputs_pretag_ratchet() {
+    let mut lines = pinform::input_lines(
+        "scope_home",
+        "pretag_ratchet.baseline",
+        "pretag_ratchet",
+        &src_dir(),
+    );
+    lines.extend(pinform::newsection_fallback_lines(
+        "scope_home",
+        "pretag_ratchet.baseline",
+        "pretag_ratchet",
+    ));
+    assert!(
+        lines.is_empty(),
+        "pin_inputs pretag_ratchet.baseline: {} difference(s):\n{}",
+        lines.len(),
+        lines.join("\n")
+    );
 }

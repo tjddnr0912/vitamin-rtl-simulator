@@ -91,6 +91,8 @@ use std::str::FromStr;
 
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 
+mod pinform;
+
 const HOME: &str = "crates/elaborate/src/bound/";
 const SRC: &str = "crates/elaborate/src";
 const NINE: [&str; 9] = [
@@ -218,11 +220,9 @@ struct Tok {
     key: String,
 }
 
+/// The workspace the census reads (`PIN_SRC`'s, the PIN1 gate's pass 2, else this one).
 fn workspace_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("workspace root")
+    pinform::workspace_root()
 }
 
 fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {

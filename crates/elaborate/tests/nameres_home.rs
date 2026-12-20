@@ -45,6 +45,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use syn::visit::{self, Visit};
 
+mod pinform;
+
 // Q-NAMERES S4.4a (2026-12-18): 42 -> 43, generate.rs's unnamed-label test `l.id == UseId::FORGED`
 // (the label id of an unnamed generate construct is DeclId::Construct(span lo), PLAN-s4 3.2 C2)
 const FORGED_SITES: usize = 43;
@@ -711,8 +713,9 @@ impl<'a> Visit<'a> for V<'_> {
     }
 }
 
+/// The census root (`PIN_SRC`, the PIN1 gate's pass 2, else this crate's `src`).
 fn src_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
+    pinform::src_root()
 }
 
 fn production(dir: &Path, rel: &str, out: &mut Vec<(String, String)>) {
@@ -766,8 +769,8 @@ fn files() -> Vec<(String, String)> {
 
 /// The production files of every `crates/*/src`, relative as `<crate>/src/<path>`.
 fn workspace_files() -> Vec<(String, String)> {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let mut ds: Vec<PathBuf> = std::fs::read_dir(crates)
+    let crates = pinform::workspace_root().join("crates");
+    let mut ds: Vec<PathBuf> = std::fs::read_dir(&crates)
         .unwrap()
         .map(|e| e.unwrap().path())
         .collect();
