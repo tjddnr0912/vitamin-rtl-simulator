@@ -161,14 +161,16 @@ impl Elaborator<'_> {
         stop_at_net_binding: bool,
         mut key: AtKey,
     ) -> Option<DeclKey> {
-        use std::fmt::Write;
         let mut prefix = self.lex.names[start.0 as usize].as_str();
         loop {
             key.0.clear();
             if prefix.is_empty() {
                 key.0.push_str(name);
             } else {
-                let _ = write!(key.0, "{prefix}.{name}");
+                key.0.reserve(prefix.len() + 1 + name.len());
+                key.0.push_str(prefix);
+                key.0.push('.');
+                key.0.push_str(name);
             }
             if hit(&key) {
                 return Some(DeclKey(key.0));
@@ -227,7 +229,6 @@ impl Elaborator<'_> {
     /// `walk_scopes_key_inner` asks it before its outward walk.
     #[inline(always)]
     fn decl_probe_key(&self, name: &str, key: &mut AtKey, hit: &impl Fn(&AtKey) -> bool) -> bool {
-        use std::fmt::Write;
         if self.decl_phase.get() != DeclPhase::Win {
             return false;
         }
@@ -236,7 +237,11 @@ impl Elaborator<'_> {
             return false;
         };
         key.0.clear();
-        let _ = write!(key.0, "$pkg${}.{name}", w.pkg);
+        key.0.reserve(5 + w.pkg.len() + 1 + name.len());
+        key.0.push_str("$pkg$");
+        key.0.push_str(&w.pkg);
+        key.0.push('.');
+        key.0.push_str(name);
         hit(key) && !w.declares(self, name)
     }
 

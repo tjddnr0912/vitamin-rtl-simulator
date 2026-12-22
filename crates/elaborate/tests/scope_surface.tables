@@ -207,7 +207,8 @@ present
 # §5.2 Q-NAMERES S4.1 (2026-12-18, Bindings::pkg_filed: IN pkg / name, RET): [present=present files=13 rows=486 out_types=57 e_fns=91 text_flows=82] -> [present=present files=13 rows=489 out_types=57 e_fns=91 text_flows=82]
 # §5.2 Q-NAMERES S4.4a (2026-12-18): [present=present files=13 rows=489 out_types=57 e_fns=91 text_flows=82] -> [present=present files=14 rows=515 out_types=57 e_fns=91 text_flows=82]
 # §5.2 Q-NAMERES S4.4b (2026-12-18): [present=present files=14 rows=515 out_types=57 e_fns=91 text_flows=82] -> [present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=82]
-present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=82
+# §5.2 Q-NAMERES S5.1 (2026-12-22, F-WALKKEY (a)): [present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=82] -> [present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=83]
+present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=83
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -1160,10 +1161,13 @@ Elaborator::decl_probe_key	OUT-C	.borrow	1	in
 Elaborator::decl_probe_key	OUT-C	.clear	1	in
 Elaborator::decl_probe_key	OUT-C	.declares	1	in
 Elaborator::decl_probe_key	OUT-C	.get	1	in
+Elaborator::decl_probe_key	OUT-C	.len	2	in
+Elaborator::decl_probe_key	OUT-C	.push	1	text:DeclKey
+Elaborator::decl_probe_key	OUT-C	.push_str	3	text:DeclKey
+Elaborator::decl_probe_key	OUT-C	.reserve	1	in
 Elaborator::decl_probe_key	OUT-C	hit	1	in
 Elaborator::decl_probe_key	OUT-F	decl_arm	1	in
 Elaborator::decl_probe_key	OUT-F	decl_phase	1	in
-Elaborator::decl_probe_key	OUT-M	write	1	text:DeclKey
 Elaborator::disp_chain_abs	FN	-	-	-
 Elaborator::disp_enter_frame_root	FN	-	-	-
 Elaborator::disp_frame_path_of	FN	-	-	-
@@ -1464,14 +1468,16 @@ Elaborator::walk_out_from	OUT-C	.as_str	1	in
 Elaborator::walk_out_from	OUT-C	.clear	1	in
 Elaborator::walk_out_from	OUT-C	.contains_at	1	in
 Elaborator::walk_out_from	OUT-C	.is_empty	2	in
-Elaborator::walk_out_from	OUT-C	.push_str	1	text:DeclKey
+Elaborator::walk_out_from	OUT-C	.len	2	in
+Elaborator::walk_out_from	OUT-C	.push	1	text:DeclKey
+Elaborator::walk_out_from	OUT-C	.push_str	3	text:DeclKey
+Elaborator::walk_out_from	OUT-C	.reserve	1	in
 Elaborator::walk_out_from	OUT-C	.rfind	2	in
 Elaborator::walk_out_from	OUT-C	.starts_with	3	in
 Elaborator::walk_out_from	OUT-C	DeclKey	1	text:DeclKey
 Elaborator::walk_out_from	OUT-C	Some	1	text:DeclKey
 Elaborator::walk_out_from	OUT-C	hit	1	in
 Elaborator::walk_out_from	OUT-F	symbols	1	in
-Elaborator::walk_out_from	OUT-M	write	1	text:DeclKey
 Elaborator::walk_rtn_scopes	FN	-	-	-
 Elaborator::walk_scopes_key	FN	-	-	-
 Elaborator::walk_scopes_key_from	FN	-	-	-
@@ -2050,7 +2056,7 @@ lexscope/tests.rs	fb_scope_text_of_carry_is_the_current_text_after_each_opener	3
 lexscope/tests.rs	fb_shown_ctx_debug_writes_no_text	1a63fa8319d5be06cf3207ebc60c43395b9a7c3a100411f640545ebe6aaa729d
 lexscope/tests.rs	fb_shown_leaves_only_through_scope_out	c70ffab01d5a21bc7ec916142f888b922f19fb178814502e6e2471a7d43fb679
 lexscope/tests.rs	fb_swap_take_pkg_repoint_hold	e302735bb1506b6ea5aafab52f290984905791182850740566c105b9b389231c
-lexscope/walk.rs	Elaborator::decl_probe_key	4aef8df81a697497750ee2587e824f6ca768b7bae167c73b044effdb5f62977d
+lexscope/walk.rs	Elaborator::decl_probe_key	9a6b9dddb3cd1d06116c6d32530e05be46fa8e0e4bc8bf04b8e89346d18014d7
 lexscope/walk.rs	Elaborator::is_gen_scope_segment	f2090092f044115ebc9aa27a032234eed2fdd4e31434d23fafb6c6eb51531fda
 lexscope/walk.rs	Elaborator::scoped_key_at_or_above	5ee9d046e3f2d963400a72d7775d16202a2dc31b3f956bce5af0f12fced4af52
 lexscope/walk.rs	Elaborator::walk_above_enum_label_type	9bd225d5d63969fd266b53ffa573f3b7779ec4c34d4d3278350c8f444eb4fed2
@@ -2074,7 +2080,7 @@ lexscope/walk.rs	Elaborator::walk_key_value_or_net	695b392cb7c961bd1b5d518475d52
 lexscope/walk.rs	Elaborator::walk_key_value_or_other_kind	07fc3980cbac4f815925ab196372918d9a6bd5e1632cfe894185f7216a3dfa8d
 lexscope/walk.rs	Elaborator::walk_key_wide	0d56c67441028bf417cca34a561f3f93a4317afacc5df69046659588ac271bf5
 lexscope/walk.rs	Elaborator::walk_key_wide_value_or_net	381ca80ff14caad4570f51d1174389a214cba3aa14bdc6e4910a856ba3cb1d3b
-lexscope/walk.rs	Elaborator::walk_out_from	a00fa721e0a9b1851ed5b9ecb87324ba5f2dd243715ed5549fcac8ad81c87f4a
+lexscope/walk.rs	Elaborator::walk_out_from	129a3e0345e6a8b001b89355b241a12e4b910a2aa7afa94df3a6c0bc27e1875a
 lexscope/walk.rs	Elaborator::walk_scopes_key	1a07594158e568fc20bccbdc57f2274e40bd43030b8b46b433eb7188b2c1174c
 lexscope/walk.rs	Elaborator::walk_scopes_key_from	05e4bbb729062b007ce4b35098f0005a3a4f0430cc5df12af9408714223b2abe
 lexscope/walk.rs	Elaborator::walk_scopes_key_inner	a6fb4d71da247e3fc265703223e7e7b5bf25ddf930413f166a1d85d6d87eba3a

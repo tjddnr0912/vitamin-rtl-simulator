@@ -746,7 +746,7 @@ lexscope/mod.rs	scope_child	call	child_prefix	1	scope
 lexscope/mod.rs	scope_swap_pkg	fmt	format	1	scope
 # §5.2 Q-NETBIND U1 (2026-12-16): the drain's label text (parent object's scope text + the label's name), shown by escatom_dual's LABEL_PIN only
 lexscope/obj.rs	out	fmt	format	1	display
-lexscope/walk.rs	decl_probe_key	fmt	write	1	key
+lexscope/walk.rs	decl_probe_key	push	push	1	key
 lexscope/walk.rs	scoped_key_at_or_above	fmt	format	1	key
 lexscope/walk.rs	walk_above_enum_label_type	call	scoped_key_at_or_above	1	key
 lexscope/walk.rs	walk_above_gen_loop_label	call	scoped_key_at_or_above	1	key
@@ -769,8 +769,8 @@ lexscope/walk.rs	walk_key_value_or_net	call	walk_scopes_key	1	key
 lexscope/walk.rs	walk_key_value_or_other_kind	call	walk_scopes_key	1	key
 lexscope/walk.rs	walk_key_wide	call	walk_scopes_key	1	key
 lexscope/walk.rs	walk_key_wide_value_or_net	call	walk_scopes_key	1	key
-lexscope/walk.rs	walk_out_from	fmt	write	1	key
-lexscope/walk.rs	walk_out_from	push	push_str	1	key
+lexscope/walk.rs	walk_out_from	push	push	1	key
+lexscope/walk.rs	walk_out_from	push	push_str	3	key
 lexscope/walk.rs	walk_scopes_key	call	walk_scopes_key_inner	1	key
 lexscope/walk.rs	walk_scopes_key_from	call	walk_out_from	1	key
 lexscope/walk.rs	walk_scopes_key_inner	call	decl_probe_key	1	key
@@ -833,7 +833,8 @@ lexscope/hier.rs	hier_resolve	join	join	2	scope
 # §5.2 Q-ESCATOM EA1 (build): was [mints 281 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 46, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 21, "segment": 12, "spelling": 106}]
 # §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): was [mints 280 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 45, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 20, "segment": 12, "spelling": 106}]
 # §5.2 Q-NETBIND U1 (2026-12-16): was [mints 278 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 43, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 18, "segment": 12, "spelling": 106}] (+ lexscope/obj.rs out's label text, display)
-mints 279 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 44, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 22, "key": 121, "scope": 18, "segment": 12, "spelling": 106}
+# §5.2 Q-NAMERES S5.1 (2026-12-22, F-WALKKEY (a): walk_out_from and decl_probe_key push their key's pieces, no `write!`): was [mints 279 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 44, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 22, "key": 121, "scope": 18, "segment": 12, "spelling": 106}]
+mints 281 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 42, "fmt-tempname": 26, "join": 85, "push": 12} tags {"display": 22, "key": 123, "scope": 18, "segment": 12, "spelling": 106}
 == HS_STORES
 # HS: the store set — every `Elaborator` field whose type is a map / set keyed by `String`
 # (through Option / RefCell / Rc / Box / Bound) ; g3 name_keyed_fields.txt's 86 less its
@@ -2291,7 +2292,7 @@ lexscope/key.rs	NewKey	ctor	2
 lexscope/mod.rs	AtKey	ctor	2
 lexscope/tests.rs	DeclKey	ctor	1
 lexscope/walk.rs	AtKey	ctor	3
-lexscope/walk.rs	AtKey	write	5
+lexscope/walk.rs	AtKey	write	10
 lexscope/walk.rs	DeclKey	ctor	3
 lexscope/elab.rs	RtnKey	ctor	1
 lexscope/rtn.rs	RtnKey	ctor	4
@@ -2299,7 +2300,8 @@ lexscope/rtn.rs	RtnKey	ctor	4
 lexscope/mod.rs	RtnKey	ctor	1
 == HKC_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [ctor[AtKey=8 DeclKey=4 NewKey=2 RtnKey=5] value[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] alias[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] write[AtKey=5 DeclKey=0 NewKey=0 RtnKey=0]]
-ctor[AtKey=8 DeclKey=4 NewKey=2 RtnKey=6] value[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] alias[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] write[AtKey=5 DeclKey=0 NewKey=0 RtnKey=0]
+# §5.2 Q-NAMERES S5.1 (2026-12-22, F-WALKKEY (a): walk_out_from and decl_probe_key push their key's pieces, no `write!`): was [ctor[AtKey=8 DeclKey=4 NewKey=2 RtnKey=6] value[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] alias[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] write[AtKey=5 DeclKey=0 NewKey=0 RtnKey=0]]
+ctor[AtKey=8 DeclKey=4 NewKey=2 RtnKey=6] value[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] alias[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] write[AtKey=10 DeclKey=0 NewKey=0 RtnKey=0]
 == HSHOW
 # HSHOW (§5.2 Q-DECLKEY DK4 (2026-11-27), DELTA19 H4 (4), DELTA14 DK4 ; engine test hshow_the_display_sites_are_pinned): every call of
 # key_show (a NewKey's display text) and Scopes::show_miss (a name's display text in the current scope) outside lexscope, by (file, fn,
