@@ -201,6 +201,36 @@ struct_arm.rs	struct_arm_rhs	walk_key_net	symbols	SITE	symbols	1
 lexscope/rtn.rs	resolve_rtn_key	walk_rtn_scopes	func_table|task_table	RTN	func_table+task_table	1
 == H6_COUNTS
 {"FOUND": 2, "HIER": 10, "INTERNAL": 4, "PROBE": 1, "RTN": 1, "SITE": 51} site_texts 23 site_sets 20
+== ARM_FN
+# ARM_FN (§5.2 Q-NAMERES S5.3 ; a ruled list): the fn of lexscope/walk.rs whose one `match` holds every named entry's walk (rule H6 RESOLVE FORM) ; its walk
+# calls are H6A's rows, not SITE rows of H6.
+fn
+resolve_use
+== USE_METHODS
+# USE_METHODS (§5.2 Q-NAMERES S5.3 ; a ruled list): the non-private methods of `impl Use` (lexscope/walk.rs): a door's use is an occurrence and its spelling,
+# and these read no more of it. Any other non-private fn of that file is a named entry or `is_gen_scope_segment` (rule H6 ENTRY FORM).
+method
+of
+spelt
+spelling
+is_spelt
+is_forged
+is_numbered
+== WRAPPER_WANTS
+# WRAPPER_WANTS (§5.2 Q-NAMERES S5.3 ; a ruled list): the doors of `Want` that no entry of lexscope/walk.rs asks: their walks are the wrappers outside it. ARM_FN
+# answers them `None` in one arm (rule H6 RESOLVE FORM).
+want
+Bare
+Scoped
+NetScoped
+== ENTRY_READERS
+# ENTRY_READERS (§5.2 Q-NAMERES S5.3, premise 3 G2 ; a ruled list): the fns of scope_home.rs that ask H6's entry answer for its refusals (`EntrySet::refusals`),
+# with a count from that file's own tokens. The answer is a walk file's named entries or the forms the reader refuses ; its field is private to mod h6_answer, so
+# every other reader asks `entries`, and that fails the asking test with one refusal, before a row is compared, while a form is refused. A third name could take
+# a refused file for one with no entry.
+fn	count
+h6_pre_form_fixture	1
+h6_the_walk_call_sites_are_pinned	2
 == H6A
 # H6A (§5.2 Q-DECLKEY DK2, form (c), E-2c ; DELTA19C J2 L1, q26): one row per NAMED ENTRY of lexscope/walk.rs (E-1c: a non-private fn
 # of the file that is ONE call of one of the four generic walks with a closure literal last) — the entry ; kind = the walk it calls ;

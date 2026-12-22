@@ -781,6 +781,10 @@ struct FnRec {
     self_probes: Vec<String>,
     // H6c: (kind W / S / F / Fw, entry, reduced first argument)
     asks: Vec<(String, String, String)>,
+    /// H6c (§5.2 Q-NAMERES S5.3, RED-USE): a local bound to a door's `Use` -> the name text it carries
+    use_args: BTreeMap<String, String>,
+    /// H6c (S5.3, RED-USE): an Ident's name text -> the first local bound to it (`let n = &seg.name`)
+    name_locals: BTreeMap<String, String>,
     // H7: (binding, type idents) of a String collection `let` ; untyped lets' callee
     str_locals: Vec<(String, String)>,
     untyped_calls: Vec<(String, String)>,
@@ -1131,12 +1135,24 @@ impl Pass<'_> {
             }
             syn::ReturnType::Default => false,
         };
+        // RED-USE (S5.3): a parameter of type `Use` is a use whose text is its own name (THREADED)
+        let mut use_args = BTreeMap::new();
+        for a in &sig.inputs {
+            if let syn::FnArg::Typed(t) = a {
+                if let Pat::Ident(i) = &*t.pat {
+                    if type_idents(&t.ty).iter().any(|n| n == "Use") {
+                        use_args.insert(i.ident.to_string(), i.ident.to_string());
+                    }
+                }
+            }
+        }
         self.out.push(FnRec {
             file: self.file.clone(),
             qual,
             simple,
             returns_str_coll,
             sig: sig_f,
+            use_args,
             ..Default::default()
         });
         self.stack.push(self.out.len() - 1);
@@ -1194,17 +1210,474 @@ struct NamedEntry {
     probes: Vec<String>,
 }
 
-/// H6: the named entries, by name, and the messages of their rules.
-type EntrySet = (BTreeMap<String, NamedEntry>, Vec<String>);
+/// H6: what the reader of one walk file answers: every named entry, by name, or the forms it refuses ; never both (§5.2
+/// Q-NAMERES S5.3, premise 3 G2). A set that left a refused entry out would read as if the code had lost that entry, and
+/// every census that asks it would move with the refusal, not with the code. The field is private to this module, so a
+/// reader has two ways: `entries`, which fails the asking test while a form is refused, and `refusals`, which gives no
+/// entry. ENTRY_READERS lists who asks the second.
+mod h6_answer {
+    use super::{finish, pinform, NamedEntry};
+    use std::collections::BTreeMap;
 
-/// H6 (§5.2 Q-DECLKEY DK2, E-1c): the named entries of one walk file and the messages of rules
-/// `H6 ENTRY FORM` (A1c with P71: EVERY fn of the file whose visibility is not private, but
-/// `is_gen_scope_segment`, has a body of ONE expression, a method call on `self` of one of
-/// WALK_KINDS whose last argument is a one-parameter closure literal — no `let`, no `if`, no second
-/// call, no named fn handed on, no inner walk called directly) and `H6 ARM BLIND` (A2, on that
-/// closure's body: its probe list is not empty ; every method call on the receiver is a `hit_*`
-/// lane and every call on a receiver's field is `contains_at`).
+    pub(super) struct EntrySet(Result<BTreeMap<String, NamedEntry>, Vec<String>>);
+
+    impl EntrySet {
+        pub(super) fn new(entries: BTreeMap<String, NamedEntry>, refused: Vec<String>) -> Self {
+            EntrySet(if refused.is_empty() {
+                Ok(entries)
+            } else {
+                Err(refused)
+            })
+        }
+
+        /// The entries. A refused form leaves none to read: the test that asks fails here with one PIN1 line,
+        /// `refused:H6 (..)`, and compares no row.
+        pub(super) fn entries(&self) -> &BTreeMap<String, NamedEntry> {
+            match &self.0 {
+                Ok(entries) => entries,
+                Err(m) => {
+                    let why = format!(
+                        "{} form(s) of lexscope/walk.rs: {}",
+                        m.len(),
+                        m.join(" ;; ")
+                    );
+                    finish(
+                        &pinform::test_name(),
+                        &[pinform::refused("scope_home", "H6", &why)],
+                    );
+                    unreachable!("finish fails on a message")
+                }
+            }
+        }
+
+        /// The refused forms ; empty when every form was read.
+        pub(super) fn refusals(&self) -> &[String] {
+            match &self.0 {
+                Ok(_) => &[],
+                Err(m) => m,
+            }
+        }
+    }
+}
+use h6_answer::EntrySet;
+
+/// H6 (§5.2 Q-NAMERES S5.3, E-1c v2): the fn of lexscope/walk.rs whose `match` holds the named entries'
+/// walks (their arms) ; its walk calls are H6A's rows, not SITE rows. This and the two lists after it are
+/// ruled sections of scope_home.tables.
+fn arm_fn() -> String {
+    col0("ARM_FN")[0].clone()
+}
+/// H6 (S5.3): the methods of `impl Use` (the use a door takes: its occurrence and its spelling) ;
+/// any other non-private fn of the walk's file is a named entry or `is_gen_scope_segment`.
+fn use_methods() -> Vec<String> {
+    col0("USE_METHODS")
+}
+/// H6 (S5.3): the doors that are no entry of the walk's file (the wrappers outside it) ; ARM_FN's
+/// match answers them `None` in ONE arm.
+fn wrapper_wants() -> Vec<String> {
+    col0("WRAPPER_WANTS")
+}
+/// the first column of a one-column section
+fn col0(s: &str) -> Vec<String> {
+    table(&tables::get(s))
+        .into_iter()
+        .map(|r| r[0].clone())
+        .collect()
+}
+
+/// H6 (§5.2 Q-DECLKEY DK2, E-1c ; v2 §5.2 Q-NAMERES S5.3): the named entries of one walk file and
+/// the messages of rules `H6 ENTRY FORM` (EVERY non-private fn of the file is a named entry, but
+/// `is_gen_scope_segment` and the methods of `impl Use` in USE_METHODS: signature `(&self, [prefix:
+/// &crate::ScopeRef,] u: &Use<'_>) -> Option<DeclKey>`, body the three statements `let ans =
+/// self.<ARM_FN>(u, Want::<V>, None | Some(prefix)); self.name_seen(Want::<V>, u, &ans); ans` with
+/// one `V`, no two entries of one `V`), `H6 RESOLVE FORM` (ARM_FN is `let name = u.name;` then ONE
+/// `match w` with no guard, no wildcard: an arm `Want::<V> =>` ONE method call `self.<walk>(..,
+/// |k| ..)` of one of WALK_KINDS with a one-parameter closure literal last and `name` / `prefix?,
+/// name` before it, or the wrapper arm `Want::Bare | Want::Scoped | Want::NetScoped => None`) and
+/// `H6 ARM BLIND` (A2, on the entry's arm closure: its probe list is not empty ; every method call
+/// on the receiver is a `hit_*` lane and every call on a receiver's field is `contains_at`). An
+/// entry's kind and probes are its arm's.
 fn entries_of(rel: &str, file: &syn::File) -> EntrySet {
+    // DK2's one-call entries (no ARM_FN, no `impl Use`), read until the source has moved: S5.3b and S5.3c
+    let v2 = file.items.iter().any(|i| match i {
+        syn::Item::Impl(i) => {
+            i.items.iter().any(|f| matches!(f, syn::ImplItem::Fn(f) if f.sig.ident == arm_fn()))
+                || matches!(&*i.self_ty, syn::Type::Path(p) if p.path.segments.last().is_some_and(|s| s.ident == "Use"))
+        }
+        _ => false,
+    });
+    if !v2 {
+        return entries_of_pre(rel, file);
+    }
+    struct Blind(Vec<String>);
+    impl<'ast> Visit<'ast> for Blind {
+        fn visit_expr_method_call(&mut self, m: &'ast syn::ExprMethodCall) {
+            let meth = m.method.to_string();
+            if is_recv(&m.receiver) && !meth.starts_with("hit_") {
+                self.0.push(format!(
+                    "a method of the receiver that is no `hit_*` lane: `{meth}`"
+                ));
+            }
+            if let Expr::Field(f) = &*m.receiver {
+                if is_recv(&f.base) && meth != "contains_at" {
+                    self.0
+                        .push(format!("a field read by `{meth}`, not `contains_at`"));
+                }
+            }
+            visit::visit_expr_method_call(self, m);
+        }
+    }
+    fn on_self(e: &Expr) -> bool {
+        matches!(e, Expr::Path(p) if p.qself.is_none() && p.path.is_ident("self"))
+    }
+    fn is_ident(e: &Expr, n: &str) -> bool {
+        matches!(e, Expr::Path(p) if p.qself.is_none() && p.attrs.is_empty() && p.path.is_ident(n))
+    }
+    /// `Want::<V>` (two segments, no arguments) -> V
+    fn want_of_path(p: &syn::Path) -> Option<String> {
+        (p.leading_colon.is_none()
+            && p.segments.len() == 2
+            && p.segments[0].ident == "Want"
+            && p.segments
+                .iter()
+                .all(|s| matches!(s.arguments, syn::PathArguments::None)))
+        .then(|| p.segments[1].ident.to_string())
+    }
+    fn want_of(e: &Expr) -> Option<String> {
+        match e {
+            Expr::Path(p) if p.qself.is_none() => want_of_path(&p.path),
+            _ => None,
+        }
+    }
+    /// the entry's body: `let ans = self.ARM_FN(u, Want::V, None | Some(prefix)); self.name_seen(Want::V,
+    /// u, &ans); ans` -> V
+    fn entry_body(block: &syn::Block, prefix: bool) -> Option<String> {
+        let [syn::Stmt::Local(l), syn::Stmt::Expr(Expr::MethodCall(h), Some(_)), syn::Stmt::Expr(tail, None)] =
+            block.stmts.as_slice()
+        else {
+            return None;
+        };
+        let ans = matches!(&l.pat, Pat::Ident(i) if i.ident == "ans" && i.by_ref.is_none()
+            && i.mutability.is_none() && i.subpat.is_none());
+        let init = l.init.as_ref().filter(|i| i.diverge.is_none())?;
+        let Expr::MethodCall(r) = &*init.expr else {
+            return None;
+        };
+        let r_args: Vec<&Expr> = r.args.iter().collect();
+        let third = match (prefix, r_args.get(2)) {
+            (false, Some(e)) => is_ident(e, "None"),
+            (true, Some(Expr::Call(c))) => {
+                is_ident(&c.func, "Some") && c.args.len() == 1 && is_ident(&c.args[0], "prefix")
+            }
+            _ => false,
+        };
+        let v = want_of(r_args.get(1)?)?;
+        let h_args: Vec<&Expr> = h.args.iter().collect();
+        let hook = h.method == "name_seen"
+            && on_self(&h.receiver)
+            && h.turbofish.is_none()
+            && h_args.len() == 3
+            && want_of(h_args[0]).as_deref() == Some(v.as_str())
+            && is_ident(h_args[1], "u")
+            && matches!(h_args[2], Expr::Reference(x) if x.mutability.is_none() && is_ident(&x.expr, "ans"));
+        (ans && r.method == arm_fn()
+            && on_self(&r.receiver)
+            && r.turbofish.is_none()
+            && r_args.len() == 3
+            && is_ident(r_args[0], "u")
+            && third
+            && hook
+            && is_ident(tail, "ans"))
+        .then_some(v)
+    }
+    /// ARM_FN's arms: V -> (walk kind, its non-closure arguments' form, the closure) ; messages
+    fn arms_of(
+        f: &syn::ImplItemFn,
+        rel: &str,
+        msgs: &mut Vec<String>,
+    ) -> BTreeMap<String, (String, bool, syn::ExprClosure)> {
+        let a_fn = arm_fn();
+        let mut out = BTreeMap::new();
+        let bad = |msgs: &mut Vec<String>, why: &str| {
+            msgs.push(format!(
+                "H6 RESOLVE FORM  {rel} · {a_fn}: {why} — `{a_fn}` is `let name = u.name;` then ONE `match w` \
+                 whose arms are `Want::<V> => self.<walk>(.., |k| ..)` (ONE call of one of the four generic walks \
+                 ({}), a one-parameter closure literal last, `name` or `prefix?, name` before it) or the wrapper arm \
+                 `Want::{} => None` — no guard, no wildcard, no block, no second call",
+                WALK_KINDS.join(", "),
+                wrapper_wants().join(" | Want::")
+            ))
+        };
+        let [syn::Stmt::Local(l), syn::Stmt::Expr(Expr::Match(m), None)] = f.block.stmts.as_slice()
+        else {
+            bad(
+                msgs,
+                "its body is not `let name = u.name;` and a tail `match`",
+            );
+            return out;
+        };
+        let name_ok = matches!(&l.pat, Pat::Ident(i) if i.ident == "name" && i.by_ref.is_none()
+            && i.mutability.is_none() && i.subpat.is_none())
+            && l.init.as_ref().is_some_and(|i| {
+                i.diverge.is_none()
+                    && matches!(&*i.expr, Expr::Field(fl) if is_ident(&fl.base, "u")
+                    && matches!(&fl.member, syn::Member::Named(n) if n == "name"))
+            });
+        if !name_ok || !is_ident(&m.expr, "w") {
+            bad(msgs, "its body is not `let name = u.name;` and `match w`");
+            return out;
+        }
+        let mut wrapper_seen = false;
+        for arm in &m.arms {
+            if arm.guard.is_some() {
+                bad(msgs, "an arm with a guard");
+                continue;
+            }
+            let pats: Vec<&Pat> = match &arm.pat {
+                Pat::Or(o) if o.leading_vert.is_none() => o.cases.iter().collect(),
+                p => vec![p],
+            };
+            let wants: Option<Vec<String>> = pats
+                .iter()
+                .map(|p| match p {
+                    Pat::Path(pp) if pp.qself.is_none() => want_of_path(&pp.path),
+                    _ => None,
+                })
+                .collect();
+            let Some(wants) = wants else {
+                bad(
+                    msgs,
+                    "an arm whose pattern is not `Want::<V>` (or the wrappers' `|`)",
+                );
+                continue;
+            };
+            if wants.len() > 1 {
+                let mut a = wants.clone();
+                a.sort();
+                let mut b = wrapper_wants();
+                b.sort();
+                if a != b || !is_ident(&arm.body, "None") || wrapper_seen {
+                    bad(
+                        msgs,
+                        "an or-pattern arm that is not the wrappers' `=> None`",
+                    );
+                }
+                wrapper_seen = true;
+                continue;
+            }
+            let v = wants[0].clone();
+            let Expr::MethodCall(c) = &*arm.body else {
+                bad(
+                    msgs,
+                    &format!("the arm of `Want::{v}` is not ONE method call"),
+                );
+                continue;
+            };
+            let kind = c.method.to_string();
+            let args: Vec<&Expr> = c.args.iter().collect();
+            let Some((Expr::Closure(clo), before)) = args.split_last().map(|(l, b)| (*l, b)) else {
+                bad(
+                    msgs,
+                    &format!("the arm of `Want::{v}` hands on no closure literal"),
+                );
+                continue;
+            };
+            let prefix = match before {
+                [n] if is_ident(n, "name") => false,
+                [p, n]
+                    if is_ident(n, "name")
+                        && matches!(p, Expr::Try(t) if is_ident(&t.expr, "prefix")) =>
+                {
+                    true
+                }
+                _ => {
+                    bad(msgs, &format!("the arm of `Want::{v}` passes other arguments than `name` / `prefix?, name`"));
+                    continue;
+                }
+            };
+            if !(on_self(&c.receiver)
+                && c.turbofish.is_none()
+                && clo.inputs.len() == 1
+                && WALK_KINDS.contains(&kind.as_str()))
+            {
+                bad(msgs, &format!("the arm of `Want::{v}` is not ONE call of one of the four generic walks on `self`"));
+                continue;
+            }
+            if out.insert(v.clone(), (kind, prefix, clo.clone())).is_some() {
+                bad(msgs, &format!("two arms of `Want::{v}`"));
+            }
+        }
+        out
+    }
+    struct V<'r> {
+        rel: &'r str,
+        imp: String,
+        arms: BTreeMap<String, (String, bool, syn::ExprClosure)>,
+        wants: BTreeMap<String, String>,
+        out: BTreeMap<String, NamedEntry>,
+        msgs: Vec<String>,
+    }
+    impl V<'_> {
+        fn read(&mut self, vis: &syn::Visibility, sig: &syn::Signature, block: &syn::Block) {
+            let name = sig.ident.to_string();
+            if matches!(vis, syn::Visibility::Inherited) || name == "is_gen_scope_segment" {
+                return;
+            }
+            if self.imp == "Use" {
+                if !use_methods().contains(&name) {
+                    self.msgs.push(format!(
+                        "H6 ENTRY FORM  {} · Use::{name}: a non-private method of `Use` off USE_METHODS — a door's use \
+                         carries its occurrence and its spelling ; a new accessor is named in USE_METHODS with its unit",
+                        self.rel
+                    ));
+                }
+                return;
+            }
+            let a_fn = arm_fn();
+            let prefix = sig.inputs.len() == 3;
+            if !entry_sig(sig) {
+                self.msgs.push(format!(
+                    "H6 ENTRY FORM  {} · {name}: a non-private fn of the walk's file whose signature is not an entry's \
+                     — `(&self, [prefix: &crate::ScopeRef,] u: &Use<'_>) -> Option<DeclKey>`, no generic, no where \
+                     clause, no other parameter (a predicate parameter hands the hit set back to the caller)",
+                    self.rel
+                ));
+                return;
+            }
+            let Some(v) = entry_body(block, prefix) else {
+                self.msgs.push(format!(
+                    "H6 ENTRY FORM  {} · {name}: a non-private fn of the walk's file whose body is not the three \
+                     statements `let ans = self.{a_fn}(u, Want::<V>, {}); self.name_seen(Want::<V>, u, &ans); ans` \
+                     with one `V` — a named entry asks {a_fn} for its door and reports the answer, and a non-private \
+                     fn of this file is a named entry, `is_gen_scope_segment` or a USE_METHODS method of `Use`",
+                    self.rel,
+                    if prefix { "Some(prefix)" } else { "None" }
+                ));
+                return;
+            };
+            if let Some(other) = self.wants.insert(v.clone(), name.clone()) {
+                self.msgs.push(format!(
+                    "H6 ENTRY FORM  {} · {name}: `Want::{v}` is also `{other}`'s door — one entry per door",
+                    self.rel
+                ));
+            }
+            let Some((kind, arm_prefix, c)) = self.arms.get(&v).cloned() else {
+                self.msgs.push(format!(
+                    "H6 ENTRY FORM  {} · {name}: `Want::{v}` has no walk arm in `{a_fn}`",
+                    self.rel
+                ));
+                return;
+            };
+            if arm_prefix != prefix {
+                self.msgs.push(format!(
+                    "H6 ENTRY FORM  {} · {name}: the entry's `prefix` and its arm's `prefix?` disagree",
+                    self.rel
+                ));
+            }
+            let probes = probes_of(&Expr::Closure(c.clone()));
+            let mut b = Blind(Vec::new());
+            b.visit_expr(&c.body);
+            if probes.is_empty() {
+                b.0.push("no probe".to_string());
+            }
+            for why in b.0 {
+                self.msgs.push(format!(
+                    "H6 ARM BLIND  {} · {name}: {why} — an entry's closure is `<recv>.<field>.contains_at(k)` \
+                     or a `hit_*` lane call, so its stores can be read",
+                    self.rel
+                ));
+            }
+            if self
+                .out
+                .insert(name.clone(), NamedEntry { kind, probes })
+                .is_some()
+            {
+                self.msgs.push(format!(
+                    "H6 ENTRY FORM  {} · {name}: two entries of one name",
+                    self.rel
+                ));
+            }
+        }
+    }
+    fn impl_name(i: &syn::ItemImpl) -> String {
+        match &*i.self_ty {
+            syn::Type::Path(p) => p
+                .path
+                .segments
+                .last()
+                .map(|s| s.ident.to_string())
+                .unwrap_or_default(),
+            _ => String::new(),
+        }
+    }
+    impl<'ast> Visit<'ast> for V<'_> {
+        fn visit_item_impl(&mut self, i: &'ast syn::ItemImpl) {
+            let saved = std::mem::replace(&mut self.imp, impl_name(i));
+            visit::visit_item_impl(self, i);
+            self.imp = saved;
+        }
+        fn visit_impl_item_fn(&mut self, f: &'ast syn::ImplItemFn) {
+            self.read(&f.vis, &f.sig, &f.block);
+            visit::visit_impl_item_fn(self, f);
+        }
+        fn visit_item_fn(&mut self, f: &'ast syn::ItemFn) {
+            self.read(&f.vis, &f.sig, &f.block);
+            visit::visit_item_fn(self, f);
+        }
+    }
+    // first: ARM_FN's arms (a private fn of an inherent impl of the file)
+    let a_fn = arm_fn();
+    let mut msgs = Vec::new();
+    let mut arms = BTreeMap::new();
+    let mut found = 0;
+    for it in &file.items {
+        if let syn::Item::Impl(i) = it {
+            if i.trait_.is_some() {
+                continue;
+            }
+            for ii in &i.items {
+                if let syn::ImplItem::Fn(f) = ii {
+                    if f.sig.ident == arm_fn() {
+                        found += 1;
+                        if !matches!(f.vis, syn::Visibility::Inherited) {
+                            msgs.push(format!(
+                                "H6 RESOLVE FORM  {rel} · {a_fn}: not private — the entries' arms are asked through the entries"
+                            ));
+                        }
+                        arms = arms_of(f, rel, &mut msgs);
+                    }
+                }
+            }
+        }
+    }
+    let mut v = V {
+        rel,
+        imp: String::new(),
+        arms,
+        wants: BTreeMap::new(),
+        out: BTreeMap::new(),
+        msgs,
+    };
+    v.visit_file(file);
+    if found > 1 {
+        v.msgs.push(format!(
+            "H6 RESOLVE FORM  {rel} · {a_fn}: {found} fns of that name"
+        ));
+    }
+    if !v.out.is_empty() || found > 0 {
+        for k in v.arms.keys() {
+            if !v.wants.contains_key(k) {
+                v.msgs.push(format!(
+                    "H6 RESOLVE FORM  {rel} · {a_fn}: the arm of `Want::{k}` is no entry's door — remove it"
+                ));
+            }
+        }
+    }
+    EntrySet::new(v.out, v.msgs)
+}
+
+/// H6 v1 (§5.2 Q-DECLKEY DK2): an entry is ONE call of its walk with its closure ; S5.3d drops it
+fn entries_of_pre(rel: &str, file: &syn::File) -> EntrySet {
     struct Blind(Vec<String>);
     impl<'ast> Visit<'ast> for Blind {
         fn visit_expr_method_call(&mut self, m: &'ast syn::ExprMethodCall) {
@@ -1234,7 +1707,7 @@ fn entries_of(rel: &str, file: &syn::File) -> EntrySet {
             if matches!(vis, syn::Visibility::Inherited) || name == "is_gen_scope_segment" {
                 return;
             }
-            if !entry_sig(sig) {
+            if !entry_sig_pre(sig) {
                 self.msgs.push(format!(
                     "H6 ENTRY FORM  {} · {name}: a non-private fn of the walk's file whose signature is not an entry's \
                      — `(&self, [prefix: &crate::ScopeRef,] name: &str) -> Option<DeclKey>`, no generic, no where \
@@ -1314,12 +1787,10 @@ fn entries_of(rel: &str, file: &syn::File) -> EntrySet {
         msgs: Vec::new(),
     };
     v.visit_file(file);
-    (v.out, v.msgs)
+    EntrySet::new(v.out, v.msgs)
 }
 
-/// H6 (E-1c, A1c's signature clause): `(&self, [prefix: &crate::ScopeRef,] name: &str) ->
-/// Option<DeclKey>`, no generic, no where clause, not const / async / unsafe.
-fn entry_sig(sig: &syn::Signature) -> bool {
+fn entry_sig_pre(sig: &syn::Signature) -> bool {
     fn path_is(t: &syn::Type, want: &[&str]) -> bool {
         matches!(t, syn::Type::Path(p) if p.qself.is_none()
             && p.path.leading_colon.is_none()
@@ -1369,6 +1840,72 @@ fn entry_sig(sig: &syn::Signature) -> bool {
         && sig.variadic.is_none()
 }
 
+/// H6 (E-1c, A1c's signature clause ; v2 S5.3): `(&self, [prefix: &crate::ScopeRef,] u: &Use<'_>) ->
+/// Option<DeclKey>`, no generic, no where clause, not const / async / unsafe.
+fn entry_sig(sig: &syn::Signature) -> bool {
+    fn path_is(t: &syn::Type, want: &[&str]) -> bool {
+        matches!(t, syn::Type::Path(p) if p.qself.is_none()
+            && p.path.leading_colon.is_none()
+            && p.path.segments.len() == want.len()
+            && p.path.segments.iter().zip(want).all(|(s, w)| s.ident == w
+                && matches!(s.arguments, syn::PathArguments::None)))
+    }
+    /// `Use<'_>` (or `Use`): one segment, at most the elided lifetime
+    fn use_is(t: &syn::Type) -> bool {
+        matches!(t, syn::Type::Path(p) if p.qself.is_none()
+        && p.path.leading_colon.is_none()
+        && p.path.segments.len() == 1
+        && p.path.segments[0].ident == "Use"
+        && match &p.path.segments[0].arguments {
+            syn::PathArguments::None => true,
+            syn::PathArguments::AngleBracketed(a) => a.args.len() == 1
+                && matches!(&a.args[0], syn::GenericArgument::Lifetime(l) if l.ident == "_"),
+            syn::PathArguments::Parenthesized(_) => false,
+        })
+    }
+    fn arg_is(a: &syn::FnArg, name: &str, ok: &dyn Fn(&syn::Type) -> bool) -> bool {
+        let syn::FnArg::Typed(t) = a else {
+            return false;
+        };
+        matches!(&*t.pat, syn::Pat::Ident(i) if i.ident == name && i.by_ref.is_none()
+            && i.mutability.is_none() && i.subpat.is_none())
+            && matches!(&*t.ty, syn::Type::Reference(r) if r.mutability.is_none()
+                && r.lifetime.is_none() && ok(&r.elem))
+    }
+    let recv = matches!(sig.inputs.first(), Some(syn::FnArg::Receiver(r))
+        if r.reference.as_ref().is_some_and(|(_, l)| l.is_none())
+            && r.mutability.is_none() && r.colon_token.is_none());
+    let rest: Vec<&syn::FnArg> = sig.inputs.iter().skip(1).collect();
+    let scope = |t: &syn::Type| path_is(t, &["crate", "ScopeRef"]);
+    let args = match rest.as_slice() {
+        [u] => arg_is(u, "u", &use_is),
+        [p, u] => arg_is(p, "prefix", &scope) && arg_is(u, "u", &use_is),
+        _ => false,
+    };
+    let ret = match &sig.output {
+        syn::ReturnType::Type(_, t) => match &**t {
+            syn::Type::Path(p) if p.qself.is_none() && p.path.segments.len() == 1 => {
+                let s = &p.path.segments[0];
+                s.ident == "Option"
+                    && matches!(&s.arguments, syn::PathArguments::AngleBracketed(a)
+                        if a.args.len() == 1
+                            && matches!(&a.args[0], syn::GenericArgument::Type(t) if path_is(t, &["DeclKey"])))
+            }
+            _ => false,
+        },
+        syn::ReturnType::Default => false,
+    };
+    recv && args
+        && ret
+        && sig.generics.params.is_empty()
+        && sig.generics.where_clause.is_none()
+        && sig.constness.is_none()
+        && sig.asyncness.is_none()
+        && sig.unsafety.is_none()
+        && sig.abi.is_none()
+        && sig.variadic.is_none()
+}
+
 /// H6 (E-1c): the named entries of SRC/lexscope/walk.rs, read once per test binary ; every name list
 /// keyed on a walk's method name (WALK_ENTRIES, WALK_SITE_ENTRIES, COMP_WALK as the entry's kind,
 /// MINT_CALLS, HH_WALK) also takes these names (P68), so a 24th entry is an H6A row, not a list
@@ -1385,9 +1922,15 @@ fn named_entries() -> &'static EntrySet {
     })
 }
 
+/// H6 (E-1c): the named entries of SRC/lexscope/walk.rs, for every reader but H6's own test, which prints the refusals
+/// one by one.
+fn entries() -> &'static BTreeMap<String, NamedEntry> {
+    named_entries().entries()
+}
+
 /// H6 (E-1c): the named entry `name`, if it is one.
 fn named_entry(name: &str) -> Option<&'static NamedEntry> {
-    named_entries().0.get(name)
+    entries().get(name)
 }
 
 /// The funnel's openers (LS2a, §5.2 Q-LEXSCOPE): `<recv>.lex.<entry>(..)` moves the current
@@ -1610,6 +2153,64 @@ fn red(e: &Expr) -> String {
                 .unwrap_or_default()
         ),
         _ => "?".into(),
+    }
+}
+
+/// H6c (§5.2 Q-NAMERES S5.3, RED-USE): `<..>::Use::of(x)` / `<..>::Use::spelt(e)` -> (ctor, its argument)
+fn use_ctor(c: &syn::ExprCall) -> Option<(&'static str, &Expr)> {
+    let Expr::Path(p) = &*c.func else {
+        return None;
+    };
+    let n = p.path.segments.len();
+    if n < 2 || p.path.segments[n - 2].ident != "Use" || c.args.len() != 1 {
+        return None;
+    }
+    match p.path.segments[n - 1].ident.to_string().as_str() {
+        "of" => Some(("of", &c.args[0])),
+        "spelt" => Some(("spelt", &c.args[0])),
+        _ => None,
+    }
+}
+
+/// H6c (§5.2 Q-NAMERES S5.3, RED-USE): the name text a door's use argument carries, as the argument
+/// PRE's call passed (H6c's reduced argument): `Use::of(x)` -> x's `.name` ; `Use::spelt(e)` -> e ;
+/// the joined form `if .. { Use::of(..) } else { Use::spelt(e) }` -> e (both branches carry that text) ;
+/// a local bound to a Use -> its text ; through `&` and parentheses. `None`: not a use.
+fn red_use(e: &Expr, use_args: &BTreeMap<String, String>) -> Option<String> {
+    fn tail(b: &syn::Block) -> Option<&Expr> {
+        match b.stmts.as_slice() {
+            [syn::Stmt::Expr(e, None)] => Some(e),
+            _ => None,
+        }
+    }
+    match e {
+        Expr::Reference(r) => red_use(&r.expr, use_args),
+        Expr::Paren(p) => red_use(&p.expr, use_args),
+        Expr::Call(c) => match use_ctor(c)? {
+            ("of", a) => Some(format!("{}.name", red(a))),
+            (_, a) => Some(red(a)),
+        },
+        Expr::If(i) => {
+            let (_, els) = i.else_branch.as_ref()?;
+            let then_e = tail(&i.then_branch)?;
+            let else_e = match &**els {
+                Expr::Block(b) => tail(&b.block)?,
+                _ => return None,
+            };
+            let spelt =
+                |x: &Expr| matches!(x, Expr::Call(c) if matches!(use_ctor(c), Some(("spelt", _))));
+            let of =
+                |x: &Expr| matches!(x, Expr::Call(c) if matches!(use_ctor(c), Some(("of", _))));
+            match (of(then_e) && spelt(else_e), spelt(then_e) && of(else_e)) {
+                (true, _) => red_use(else_e, use_args),
+                (_, true) => red_use(then_e, use_args),
+                _ => None,
+            }
+        }
+        Expr::Path(p) if p.qself.is_none() && p.path.segments.len() == 1 => {
+            use_args.get(&p.path.segments[0].ident.to_string()).cloned()
+        }
+        _ => None,
     }
 }
 
@@ -1934,6 +2535,32 @@ impl<'ast> Visit<'ast> for Pass<'_> {
         let mut names = Vec::new();
         pat_names(&l.pat, &mut names);
         let first = names.first().cloned().unwrap_or_else(|| "<pat>".into());
+        // H6c (S5.3, RED-USE): `let u = Use::of(..)` / `Use::spelt(..)` -> its text ; `let n = &x.name`
+        // -> n names that text
+        if let (Some(init), [_]) = (&l.init, names.as_slice()) {
+            let uses = self.cur().map(|c| c.use_args.clone()).unwrap_or_default();
+            let t = red_use(&init.expr, &uses);
+            let plain = red(&init.expr);
+            if let Some(c) = self.cur() {
+                match t {
+                    Some(t) => {
+                        c.use_args.insert(first.clone(), t);
+                    }
+                    None if plain.ends_with(".name") => {
+                        c.name_locals.entry(plain).or_insert_with(|| first.clone());
+                    }
+                    // `let name = u.spelling()` of a Use `u`: name spells u's text
+                    None if plain.ends_with(".spelling()")
+                        && c.use_args
+                            .contains_key(plain.trim_end_matches(".spelling()")) =>
+                    {
+                        let t = c.use_args[plain.trim_end_matches(".spelling()")].clone();
+                        c.name_locals.entry(t).or_insert_with(|| first.clone());
+                    }
+                    None => {}
+                }
+            }
+        }
         // H6: a local closure, for expanding a hit that calls it
         if let Some(init) = &l.init {
             // round 2: a closure through `&`, a paren or a block's tail is one too (closure_of)
@@ -2139,7 +2766,17 @@ impl<'ast> Visit<'ast> for Pass<'_> {
         let args: Vec<&Expr> = m.args.iter().collect();
         self.walk_call(&meth, &args);
         // H6c (census_g2b's order: the receiver, the consult, then the arguments)
-        let arg0 = m.args.first().map(red).unwrap_or_default();
+        // RED-USE (S5.3): a door's use argument asks as the name text it carries, by the local that
+        // names that text when the fn has one (PRE's spelling of the same argument)
+        let arg0 = match m.args.first() {
+            Some(a) => {
+                let used = self.cur().and_then(|c| {
+                    red_use(a, &c.use_args).map(|t| c.name_locals.get(&t).cloned().unwrap_or(t))
+                });
+                used.unwrap_or_else(|| red(a))
+            }
+            None => String::new(),
+        };
         if let Some(fname) = comp_field(&m.receiver) {
             if let Expr::Field(f) = &*m.receiver {
                 self.visit_expr(&f.base);
@@ -3097,10 +3734,12 @@ fn h6_rows(c: &Census) -> Vec<(String, String, String, usize)> {
         .filter(|r| r.simple.starts_with("hit_"))
         .map(|r| (r.simple.as_str(), &r.self_probes))
         .collect();
+    let a_fn = arm_fn();
     let mut agg: BTreeMap<String, (String, String, usize, usize)> = BTreeMap::new();
     for r in &c.fns {
         // §5.2 Q-DECLKEY DK2 (E-2c): a named entry's own call of its walk is its arm, H6A's row
-        let arm_fn = r.file == "lexscope/walk.rs" && named_entry(&r.simple).is_some();
+        let arm_fn =
+            r.file == "lexscope/walk.rs" && (named_entry(&r.simple).is_some() || r.simple == a_fn);
         for (entry, probes) in &r.walk_calls {
             if arm_fn && WALK_KINDS.contains(&entry.as_str()) {
                 continue;
@@ -3239,8 +3878,211 @@ fn declkey_takers() -> (BTreeSet<String>, BTreeSet<String>) {
     (t.0, t.1)
 }
 
+/// H6 (§5.2 Q-NAMERES S5.3, premise 3 G2): the fns of a test file that ask an entry answer for its refusals
+/// (`EntrySet::refusals`), with a count, from the file's tokens (a macro's arguments too ; a comment or a string is none ;
+/// the method's own definition is not counted ; `-` = outside every fn). Such a fn meets a refused form itself ; a fn that
+/// asks `entries` cannot.
+fn refusal_readers(text: &str) -> BTreeMap<String, usize> {
+    use proc_macro2::{Delimiter, TokenStream, TokenTree};
+    fn walk(ts: TokenStream, in_fn: &str, out: &mut BTreeMap<String, usize>) {
+        let mut cur = in_fn.to_string();
+        let mut it = ts.into_iter();
+        while let Some(t) = it.next() {
+            match t {
+                TokenTree::Ident(i) if in_fn == "-" && i == "fn" => match it.next() {
+                    Some(TokenTree::Ident(n)) => cur = n.to_string(),
+                    Some(TokenTree::Group(g)) => walk(g.stream(), &cur, out),
+                    _ => {}
+                },
+                TokenTree::Ident(i) if i == "refusals" => {
+                    *out.entry(cur.clone()).or_default() += 1;
+                }
+                TokenTree::Group(g) => {
+                    walk(g.stream(), &cur, out);
+                    if in_fn == "-" && g.delimiter() == Delimiter::Brace {
+                        cur = "-".to_string();
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    let ts: TokenStream = text.parse().expect("tokens of the test file");
+    walk(ts, "-", &mut out);
+    out
+}
+
+#[test]
+fn h6_the_entry_refusals_have_their_listed_readers() {
+    let fx = refusal_readers(
+        "mod a { impl S { pub(super) fn refusals(&self) -> &[String] { &self.0 } } } fn entries() { s().entries() } \
+         #[test] fn t() { /* refusals */ let s = \"refusals\"; let f = |x: &S| x.refusals(); assert!(s().refusals().is_empty()) } \
+         mod m { impl P { fn n(&self) -> bool { fn k() { S::refusals(s()); } true } fn o(&self) { entries() } } } \
+         const F: fn(&S) -> &[String] = S::refusals;",
+    );
+    assert_eq!(
+        fx.into_iter().collect::<Vec<_>>(),
+        [
+            ("-".to_string(), 1),
+            ("n".to_string(), 1),
+            ("t".to_string(), 2)
+        ],
+        "ENTRY_READERS FIXTURE"
+    );
+    let got = refusal_readers(include_str!("scope_home.rs"));
+    let want: BTreeMap<String, usize> = table(&tables::get("ENTRY_READERS"))
+        .into_iter()
+        .map(|r| (r[0].clone(), r[1].parse().unwrap_or(0)))
+        .collect();
+    let mut msgs = Vec::new();
+    for f in got.keys().chain(want.keys()).collect::<BTreeSet<_>>() {
+        let (g, w) = (
+            got.get(f).copied().unwrap_or(0),
+            want.get(f).copied().unwrap_or(0),
+        );
+        if g != w {
+            msgs.push(format!(
+                "ENTRY READERS  {f}: asks for the refusals {g} time(s), the list says {w} — read `entries()`: it fails \
+                 for the test that asks ; a fn that meets a refused form itself is a row of ENTRY_READERS"
+            ));
+        }
+    }
+    finish("ENTRY_READERS", &msgs);
+}
+
+/// A refused form leaves no entry to read (premise 3 G2), the entries that were read beside it included: the test that
+/// asks for them fails, by one PIN1 line of class CODE that names every refused form. (Caught here, not `should_panic`:
+/// the per-commit gate reads a home test's result line `test <name> ... ok`, and libtest writes another one for such a
+/// test.)
+#[test]
+fn h6_a_refused_form_leaves_no_entry_to_read() {
+    let one = || {
+        let e = NamedEntry {
+            kind: "walk_scopes_key".to_string(),
+            probes: vec!["hit_value".to_string()],
+        };
+        BTreeMap::from([("walk_key_v".to_string(), e)])
+    };
+    let two = [
+        "H6 ENTRY FORM  a".to_string(),
+        "H6 ARM BLIND  b".to_string(),
+    ];
+    let set = EntrySet::new(one(), two.to_vec());
+    let said = std::panic::catch_unwind(|| set.entries().len())
+        .expect_err("a refused form left an entry to read")
+        .downcast::<String>()
+        .expect("finish fails with a text");
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines.len(), 2, "{said}");
+    assert!(
+        lines[0].ends_with(": 1 difference(s) between the census and its table:"),
+        "{said}"
+    );
+    let f: Vec<&str> = lines[1].split('\t').collect();
+    assert_eq!(
+        (f[0], f[1], f[2], f[3], f[4]),
+        (
+            "PIN1",
+            "scope_home::h6_a_refused_form_leaves_no_entry_to_read",
+            "H6",
+            "CODE",
+            "FAIL"
+        )
+    );
+    assert_eq!(
+        f.last().copied(),
+        Some("refused:H6 (2 form(s) of lexscope/walk.rs: H6 ENTRY FORM  a ;; H6 ARM BLIND  b)")
+    );
+    assert_eq!(EntrySet::new(one(), Vec::new()).entries(), &one());
+}
+
+/// H6 v1's fixture (DK2's one-call entry) ; S5.3d drops it with entries_of_pre
+fn h6_pre_form_fixture() {
+    let entry_file = |items: &str| {
+        let f: syn::File = syn::parse_str(&format!("impl E {{ {items} }}")).expect("entry file");
+        entries_of("p.rs", &f)
+    };
+    let refused = |items: &str| entry_file(items).refusals().to_vec();
+    let e = entry_file(
+        "pub(crate) fn walk_key_v(&self, name: &str) -> Option<DeclKey> { \
+         self.walk_scopes_key(name, |k| self.hit_value(k)) } \
+         pub(crate) fn walk_above_l(&self, prefix: &crate::ScopeRef, name: &str) -> Option<DeclKey> { \
+         self.scoped_key_at_or_above(prefix, name, |k| self.labels.contains_at(k) || self.hit_x(k)) } \
+         fn walk_scopes_key(&self, name: &str, hit: impl Fn(&AtKey) -> bool) -> Option<DeclKey> { \
+         self.walk_scopes_key_inner(name, hit, false) } \
+         pub(super) fn is_gen_scope_segment(seg: &str) -> bool { seg.contains('[') }",
+    );
+    assert_eq!(
+        e.entries()
+            .iter()
+            .map(|(n, x)| (n.clone(), x.kind.clone(), x.probes.clone()))
+            .collect::<Vec<_>>(),
+        [
+            (
+                "walk_above_l".to_string(),
+                "scoped_key_at_or_above".to_string(),
+                vec!["labels".to_string(), "hit_x".to_string()]
+            ),
+            (
+                "walk_key_v".to_string(),
+                "walk_scopes_key".to_string(),
+                vec!["hit_value".to_string()]
+            ),
+        ]
+    );
+    let head = "(&self, name: &str) -> Option<DeclKey>";
+    for (body, rule) in [
+        ("let n = name; self.walk_scopes_key(n, |k| self.hit_value(k))", "H6 ENTRY FORM"),
+        ("if name.is_empty() { None } else { self.walk_scopes_key(name, |k| self.hit_value(k)) }", "H6 ENTRY FORM"),
+        ("self.walk_scopes_key(name, Self::hit_value)", "H6 ENTRY FORM"),
+        ("self.walk_scopes_key(name, |k| self.hit_value(k)).or(None)", "H6 ENTRY FORM"),
+        ("self.walk_scopes_key_inner(name, |k| self.hit_value(k), false)", "H6 ENTRY FORM"),
+        ("self.helper(name)", "H6 ENTRY FORM"),
+        ("me.walk_scopes_key(name, |k| self.hit_value(k))", "H6 ENTRY FORM"),
+        ("self.walk_scopes_key(name, |k| self.is_x(k))", "H6 ARM BLIND"),
+        ("self.walk_scopes_key(name, |k| self.symbols.contains_key(k))", "H6 ARM BLIND"),
+        ("self.walk_scopes_key(name, |_k| true)", "H6 ARM BLIND"),
+    ] {
+        for vis in ["pub(crate)", "pub(super)", "pub"] {
+            let m = refused(&format!("{vis} fn a{head} {{ {body} }}"));
+            assert!(m.iter().any(|x| x.starts_with(rule)), "{vis} {body}: {m:?}");
+        }
+    }
+    // A1c's signature clause (DELTA19C judge4 B3): an entry's signature is fixed
+    let body = "self.walk_scopes_key(name, |k| self.hit_value(k))";
+    for head in [
+        "<F: Fn(&AtKey) -> bool>(&self, name: &str) -> Option<DeclKey>",
+        "(&self, name: &str) -> Option<DeclKey> where Self: Sized",
+        "(&self, name: &str, hit: impl Fn(&AtKey) -> bool) -> Option<DeclKey>",
+        "(&mut self, name: &str) -> Option<DeclKey>",
+        "(&self, name: &str) -> bool",
+        "(&self, name: String) -> Option<DeclKey>",
+        "(&self, prefix: &ScopeRef, name: &str) -> Option<DeclKey>",
+        "(&self, name: &str, prefix: &crate::ScopeRef) -> Option<DeclKey>",
+    ] {
+        let m = refused(&format!("pub(super) fn a{head} {{ {body} }}"));
+        assert!(
+            m.iter()
+                .any(|x| x.starts_with("H6 ENTRY FORM") && x.contains("signature")),
+            "{head}: {m:?}"
+        );
+    }
+    // a private fn of the file is no entry and no rule's (the four walks, their helpers)
+    let e = entry_file(&format!("fn a{head} {{ self.helper(name) }}"));
+    assert!(e.entries().is_empty());
+}
+
 #[test]
 fn h6_the_walk_call_sites_are_pinned() {
+    // while the reader refuses a form of lexscope/walk.rs, its refusals are all this test says
+    let refused: Vec<String> = named_entries()
+        .refusals()
+        .iter()
+        .map(|m| pinform::refused("scope_home", "H6", m))
+        .collect();
+    finish("H6", &refused);
+    h6_pre_form_fixture();
     // the hit reader: a field, a `hit_*`, a local closure, a local table, a passed name
     let e: Expr = syn::parse_str(
         "|k| { self.symbols.contains_key(k)\n || me.hit_wide(k) || other(k) || table.contains_key(k) || refused(k).is_some() }",
@@ -3296,24 +4138,40 @@ fn h6_the_walk_call_sites_are_pinned() {
         probes_of(&syn::parse_str::<Expr>("&hit").expect("ref")),
         ["hit"]
     );
-    // §5.2 Q-DECLKEY DK2 (E-1c, A1c with P71, A2): the named entries of a walk file
-    let entry_file = |items: &str| {
-        let f: syn::File = syn::parse_str(&format!("impl E {{ {items} }}")).expect("entry file");
+    // §5.2 Q-DECLKEY DK2 (E-1c, A1c with P71, A2) ; v2 §5.2 Q-NAMERES S5.3: the named entries of a walk
+    // file, their arms in ARM_FN's match
+    let walk_file = |text: &str| {
+        let f: syn::File = syn::parse_str(text).expect("walk file");
         entries_of("p.rs", &f)
     };
-    let (e, m) = entry_file(
-        "pub(crate) fn walk_key_v(&self, name: &str) -> Option<DeclKey> { \
-         self.walk_scopes_key(name, |k| self.hit_value(k)) } \
-         pub(crate) fn walk_above_l(&self, prefix: &crate::ScopeRef, name: &str) -> Option<DeclKey> { \
-         self.scoped_key_at_or_above(prefix, name, |k| self.labels.contains_at(k) || self.hit_x(k)) } \
-         fn walk_scopes_key(&self, name: &str, hit: impl Fn(&AtKey) -> bool) -> Option<DeclKey> { \
-         self.walk_scopes_key_inner(name, hit, false) } \
-         pub(super) fn is_gen_scope_segment(seg: &str) -> bool { seg.contains('[') }",
-    );
-    assert!(m.is_empty(), "{m:?}");
+    let refused_of = |text: &str| walk_file(text).refusals().to_vec();
+    let with_use = |items: &str| {
+        format!(
+            "impl<'a> Use<'a> {{ pub(crate) fn of(i: &'a Ident) -> Self {{ todo!() }} \
+             pub(crate) fn spelling(&self) -> &'a str {{ self.name }} }} impl E {{ {items} }}"
+        )
+    };
+    let entry_file = |items: &str| walk_file(&with_use(items));
+    let refused = |items: &str| refused_of(&with_use(items));
+    let resolve = "fn resolve_use(&self, u: &Use<'_>, w: Want, prefix: Option<&crate::ScopeRef>) -> Option<DeclKey> { \
+         let name = u.name; match w { \
+         Want::V => self.walk_scopes_key(name, #[inline(always)] |k| self.hit_value(k)), \
+         Want::L => self.scoped_key_at_or_above(prefix?, name, |k| self.labels.contains_at(k) || self.hit_x(k)), \
+         Want::Bare | Want::Scoped | Want::NetScoped => None, } }";
+    let v_entry = "pub(crate) fn walk_key_v(&self, u: &Use<'_>) -> Option<DeclKey> { \
+         let ans = self.resolve_use(u, Want::V, None); self.name_seen(Want::V, u, &ans); ans }";
+    let l_entry = "pub(crate) fn walk_above_l(&self, prefix: &crate::ScopeRef, u: &Use<'_>) -> Option<DeclKey> { \
+         let ans = self.resolve_use(u, Want::L, Some(prefix)); self.name_seen(Want::L, u, &ans); ans }";
+    let e = entry_file(&format!(
+        "{resolve} {v_entry} {l_entry} \
+         fn walk_scopes_key(&self, name: &str, hit: impl Fn(&AtKey) -> bool) -> Option<DeclKey> {{ \
+         self.walk_scopes_key_inner(name, hit, false) }} \
+         pub(super) fn is_gen_scope_segment(seg: &str) -> bool {{ seg.contains('[') }}"
+    ));
     assert_eq!(
-        e.into_iter()
-            .map(|(n, x)| (n, x.kind, x.probes))
+        e.entries()
+            .iter()
+            .map(|(n, x)| (n.clone(), x.kind.clone(), x.probes.clone()))
             .collect::<Vec<_>>(),
         [
             (
@@ -3328,47 +4186,143 @@ fn h6_the_walk_call_sites_are_pinned() {
             ),
         ]
     );
-    let head = "(&self, name: &str) -> Option<DeclKey>";
-    for (body, rule) in [
-        ("let n = name; self.walk_scopes_key(n, |k| self.hit_value(k))", "H6 ENTRY FORM"),
-        ("if name.is_empty() { None } else { self.walk_scopes_key(name, |k| self.hit_value(k)) }", "H6 ENTRY FORM"),
-        ("self.walk_scopes_key(name, Self::hit_value)", "H6 ENTRY FORM"),
-        ("self.walk_scopes_key(name, |k| self.hit_value(k)).or(None)", "H6 ENTRY FORM"),
-        ("self.walk_scopes_key_inner(name, |k| self.hit_value(k), false)", "H6 ENTRY FORM"),
-        ("self.helper(name)", "H6 ENTRY FORM"),
-        ("me.walk_scopes_key(name, |k| self.hit_value(k))", "H6 ENTRY FORM"),
-        ("self.walk_scopes_key(name, |k| self.is_x(k))", "H6 ARM BLIND"),
-        ("self.walk_scopes_key(name, |k| self.symbols.contains_key(k))", "H6 ARM BLIND"),
-        ("self.walk_scopes_key(name, |_k| true)", "H6 ARM BLIND"),
+    // the entry's body: three statements, one door, the hook (S5.3)
+    let head = "(&self, u: &Use<'_>) -> Option<DeclKey>";
+    for body in [
+        "let ans = self.resolve_use(u, Want::V, None); ans",
+        "self.resolve_use(u, Want::V, None)",
+        "let ans = self.resolve_use(u, Want::V, None); self.name_seen(Want::L, u, &ans); ans",
+        "let ans = self.resolve_use(u, Want::V, Some(prefix)); self.name_seen(Want::V, u, &ans); ans",
+        "let ans = self.resolve_use(u, Want::V, None); self.name_seen(Want::V, u, &ans); ans.or(None)",
+        "let n = u; let ans = self.resolve_use(n, Want::V, None); self.name_seen(Want::V, u, &ans); ans",
+        "let ans = me.resolve_use(u, Want::V, None); self.name_seen(Want::V, u, &ans); ans",
+        "let ans = self.helper(u, Want::V, None); self.name_seen(Want::V, u, &ans); ans",
+        "self.walk_scopes_key(u.spelling(), |k| self.hit_value(k))",
+        "let ans = self.resolve_use(u, Want::Bare, None); self.name_seen(Want::Bare, u, &ans); ans",
     ] {
         for vis in ["pub(crate)", "pub(super)", "pub"] {
-            let (_, m) = entry_file(&format!("{vis} fn a{head} {{ {body} }}"));
-            assert!(m.iter().any(|x| x.starts_with(rule)), "{vis} {body}: {m:?}");
+            let m = refused(&format!("{resolve} {vis} fn a{head} {{ {body} }}"));
+            assert!(m.iter().any(|x| x.starts_with("H6 ENTRY FORM")), "{vis} {body}: {m:?}");
         }
     }
-    // A1c's signature clause (DELTA19C judge4 B3): an entry's signature is fixed
-    let body = "self.walk_scopes_key(name, |k| self.hit_value(k))";
-    for head in [
-        "<F: Fn(&AtKey) -> bool>(&self, name: &str) -> Option<DeclKey>",
-        "(&self, name: &str) -> Option<DeclKey> where Self: Sized",
-        "(&self, name: &str, hit: impl Fn(&AtKey) -> bool) -> Option<DeclKey>",
-        "(&mut self, name: &str) -> Option<DeclKey>",
-        "(&self, name: &str) -> bool",
-        "(&self, name: String) -> Option<DeclKey>",
-        "(&self, prefix: &ScopeRef, name: &str) -> Option<DeclKey>",
-        "(&self, name: &str, prefix: &crate::ScopeRef) -> Option<DeclKey>",
+    // two entries of one door
+    let m = refused(&format!(
+        "{resolve} {v_entry} {}",
+        v_entry.replace("walk_key_v", "walk_key_w")
+    ));
+    assert!(
+        m.iter()
+            .any(|x| x.starts_with("H6 ENTRY FORM") && x.contains("one entry per door")),
+        "{m:?}"
+    );
+    // the arms (A2 on the arm's closure ; RESOLVE FORM on the match)
+    for (arm, rule) in [
+        (
+            "Want::V => self.walk_scopes_key(name, |k| self.is_x(k)),",
+            "H6 ARM BLIND",
+        ),
+        (
+            "Want::V => self.walk_scopes_key(name, |k| self.symbols.contains_key(k)),",
+            "H6 ARM BLIND",
+        ),
+        (
+            "Want::V => self.walk_scopes_key(name, |_k| true),",
+            "H6 ARM BLIND",
+        ),
+        (
+            "Want::V => self.walk_scopes_key_inner(name, |k| self.hit_value(k), false),",
+            "H6 RESOLVE FORM",
+        ),
+        (
+            "Want::V => self.walk_scopes_key(name, Self::hit_value),",
+            "H6 RESOLVE FORM",
+        ),
+        (
+            "Want::V => { let n = name; self.walk_scopes_key(n, |k| self.hit_value(k)) }",
+            "H6 RESOLVE FORM",
+        ),
+        ("Want::V if name.is_empty() => None,", "H6 RESOLVE FORM"),
+        (
+            "Want::V => self.walk_scopes_key(name, |k| self.hit_value(k)).or(None),",
+            "H6 RESOLVE FORM",
+        ),
+        (
+            "Want::V => self.walk_scopes_key(u.spelling(), |k| self.hit_value(k)),",
+            "H6 RESOLVE FORM",
+        ),
+        (
+            "Want::V => me.walk_scopes_key(name, |k| self.hit_value(k)),",
+            "H6 RESOLVE FORM",
+        ),
     ] {
-        let (e, m) = entry_file(&format!("pub(super) fn a{head} {{ {body} }}"));
+        let r = format!(
+            "fn resolve_use(&self, u: &Use<'_>, w: Want, prefix: Option<&crate::ScopeRef>) -> Option<DeclKey> {{ \
+             let name = u.name; match w {{ {arm} Want::Bare | Want::Scoped | Want::NetScoped => None, }} }}"
+        );
+        let m = refused(&format!("{r} {v_entry}"));
+        assert!(m.iter().any(|x| x.starts_with(rule)), "{arm}: {m:?}");
+    }
+    for tail in [
+        "Want::V => self.walk_scopes_key(name, |k| self.hit_value(k)), _ => None,",
+        "Want::V => self.walk_scopes_key(name, |k| self.hit_value(k)), Want::Bare | Want::Scoped => None,",
+    ] {
+        let r = format!(
+            "fn resolve_use(&self, u: &Use<'_>, w: Want, prefix: Option<&crate::ScopeRef>) -> Option<DeclKey> {{ \
+             let name = u.name; match w {{ {tail} }} }}"
+        );
+        let m = refused(&format!("{r} {v_entry}"));
+        assert!(m.iter().any(|x| x.starts_with("H6 RESOLVE FORM")), "{tail}: {m:?}");
+    }
+    // an arm no entry asks for
+    let m = refused(&format!("{resolve} {v_entry}"));
+    assert!(
+        m.iter()
+            .any(|x| x.starts_with("H6 RESOLVE FORM") && x.contains("Want::L")),
+        "{m:?}"
+    );
+    // A1c's signature clause (DELTA19C judge4 B3 ; v2): an entry's signature is fixed
+    let body =
+        "let ans = self.resolve_use(u, Want::V, None); self.name_seen(Want::V, u, &ans); ans";
+    for head in [
+        "<F: Fn(&AtKey) -> bool>(&self, u: &Use<'_>) -> Option<DeclKey>",
+        "(&self, u: &Use<'_>) -> Option<DeclKey> where Self: Sized",
+        "(&self, u: &Use<'_>, hit: impl Fn(&AtKey) -> bool) -> Option<DeclKey>",
+        "(&mut self, u: &Use<'_>) -> Option<DeclKey>",
+        "(&self, u: &Use<'_>) -> bool",
+        "(&self, u: Use<'_>) -> Option<DeclKey>",
+        "(&self, u: &mut Use<'_>) -> Option<DeclKey>",
+        "(&self, u: &Use<'static>) -> Option<DeclKey>",
+        "(&self, name: &str) -> Option<DeclKey>",
+        "(&self, prefix: &ScopeRef, u: &Use<'_>) -> Option<DeclKey>",
+        "(&self, u: &Use<'_>, prefix: &crate::ScopeRef) -> Option<DeclKey>",
+    ] {
+        let m = refused(&format!("{resolve} pub(super) fn a{head} {{ {body} }}"));
         assert!(
-            e.is_empty()
-                && m.iter()
-                    .any(|x| x.starts_with("H6 ENTRY FORM") && x.contains("signature")),
+            m.iter()
+                .any(|x| x.starts_with("H6 ENTRY FORM") && x.contains("signature")),
             "{head}: {m:?}"
         );
     }
     // a private fn of the file is no entry and no rule's (the four walks, their helpers)
-    let (e, m) = entry_file(&format!("fn a{head} {{ self.helper(name) }}"));
-    assert!(e.is_empty() && m.is_empty(), "{e:?} {m:?}");
+    let e = entry_file(&format!(
+        "{resolve} {v_entry} {l_entry} fn a{head} {{ self.helper(u) }}"
+    ));
+    assert_eq!(e.entries().len(), 2);
+    // a method of `Use` off USE_METHODS (its surface: a door's use)
+    let m = refused_of(&format!(
+        "impl<'a> Use<'a> {{ pub(crate) fn key(&self) -> String {{ todo!() }} }} impl E {{ {resolve} {v_entry} {l_entry} }}"
+    ));
+    assert!(
+        m.iter()
+            .any(|x| x.starts_with("H6 ENTRY FORM") && x.contains("Use::key")),
+        "{m:?}"
+    );
+    // DK2's one-call entry beside a door's use is refused
+    let m = refused(
+        "pub(crate) fn walk_key_v(&self, name: &str) -> Option<DeclKey> { \
+         self.walk_scopes_key(name, |k| self.hit_value(k)) }",
+    );
+    assert!(m.iter().any(|x| x.starts_with("H6 ENTRY FORM")), "{m:?}");
 
     let c = run_census();
     let rows = h6_rows(&c);
@@ -3406,8 +4360,7 @@ fn h6_the_walk_call_sites_are_pinned() {
     // §5.2 Q-DECLKEY DK2: the entry rules (A1c / P71, A2) and H6A (E-2c), one row per named entry:
     // its kind, its arm's probes in order, the order with each `hit_*` lane's own fields in source
     // order, the store set, the SITE calls ; A4: an entry no SITE calls
-    let (entries, entry_msgs) = named_entries();
-    msgs.extend(entry_msgs.iter().cloned());
+    let entries = entries();
     let self_probes: BTreeMap<&str, &Vec<String>> = c
         .fns
         .iter()
@@ -3617,8 +4570,14 @@ fn h6_the_walk_call_sites_are_pinned() {
 // =====================================================================================
 
 fn h6c_rows(c: &Census) -> Vec<(String, String, usize)> {
+    let a_fn = arm_fn();
     let mut rows = Vec::new();
     for r in &c.fns {
+        // §5.2 Q-NAMERES S5.3: ARM_FN's walks are the named entries' arms (H6A), one per call, not a
+        // composite's consults
+        if r.file == "lexscope/walk.rs" && r.simple == a_fn {
+            continue;
+        }
         let fs: BTreeSet<String> = r
             .asks
             .iter()
@@ -11131,7 +12090,7 @@ fn hwrap_groups() -> Vec<(&'static str, Vec<String>)> {
     let mut lex = s(LEX_OPENERS);
     lex.extend(s(LEX_CLOSERS));
     let mut walk: Vec<String> = WALK_ENTRIES.iter().map(|(n, _)| n.to_string()).collect();
-    walk.extend(named_entries().0.keys().cloned());
+    walk.extend(entries().keys().cloned());
     let hbr: Vec<String> = surf_rows("SURF_LEAVE")
         .iter()
         .filter(|r| r[0] != "L0")
@@ -11274,7 +12233,7 @@ fn hwrap_the_lexscope_wrappers_are_listed() {
 
 /// u9's fixture of HWRAP (DELTA21F F2.2 R-B FIXTURE): (a) a crate-visible fn that calls `with_scope`
 /// is a row of group HK ; (b) the same fn named `with_scope` is none ; (c) `pub(super)` is none ;
-/// (d) a body calling no listed name is none.
+/// (d) a body calling no listed name is none ; (e) to (h) §5.2 Q-NAMERES S5.3's qualified members.
 #[test]
 fn hwrap_fixture() {
     let groups = hwrap_groups();
@@ -11306,6 +12265,29 @@ fn hwrap_fixture() {
     assert!(c.is_empty(), "HWRAP FIXTURE (c): {c:?}");
     let d = one("impl Scopes { pub(crate) fn w(&mut self) -> usize { 1 } }");
     assert!(d.is_empty(), "HWRAP FIXTURE (d): {d:?}");
+    // §5.2 Q-NAMERES S5.3: a member of HBR that SURF_LEAVE names `Type::m` -- (e) a parameter of its simple name read as a
+    // value is no row ; (f) a method call of it is one ; (g) so is its path ; (h) a member with no type (`rtn_bare_name`)
+    // is one as a value too
+    let hbr = |src: &str, member: &str| {
+        let s = Src {
+            rel: "lexscope/fx.rs".to_string(),
+            text: src.to_string(),
+            file: syn::parse_file(src).expect("parse the fixture"),
+        };
+        let qual = [("Use".to_string(), "spelling".to_string())];
+        let groups = [("HBR", vec![member.to_string()])];
+        hwrap_census_q(std::slice::from_ref(&s), &groups, &qual)
+            .into_keys()
+            .collect::<Vec<_>>()
+    };
+    for (cell, member, src, want) in [
+        ("e", "spelling", "impl Q { pub(crate) fn w(&self, spelling: &str) -> usize { take(spelling) } }", ""),
+        ("f", "spelling", "impl Q { pub(crate) fn w(&self, u: &Use<'_>) -> usize { u.spelling().len() } }", "HBR\tlexscope/fx.rs\tw\tspelling"),
+        ("g", "spelling", "impl Q { pub(crate) fn w(&self, u: Option<&Use<'_>>) -> usize { take(u.map(Use::spelling)) } }", "HBR\tlexscope/fx.rs\tw\tspelling"),
+        ("h", "bare", "impl Q { pub(crate) fn w(&self, k: &[&str]) -> usize { k.iter().map(bare).count() } }", "HBR\tlexscope/fx.rs\tw\tbare"),
+    ] {
+        assert_eq!(hbr(src, member).join(" ; "), want, "HWRAP FIXTURE ({cell})");
+    }
 }
 
 /// u9's fixture of `HBR END DUP` (RS-13 ; judge_g4 D7 / N3): an end list naming one read twice
@@ -12268,11 +13250,38 @@ fn head_census_of(srcs: &[Src]) -> BTreeMap<String, usize> {
     rows
 }
 
+/// HWRAP's HBR members that SURF_LEAVE names `Type::m`: (Type, m) (§5.2 Q-NAMERES S5.3, premise 2 F1). Such a member is a
+/// method: a method call `.m(..)` reaches it, and a path only as `Type::m` (k2: `Self::m`, an alias, through canon) ; a
+/// one-segment path `m` (a parameter, a local, a free fn of that name) is not it. By the simple name alone, L16's
+/// `Use::spelling` made rtn.rs's parameter `spelling`, read as a value, three rows of fns that call no such method.
+fn hwrap_qualified() -> Vec<(String, String)> {
+    surf_rows("SURF_LEAVE")
+        .iter()
+        .filter(|r| r[0] != "L0")
+        .filter_map(|r| {
+            let (t, m) = r[1].rsplit_once("::")?;
+            Some((
+                t.rsplit("::").next().unwrap_or(t).to_string(),
+                m.to_string(),
+            ))
+        })
+        .collect()
+}
+
 /// HWRAP's census (k1, SV-5 ; premise21i N4 / N6) over the lexscope files of `srcs` (tests.rs
 /// out): an event whose fn stack holds a crate-visible fn is that fn's — the OUTERMOST one, by its
 /// bare ident (a nested fn's call is the visible fn's) — and a call of a group's name, the fn's own
 /// name not one of the group: (group, file, fn, callee) -> calls.
 fn hwrap_census_of(srcs: &[Src], groups: &[(&str, Vec<String>)]) -> BTreeMap<String, usize> {
+    hwrap_census_q(srcs, groups, &hwrap_qualified())
+}
+
+/// HWRAP's census with the qualified members `qual` of its group HBR
+fn hwrap_census_q(
+    srcs: &[Src],
+    groups: &[(&str, Vec<String>)],
+    qual: &[(String, String)],
+) -> BTreeMap<String, usize> {
     let r = site_walk(srcs);
     let mut rows: BTreeMap<String, usize> = BTreeMap::new();
     for ev in &r.events {
@@ -12287,6 +13296,13 @@ fn hwrap_census_of(srcs: &[Src], groups: &[(&str, Vec<String>)]) -> BTreeMap<Str
                 continue;
             }
             if let Some(c) = r.k1(ev, names) {
+                if *g == "HBR" && ev.kind != "method" {
+                    let pairs: Vec<(String, String)> =
+                        qual.iter().filter(|(_, m)| *m == c).cloned().collect();
+                    if !pairs.is_empty() && r.k2(ev, &pairs, false).is_none() {
+                        continue;
+                    }
+                }
                 *rows
                     .entry(format!("{g}\t{}\t{f}\t{c}", ev.file))
                     .or_default() += 1;

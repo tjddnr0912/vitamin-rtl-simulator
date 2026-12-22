@@ -51,6 +51,7 @@ scope_home.tables	AST_DESCENT	*	RULED	C8: hdl-ast's pinned shape -- its subject 
 scope_home.tables	AST_ROUTES	*	RULED	C8: hdl-ast's pinned shape -- its subject lies outside this crate, so no evidence can show ; each changed row is approved
 scope_home.tables	AST_STD_WORDS	*	RULED	C8: hdl-ast's pinned shape -- its subject lies outside this crate, so no evidence can show ; each changed row is approved
 scope_home.tables	HINL	*	RULED	§5.2 Q-NAMERES S5.3: the fn that owns each forced-inline attribute ; an item written between the two takes it and no count moves -- each changed row is approved
+scope_home.tables	H6A	*	RULED	§5.2 Q-NAMERES S5.3: which walk each named entry calls, which stores it asks and in what order: a change of what a door asks is a decision -- each changed row is approved
 # ---------------------------------------------------------------- scope_surface.tables (reader scope_surface, 3 also scope_home)
 scope_surface.tables	*	*	PIN	G1.c PIN (SURF_ROWS SURF_COUNTS SURF_OUT_TYPES SURF_OUTCALL_COUNTS SURF_PRESENT SURF_PLAN_COUNTS SURF_E SURF_OUTCALL SURF_BODY SURF_ADDR_CALLS ADDR_TOOLCHAIN FIX_ROWS FIX_OUT_TYPES FIX_OUTCALL_COUNTS)
 scope_surface.tables	ADDR_NAMES	*	INPUT	G1.c NONE (inert last row) ; the address-fn vocabulary (prototype hand list)
@@ -136,9 +137,13 @@ scope_surface.rs	K	*	VOCAB	the SHA-256 round constants of fn sha256 (FIPS 180-4)
 bound_home.tables	*	*	PIN	C5: the moved in-code pins of bound_home.rs
 escatom_home.tables	*	*	PIN	C5: the moved in-code pins of escatom_home.rs
 nameres_home.tables	*	*	PIN	C5: the moved in-code pins of nameres_home.rs
-scope_home.tables	HBR_END	*	PIN:LABEL=0	C5: moved from scope_home.rs#HBR_END
+scope_home.tables	HBR_END	*	RULED	C5: moved from scope_home.rs#HBR_END ; §5.2 Q-NAMERES S5.3: who reads the text an exit hands out, by place (R10-4 Q4: every outside read pinned by place) -- each changed row is approved
 scope_home.tables	LEAVE_IDS_END	*	RULED	C5: moved from scope_home.rs#LEAVE_IDS_END
 scope_home.tables	LEAVE_PERMANENT	*	RULED	C5: moved from scope_home.rs#LEAVE_PERMANENT
+scope_home.tables	ARM_FN	*	RULED	§5.2 Q-NAMERES S5.3: the fn that holds the entries' walks ; only a CODE check reads it -- each changed row is approved
+scope_home.tables	USE_METHODS	*	RULED	§5.2 Q-NAMERES S5.3: what a door's use may be asked ; only a CODE check reads it -- each changed row is approved
+scope_home.tables	WRAPPER_WANTS	*	RULED	§5.2 Q-NAMERES S5.3: the doors with no entry in the walk's file ; only a CODE check reads it -- each changed row is approved
+scope_home.tables	ENTRY_READERS	*	RULED	§5.2 Q-NAMERES S5.3: who asks H6's entry answer for its refusals ; only a CODE check reads it -- each changed row is approved
 escatom_home.tables	REL_STORES	*	SPLIT:1,2:LABEL=0	C5: moved from escatom_home.rs#REL_STORES ; plan pass 8: its stores select what is counted (a new store's row is read from this tree)
 escatom_home.tables	REL_ROWS	*	RULED	plan pass 8: class and note are a judgement ; only a CODE check reads the rows -- each changed row is approved
 escatom_home.tables	REL_FEEDER_ROWS	*	RULED	plan pass 8: why is a judgement ; only a CODE check reads the rows -- each changed row is approved
