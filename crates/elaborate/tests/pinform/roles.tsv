@@ -50,6 +50,7 @@ scope_home.tables	AST_T2	*	RULED	C8: hdl-ast's pinned shape -- its subject lies 
 scope_home.tables	AST_DESCENT	*	RULED	C8: hdl-ast's pinned shape -- its subject lies outside this crate, so no evidence can show ; each changed row is approved
 scope_home.tables	AST_ROUTES	*	RULED	C8: hdl-ast's pinned shape -- its subject lies outside this crate, so no evidence can show ; each changed row is approved
 scope_home.tables	AST_STD_WORDS	*	RULED	C8: hdl-ast's pinned shape -- its subject lies outside this crate, so no evidence can show ; each changed row is approved
+scope_home.tables	HINL	*	RULED	§5.2 Q-NAMERES S5.3: the fn that owns each forced-inline attribute ; an item written between the two takes it and no count moves -- each changed row is approved
 # ---------------------------------------------------------------- scope_surface.tables (reader scope_surface, 3 also scope_home)
 scope_surface.tables	*	*	PIN	G1.c PIN (SURF_ROWS SURF_COUNTS SURF_OUT_TYPES SURF_OUTCALL_COUNTS SURF_PRESENT SURF_PLAN_COUNTS SURF_E SURF_OUTCALL SURF_BODY SURF_ADDR_CALLS ADDR_TOOLCHAIN FIX_ROWS FIX_OUT_TYPES FIX_OUTCALL_COUNTS)
 scope_surface.tables	ADDR_NAMES	*	INPUT	G1.c NONE (inert last row) ; the address-fn vocabulary (prototype hand list)

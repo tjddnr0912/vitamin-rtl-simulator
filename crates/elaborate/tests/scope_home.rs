@@ -53,6 +53,12 @@
 //!   one reduced argument, writes and the current-scope key entries `at_cur` / `show_miss`
 //!   excluded, with the deleted `fq`'s spelling) and the hand class (g2b
 //!   composites.tsv).
+//! - HINL (§5.2 Q-NAMERES S5.3) the forced inline attributes: every `#[inline(always)]` /
+//!   `#[inline(never)]` by the syntax node that owns it (file, kind, owner, always | never) with a
+//!   count, a closure by its fn. A speed the walk was measured at rests on them, and an item written
+//!   between an attribute and its fn takes it with nothing else failing. A const or static owner is
+//!   refused, never a row (`HINL OWNER`) ; every such attribute of the text has an owner (`HINL
+//!   UNREAD`). It does not say whether rustc follows them.
 //! - H7 the fn-local name collections: every `let` whose declared collection type, or the
 //!   collection its initializer constructs, names `String` or `str`, per (file, fn) with
 //!   the bound names ; every `let` with no declared type whose initializer calls a crate fn
@@ -3720,6 +3726,195 @@ fn h6c_the_composites_are_pinned() {
         ));
     }
     finish("H6c", &msgs);
+}
+
+// =====================================================================================
+// HINL the forced inline attributes (§5.2 Q-NAMERES S5.3, DT10)
+// =====================================================================================
+
+/// HINL: every `#[inline(always)]` / `#[inline(never)]` of one file by the syntax node that OWNS it: (file, kind, owner,
+/// always | never) -> count, and how many this reader placed. The attribute belongs to the node it stands on: an item
+/// written between it and its fn takes it, and the fn loses it with no other table moving.
+fn hinl_rows_of(rel: &str, file: &syn::File) -> (BTreeMap<String, usize>, usize) {
+    struct V<'r> {
+        rel: &'r str,
+        path: Vec<String>,
+        rows: BTreeMap<String, usize>,
+        placed: usize,
+    }
+    impl V<'_> {
+        fn own(&mut self, attrs: &[syn::Attribute], kind: &str, name: &str) {
+            for a in attrs.iter().filter(|a| a.path().is_ident("inline")) {
+                let syn::Meta::List(l) = &a.meta else {
+                    continue;
+                };
+                let how = l.tokens.to_string();
+                let mut owner = self.path.clone();
+                owner.extend((!name.is_empty()).then(|| name.to_string()));
+                *self
+                    .rows
+                    .entry(format!("{}\t{kind}\t{}\t{how}", self.rel, owner.join("::")))
+                    .or_default() += 1;
+                self.placed += 1;
+            }
+        }
+        fn within(&mut self, name: String, go: impl FnOnce(&mut Self)) {
+            self.path.push(name);
+            go(self);
+            self.path.pop();
+        }
+    }
+    impl<'a> Visit<'a> for V<'_> {
+        fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+            self.own(&f.attrs, "fn", &f.sig.ident.to_string());
+            self.within(f.sig.ident.to_string(), |s| visit::visit_item_fn(s, f));
+        }
+        fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
+            self.own(&f.attrs, "fn", &f.sig.ident.to_string());
+            self.within(f.sig.ident.to_string(), |s| visit::visit_impl_item_fn(s, f));
+        }
+        fn visit_trait_item_fn(&mut self, f: &'a syn::TraitItemFn) {
+            self.own(&f.attrs, "fn", &f.sig.ident.to_string());
+            self.within(f.sig.ident.to_string(), |s| {
+                visit::visit_trait_item_fn(s, f)
+            });
+        }
+        fn visit_item_impl(&mut self, i: &'a syn::ItemImpl) {
+            let ty = type_idents(&i.self_ty).into_iter().next();
+            self.within(ty.unwrap_or_else(|| "?".into()), |s| {
+                visit::visit_item_impl(s, i)
+            });
+        }
+        fn visit_item_trait(&mut self, i: &'a syn::ItemTrait) {
+            self.within(i.ident.to_string(), |s| visit::visit_item_trait(s, i));
+        }
+        fn visit_impl_item_const(&mut self, c: &'a syn::ImplItemConst) {
+            self.own(&c.attrs, "const", &c.ident.to_string());
+            visit::visit_impl_item_const(self, c);
+        }
+        fn visit_item_const(&mut self, c: &'a syn::ItemConst) {
+            self.own(&c.attrs, "const", &c.ident.to_string());
+            visit::visit_item_const(self, c);
+        }
+        fn visit_item_static(&mut self, c: &'a syn::ItemStatic) {
+            self.own(&c.attrs, "static", &c.ident.to_string());
+            visit::visit_item_static(self, c);
+        }
+        fn visit_expr_closure(&mut self, c: &'a syn::ExprClosure) {
+            self.own(&c.attrs, "closure", "");
+            visit::visit_expr_closure(self, c);
+        }
+    }
+    let mut v = V {
+        rel,
+        path: Vec::new(),
+        rows: BTreeMap::new(),
+        placed: 0,
+    };
+    v.visit_file(file);
+    (v.rows, v.placed)
+}
+
+/// HINL's lines: the subject is the file the attribute stands in (a closure's: its fn), the evidence its `inline` attributes.
+fn hinl_line(kind: &str, k: &str, old: &str, new: &str) -> String {
+    let c: Vec<&str> = k.split('\t').collect();
+    let item = (c[1] == "closure").then_some(c[2]);
+    let subject = item.map_or(format!("src:{}", c[0]), |i| format!("src:{}::{i}", c[0]));
+    pinform::line(
+        "scope_home",
+        "HINL",
+        "TABLE",
+        kind,
+        &subject,
+        &pinform::evidence(&src_dir(), c[0], item, &[("ATTR", "inline")]),
+        old,
+        new,
+        &format!("scope_home.tables#HINL:{}", k.replace('\t', " · ")),
+    )
+}
+
+#[test]
+fn hinl_the_forced_inline_attributes_are_pinned() {
+    // the reader: a closure's row is its fn's ; plain `#[inline]` is no row ; a const written between the attribute and its
+    // fn takes the attribute (the fn's row goes) ; an attribute inside a macro's body is placed by no row
+    let read = |text: &str| {
+        let f: syn::File = syn::parse_str(text).expect("HINL fixture");
+        let (r, n) = hinl_rows_of("f.rs", &f);
+        let r: Vec<String> = r.into_iter().map(|(k, n)| format!("{k}\t{n}")).collect();
+        (r.join(" ; "), n)
+    };
+    let own = "impl E { #[inline(always)] fn r(&self) { w(#[inline(always)] |k| k, #[inline(always)] |j| j) } #[inline] fn p(&self) {} } #[inline(never)] fn c() {}";
+    assert_eq!(
+        read(own),
+        (
+            "f.rs\tclosure\tE::r\talways\t2 ; f.rs\tfn\tE::r\talways\t1 ; f.rs\tfn\tc\tnever\t1"
+                .to_string(),
+            4
+        ),
+        "HINL FIXTURE: the owners"
+    );
+    assert_eq!(
+        read(&own.replace(
+            "#[inline(always)] fn r",
+            "#[inline(always)] const SPARE: u32 = 0; fn r"
+        ))
+        .0,
+        "f.rs\tclosure\tE::r\talways\t2 ; f.rs\tconst\tE::SPARE\talways\t1 ; f.rs\tfn\tc\tnever\t1",
+        "HINL FIXTURE: an item between the attribute and its fn"
+    );
+    assert_eq!(
+        read("macro_rules! m { () => { #[inline(always)] fn q() {} } }"),
+        (String::new(), 0),
+        "HINL FIXTURE: a macro's body"
+    );
+
+    let mut got: BTreeMap<String, String> = BTreeMap::new();
+    let mut msgs = Vec::new();
+    for s in &load_src() {
+        let (rows, placed) = hinl_rows_of(&s.rel, &s.file);
+        for (k, n) in rows {
+            if k.contains("\tconst\t") || k.contains("\tstatic\t") {
+                msgs.push(format!(
+                    "HINL OWNER  {} — a const or a static has nothing to inline: it stands between the attribute and the fn \
+                     the attribute was written for ; move it",
+                    k.replace('\t', " · ")
+                ));
+            } else {
+                got.insert(k, n.to_string());
+            }
+        }
+        let text = String::from_utf8_lossy(&blank(&s.text)).into_owned();
+        let written = ["inline(always)", "inline(never)"].map(|w| text.matches(w).count());
+        if written.iter().sum::<usize>() != placed {
+            msgs.push(format!(
+                "HINL UNREAD  {}: {written:?} always / never in the text, {placed} with an owner — an attribute this reader \
+                 does not place (a macro's body, `cfg_attr`, another node): name its owner kind in hinl_rows_of",
+                s.rel
+            ));
+        }
+    }
+    dump(
+        "HINL",
+        "file\tkind\towner\thow\tcount",
+        &got.iter()
+            .map(|(k, n)| format!("{k}\t{n}"))
+            .collect::<Vec<_>>(),
+    );
+    let want: BTreeMap<String, String> = table(&tables::get("HINL"))
+        .into_iter()
+        .map(|r| (r[..4].join("\t"), r[4].clone()))
+        .collect();
+    for (k, n) in &got {
+        match want.get(k) {
+            None => msgs.push(hinl_line("NEW", k, "-", n)),
+            Some(w) if w != n => msgs.push(hinl_line("CHANGED", k, w, n)),
+            _ => {}
+        }
+    }
+    for (k, w) in want.iter().filter(|(k, _)| !got.contains_key(*k)) {
+        msgs.push(hinl_line("GONE", k, w, "-"));
+    }
+    finish("HINL", &msgs);
 }
 
 // =====================================================================================

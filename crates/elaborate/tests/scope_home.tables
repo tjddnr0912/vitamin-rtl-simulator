@@ -365,6 +365,52 @@ lexscope/rtn.rs	rtn_birth_task	A/C	OWN
 == H6C_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [rows 101 {"COPY": 14, "FRAME": 3, "OWN": 36, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, "SAME": 13, "WBIND": 2, "XKIND": 7}]
 rows 104 {"COPY": 14, "FRAME": 3, "OWN": 39, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, "SAME": 13, "WBIND": 2, "XKIND": 7}
+== HINL
+# HINL (§5.2 Q-NAMERES S5.3, DT10 ; test hinl_the_forced_inline_attributes_are_pinned): every `#[inline(always)]` / `#[inline(never)]`
+# of src by the syntax node that OWNS it: kind = fn (free, impl, trait) | closure ; owner = its path (`Type::fn`), a closure's the fn that
+# holds it ; how = always | never ; count = the attributes of that key. The accident it is for: an item written between the attribute and its
+# fn takes it. A const or static that does is refused (HINL OWNER) ; a fn is a NEW row beside a GONE one, and the file holds as many
+# attributes as before: so each changed row is approved (roles.tsv RULED). No column is written by hand.
+file	kind	owner	how	count
+const_fn.rs	fn	Elaborator::const_seed	always	1
+const_fn.rs	fn	Elaborator::const_seed_read	always	1
+const_fn.rs	fn	Elaborator::const_seed_read_at	never	1
+const_fn.rs	fn	Elaborator::const_written_at	never	1
+escatom.rs	fn	Elaborator::dual_seen	always	1
+frame_dual.rs	fn	Elaborator::frame_coalesce	always	1
+frame_dual.rs	fn	Elaborator::frame_seen	always	1
+lexscope/key.rs	fn	Keyed::snapshot	never	1
+lexscope/key.rs	fn	KeyedSet::snapshot	never	1
+lexscope/walk.rs	closure	Elaborator::walk_above_enum_label_type	always	1
+lexscope/walk.rs	closure	Elaborator::walk_above_gen_loop_label	always	1
+lexscope/walk.rs	closure	Elaborator::walk_above_gen_singleton_label	always	1
+lexscope/walk.rs	closure	Elaborator::walk_from_net_or_refused_clk	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_any_const	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_any_const_or_net	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_array_const_value_or_net	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_genvar	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_iface_inst	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_meta	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_net	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_net_or_value	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_pkg_var_alias	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_real	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_real_value_or_net	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_str_real_value_wide_or_net	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_value	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_value_or_net	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_value_or_other_kind	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_wide	always	1
+lexscope/walk.rs	closure	Elaborator::walk_key_wide_value_or_net	always	1
+lexscope/walk.rs	closure	Elaborator::walk_shadowed_fixed_string_dyn	always	1
+lexscope/walk.rs	closure	Elaborator::walk_shadowed_string_array_elem	always	1
+lexscope/walk.rs	fn	Elaborator::decl_probe_key	always	1
+lexscope/walk.rs	fn	Elaborator::scoped_key_at_or_above	always	1
+lexscope/walk.rs	fn	Elaborator::walk_out_from	always	1
+lexscope/walk.rs	fn	Elaborator::walk_scopes_key	always	1
+lexscope/walk.rs	fn	Elaborator::walk_scopes_key_from	always	1
+lexscope/walk.rs	fn	Elaborator::walk_scopes_key_inner	always	1
+lexscope/walk.rs	fn	Elaborator::walk_scopes_key_shadowed	always	1
 == H7
 # H7: (a) per fn, the typed `let`s of a String / str collection (170 in 89 fns = g2b
 # census.locals.tsv's rows with a `String` / `str` type token) ; (b) UNTYPED:
