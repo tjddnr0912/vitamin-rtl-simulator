@@ -229,7 +229,6 @@ NetScoped
 # every other reader asks `entries`, and that fails the asking test with one refusal, before a row is compared, while a form is refused. A third name could take
 # a refused file for one with no entry.
 fn	count
-h6_pre_form_fixture	1
 h6_the_walk_call_sites_are_pinned	2
 == H6A
 # H6A (§5.2 Q-DECLKEY DK2, form (c), E-2c ; DELTA19C J2 L1, q26): one row per NAMED ENTRY of lexscope/walk.rs (E-1c: a non-private fn

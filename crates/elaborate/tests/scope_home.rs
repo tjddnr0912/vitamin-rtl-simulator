@@ -135,9 +135,9 @@
 //!   unit — L2 / L3 closed at RS1 ; L11 / L12 closed at DK3-b — may only fall ; L13, the permanent class of
 //!   bare declared names (R-K3 q6), takes a row only with the unit that names it, as
 //!   `bare_name_of_net`'s at §5.2 Q-DECLKEY DK3-a) ; and each SURF_LEAVE row closes `permanent`
-//!   exactly when its id is one of `LEAVE_PERMANENT` (L0, L13, L14, L15 ; NP19-7). §5.2 Q-DECLKEY DK4: the
-//!   row's end, `HBR_END` (L13's five reads ; since §5.2 Q-RTNSCOPE RS1, R's three closed, L14's two
-//!   and L15's four) and `LEAVE_IDS_END` (L0, L13, L14, L15): a read off it or a SURF_LEAVE id off it fails
+//!   exactly when its id is one of `LEAVE_PERMANENT` (NP19-7). §5.2 Q-DECLKEY DK4: the
+//!   row's end, `HBR_END` (every read of a permanent class: L13 ; since §5.2 Q-RTNSCOPE RS1 L14 and L15, R's three
+//!   closed ; since §5.2 Q-NAMERES S5.3 L16) and `LEAVE_IDS_END`: a read off it or a SURF_LEAVE id off it fails
 //!   `HBR END` by name, a re-pinned HBR table or not ; a read named twice in it fails `HBR END DUP`. The three
 //!   lists are sections of scope_home.tables since PLAN-pinform C5 (moved out of this file's code: HBR_END an
 //!   owned pin whose id column is a label, LEAVE_IDS_END / LEAVE_PERMANENT ruled exit lists).
@@ -1303,17 +1303,6 @@ fn col0(s: &str) -> Vec<String> {
 /// on the receiver is a `hit_*` lane and every call on a receiver's field is `contains_at`). An
 /// entry's kind and probes are its arm's.
 fn entries_of(rel: &str, file: &syn::File) -> EntrySet {
-    // DK2's one-call entries (no ARM_FN, no `impl Use`), read until the source has moved: S5.3b and S5.3c
-    let v2 = file.items.iter().any(|i| match i {
-        syn::Item::Impl(i) => {
-            i.items.iter().any(|f| matches!(f, syn::ImplItem::Fn(f) if f.sig.ident == arm_fn()))
-                || matches!(&*i.self_ty, syn::Type::Path(p) if p.path.segments.last().is_some_and(|s| s.ident == "Use"))
-        }
-        _ => false,
-    });
-    if !v2 {
-        return entries_of_pre(rel, file);
-    }
     struct Blind(Vec<String>);
     impl<'ast> Visit<'ast> for Blind {
         fn visit_expr_method_call(&mut self, m: &'ast syn::ExprMethodCall) {
@@ -1679,170 +1668,6 @@ fn entries_of(rel: &str, file: &syn::File) -> EntrySet {
         }
     }
     EntrySet::new(v.out, v.msgs)
-}
-
-/// H6 v1 (§5.2 Q-DECLKEY DK2): an entry is ONE call of its walk with its closure ; S5.3d drops it
-fn entries_of_pre(rel: &str, file: &syn::File) -> EntrySet {
-    struct Blind(Vec<String>);
-    impl<'ast> Visit<'ast> for Blind {
-        fn visit_expr_method_call(&mut self, m: &'ast syn::ExprMethodCall) {
-            let meth = m.method.to_string();
-            if is_recv(&m.receiver) && !meth.starts_with("hit_") {
-                self.0.push(format!(
-                    "a method of the receiver that is no `hit_*` lane: `{meth}`"
-                ));
-            }
-            if let Expr::Field(f) = &*m.receiver {
-                if is_recv(&f.base) && meth != "contains_at" {
-                    self.0
-                        .push(format!("a field read by `{meth}`, not `contains_at`"));
-                }
-            }
-            visit::visit_expr_method_call(self, m);
-        }
-    }
-    struct V<'r> {
-        rel: &'r str,
-        out: BTreeMap<String, NamedEntry>,
-        msgs: Vec<String>,
-    }
-    impl V<'_> {
-        fn read(&mut self, vis: &syn::Visibility, sig: &syn::Signature, block: &syn::Block) {
-            let name = sig.ident.to_string();
-            if matches!(vis, syn::Visibility::Inherited) || name == "is_gen_scope_segment" {
-                return;
-            }
-            if !entry_sig_pre(sig) {
-                self.msgs.push(format!(
-                    "H6 ENTRY FORM  {} · {name}: a non-private fn of the walk's file whose signature is not an entry's \
-                     — `(&self, [prefix: &crate::ScopeRef,] name: &str) -> Option<DeclKey>`, no generic, no where \
-                     clause, no other parameter (a predicate parameter hands the hit set back to the caller)",
-                    self.rel
-                ));
-                return;
-            }
-            let form = match block.stmts.as_slice() {
-                [syn::Stmt::Expr(Expr::MethodCall(m), None)] => {
-                    let kind = m.method.to_string();
-                    let on_self = matches!(&*m.receiver, Expr::Path(p)
-                        if p.qself.is_none() && p.path.is_ident("self"));
-                    match m.args.last() {
-                        Some(Expr::Closure(c))
-                            if on_self
-                                && m.turbofish.is_none()
-                                && c.inputs.len() == 1
-                                && WALK_KINDS.contains(&kind.as_str()) =>
-                        {
-                            Some((kind, c))
-                        }
-                        _ => None,
-                    }
-                }
-                _ => None,
-            };
-            let Some((kind, c)) = form else {
-                self.msgs.push(format!(
-                    "H6 ENTRY FORM  {} · {name}: a non-private fn of the walk's file whose body is not ONE call \
-                     `self.<walk>(.., |k| ..)` of one of the four generic walks ({}) with a one-parameter closure \
-                     literal last — a named entry is that call alone (no `let`, no `if`, no second call, no named fn, \
-                     no inner walk), and a non-private fn of this file is a named entry or `is_gen_scope_segment`",
-                    self.rel,
-                    WALK_KINDS.join(", ")
-                ));
-                return;
-            };
-            let probes = probes_of(&Expr::Closure(c.clone()));
-            let mut b = Blind(Vec::new());
-            b.visit_expr(&c.body);
-            if probes.is_empty() {
-                b.0.push("no probe".to_string());
-            }
-            for why in b.0 {
-                self.msgs.push(format!(
-                    "H6 ARM BLIND  {} · {name}: {why} — an entry's closure is `<recv>.<field>.contains_at(k)` \
-                     or a `hit_*` lane call, so its stores can be read",
-                    self.rel
-                ));
-            }
-            if self
-                .out
-                .insert(name.clone(), NamedEntry { kind, probes })
-                .is_some()
-            {
-                self.msgs.push(format!(
-                    "H6 ENTRY FORM  {} · {name}: two entries of one name",
-                    self.rel
-                ));
-            }
-        }
-    }
-    impl<'ast> Visit<'ast> for V<'_> {
-        fn visit_impl_item_fn(&mut self, f: &'ast syn::ImplItemFn) {
-            self.read(&f.vis, &f.sig, &f.block);
-            visit::visit_impl_item_fn(self, f);
-        }
-        fn visit_item_fn(&mut self, f: &'ast syn::ItemFn) {
-            self.read(&f.vis, &f.sig, &f.block);
-            visit::visit_item_fn(self, f);
-        }
-    }
-    let mut v = V {
-        rel,
-        out: BTreeMap::new(),
-        msgs: Vec::new(),
-    };
-    v.visit_file(file);
-    EntrySet::new(v.out, v.msgs)
-}
-
-fn entry_sig_pre(sig: &syn::Signature) -> bool {
-    fn path_is(t: &syn::Type, want: &[&str]) -> bool {
-        matches!(t, syn::Type::Path(p) if p.qself.is_none()
-            && p.path.leading_colon.is_none()
-            && p.path.segments.len() == want.len()
-            && p.path.segments.iter().zip(want).all(|(s, w)| s.ident == w
-                && matches!(s.arguments, syn::PathArguments::None)))
-    }
-    fn arg_is(a: &syn::FnArg, name: &str, want: &[&str]) -> bool {
-        let syn::FnArg::Typed(t) = a else {
-            return false;
-        };
-        matches!(&*t.pat, syn::Pat::Ident(i) if i.ident == name && i.by_ref.is_none()
-            && i.mutability.is_none() && i.subpat.is_none())
-            && matches!(&*t.ty, syn::Type::Reference(r) if r.mutability.is_none()
-                && r.lifetime.is_none() && path_is(&r.elem, want))
-    }
-    let recv = matches!(sig.inputs.first(), Some(syn::FnArg::Receiver(r))
-        if r.reference.as_ref().is_some_and(|(_, l)| l.is_none())
-            && r.mutability.is_none() && r.colon_token.is_none());
-    let rest: Vec<&syn::FnArg> = sig.inputs.iter().skip(1).collect();
-    let args = match rest.as_slice() {
-        [n] => arg_is(n, "name", &["str"]),
-        [p, n] => arg_is(p, "prefix", &["crate", "ScopeRef"]) && arg_is(n, "name", &["str"]),
-        _ => false,
-    };
-    let ret = match &sig.output {
-        syn::ReturnType::Type(_, t) => match &**t {
-            syn::Type::Path(p) if p.qself.is_none() && p.path.segments.len() == 1 => {
-                let s = &p.path.segments[0];
-                s.ident == "Option"
-                    && matches!(&s.arguments, syn::PathArguments::AngleBracketed(a)
-                        if a.args.len() == 1
-                            && matches!(&a.args[0], syn::GenericArgument::Type(t) if path_is(t, &["DeclKey"])))
-            }
-            _ => false,
-        },
-        syn::ReturnType::Default => false,
-    };
-    recv && args
-        && ret
-        && sig.generics.params.is_empty()
-        && sig.generics.where_clause.is_none()
-        && sig.constness.is_none()
-        && sig.asyncness.is_none()
-        && sig.unsafety.is_none()
-        && sig.abi.is_none()
-        && sig.variadic.is_none()
 }
 
 /// H6 (E-1c, A1c's signature clause ; v2 S5.3): `(&self, [prefix: &crate::ScopeRef,] u: &Use<'_>) ->
@@ -4002,82 +3827,6 @@ fn h6_a_refused_form_leaves_no_entry_to_read() {
     assert_eq!(EntrySet::new(one(), Vec::new()).entries(), &one());
 }
 
-/// H6 v1's fixture (DK2's one-call entry) ; S5.3d drops it with entries_of_pre
-fn h6_pre_form_fixture() {
-    let entry_file = |items: &str| {
-        let f: syn::File = syn::parse_str(&format!("impl E {{ {items} }}")).expect("entry file");
-        entries_of("p.rs", &f)
-    };
-    let refused = |items: &str| entry_file(items).refusals().to_vec();
-    let e = entry_file(
-        "pub(crate) fn walk_key_v(&self, name: &str) -> Option<DeclKey> { \
-         self.walk_scopes_key(name, |k| self.hit_value(k)) } \
-         pub(crate) fn walk_above_l(&self, prefix: &crate::ScopeRef, name: &str) -> Option<DeclKey> { \
-         self.scoped_key_at_or_above(prefix, name, |k| self.labels.contains_at(k) || self.hit_x(k)) } \
-         fn walk_scopes_key(&self, name: &str, hit: impl Fn(&AtKey) -> bool) -> Option<DeclKey> { \
-         self.walk_scopes_key_inner(name, hit, false) } \
-         pub(super) fn is_gen_scope_segment(seg: &str) -> bool { seg.contains('[') }",
-    );
-    assert_eq!(
-        e.entries()
-            .iter()
-            .map(|(n, x)| (n.clone(), x.kind.clone(), x.probes.clone()))
-            .collect::<Vec<_>>(),
-        [
-            (
-                "walk_above_l".to_string(),
-                "scoped_key_at_or_above".to_string(),
-                vec!["labels".to_string(), "hit_x".to_string()]
-            ),
-            (
-                "walk_key_v".to_string(),
-                "walk_scopes_key".to_string(),
-                vec!["hit_value".to_string()]
-            ),
-        ]
-    );
-    let head = "(&self, name: &str) -> Option<DeclKey>";
-    for (body, rule) in [
-        ("let n = name; self.walk_scopes_key(n, |k| self.hit_value(k))", "H6 ENTRY FORM"),
-        ("if name.is_empty() { None } else { self.walk_scopes_key(name, |k| self.hit_value(k)) }", "H6 ENTRY FORM"),
-        ("self.walk_scopes_key(name, Self::hit_value)", "H6 ENTRY FORM"),
-        ("self.walk_scopes_key(name, |k| self.hit_value(k)).or(None)", "H6 ENTRY FORM"),
-        ("self.walk_scopes_key_inner(name, |k| self.hit_value(k), false)", "H6 ENTRY FORM"),
-        ("self.helper(name)", "H6 ENTRY FORM"),
-        ("me.walk_scopes_key(name, |k| self.hit_value(k))", "H6 ENTRY FORM"),
-        ("self.walk_scopes_key(name, |k| self.is_x(k))", "H6 ARM BLIND"),
-        ("self.walk_scopes_key(name, |k| self.symbols.contains_key(k))", "H6 ARM BLIND"),
-        ("self.walk_scopes_key(name, |_k| true)", "H6 ARM BLIND"),
-    ] {
-        for vis in ["pub(crate)", "pub(super)", "pub"] {
-            let m = refused(&format!("{vis} fn a{head} {{ {body} }}"));
-            assert!(m.iter().any(|x| x.starts_with(rule)), "{vis} {body}: {m:?}");
-        }
-    }
-    // A1c's signature clause (DELTA19C judge4 B3): an entry's signature is fixed
-    let body = "self.walk_scopes_key(name, |k| self.hit_value(k))";
-    for head in [
-        "<F: Fn(&AtKey) -> bool>(&self, name: &str) -> Option<DeclKey>",
-        "(&self, name: &str) -> Option<DeclKey> where Self: Sized",
-        "(&self, name: &str, hit: impl Fn(&AtKey) -> bool) -> Option<DeclKey>",
-        "(&mut self, name: &str) -> Option<DeclKey>",
-        "(&self, name: &str) -> bool",
-        "(&self, name: String) -> Option<DeclKey>",
-        "(&self, prefix: &ScopeRef, name: &str) -> Option<DeclKey>",
-        "(&self, name: &str, prefix: &crate::ScopeRef) -> Option<DeclKey>",
-    ] {
-        let m = refused(&format!("pub(super) fn a{head} {{ {body} }}"));
-        assert!(
-            m.iter()
-                .any(|x| x.starts_with("H6 ENTRY FORM") && x.contains("signature")),
-            "{head}: {m:?}"
-        );
-    }
-    // a private fn of the file is no entry and no rule's (the four walks, their helpers)
-    let e = entry_file(&format!("fn a{head} {{ self.helper(name) }}"));
-    assert!(e.entries().is_empty());
-}
-
 #[test]
 fn h6_the_walk_call_sites_are_pinned() {
     // while the reader refuses a form of lexscope/walk.rs, its refusals are all this test says
@@ -4087,7 +3836,6 @@ fn h6_the_walk_call_sites_are_pinned() {
         .map(|m| pinform::refused("scope_home", "H6", m))
         .collect();
     finish("H6", &refused);
-    h6_pre_form_fixture();
     // the hit reader: a field, a `hit_*`, a local closure, a local table, a passed name
     let e: Expr = syn::parse_str(
         "|k| { self.symbols.contains_key(k)\n || me.hit_wide(k) || other(k) || table.contains_key(k) || refused(k).is_some() }",
@@ -9827,7 +9575,8 @@ fn hbr_the_bridge_reads_are_pinned() {
 /// §5.2 Q-DECLKEY DK4 (DELTA19 H4 (1), R-K3 q6): the row's end, `HBR == the permanent classes`,
 /// in code beside the table — R's three reads (L3 cur_gen_rtn_key 2, L2 walk_rtn_scopes 1) closed
 /// at §5.2 Q-RTNSCOPE RS1 (RS-2) ; L13's five (names_with_pkg_var_aliases 4, bare_name_of_net 1),
-/// L14's two and L15's four (RS-3), by (id, file, fn, entry, count). A re-pinned HBR table does not
+/// L14's two and L15's four (RS-3), L16's six (§5.2 Q-NAMERES S5.3: a fn that still asks by text reads the
+/// use's spelling), by (id, file, fn, entry, count). A re-pinned HBR table does not
 /// move it: a new reader of a permanent class or a moved count fails `HBR END` by name, a read
 /// named twice here `HBR END DUP`. The rows: scope_home.tables#HBR_END (PLAN-pinform C5: (id, file, fn, entry,
 /// count), an owned pin, PIN:LABEL=0 -- the id is a label no line's key names).
@@ -9849,9 +9598,9 @@ fn hbr_end() -> Vec<(String, String, String, String, usize)> {
         .collect()
 }
 
-/// The SURF_LEAVE ids the row ends with: L0 (the BOUNDARY), L13, L14 and L15 (permanent).
+/// The SURF_LEAVE ids the row ends with: L0 (the BOUNDARY), L13, L14, L15 and L16 (permanent).
 /// §5.2 Q-RTNSCOPE RS1: L2 / L3 closed at RS1 (RS-2) ; L14 (a name cut from a routine key) and L15 (a routine key's text
-/// inside an output name) entered, permanent (RS-3).
+/// inside an output name) entered, permanent (RS-3). §5.2 Q-NAMERES S5.3: L16 (a use's spelling) entered, permanent.
 /// Any other id (a new bridge, or L4 / L9 / L11 / L12 written back) fails `HBR END LEAVE ID`.
 /// The ids: scope_home.tables#LEAVE_IDS_END (PLAN-pinform C5: a ruled exit list).
 fn leave_ids_end() -> Vec<String> {
@@ -9894,9 +9643,9 @@ fn hbr_end_check_with(
     for r in leave {
         if !leave_ids_end.contains(&r[0]) {
             msgs.push(format!(
-                "HBR END LEAVE ID  {} · {} · {} — the row ends with {leave_ids_end:?} only (L2 / L3 \
-                 closed at RS1 ; L0, L13, L14, L15 are permanent): a new LEAVE id is a new bridge, a closed one \
-                 written back reopens it",
+                "HBR END LEAVE ID  {} · {} · {} — the row ends with {leave_ids_end:?} only \
+                 (scope_home.tables LEAVE_IDS_END): a new LEAVE id is a new bridge, a closed one written back \
+                 reopens it",
                 r[0],
                 r.get(1).map(String::as_str).unwrap_or(""),
                 r.get(2).map(String::as_str).unwrap_or("")
@@ -9937,8 +9686,8 @@ fn hbr_end_check_with(
     for (k, n) in &got {
         match want.get(k) {
             None => msgs.push(format!(
-                "HBR END NEW READ  {} · {} · {} [{n}] — HBR == the permanent classes (L13: 5 reads, L14: 2, \
-                 L15: 4 ; R's 3 closed at RS1) ; a new reader of a bridge is not the row's end",
+                "HBR END NEW READ  {} · {} · {} [{n}] — HBR == the permanent classes (scope_home.tables \
+                 HBR_END) ; a new reader of a bridge is not the row's end",
                 k.0, k.1, k.2
             )),
             Some(w) if w != n => msgs.push(format!(
@@ -9952,7 +9701,7 @@ fn hbr_end_check_with(
         if !got.contains_key(k) {
             msgs.push(format!(
                 "HBR END GONE  {} · {} · {} [{w}] — an end read is gone: name the unit that removed it \
-                 (L13, L14 and L15 are permanent)",
+                 (every HBR_END row is a permanent class's)",
                 k.0, k.1, k.2
             ));
         }
@@ -9965,6 +9714,7 @@ fn hbr_end_check_with(
 /// current scope (names_with_pkg_var_aliases, bare_name_of_net). Every other id closes at a unit
 /// (checked only as not `permanent`) ; the check reads the id column alone (NP19-7, HBR's head).
 /// §5.2 Q-RTNSCOPE RS1 (RS-3): L14 and L15, the routine key's two permanent leave classes.
+/// §5.2 Q-NAMERES S5.3 (owner R10-4 Q4): L16, a use's spelling for the fns that still ask by text.
 /// The ids: scope_home.tables#LEAVE_PERMANENT (PLAN-pinform C5: a ruled exit list).
 fn leave_permanent() -> Vec<String> {
     table(&tables::get("LEAVE_PERMANENT"))
