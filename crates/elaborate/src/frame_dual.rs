@@ -63,6 +63,8 @@ pub struct FrameOut {
     pub none_mints: u64,
     pub none_frames: u64,
     pub none_sites: Vec<(String, u64)>,
+    /// Pairs of a Text id (8.11 `this`), counted apart (PLAN-s4 0.3 TEXT).
+    pub text_pairs: u64,
 }
 
 /// Note `text` under the pair (`fk`, `d.tag()`) and the pair under `text`.
@@ -182,7 +184,12 @@ impl Elaborator<'_> {
             let g = std::mem::take(&mut *self.frames.inner.borrow_mut());
             let mut split = Vec::new();
             let mut none_frames = BTreeSet::new();
+            let mut text_pairs = 0u64;
             for ((f, d), r) in &g.pairs {
+                if d.is_text() {
+                    text_pairs += 1;
+                    continue;
+                }
                 if f.no_object() {
                     none_frames.insert(*f);
                 }
@@ -222,6 +229,7 @@ impl Elaborator<'_> {
                     .iter()
                     .map(|((f, l), n)| (format!("{f}:{l}"), *n))
                     .collect(),
+                text_pairs,
             }
         }
         #[cfg(not(debug_assertions))]
@@ -259,6 +267,19 @@ mod tests {
         el.lex.scope_restore(saved);
         let o = el.frame_drain();
         assert_eq!((o.none_mints, o.none_frames), (1, 1), "{o:?}");
+    }
+
+    /// NB-S3-1 / MT1's killer: `this` (Decl::text) and an add_net mint (Decl::mint(1, ..)) in one frame are two
+    /// pairs, one of class Text and one of class Mint (they shared `(frame, Mint(1))` before the fix).
+    #[test]
+    fn this_and_an_add_net_mint_are_two_pairs() {
+        let sink = Quiet;
+        let el = Elaborator::new(&sink);
+        let _ = el.mint_key(&Decl::text("this"));
+        let _ = el.mint_key(&Decl::mint(1, "$discard"));
+        let o = el.frame_drain();
+        assert_eq!((o.pairs, o.text_pairs), (2, 1), "{o:?}");
+        assert!(o.split.is_empty(), "{o:?}");
     }
 
     /// MF4's killer: one declaration shown under two key texts in one frame is one FRAME-SPLIT.

@@ -208,7 +208,8 @@ present
 # §5.2 Q-NAMERES S4.4a (2026-12-18): [present=present files=13 rows=489 out_types=57 e_fns=91 text_flows=82] -> [present=present files=14 rows=515 out_types=57 e_fns=91 text_flows=82]
 # §5.2 Q-NAMERES S4.4b (2026-12-18): [present=present files=14 rows=515 out_types=57 e_fns=91 text_flows=82] -> [present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=82]
 # §5.2 Q-NAMERES S5.1 (2026-12-22, F-WALKKEY (a)): [present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=82] -> [present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=83]
-present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=83
+# §5.2 Q-NAMERES S5.2 (2026-12-22, DeclTag::is_text): [present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=83] -> [present=present files=14 rows=528 out_types=60 e_fns=91 text_flows=83]
+present=present files=14 rows=528 out_types=60 e_fns=91 text_flows=83
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -756,6 +757,7 @@ lexscope/decl.rs	-	TYPE	FrameKey	-	-	PASS	-
 lexscope/decl.rs	K	FN	Decl::class	RET	MintClass	PASS	-
 lexscope/decl.rs	K	FN	Decl::tag	RET	DeclTag	PASS	-
 lexscope/decl.rs	K	FN	DeclTag::is_mint	RET	bool	PASS	-
+lexscope/decl.rs	K	FN	DeclTag::is_text	RET	bool	PASS	-
 lexscope/decl.rs	K	FN	DeclTag::recorded	RET	bool	PASS	-
 lexscope/decl.rs	K	FN	FrameKey::no_object	RET	bool	PASS	-
 lexscope/decl.rs	K	FN	Scopes::frame_key	RET	FrameKey	PASS	-
@@ -2271,17 +2273,18 @@ lexscope/decl.rs	Decl::import	30c8442cdd80ef4ecc9320dd0ccfdd6500f054c857369e5204
 lexscope/decl.rs	Decl::mint	5939c1a6d33bb4825ea41ab0a7793a8d01446bbf56ea5962df6d55136216c9ea
 lexscope/decl.rs	Decl::of	07b27c37e2c863e68c339d21c750ef580ea86cfbc98526ac4f2c9e9325b55d56
 lexscope/decl.rs	Decl::probe	3dfdafc189fad59f1f4b68d6901200fdecd674667e5719bee6aba0a2d07f3bf1
-lexscope/decl.rs	Decl::text	97624dc44212b02d5c5e15f4e7bbe11853f4795e33b669b79fbc5efa4277847e
+lexscope/decl.rs	Decl::text	8bbec1b57cabef6b19adeb5108c4341907c31f33e7a4a4aae1072b14be888875
 lexscope/decl.rs	Decl::with	3d1855df90c25a7ae7aab53e42eef546a754232124c5198e0e4da21bad0756de
-lexscope/decl.rs	DeclId::recorded	40fd6de200807e9c9e6115ebf0fad1e759b64d2bc69073352ae79110a753fbf9
+lexscope/decl.rs	DeclId::recorded	99a8a3a6fc698a6968fbdbc2c5efdde2a47f1722fb0cd1677423ba856017d9b0
 # §5.2 Q-NAMERES S4.4b (2026-12-18): 9 row(s) the test asked for -- the S4.4b items of lexscope/decl.rs (FrameKey / DeclTag and accessors, Decl::tag / class, Scopes::frame_key, the Outgoing impls) and obj.rs ObjId::raw
 lexscope/decl.rs	Decl::class	24205b2ef545274470270769bd1a0b2b5351c629609016aed2be8367b9433e5e
 lexscope/decl.rs	Decl::tag	f480cfc6d22a0b73e3e21d6825c631ba957a14e6255466195bc91553eb0d16c4
 lexscope/decl.rs	DeclTag::is_mint	dcd6ac6b0cd0abfe4f3edb76e968c82a3072b0d2024fb849ec48385fb3870551
+lexscope/decl.rs	DeclTag::is_text	efbb7b9da2357249272fd05f14e7d03d70820524fd35321eaa5b41241ea60006
 lexscope/decl.rs	DeclTag::recorded	d9c073b3b86af5e1234b760a9eafd810a6d642eec8c432bd2f420210514f3412
 lexscope/decl.rs	FrameKey::no_object	6420178acd855ce45ee6345840b87467bdfaa17e5ffe5fb45b637622f229e76e
 lexscope/obj.rs	ObjId::raw	1e7c1e733228338213e5eb2c03ee8ada83462d7a0979e7a3ccef257bcf898634
-lexscope/decl.rs	Outgoing for DeclTag::plain	e0ac32c7571bd8776b4f71d2abf118d7abc2e0f1c3d7060e86520f8675282a20
+lexscope/decl.rs	Outgoing for DeclTag::plain	4d65973ad0efd69422754d9e0a594ecd6af13297c40a213976824f307abf4225
 lexscope/decl.rs	Outgoing for FrameKey::plain	13d43e7106721a57f1981c12d0762af776f792d1805921ae63834f271a4fbec9
 lexscope/decl.rs	Scopes::frame_key	2b77e07c29fabbe87506d60c30fe20be56432cf9770fddf80a3aa66b9756fe8e
 == SURF_INTERIOR

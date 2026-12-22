@@ -16,6 +16,8 @@ pkg_str_raw
 pkg_wide_bits
 pkg_array_const_vals
 pkg_array_const_meta
+# §5.2 Q-NAMERES S5.2 (2026-12-22, NB-S1-1): the package variables' map (package.rs elaborate_package fills it)
+pkg_vars
 
 == WRITERS
 # moved from bound_home.rs#WRITERS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)

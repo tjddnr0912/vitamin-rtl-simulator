@@ -20,6 +20,9 @@ pub(super) enum DeclId {
     Construct(u32),
     /// A name vita makes itself (no source declaration): the minting site's code.
     Mint(u16),
+    /// A source-visible name no declaration declares (8.11 `this`): its own identity, never a minting
+    /// site's (NB-S3-1: `this` and an add_net mint shared `Mint(1)`).
+    Text,
     /// Not recorded: a key minted to read or deduplicate (declares nothing).
     Probe,
     /// Not recorded: a 26.3 import's binding (S9's).
@@ -34,7 +37,11 @@ impl DeclId {
     pub(super) fn recorded(self) -> bool {
         matches!(
             self,
-            DeclId::Decl(_) | DeclId::Implicit(_) | DeclId::Construct(_) | DeclId::Mint(_)
+            DeclId::Decl(_)
+                | DeclId::Implicit(_)
+                | DeclId::Construct(_)
+                | DeclId::Mint(_)
+                | DeclId::Text
         )
     }
 }
@@ -103,7 +110,7 @@ impl<'a> Decl<'a> {
     /// A source-visible name with no declaration (8.11 `this`).
     pub(crate) fn text(local: &'a str) -> Self {
         Decl {
-            id: DeclId::Mint(1),
+            id: DeclId::Text,
             local,
             class: MintClass::Text,
         }
@@ -185,6 +192,10 @@ impl DeclTag {
     pub(crate) fn is_mint(self) -> bool {
         matches!(self.0, DeclId::Mint(_))
     }
+    /// A Text id (8.11 `this`): recorded, counted apart from the minted pairs.
+    pub(crate) fn is_text(self) -> bool {
+        matches!(self.0, DeclId::Text)
+    }
 }
 
 // release-dead outside the debug record: named in conf/r8_expected.tsv (R8), no allow (b10-s4-plan5)
@@ -219,6 +230,7 @@ impl super::Outgoing for DeclTag {
             DeclId::Implicit(u) => format!("Implicit({u:?})"),
             DeclId::Construct(lo) => format!("Construct({lo})"),
             DeclId::Mint(m) => format!("Mint({m})"),
+            DeclId::Text => "Text".to_string(),
             DeclId::Probe => "Probe".to_string(),
             DeclId::Import => "Import".to_string(),
             DeclId::Alias => "Alias".to_string(),
