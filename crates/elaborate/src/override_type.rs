@@ -84,7 +84,7 @@ impl Elaborator<'_> {
                 None => false,
             },
             K::Ident(p) if p.segments.len() == 1 => matches!(
-                self.bare_ident_route(&p.segments[0].name, e.span),
+                self.bare_ident_route(&crate::lexscope::Use::of(&p.segments[0]), e.span),
                 BareIdentRoute::Real(_)
             ),
             K::PkgScoped { pkg, name } => self

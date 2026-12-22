@@ -149,7 +149,7 @@ impl Elaborator<'_> {
         match &v.kind {
             K::IntLit { .. } | K::StrLit { .. } => true,
             K::Ident(p) => match p.segments.as_slice() {
-                [seg] => match self.bare_ident_route(&seg.name, v.span) {
+                [seg] => match self.bare_ident_route(&crate::lexscope::Use::of(seg), v.span) {
                     // A string-valued parameter is its literal here, as in every
                     // assignment: the parser keeps no `string` keyword on a parameter.
                     BareIdentRoute::Param { .. }
@@ -159,7 +159,7 @@ impl Elaborator<'_> {
                     BareIdentRoute::Subst(eid) => self.ir_plain_packed(eid),
                     BareIdentRoute::OutSubst(n) => self.plain_packed_net(n, false),
                     BareIdentRoute::Other => self
-                        .lookup_net_scoped(&seg.name)
+                        .lookup_net_scoped(&crate::lexscope::Use::of(seg))
                         .is_some_and(|n| self.plain_packed_net(n, false)),
                     BareIdentRoute::Real(_) | BareIdentRoute::ArrayItem { .. } => false,
                 },
@@ -221,10 +221,10 @@ impl Elaborator<'_> {
         if let ast::ExprKind::Ident(p) = &base.kind {
             if let [seg] = p.segments.as_slice() {
                 return matches!(
-                    self.bare_ident_route(&seg.name, base.span),
+                    self.bare_ident_route(&crate::lexscope::Use::of(seg), base.span),
                     BareIdentRoute::Other
                 ) && self
-                    .lookup_net_scoped(&seg.name)
+                    .lookup_net_scoped(&crate::lexscope::Use::of(seg))
                     .is_some_and(|n| self.plain_packed_net(n, true));
             }
         }

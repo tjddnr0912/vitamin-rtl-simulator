@@ -729,7 +729,7 @@ impl Elaborator<'_> {
                 // sizes first. `lowering_decl_init` exempts it from the `new[]`-on-fixed
                 // reject the same way the module-scope pre-size is exempted.
                 if let Some(n) = self
-                    .lookup_net_scoped(&decl.name.name)
+                    .lookup_net_scoped(&crate::lexscope::Use::of(&decl.name))
                     .and_then(|net| self.fixed_string_dyn_geom(net))
                     .map(|g| g.elem_count())
                 {
@@ -839,7 +839,9 @@ impl Elaborator<'_> {
                 // `q.push_back(e)` sequence (queue — CLEARED first, since push_back appends).
                 // A plain SCALAR per-entry local (family D — `dyn_handle` is None) falls
                 // through to the raw `x = init` blocking below, unchanged.
-                if let Some((_, kind)) = self.dyn_handle(&decl.name.name, decl.name.span) {
+                if let Some((_, kind)) =
+                    self.dyn_handle(&crate::lexscope::Use::of(&decl.name), decl.name.span)
+                {
                     if let Some(elems) = dyn_pattern_elems(init) {
                         if kind == ir::NetKind::Queue {
                             // Reset the queue before re-pushing so a loop / repeated block

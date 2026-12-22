@@ -213,7 +213,10 @@ impl Elaborator<'_> {
     /// describes (mark [`Mark::DeclPos`])?
     pub(crate) fn walk_hits_decl_pos(&self, name: &str) -> bool {
         let own_key = self.decl_pos_key(name);
-        self.walk_key_net(name).as_ref().map(found_text) == Some(own_key.as_str())
+        self.walk_key_net(&crate::lexscope::Use::spelt(name))
+            .as_ref()
+            .map(found_text)
+            == Some(own_key.as_str())
     }
 
     /// The same check's block-local exemption: is the key `name` forms under the scope

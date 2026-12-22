@@ -11,9 +11,12 @@ impl Elaborator<'_> {
     /// …) — exactly Verilog's generate-scope visibility. The walk STOPS at an
     /// INSTANCE boundary (a plain-identifier segment) so a child instance never
     /// sees a parent module's param by bare name. Innermost binding wins.
-    pub(crate) fn lookup_scoped(&self, name: &str) -> Option<i64> {
-        self.walk_key_value(name)
-            .and_then(|k| self.params.get_found(&k).copied())
+    pub(crate) fn lookup_scoped(&self, u: &crate::lexscope::Use<'_>) -> Option<i64> {
+        let ans = self
+            .walk_key_value(u)
+            .and_then(|k| self.params.get_found(&k).copied());
+        self.name_seen(crate::lexscope::Want::Scoped, u, &ans);
+        ans
     }
 
     /// Does a HOISTED procedural block-local at `key` cover a reader at `at`? — i.e.
@@ -218,13 +221,20 @@ impl Elaborator<'_> {
         let saved = self.lex.swap_to_mark(Mark::TfDecl);
         let there: Vec<(Option<u32>, Option<i64>)> = names
             .iter()
-            .map(|n| (self.lookup_net_scoped(n), self.lookup_scoped(n)))
+            .map(|n| {
+                (
+                    self.lookup_net_scoped(&crate::lexscope::Use::spelt(n)),
+                    self.lookup_scoped(&crate::lexscope::Use::spelt(n)),
+                )
+            })
             .collect();
         self.lex.scope_restore(saved);
-        names
-            .iter()
-            .zip(there)
-            .all(|(n, t)| (self.lookup_net_scoped(n), self.lookup_scoped(n)) == t)
+        names.iter().zip(there).all(|(n, t)| {
+            (
+                self.lookup_net_scoped(&crate::lexscope::Use::spelt(n)),
+                self.lookup_scoped(&crate::lexscope::Use::spelt(n)),
+            ) == t
+        })
     }
 
     // ── name resolution ────────────────────────────────────────────
@@ -249,8 +259,12 @@ impl Elaborator<'_> {
             .map(|s| s.name.as_str())
             .collect::<Vec<_>>()
             .join(".");
-        self.lookup_net_scoped(&joined)
-            .filter(|_| !self.dotted_hit_is_pkg_alias(&joined))
+        self.lookup_net_scoped(&if path.segments.len() == 1 {
+            crate::lexscope::Use::of(&path.segments[0])
+        } else {
+            crate::lexscope::Use::spelt(&joined)
+        })
+        .filter(|_| !self.dotted_hit_is_pkg_alias(&joined))
     }
 
     /// IEEE 1364-2005 §3.5 / IEEE 1800 §6.10: a net or variable must be declared
@@ -369,7 +383,7 @@ impl Elaborator<'_> {
         if let Some(id) = self.pkg_body_var(name) {
             return id;
         }
-        match self.lookup_net_scoped(name) {
+        match self.lookup_net_scoped(&crate::lexscope::Use::of(&path.segments[0])) {
             Some(id) => {
                 // A2b-prereq guard: when the hit is a package-variable IMPORT
                 // alias but a local CONSTANT (param/localparam/enum label, or
@@ -378,7 +392,8 @@ impl Elaborator<'_> {
                 // first), so a WRITE reaching this funnel must not silently
                 // land in the package variable: loud. `pkg_var_aliases` empty
                 // (every pre-existing design) short-circuits: zero change.
-                if self.bare_hit_is_shadowed_pkg_alias(name) {
+                if self.bare_hit_is_shadowed_pkg_alias(&crate::lexscope::Use::of(&path.segments[0]))
+                {
                     self.error(
                         MsgCode::ElabUnsupported,
                         &format!(
@@ -411,7 +426,14 @@ impl Elaborator<'_> {
     /// each enclosing GENERATE-block scope. Symmetric with [`Self::lookup_scoped`]
     /// for params/genvars; STOPS at an instance boundary (per-instance net
     /// isolation). Returns the innermost (most specific) binding.
-    pub(crate) fn lookup_net_scoped(&self, name: &str) -> Option<u32> {
+    pub(crate) fn lookup_net_scoped(&self, u: &crate::lexscope::Use<'_>) -> Option<u32> {
+        let ans = self.lookup_net_scoped_pre(u);
+        self.name_seen(crate::lexscope::Want::NetScoped, u, &ans);
+        ans
+    }
+
+    fn lookup_net_scoped_pre(&self, u: &crate::lexscope::Use<'_>) -> Option<u32> {
+        let name = u.spelling();
         // §26.3: inside a package routine's body a name the routine does not declare
         // binds to the PACKAGE's variable before anything the caller module binds
         // (`pkg_body_scope.rs`). Here, in the one walk every net reader shares, so a
@@ -419,7 +441,7 @@ impl Elaborator<'_> {
         if let Some(net) = self.pkg_body_var(name) {
             return Some(net);
         }
-        let key = self.walk_key_net(name)?;
+        let key = self.walk_key_net(u)?;
         // IEEE 1800 §27.5 (`indexed_gen_singleton`), in the one walk every net reader
         // shares: a net inside a conditional / `case` / bare labelled generate block is
         // STORED under `label[0].…`, and this flat walk reached it from source text
@@ -465,7 +487,7 @@ impl Elaborator<'_> {
                 if self.bare_name_binds_constant(&p.segments[0].name, p.span) {
                     return None;
                 }
-                self.lookup_net_scoped(&p.segments[0].name)
+                self.lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))
             }
             _ => None,
         }

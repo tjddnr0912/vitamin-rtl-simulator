@@ -19,7 +19,10 @@ impl Elaborator<'_> {
     /// otherwise false-rejected `'{$sformatf("v%0d", q.size()), …}`, a common idiom.
     /// A `pkg::name` reference is likewise not hierarchical (elaboration-resolved).
     fn head_is_cross_instance(&self, segs: &[ast::Ident]) -> bool {
-        segs.len() > 1 && self.lookup_net_scoped(&segs[0].name).is_none()
+        segs.len() > 1
+            && self
+                .lookup_net_scoped(&crate::lexscope::Use::of(&segs[0]))
+                .is_none()
     }
 
     pub(crate) fn expr_mentions_hier_path(&self, e: &ast::Expr) -> bool {
@@ -118,7 +121,8 @@ impl Elaborator<'_> {
         if path.segments.len() != 1 {
             return None;
         }
-        let key = self.walk_shadowed_string_array_elem(&path.segments[0].name)?;
+        let key =
+            self.walk_shadowed_string_array_elem(&crate::lexscope::Use::of(&path.segments[0]))?;
         let (min, max, elems) = self.string_array_elems.get_found(&key)?.clone();
         let k = self.const_eval_in_scope(index)?;
         if k < min || k > max {
@@ -135,7 +139,7 @@ impl Elaborator<'_> {
     /// element access can be loud-rejected rather than mis-routed).
     pub(crate) fn is_string_array_base(&self, base: &ast::Expr) -> bool {
         matches!(&base.kind, ast::ExprKind::Ident(p) if p.segments.len() == 1
-            && self.walk_shadowed_string_array_elem(&p.segments[0].name).is_some())
+            && self.walk_shadowed_string_array_elem(&crate::lexscope::Use::of(&p.segments[0])).is_some())
     }
 
     /// r19: true iff `base` names a string ARRAY — a FIXED one (`string s[N]`, whose
@@ -169,7 +173,7 @@ impl Elaborator<'_> {
         }
         matches!(&base.kind, ast::ExprKind::Ident(p) if p.segments.len() == 1
             && self
-                .dyn_handle_read(&p.segments[0].name, p.span)
+                .dyn_handle_read(&crate::lexscope::Use::of(&p.segments[0]), p.span)
                 .is_some_and(|(n, _)| self.string_elem_dyn_nets.contains(&n)))
     }
 
@@ -316,7 +320,8 @@ impl Elaborator<'_> {
                 if shadow_correct {
                     self.real_param_lowers_real(n)
                 } else {
-                    self.name_real(n).is_some()
+                    self.name_real(&crate::lexscope::Use::of(&p.segments[0]))
+                        .is_some()
                 }
             }
             // ⭐ `pkg::R` was missing, and the gap was invisible from inside: a package
@@ -580,7 +585,7 @@ impl Elaborator<'_> {
                     if let Some(net) = self.out_subst_lookup(&seg.name) {
                         return self.is_string_net(net);
                     }
-                    self.lookup_scoped(&seg.name).is_none()
+                    self.lookup_scoped(&crate::lexscope::Use::of(seg)).is_none()
                         && self.string_handle(&seg.name, p.span).is_some()
                 }
                 _ => false,

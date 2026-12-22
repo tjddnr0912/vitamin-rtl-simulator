@@ -30,7 +30,9 @@ impl Elaborator<'_> {
                 );
                 return;
             }
-            if let Some((net, kind)) = self.dyn_handle(&name.segments[0].name, name.span) {
+            if let Some((net, kind)) =
+                self.dyn_handle(&crate::lexscope::Use::of(&name.segments[0]), name.span)
+            {
                 self.lower_dyn_method_stmt(b, net, kind, &name.segments[1].name, args);
                 return;
             }
@@ -39,7 +41,9 @@ impl Elaborator<'_> {
             // the pre-slice diagnostic was "unsupported hierarchical task call
             // `a.sort`", which names an instance path that does not exist.
             if matches!(name.segments[1].name.as_str(), "sort" | "rsort" | "reverse") {
-                match self.static_array_recv(&name.segments[0].name, name.span) {
+                match self
+                    .static_array_recv(&crate::lexscope::Use::of(&name.segments[0]), name.span)
+                {
                     StaticArrayRecv::Integral(net, _) => {
                         self.lower_static_array_order(b, net, &name.segments[1].name, args);
                         return;

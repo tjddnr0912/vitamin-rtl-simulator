@@ -207,12 +207,11 @@ impl Elaborator<'_> {
                 }
             }
             ast::ExprKind::Ident(p) if p.segments.len() == 1 => {
-                let name = &p.segments[0].name;
                 if !consts {
-                    let net = self.lookup_net_scoped(name)?;
+                    let net = self.lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))?;
                     return Some(self.nets.get(net as usize)?.signed);
                 }
-                match self.bare_ident_route(name, e.span) {
+                match self.bare_ident_route(&crate::lexscope::Use::of(&p.segments[0]), e.span) {
                     BareIdentRoute::ArrayItem { signed, .. } => Some(signed),
                     BareIdentRoute::Subst(eid) => {
                         (!self.verbatim_actuals.contains(&eid)).then(|| self.expr_self_signed(eid))
@@ -232,7 +231,8 @@ impl Elaborator<'_> {
                         Some(Self::param_const_signed(v, meta))
                     }
                     BareIdentRoute::Other => {
-                        let net = self.lookup_net_scoped(name)?;
+                        let net =
+                            self.lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))?;
                         Some(self.nets.get(net as usize)?.signed)
                     }
                 }
@@ -377,12 +377,14 @@ impl Elaborator<'_> {
             // fill-only path evaluated a 1-bit leaf at 1 bit (round-6 review: 108
             // cells where PRE routed and was right).
             ast::ExprKind::Ident(p) if p.segments.len() == 1 => {
-                match self.bare_ident_route(&p.segments[0].name, b.span) {
+                match self.bare_ident_route(&crate::lexscope::Use::of(&p.segments[0]), b.span) {
                     BareIdentRoute::OutSubst(net) => net,
-                    BareIdentRoute::Other => match self.lookup_net_scoped(&p.segments[0].name) {
-                        Some(net) => net,
-                        None => return SelChain::Unknown,
-                    },
+                    BareIdentRoute::Other => {
+                        match self.lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0])) {
+                            Some(net) => net,
+                            None => return SelChain::Unknown,
+                        }
+                    }
                     // a constant, a substituted actual, a `with`-clause item: a
                     // packed VALUE, so a `[i]` of it is a 1-bit unsigned bit
                     _ => return SelChain::Bit { net: None },
@@ -561,7 +563,7 @@ impl Elaborator<'_> {
                     // the REFERRING scope over a base this walk can reach
                     return self.hier_part_select_width(base, msb, lsb);
                 };
-                let net = self.lookup_net_scoped(&seg.name)?;
+                let net = self.lookup_net_scoped(&crate::lexscope::Use::of(seg))?;
                 if self.net_is_static_array(net)
                     || self.packed_dims.get(&net).is_some_and(|d| d.len() > 1)
                 {
@@ -601,8 +603,7 @@ impl Elaborator<'_> {
                     .map(|h| h.width),
             },
             K::Ident(p) if p.segments.len() == 1 => {
-                let name = &p.segments[0].name;
-                match self.bare_ident_route(name, e.span) {
+                match self.bare_ident_route(&crate::lexscope::Use::of(&p.segments[0]), e.span) {
                     BareIdentRoute::ArrayItem { width, .. } => Some(width),
                     BareIdentRoute::Subst(eid) => (!self.verbatim_actuals.contains(&eid))
                         .then(|| self.value_shape(eid).bits.pre(PreTag::Q038))
@@ -618,7 +619,8 @@ impl Elaborator<'_> {
                     BareIdentRoute::Param { guessed: true, .. } => None,
                     BareIdentRoute::Param { v, meta, .. } => Some(Self::param_const_width(v, meta)),
                     BareIdentRoute::Other => {
-                        let net = self.lookup_net_scoped(name)?;
+                        let net =
+                            self.lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))?;
                         if self.net_is_static_array(net) {
                             return None;
                         }
@@ -983,7 +985,7 @@ impl Elaborator<'_> {
         let [seg] = p.segments.as_slice() else {
             return false;
         };
-        self.lookup_net_scoped(&seg.name)
+        self.lookup_net_scoped(&crate::lexscope::Use::of(seg))
             .filter(|net| self.net_is_static_array(*net))
             .and_then(|net| self.nets.get(net as usize))
             .is_some_and(|nv| nv.signed)
@@ -1026,7 +1028,7 @@ impl Elaborator<'_> {
                     return self.class_field_leaf(p).is_none() && self.hier_leaf_net(p).is_none();
                 }
                 matches!(
-                    self.bare_ident_route(&p.segments[0].name, e.span),
+                    self.bare_ident_route(&crate::lexscope::Use::of(&p.segments[0]), e.span),
                     BareIdentRoute::Subst(eid) if self.verbatim_actuals.contains(&eid)
                 )
             }

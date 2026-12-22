@@ -280,7 +280,7 @@ impl Elaborator<'_> {
     pub(crate) fn base_is_array_net(&self, base: &ast::Expr) -> bool {
         match &base.kind {
             ast::ExprKind::Ident(p) if p.segments.len() == 1 => self
-                .lookup_net_scoped(&p.segments[0].name)
+                .lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))
                 .is_some_and(|n| self.net_is_static_array(n)),
             ast::ExprKind::PkgScoped { pkg, name } => self
                 .nr
@@ -446,7 +446,7 @@ impl Elaborator<'_> {
     /// pre-carrier behaviour, so a lookup that fails is never a silent re-shape.
     fn shape_bits(&self, shape_param: &Option<ast::Ident>) -> Option<i64> {
         let sp = shape_param.as_ref()?;
-        let key = self.walk_key_value(&sp.name)?;
+        let key = self.walk_key_value(&crate::lexscope::Use::of(sp))?;
         self.params.get_found(&key).copied()
     }
 
@@ -663,7 +663,7 @@ impl Elaborator<'_> {
                 ast::ExprKind::Paren { inner } => cur = inner,
                 ast::ExprKind::BitSelect { base, .. } => cur = base,
                 ast::ExprKind::Ident(path) if path.segments.len() == 1 => {
-                    return self.lookup_net_scoped(&path.segments[0].name);
+                    return self.lookup_net_scoped(&crate::lexscope::Use::of(&path.segments[0]));
                 }
                 // Interface-member alias (`bi.data`) — a known dotted symbol; its
                 // declared range drives the ascending check (a hierarchical ref
@@ -690,7 +690,7 @@ impl Elaborator<'_> {
                 | ast::ExprKind::PartSelect { base, .. }
                 | ast::ExprKind::IndexedPart { base, .. } => cur = base,
                 ast::ExprKind::Ident(path) if path.segments.len() == 1 => {
-                    return self.lookup_net_scoped(&path.segments[0].name);
+                    return self.lookup_net_scoped(&crate::lexscope::Use::of(&path.segments[0]));
                 }
                 _ => return None,
             }

@@ -89,6 +89,7 @@ impl<'s> Elaborator<'s> {
             const_seed_reads: std::cell::RefCell::new(std::collections::BTreeSet::new()),
             dual: crate::escatom::DualLog::default(),
             frames: crate::frame_dual::FrameLog::default(),
+            name_uses: crate::name_dual::NameLog::default(),
             pkg_tasks: BTreeMap::new(),
             cu_imports: Vec::new(),
             scope_imports: Vec::new(),

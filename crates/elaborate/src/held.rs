@@ -271,7 +271,8 @@ impl Elaborator<'_> {
         };
         (2..=path.len()).find_map(|k| {
             let head = path[..k].join(".");
-            let key = self.walk_from_net_or_refused_clk(prefix, &head)?;
+            let key =
+                self.walk_from_net_or_refused_clk(prefix, &crate::lexscope::Use::spelt(&head))?;
             refused(&key)
         })
     }

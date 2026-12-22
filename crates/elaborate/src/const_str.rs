@@ -44,7 +44,6 @@ impl Elaborator<'_> {
             ast::ExprKind::StrLit { raw } => Some(raw.clone()),
             ast::ExprKind::Paren { inner } => self.const_str_at(inner, depth + 1),
             ast::ExprKind::Ident(p) if p.segments.len() == 1 => {
-                let seg = &p.segments[0].name;
                 // ⚠️ `wide_param_bits` belongs in this predicate even though it is
                 // never READ here: the predicate's job is to stop the outward walk at
                 // the innermost binding of the name, and a key bound ONLY there would
@@ -53,7 +52,9 @@ impl Elaborator<'_> {
                 // happens to be unreachable today because generate-scope params also
                 // land in `symbols`, i.e. the invariant held by an accident of a
                 // different map. Spell it out instead of relying on that.
-                let key = self.walk_key_str_real_value_wide_or_net(seg)?;
+                let key = self.walk_key_str_real_value_wide_or_net(&crate::lexscope::Use::of(
+                    &p.segments[0],
+                ))?;
                 self.str_param_raw.get_found(&key).cloned()
             }
             // §3 ⑨: read the PACKAGE's own map. ⚠️ This arm used to look `str_param_raw`

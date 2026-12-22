@@ -34,7 +34,9 @@ impl Elaborator<'_> {
                     // shadowed (bare) or dotted (§26.3) alias hit falls out of
                     // the fast path so the scalar/deferred lanes stay loud.
                     if p.segments.len() == 1 {
-                        if self.bare_hit_is_shadowed_pkg_alias(&joined) {
+                        if self.bare_hit_is_shadowed_pkg_alias(&crate::lexscope::Use::of(
+                            &p.segments[0],
+                        )) {
                             return None;
                         }
                         // §2 🆕 O: an inner CONSTANT shadows the outer array —
@@ -46,7 +48,11 @@ impl Elaborator<'_> {
                     } else if self.dotted_hit_is_pkg_alias(&joined) {
                         return None;
                     }
-                    match self.lookup_net_scoped(&joined) {
+                    match self.lookup_net_scoped(&if p.segments.len() == 1 {
+                        crate::lexscope::Use::of(&p.segments[0])
+                    } else {
+                        crate::lexscope::Use::spelt(&joined)
+                    }) {
                         // Declared array-ness, NOT `array_len > 1`: a `[0:0]`
                         // array's element access is still an ELEMENT access
                         // (adversarial find #5 — it used to bit-select word 0).
@@ -99,7 +105,9 @@ impl Elaborator<'_> {
                     // the array-chain fast path — the scalar/deferred lanes'
                     // guards keep the reference loud.
                     if p.segments.len() == 1 {
-                        if self.bare_hit_is_shadowed_pkg_alias(&joined) {
+                        if self.bare_hit_is_shadowed_pkg_alias(&crate::lexscope::Use::of(
+                            &p.segments[0],
+                        )) {
                             return None;
                         }
                         // §2 🆕 O, write twin: without this the assignment stored
@@ -111,7 +119,11 @@ impl Elaborator<'_> {
                     } else if self.dotted_hit_is_pkg_alias(&joined) {
                         return None;
                     }
-                    match self.lookup_net_scoped(&joined) {
+                    match self.lookup_net_scoped(&if p.segments.len() == 1 {
+                        crate::lexscope::Use::of(&p.segments[0])
+                    } else {
+                        crate::lexscope::Use::spelt(&joined)
+                    }) {
                         // Same declared-array-ness rule as expr_array_chain.
                         Some(n) if self.net_is_static_array(n) => break n,
                         _ => return None,
@@ -331,7 +343,7 @@ impl Elaborator<'_> {
                         // A2b-prereq S1: a const-shadowed import alias must not
                         // take the array-view fast path — fall through (None) to
                         // the scalar funnel, whose `resolve_net` guard is loud.
-                        if self.bare_hit_is_shadowed_pkg_alias(&seg.name) {
+                        if self.bare_hit_is_shadowed_pkg_alias(&crate::lexscope::Use::of(seg)) {
                             return None;
                         }
                         // §2 🆕 O, the whole-array write twin of `lval_array_chain`'s
@@ -358,7 +370,11 @@ impl Elaborator<'_> {
                         joined
                     }
                 };
-                let net = self.lookup_net_scoped(&name)?;
+                let net = self.lookup_net_scoped(&if p.segments.len() == 1 {
+                    crate::lexscope::Use::of(&p.segments[0])
+                } else {
+                    crate::lexscope::Use::spelt(&name)
+                })?;
                 self.net_is_static_array(net).then(|| (net, Vec::new()))
             }
             ast::Lvalue::BitSelect { base, index, .. } => {
@@ -393,8 +409,8 @@ impl Elaborator<'_> {
                 // read of the package storage.
                 if self.subst_lookup(&seg.name).is_some()
                     || self.out_subst_lookup(&seg.name).is_some()
-                    || self.lookup_scoped(&seg.name).is_some()
-                    || self.bare_hit_is_shadowed_pkg_alias(&seg.name)
+                    || self.lookup_scoped(&crate::lexscope::Use::of(seg)).is_some()
+                    || self.bare_hit_is_shadowed_pkg_alias(&crate::lexscope::Use::of(seg))
                 {
                     return None;
                 }
@@ -414,7 +430,11 @@ impl Elaborator<'_> {
                 joined
             }
         };
-        self.lookup_net_scoped(&name)
+        self.lookup_net_scoped(&if p.segments.len() == 1 {
+            crate::lexscope::Use::of(&p.segments[0])
+        } else {
+            crate::lexscope::Use::spelt(&name)
+        })
     }
 
     /// The `%p` (IEEE 1800 §21.2.1.7) ARGUMENT surface.

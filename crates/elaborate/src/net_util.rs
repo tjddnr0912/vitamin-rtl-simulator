@@ -654,7 +654,11 @@ impl Elaborator<'_> {
     /// Is `name` unresolved in this scope — i.e. would using it here be an E3010?
     /// Asked with `lookup_net_scoped`, the same resolver `resolve_net` uses.
     pub(crate) fn net_is_undeclared(&self, name: &str) -> bool {
-        self.lookup_net_scoped(name).is_none() && self.lookup_scoped(name).is_none()
+        self.lookup_net_scoped(&crate::lexscope::Use::spelt(name))
+            .is_none()
+            && self
+                .lookup_scoped(&crate::lexscope::Use::spelt(name))
+                .is_none()
     }
 
     /// Shape (ii): a vita-made net (no source declaration): the record sees a Mint.
@@ -1016,7 +1020,7 @@ impl Elaborator<'_> {
         let [seg] = p.segments.as_slice() else {
             return None;
         };
-        let id = self.lookup_net_scoped(&seg.name)?;
+        let id = self.lookup_net_scoped(&crate::lexscope::Use::of(seg))?;
         self.nets.get(id as usize).map(|n| n.width)
     }
 }

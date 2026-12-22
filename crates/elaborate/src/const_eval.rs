@@ -498,7 +498,7 @@ impl Elaborator<'_> {
             // `generate for (g…) localparam L = g - 20;` fold 4294967276 and
             // `generate if (1) localparam K = S8 >>> 1;` fold 255.
             ast::ExprKind::Ident(pth) if pth.segments.len() == 1 => self
-                .name_meta(&pth.segments[0].name)
+                .name_meta(&crate::lexscope::Use::of(&pth.segments[0]))
                 .is_some_and(|(_, s)| s),
             // a `pkg::X` reference inherits the package constant's signedness.
             ast::ExprKind::PkgScoped { pkg, name } => self
@@ -807,7 +807,7 @@ impl Elaborator<'_> {
                         if path.segments.len() == 1 {
                             let n = path.segments[0].name.as_str();
                             let local = self
-                                .walk_key_net(n)
+                                .walk_key_net(&crate::lexscope::Use::of(&path.segments[0]))
                                 .and_then(|k| self.symbols.get_found(&k).copied());
                             if let Some(id) = local {
                                 if !self.const_param_nets.contains_key(&id) {
@@ -1082,7 +1082,7 @@ impl Elaborator<'_> {
     fn wide_param_name_in(&self, e: &ast::Expr) -> Option<String> {
         if let ast::ExprKind::Ident(p) = &e.kind {
             if let [seg] = p.segments.as_slice() {
-                if self.walk_key_wide(&seg.name).is_some() {
+                if self.walk_key_wide(&crate::lexscope::Use::of(seg)).is_some() {
                     return Some(seg.name.clone());
                 }
             }
@@ -1115,8 +1115,14 @@ impl Elaborator<'_> {
                     return Some(format!("a hierarchical reference (`{joined}`)"));
                 }
                 let name = &path.segments[0].name;
-                if self.lookup_scoped(name).is_none() {
-                    if self.lookup_net_scoped(name).is_some() {
+                if self
+                    .lookup_scoped(&crate::lexscope::Use::of(&path.segments[0]))
+                    .is_none()
+                {
+                    if self
+                        .lookup_net_scoped(&crate::lexscope::Use::of(&path.segments[0]))
+                        .is_some()
+                    {
                         return Some(format!("a reference to net/variable `{name}`"));
                     }
                     // Neither a param/genvar NOR a net — an undefined name, or a
@@ -1770,7 +1776,11 @@ impl Elaborator<'_> {
             .map(|s| s.name.as_str())
             .collect::<Vec<_>>()
             .join(".");
-        let Some(id) = self.lookup_net_scoped(&joined) else {
+        let Some(id) = self.lookup_net_scoped(&if path.segments.len() == 1 {
+            crate::lexscope::Use::of(&path.segments[0])
+        } else {
+            crate::lexscope::Use::spelt(&joined)
+        }) else {
             return false;
         };
         if !self.clocking_hold_nets.contains(&id) {

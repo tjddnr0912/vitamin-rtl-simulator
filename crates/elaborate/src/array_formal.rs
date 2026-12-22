@@ -436,7 +436,8 @@ impl Elaborator<'_> {
     pub(crate) fn is_array_formal_whole(&self, base: &ast::Expr) -> bool {
         if let ast::ExprKind::Ident(p) = &base.kind {
             if p.segments.len() == 1 {
-                if let Some(net) = self.lookup_net_scoped(&p.segments[0].name) {
+                if let Some(net) = self.lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))
+                {
                     return self.frame_arr_formal_meta.contains_key(&net);
                 }
             }

@@ -88,8 +88,10 @@ mod decl_scope;
 mod driver;
 mod escatom;
 mod frame_dual;
+mod name_dual;
 pub use escatom::{DualOut, DualQ, DualRow, DualSeen, ObjOut};
 pub use frame_dual::{FrameCollide, FrameOut, FrameSplit};
+pub use name_dual::NameOut;
 mod dyn_md_elem;
 mod dynarr;
 mod dynarr_method;
@@ -624,6 +626,10 @@ struct Elaborator<'s> {
     /// `Sidecars.frame_dual`.
     #[allow(dead_code)] // read by the debug record only (frame_dual.rs)
     frames: frame_dual::FrameLog,
+    /// Q-NAMERES S5.3: the funnel's door counts (filled in a debug build only), drained into
+    /// `Sidecars.name_dual`.
+    #[allow(dead_code)] // read by the debug record only (name_dual.rs)
+    name_uses: name_dual::NameLog,
     pkg_tasks: BTreeMap<String, BTreeMap<String, ast::TaskDef>>,
     /// v7 P2-D: compilation-unit-scope `import` items — applied to every
     /// module elaboration (IEEE visibility is decl-order; TBs put them first).

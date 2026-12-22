@@ -98,19 +98,19 @@ file	fn	count	reason
 == W5D_CALLS
 # moved from bound_home.rs#W5D_CALLS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
 lane	file	fn	count
-hit_any_const	crates/elaborate/src/lexscope/walk.rs	walk_key_any_const	1
-hit_any_const_or_net	crates/elaborate/src/lexscope/walk.rs	walk_key_any_const_or_net	1
-hit_array_const_value_or_net	crates/elaborate/src/lexscope/walk.rs	walk_key_array_const_value_or_net	1
-hit_meta	crates/elaborate/src/lexscope/walk.rs	walk_key_meta	1
-hit_net_or_value	crates/elaborate/src/lexscope/walk.rs	walk_key_net_or_value	1
-hit_real	crates/elaborate/src/lexscope/walk.rs	walk_key_real	1
-hit_real_value_or_net	crates/elaborate/src/lexscope/walk.rs	walk_key_real_value_or_net	1
-hit_str_real_value_wide_or_net	crates/elaborate/src/lexscope/walk.rs	walk_key_str_real_value_wide_or_net	1
-hit_value	crates/elaborate/src/lexscope/walk.rs	walk_key_value	1
-hit_value_or_net	crates/elaborate/src/lexscope/walk.rs	walk_key_value_or_net	1
-hit_value_or_other_kind	crates/elaborate/src/lexscope/walk.rs	walk_key_value_or_other_kind	1
-hit_wide	crates/elaborate/src/lexscope/walk.rs	walk_key_wide	1
-hit_wide_value_or_net	crates/elaborate/src/lexscope/walk.rs	walk_key_wide_value_or_net	1
+hit_any_const	crates/elaborate/src/lexscope/walk.rs	resolve_use	1
+hit_any_const_or_net	crates/elaborate/src/lexscope/walk.rs	resolve_use	1
+hit_array_const_value_or_net	crates/elaborate/src/lexscope/walk.rs	resolve_use	1
+hit_meta	crates/elaborate/src/lexscope/walk.rs	resolve_use	1
+hit_net_or_value	crates/elaborate/src/lexscope/walk.rs	resolve_use	1
+hit_real	crates/elaborate/src/lexscope/walk.rs	resolve_use	1
+hit_real_value_or_net	crates/elaborate/src/lexscope/walk.rs	resolve_use	1
+hit_str_real_value_wide_or_net	crates/elaborate/src/lexscope/walk.rs	resolve_use	1
+hit_value	crates/elaborate/src/lexscope/walk.rs	resolve_use	1
+hit_value_or_net	crates/elaborate/src/lexscope/walk.rs	resolve_use	1
+hit_value_or_other_kind	crates/elaborate/src/lexscope/walk.rs	resolve_use	1
+hit_wide	crates/elaborate/src/lexscope/walk.rs	resolve_use	1
+hit_wide_value_or_net	crates/elaborate/src/lexscope/walk.rs	resolve_use	1
 name_meta	crates/elaborate/src/const_bound.rs	ast_const_leaves_min32	1
 name_meta	crates/elaborate/src/const_eval.rs	const_expr_signed	1
 name_meta	crates/elaborate/src/const_fn.rs	const_placement_wide	1
@@ -118,7 +118,7 @@ name_meta	crates/elaborate/src/const_fn_width.rs	const_self_width	1
 name_meta	crates/elaborate/src/const_fn_width.rs	const_signed_env	1
 name_meta	crates/elaborate/src/elab_task.rs	elab_arg_shape	1
 name_meta	crates/elaborate/src/expr_special.rs	bits_of_view	1
-name_meta	crates/elaborate/src/ident_route.rs	bare_ident_route	1
+name_meta	crates/elaborate/src/ident_route.rs	bare_ident_route_pre	1
 name_real	crates/elaborate/src/const_real.rs	const_eval_real_in_scope	1
 name_real	crates/elaborate/src/expr_special.rs	bits_of_view	1
 name_real	crates/elaborate/src/select_scope.rs	signing_operand_admitted	1

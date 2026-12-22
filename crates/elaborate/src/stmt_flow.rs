@@ -278,7 +278,7 @@ impl Elaborator<'_> {
     ) -> bool {
         let key_net = match &key_arg.kind {
             ast::ExprKind::Ident(p) if p.segments.len() == 1 => {
-                self.lookup_net_scoped(&p.segments[0].name)
+                self.lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))
             }
             _ => None,
         };

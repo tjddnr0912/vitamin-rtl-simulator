@@ -280,8 +280,8 @@ impl Elaborator<'_> {
         conn_expr: &ast::Expr,
         parent_prefix: &crate::ScopeRef,
     ) {
-        let inst_name = match &conn_expr.kind {
-            ast::ExprKind::Ident(p) if p.segments.len() == 1 => p.segments[0].name.clone(),
+        let inst = match &conn_expr.kind {
+            ast::ExprKind::Ident(p) if p.segments.len() == 1 => &p.segments[0],
             _ => {
                 self.error(
                     MsgCode::ElabPortMismatch,
@@ -297,13 +297,14 @@ impl Elaborator<'_> {
         // declared in the enclosing module body. The walk runs in the PARENT
         // scope (cur_prefix is the child's during port binding).
         let saved_for_lookup = self.lex.scope_swap(parent_prefix);
-        let found = self.walk_key_iface_inst(&inst_name);
+        let found = self.walk_key_iface_inst(&crate::lexscope::Use::of(inst));
         self.lex.scope_restore(saved_for_lookup);
         let Some(parent_fq) = found else {
             self.error(
                 MsgCode::ElabPortMismatch,
                 &format!(
-                    "interface port `{pname}`: `{inst_name}` is not an interface instance in the parent scope"
+                    "interface port `{pname}`: `{}` is not an interface instance in the parent scope",
+                    inst.name
                 ),
             );
             return;
@@ -313,8 +314,8 @@ impl Elaborator<'_> {
             self.error(
                 MsgCode::ElabPortMismatch,
                 &format!(
-                    "interface port `{pname}` is typed `{}` but `{inst_name}` is an instance of `{actual}`",
-                    iref.iface.name
+                    "interface port `{pname}` is typed `{}` but `{}` is an instance of `{actual}`",
+                    iref.iface.name, inst.name
                 ),
             );
             return;
@@ -364,7 +365,11 @@ impl Elaborator<'_> {
             .map(|s| s.name.as_str())
             .collect::<Vec<_>>()
             .join(".");
-        let key = self.walk_key_net(&joined);
+        let key = self.walk_key_net(&if path.segments.len() == 1 {
+            crate::lexscope::Use::of(&path.segments[0])
+        } else {
+            crate::lexscope::Use::spelt(&joined)
+        });
         if let Some(k) = key {
             if self.modport_readonly.contains_found(&k) {
                 self.error(
@@ -607,7 +612,10 @@ impl Elaborator<'_> {
                     if v.iter().any(|c| self.conn_is_port(c, pname, &ports)) {
                         continue; // explicitly named (incl. an open `.p()`)
                     }
-                    if self.walk_key_net(pname).is_some() {
+                    if self
+                        .walk_key_net(&crate::lexscope::Use::spelt(pname))
+                        .is_some()
+                    {
                         synth.push(pname.clone());
                     } else {
                         missing.push(pname.clone());
@@ -1111,7 +1119,11 @@ impl Elaborator<'_> {
             .map(|s| s.name.as_str())
             .collect::<Vec<_>>()
             .join(".");
-        self.lookup_net_scoped(&joined)
+        self.lookup_net_scoped(&if path.segments.len() == 1 {
+            crate::lexscope::Use::of(&path.segments[0])
+        } else {
+            crate::lexscope::Use::spelt(&joined)
+        })
     }
 
     /// Peel a TOP-LEVEL named-sequence reference (a bare-ident `Boolean` or an

@@ -315,7 +315,10 @@ impl Elaborator<'_> {
                 if self.subst_lookup(root).is_some() || self.out_subst_lookup(root).is_some() {
                     return false;
                 }
-                if self.lookup_scoped(root).is_some() {
+                if self
+                    .lookup_scoped(&crate::lexscope::Use::spelt(root))
+                    .is_some()
+                {
                     return depth == 0;
                 }
                 if let Some((_, dims, bit_selectable, _)) = self.bits_prescan.fr_get(root) {
@@ -325,7 +328,7 @@ impl Elaborator<'_> {
                 if sc.vector_port(root) {
                     return depth == 0;
                 }
-                let Some(net) = self.lookup_net_scoped(root) else {
+                let Some(net) = self.lookup_net_scoped(&crate::lexscope::Use::spelt(root)) else {
                     return false;
                 };
                 let Some(nv) = self.nets.get(net as usize) else {
@@ -378,8 +381,11 @@ impl Elaborator<'_> {
         {
             return false;
         }
-        if self.lookup_scoped(root).is_some() {
-            return self.name_real(root).is_none();
+        if self
+            .lookup_scoped(&crate::lexscope::Use::spelt(root))
+            .is_some()
+        {
+            return self.name_real(&crate::lexscope::Use::spelt(root)).is_none();
         }
         if let Some(p) = self.bits_prescan.fr_get(root) {
             return !p.3;
@@ -387,7 +393,7 @@ impl Elaborator<'_> {
         if sc.vector_port(root) {
             return true;
         }
-        self.lookup_net_scoped(root)
+        self.lookup_net_scoped(&crate::lexscope::Use::spelt(root))
             .and_then(|n| self.nets.get(n as usize))
             .is_some_and(|nv| {
                 matches!(

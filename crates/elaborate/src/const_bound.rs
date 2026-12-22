@@ -352,7 +352,7 @@ impl Elaborator<'_> {
             // A parameter's DECLARED width when it has a determinate one; absent ⇒
             // value-inferred, which `param_decl_width` never puts below 32.
             K::Ident(p) if p.segments.len() == 1 => self
-                .name_meta(&p.segments[0].name)
+                .name_meta(&crate::lexscope::Use::of(&p.segments[0]))
                 .is_none_or(|(w, _)| w >= 32),
             // `pkg::X` — the package twin of the arm above, reading the same
             // declared `(width, signed)` the package fold recorded. Keyed by the
@@ -730,7 +730,9 @@ impl Elaborator<'_> {
             if let ast::ExprKind::Ident(p) = &e.kind {
                 if p.segments.len() == 1 && !self.cond_names_ok(e) {
                     let n = &p.segments[0].name;
-                    let param = self.walk_key_any_const(n).is_some();
+                    let param = self
+                        .walk_key_any_const(&crate::lexscope::Use::of(&p.segments[0]))
+                        .is_some();
                     let carrier = self
                         .cond_census
                         .fr_get(&self.cur_module)

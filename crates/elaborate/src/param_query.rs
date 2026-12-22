@@ -60,8 +60,8 @@ impl Elaborator<'_> {
     /// Resolves over the COMBINED binding set — an independent walk of `real_param_val` alone
     /// would match an OUTER real param even when an inner net / numeric param shadows
     /// it, resolving one name two different ways.
-    pub(crate) fn real_param_is_non_integral(&self, name: &str) -> bool {
-        let Some(key) = self.walk_key_real_value_or_net(name) else {
+    pub(crate) fn real_param_is_non_integral(&self, u: &crate::lexscope::Use<'_>) -> bool {
+        let Some(key) = self.walk_key_real_value_or_net(u) else {
             return false;
         };
         self.real_param_val.contains_found(&key) && !self.params.contains_found(&key)
@@ -80,7 +80,7 @@ impl Elaborator<'_> {
     /// differently. Asking the wrong one let a real count reach `ir::Expr::Replicate`
     /// and emit 2^24 bits at exit 0. Same predicate, two resolvers: pick by consumer.
     pub(crate) fn real_param_lowers_real(&self, name: &str) -> bool {
-        self.walk_key_real_value_or_net(name)
+        self.walk_key_real_value_or_net(&crate::lexscope::Use::spelt(name))
             .is_some_and(|k| self.real_param_val.contains_found(&k))
     }
 
@@ -166,7 +166,7 @@ impl Elaborator<'_> {
     pub(crate) fn count_reads_real_param(&self, e: &ast::Expr) -> bool {
         match &e.kind {
             ast::ExprKind::Ident(p) if p.segments.len() == 1 => {
-                self.real_param_is_non_integral(&p.segments[0].name)
+                self.real_param_is_non_integral(&crate::lexscope::Use::of(&p.segments[0]))
             }
             // The package spelling of the same fact. Without it a `pkg::R` in a width
             // bound fell through to `nonconst_bound_reason` and was reported as an

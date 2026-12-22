@@ -515,7 +515,9 @@ impl Elaborator<'_> {
         match &e.kind {
             IntLit { .. } => true,
             Ident(p) => match p.segments.as_slice() {
-                [seg] => self.walk_key_net_or_value(&seg.name).is_some(),
+                [seg] => self
+                    .walk_key_net_or_value(&crate::lexscope::Use::of(seg))
+                    .is_some(),
                 _ => false,
             },
             Paren { inner } => self.every_name_resolves(inner),

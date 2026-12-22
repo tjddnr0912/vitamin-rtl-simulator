@@ -1448,7 +1448,7 @@ impl Elaborator<'_> {
         }
         let net = match &cur.kind {
             ast::ExprKind::Ident(path) if path.segments.len() == 1 => {
-                self.lookup_net_scoped(&path.segments[0].name)?
+                self.lookup_net_scoped(&crate::lexscope::Use::of(&path.segments[0]))?
             }
             ast::ExprKind::Ident(path) => self.iface_member_net(path)?,
             ast::ExprKind::PkgScoped { .. } => self.pkg_scoped_var_net(cur)?,
@@ -1835,7 +1835,11 @@ impl Elaborator<'_> {
                     if p.segments.len() == 1 && self.bare_name_binds_constant(&joined, p.span) {
                         return None;
                     }
-                    match self.lookup_net_scoped(&joined) {
+                    match self.lookup_net_scoped(&if p.segments.len() == 1 {
+                        crate::lexscope::Use::of(&p.segments[0])
+                    } else {
+                        crate::lexscope::Use::spelt(&joined)
+                    }) {
                         Some(n) if self.packed_dims.contains_key(&n) => break n,
                         _ => return None,
                     }
@@ -2042,7 +2046,7 @@ impl Elaborator<'_> {
         if path.segments.len() != 1 {
             return None;
         }
-        let net = self.lookup_net_scoped(&path.segments[0].name)?;
+        let net = self.lookup_net_scoped(&crate::lexscope::Use::of(&path.segments[0]))?;
         let dims = self.packed_dims.get(&net)?;
         (dims.len() >= 2).then_some(net)
     }

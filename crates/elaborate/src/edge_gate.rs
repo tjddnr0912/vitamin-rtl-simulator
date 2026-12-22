@@ -600,7 +600,7 @@ impl Elaborator<'_> {
     /// traversal; `at` is the select's width.
     fn width_leaves_bind_here(&self, e: &ast::Expr, at: ast::Span) -> bool {
         if let ast::ExprKind::Ident(p) = &e.kind {
-            return matches!(p.segments.as_slice(), [s] if self.binding_encloses(&s.name, at));
+            return matches!(p.segments.as_slice(), [s] if self.binding_encloses(&crate::lexscope::Use::of(s), at));
         }
         if Self::is_scope_free_leaf(e) {
             return true;
@@ -645,8 +645,9 @@ impl Elaborator<'_> {
     /// the instance's own scope always (the caller has put `at` in the module's text); a
     /// generate block's own only when `at` lies in that block; anything else — a
     /// routine's own local, or a name `params` does not bind here — never.
-    fn binding_encloses(&self, name: &str, at: ast::Span) -> bool {
-        let Some(key) = self.walk_key_value(name) else {
+    fn binding_encloses(&self, u: &crate::lexscope::Use<'_>, at: ast::Span) -> bool {
+        let name = u.spelling();
+        let Some(key) = self.walk_key_value(u) else {
             return false;
         };
         let other_kind = |k: &DeclKey| {
@@ -655,7 +656,7 @@ impl Elaborator<'_> {
                 || self.str_param_raw.contains_found(k)
                 || self.symbols.contains_found(k)
         };
-        let innermost = self.walk_key_value_or_other_kind(name);
+        let innermost = self.walk_key_value_or_other_kind(u);
         if other_kind(&key) || !innermost.as_ref().is_some_and(|i| key_same(i, &key)) {
             return false;
         }
@@ -1403,11 +1404,12 @@ impl Elaborator<'_> {
             };
             let n = &seg.name;
             // the classification `nonconst_bound_reason` makes for a declaration bound
-            let constant = self.lookup_scoped(n).is_some() || self.walk_key_wide(n).is_some();
+            let constant = self.lookup_scoped(&crate::lexscope::Use::of(seg)).is_some()
+                || self.walk_key_wide(&crate::lexscope::Use::of(seg)).is_some();
             // a scalar net only: an unpacked array here may be a constant array
             // parameter, which this classification cannot tell from a variable
             let scalar_net = self
-                .lookup_net_scoped(n)
+                .lookup_net_scoped(&crate::lexscope::Use::of(seg))
                 .and_then(|id| self.nets.get(id as usize))
                 .is_some_and(|nv| nv.array_len <= 1);
             (!constant
@@ -1440,7 +1442,7 @@ impl Elaborator<'_> {
         Self::first_in(e, &mut |x| {
             if let ast::ExprKind::Ident(p) = &x.kind {
                 if let [seg] = p.segments.as_slice() {
-                    if self.walk_key_wide(&seg.name).is_some() {
+                    if self.walk_key_wide(&crate::lexscope::Use::of(seg)).is_some() {
                         return Some(format!("`{}`", seg.name));
                     }
                 }
@@ -1474,7 +1476,7 @@ impl Elaborator<'_> {
     }
 
     fn wide_lsb_range_of(&self, n: &str) -> Option<String> {
-        let key = self.walk_key_wide_value_or_net(n)?;
+        let key = self.walk_key_wide_value_or_net(&crate::lexscope::Use::spelt(n))?;
         let text = |(lo, w, asc): DeclRange| {
             let hi = lo + i64::from(w) - 1;
             if asc {

@@ -595,7 +595,14 @@ impl Elaborator<'_> {
                         .join(".");
                     // A known dotted symbol (interface member) is a real net — not a
                     // cross-instance hierarchical ref. Let the normal path handle it.
-                    if self.lookup_net_scoped(&joined).is_some() {
+                    if self
+                        .lookup_net_scoped(&if p.segments.len() == 1 {
+                            crate::lexscope::Use::of(&p.segments[0])
+                        } else {
+                            crate::lexscope::Use::spelt(&joined)
+                        })
+                        .is_some()
+                    {
                         return None;
                     }
                     break p
@@ -638,7 +645,14 @@ impl Elaborator<'_> {
                         .map(|s| s.name.as_str())
                         .collect::<Vec<_>>()
                         .join(".");
-                    if self.lookup_net_scoped(&joined).is_some() {
+                    if self
+                        .lookup_net_scoped(&if p.segments.len() == 1 {
+                            crate::lexscope::Use::of(&p.segments[0])
+                        } else {
+                            crate::lexscope::Use::spelt(&joined)
+                        })
+                        .is_some()
+                    {
                         return None; // interface-member alias — normal path
                     }
                     break p
@@ -680,7 +694,14 @@ impl Elaborator<'_> {
                         .map(|s| s.name.as_str())
                         .collect::<Vec<_>>()
                         .join(".");
-                    if self.lookup_net_scoped(&joined).is_some() {
+                    if self
+                        .lookup_net_scoped(&if p.segments.len() == 1 {
+                            crate::lexscope::Use::of(&p.segments[0])
+                        } else {
+                            crate::lexscope::Use::spelt(&joined)
+                        })
+                        .is_some()
+                    {
                         return None; // interface-member alias — normal path
                     }
                     break p

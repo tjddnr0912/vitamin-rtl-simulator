@@ -11,18 +11,92 @@
 //!
 //! THE HIT SETS (§5.2 Q-DECLKEY DK2): the four generic walks are private to this file ; code outside
 //! asks one of the named entries at its foot, one per hit set, `walk_<kind>_<set>` (kind `key`,
-//! `shadowed`, `from`, `above`: the walk it calls). Each entry's body is ONE call of its walk with a
-//! closure literal, the closure its sites spelled before DK2 (the same probes in the same `||` order:
-//! an inline `contains_at` over a store that is none of the nine FQ parameter maps ; a `hit_*` lane of
+//! `shadowed`, `from`, `above`: the walk its arm calls), with a [`Use`]: the occurrence it asks about
+//! and its spelling (§5.2 Q-NAMERES S5.3). An entry asks the private `resolve_use` for its own door, a
+//! constant [`Want`], and shows the answer to the debug record (`name_dual.rs`). The walks are
+//! `resolve_use`'s arms, one per entry: ONE call of a generic walk with a closure literal, the closure
+//! the entry's sites spelled before DK2 (the same probes in the same `||` order: an inline
+//! `contains_at` over a store that is none of the nine FQ parameter maps ; a `hit_*` lane of
 //! `bound/read.rs` for a set that names one ; `held.rs`'s `hit_clk_refused` for the refused clocking
-//! items), so no fn outside this file takes a predicate over declaration keys and nothing selects a
-//! set at run time. The generic value walk over one caller's store (`scope.rs`) is deleted: its three
-//! callers ask an entry and read the store's entry at the found key themselves (`lookup_scoped`,
-//! `name_meta`, `name_real`).
+//! items), so no fn outside this file takes a predicate over declaration keys or picks a hit set. The
+//! generic value walk over one caller's store (`scope.rs`) is deleted: its three callers ask an entry
+//! and read the store's entry at the found key themselves (`lookup_scoped`, `name_meta`, `name_real`).
 
 use super::{AtKey, DeclKey};
 use crate::decl_scope::{DeclArm, DeclPhase};
 use crate::Elaborator;
+use hdl_ast::UseId;
+
+/// Q-NAMERES S5.3: one simple-name use handed to a door -- the occurrence (its UseId, `None` for a text
+/// with no occurrence in hand) and its spelling. Opaque: the walk reads the text, code outside asks the
+/// bool accessors, and the fns that still ask by text the spelling.
+#[derive(Clone, Copy)]
+pub(crate) struct Use<'a> {
+    id: Option<UseId>,
+    name: &'a str,
+}
+
+impl<'a> Use<'a> {
+    /// The use `i` (its occurrence and its spelling).
+    pub(crate) fn of(i: &'a hdl_ast::Ident) -> Self {
+        Use {
+            id: Some(i.id),
+            name: &i.name,
+        }
+    }
+    /// A spelling with no occurrence in hand.
+    pub(crate) fn spelt(name: &'a str) -> Self {
+        Use { id: None, name }
+    }
+    /// The spelling, for the fns outside that still ask by text (SURF_LEAVE's L16 ; scope_home.tables
+    /// HBR_END lists each read).
+    pub(crate) fn spelling(&self) -> &'a str {
+        self.name
+    }
+    /// No occurrence in hand.
+    pub(crate) fn is_spelt(&self) -> bool {
+        self.id.is_none()
+    }
+    /// An occurrence elaborate built itself.
+    pub(crate) fn is_forged(&self) -> bool {
+        self.id == Some(UseId::FORGED)
+    }
+    /// A numbered occurrence.
+    pub(crate) fn is_numbered(&self) -> bool {
+        self.id.is_some_and(|i| i.is_numbered())
+    }
+}
+
+/// Q-NAMERES S5.3: the door a use came in through: the 23 named entries, then the three wrappers.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) enum Want {
+    KeyValue,
+    KeyValueOrNet,
+    KeyWide,
+    KeyWideValueOrNet,
+    KeyRealValueOrNet,
+    KeyAnyConst,
+    KeyAnyConstOrNet,
+    KeyMeta,
+    KeyReal,
+    KeyArrayConstValueOrNet,
+    KeyStrRealValueWideOrNet,
+    KeyValueOrOtherKind,
+    KeyNetOrValue,
+    KeyNet,
+    KeyPkgVarAlias,
+    KeyIfaceInst,
+    KeyGenvar,
+    ShadowedStringArrayElem,
+    ShadowedFixedStringDyn,
+    FromNetOrRefusedClk,
+    AboveGenSingletonLabel,
+    AboveGenLoopLabel,
+    AboveEnumLabelType,
+    Bare,
+    Scoped,
+    NetScoped,
+}
 
 impl Elaborator<'_> {
     /// The innermost key `<scope>.<name>` whose candidate satisfies `hit`, searching the current
@@ -245,205 +319,301 @@ impl Elaborator<'_> {
         hit(key) && !w.declares(self, name)
     }
 
-    // ── the named entries (§5.2 Q-DECLKEY DK2): one per hit set, each ONE call of its walk ──
+    /// Q-NAMERES S5.3: the one private answer of the 23 named entries (each entry's walk and hit set, as
+    /// DK2 spelled them: PRE's text walk unchanged) ; `prefix` is the saved scope of the `from` / `above` walks.
+    #[inline(always)]
+    fn resolve_use(
+        &self,
+        u: &Use<'_>,
+        w: Want,
+        prefix: Option<&crate::ScopeRef>,
+    ) -> Option<DeclKey> {
+        let name = u.name;
+        match w {
+            Want::KeyValue => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.hit_value(k),
+            ),
+            Want::KeyValueOrNet => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.hit_value_or_net(k),
+            ),
+            Want::KeyWide => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.hit_wide(k),
+            ),
+            Want::KeyWideValueOrNet => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.hit_wide_value_or_net(k),
+            ),
+            Want::KeyRealValueOrNet => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.hit_real_value_or_net(k),
+            ),
+            Want::KeyAnyConst => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.hit_any_const(k),
+            ),
+            Want::KeyAnyConstOrNet => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.hit_any_const_or_net(k),
+            ),
+            Want::KeyMeta => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.hit_meta(k),
+            ),
+            Want::KeyReal => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.hit_real(k),
+            ),
+            Want::KeyArrayConstValueOrNet => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.hit_array_const_value_or_net(k),
+            ),
+            Want::KeyStrRealValueWideOrNet => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.hit_str_real_value_wide_or_net(k),
+            ),
+            Want::KeyValueOrOtherKind => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.hit_value_or_other_kind(k),
+            ),
+            Want::KeyNetOrValue => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.hit_net_or_value(k),
+            ),
+            Want::KeyNet => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.symbols.contains_at(k),
+            ),
+            Want::KeyPkgVarAlias => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.pkg_var_aliases.contains_at(k),
+            ),
+            Want::KeyIfaceInst => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.iface_insts.contains_at(k),
+            ),
+            Want::KeyGenvar => self.walk_scopes_key(
+                name,
+                #[inline(always)]
+                |k| self.genvar_decls.contains_at(k),
+            ),
+            Want::ShadowedStringArrayElem => self.walk_scopes_key_shadowed(
+                name,
+                #[inline(always)]
+                |k| self.string_array_elems.contains_at(k),
+            ),
+            Want::ShadowedFixedStringDyn => self.walk_scopes_key_shadowed(
+                name,
+                #[inline(always)]
+                |k| self.fixed_string_dyn_key.contains_at(k),
+            ),
+            Want::FromNetOrRefusedClk => self.walk_scopes_key_from(
+                prefix?,
+                name,
+                #[inline(always)]
+                |k| self.symbols.contains_at(k) || self.hit_clk_refused(k),
+            ),
+            Want::AboveGenSingletonLabel => self.scoped_key_at_or_above(
+                prefix?,
+                name,
+                #[inline(always)]
+                |k| self.gen_singleton_labels.contains_at(k),
+            ),
+            Want::AboveGenLoopLabel => self.scoped_key_at_or_above(
+                prefix?,
+                name,
+                #[inline(always)]
+                |k| self.gen_loop_labels.contains_at(k),
+            ),
+            Want::AboveEnumLabelType => self.scoped_key_at_or_above(
+                prefix?,
+                name,
+                #[inline(always)]
+                |k| self.enum_label_types.contains_at(k),
+            ),
+            Want::Bare | Want::Scoped | Want::NetScoped => None,
+        }
+    }
+
+    // ── the named entries (§5.2 Q-DECLKEY DK2): one per hit set, each its own door of `resolve_use` ──
 
     /// [`Self::walk_scopes_key`] over the hit set `params` (`hit_value`).
     #[inline]
-    pub(crate) fn walk_key_value(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.hit_value(k),
-        )
+    pub(crate) fn walk_key_value(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyValue, None);
+        self.name_seen(Want::KeyValue, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `params || symbols` (`hit_value_or_net`).
     #[inline]
-    pub(crate) fn walk_key_value_or_net(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.hit_value_or_net(k),
-        )
+    pub(crate) fn walk_key_value_or_net(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyValueOrNet, None);
+        self.name_seen(Want::KeyValueOrNet, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `wide_param_bits` (`hit_wide`).
     #[inline]
-    pub(crate) fn walk_key_wide(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.hit_wide(k),
-        )
+    pub(crate) fn walk_key_wide(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyWide, None);
+        self.name_seen(Want::KeyWide, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `wide_param_bits || params || symbols`
     /// (`hit_wide_value_or_net`).
     #[inline]
-    pub(crate) fn walk_key_wide_value_or_net(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.hit_wide_value_or_net(k),
-        )
+    pub(crate) fn walk_key_wide_value_or_net(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyWideValueOrNet, None);
+        self.name_seen(Want::KeyWideValueOrNet, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `real_param_val || params || symbols`
     /// (`hit_real_value_or_net`).
     #[inline]
-    pub(crate) fn walk_key_real_value_or_net(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.hit_real_value_or_net(k),
-        )
+    pub(crate) fn walk_key_real_value_or_net(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyRealValueOrNet, None);
+        self.name_seen(Want::KeyRealValueOrNet, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `str_param_raw || real_param_val || params ||
     /// wide_param_bits` (`hit_any_const`).
     #[inline]
-    pub(crate) fn walk_key_any_const(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.hit_any_const(k),
-        )
+    pub(crate) fn walk_key_any_const(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyAnyConst, None);
+        self.name_seen(Want::KeyAnyConst, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `str_param_raw || wide_param_bits ||
     /// real_param_val || params || symbols` (`hit_any_const_or_net`).
     #[inline]
-    pub(crate) fn walk_key_any_const_or_net(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.hit_any_const_or_net(k),
-        )
+    pub(crate) fn walk_key_any_const_or_net(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyAnyConstOrNet, None);
+        self.name_seen(Want::KeyAnyConstOrNet, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `param_meta` (`hit_meta`: META-WALK,
     /// `name_meta`).
     #[inline]
-    pub(crate) fn walk_key_meta(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.hit_meta(k),
-        )
+    pub(crate) fn walk_key_meta(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyMeta, None);
+        self.name_seen(Want::KeyMeta, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `real_param_val` (`hit_real`: REAL-WALK,
     /// `name_real`).
     #[inline]
-    pub(crate) fn walk_key_real(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.hit_real(k),
-        )
+    pub(crate) fn walk_key_real(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyReal, None);
+        self.name_seen(Want::KeyReal, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `array_const_vals || params || symbols`
     /// (`hit_array_const_value_or_net`).
     #[inline]
-    pub(crate) fn walk_key_array_const_value_or_net(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.hit_array_const_value_or_net(k),
-        )
+    pub(crate) fn walk_key_array_const_value_or_net(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyArrayConstValueOrNet, None);
+        self.name_seen(Want::KeyArrayConstValueOrNet, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `str_param_raw || real_param_val || params ||
     /// wide_param_bits || symbols` (`hit_str_real_value_wide_or_net`).
     #[inline]
-    pub(crate) fn walk_key_str_real_value_wide_or_net(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.hit_str_real_value_wide_or_net(k),
-        )
+    pub(crate) fn walk_key_str_real_value_wide_or_net(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyStrRealValueWideOrNet, None);
+        self.name_seen(Want::KeyStrRealValueWideOrNet, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `params || wide_param_bits || real_param_val ||
     /// str_param_raw || symbols` (`hit_value_or_other_kind`).
     #[inline]
-    pub(crate) fn walk_key_value_or_other_kind(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.hit_value_or_other_kind(k),
-        )
+    pub(crate) fn walk_key_value_or_other_kind(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyValueOrOtherKind, None);
+        self.name_seen(Want::KeyValueOrOtherKind, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `symbols || params` (`hit_net_or_value`).
     #[inline]
-    pub(crate) fn walk_key_net_or_value(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.hit_net_or_value(k),
-        )
+    pub(crate) fn walk_key_net_or_value(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyNetOrValue, None);
+        self.name_seen(Want::KeyNetOrValue, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `symbols`.
     #[inline]
-    pub(crate) fn walk_key_net(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.symbols.contains_at(k),
-        )
+    pub(crate) fn walk_key_net(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyNet, None);
+        self.name_seen(Want::KeyNet, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `pkg_var_aliases`.
     #[inline]
-    pub(crate) fn walk_key_pkg_var_alias(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.pkg_var_aliases.contains_at(k),
-        )
+    pub(crate) fn walk_key_pkg_var_alias(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyPkgVarAlias, None);
+        self.name_seen(Want::KeyPkgVarAlias, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `iface_insts`.
     #[inline]
-    pub(crate) fn walk_key_iface_inst(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.iface_insts.contains_at(k),
-        )
+    pub(crate) fn walk_key_iface_inst(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyIfaceInst, None);
+        self.name_seen(Want::KeyIfaceInst, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key`] over the hit set `genvar_decls`.
     #[inline]
-    pub(crate) fn walk_key_genvar(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key(
-            name,
-            #[inline(always)]
-            |k| self.genvar_decls.contains_at(k),
-        )
+    pub(crate) fn walk_key_genvar(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::KeyGenvar, None);
+        self.name_seen(Want::KeyGenvar, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key_shadowed`] over the hit set `string_array_elems`.
     #[inline]
-    pub(crate) fn walk_shadowed_string_array_elem(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key_shadowed(
-            name,
-            #[inline(always)]
-            |k| self.string_array_elems.contains_at(k),
-        )
+    pub(crate) fn walk_shadowed_string_array_elem(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::ShadowedStringArrayElem, None);
+        self.name_seen(Want::ShadowedStringArrayElem, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key_shadowed`] over the hit set `fixed_string_dyn_key`.
     #[inline]
-    pub(crate) fn walk_shadowed_fixed_string_dyn(&self, name: &str) -> Option<DeclKey> {
-        self.walk_scopes_key_shadowed(
-            name,
-            #[inline(always)]
-            |k| self.fixed_string_dyn_key.contains_at(k),
-        )
+    pub(crate) fn walk_shadowed_fixed_string_dyn(&self, u: &Use<'_>) -> Option<DeclKey> {
+        let ans = self.resolve_use(u, Want::ShadowedFixedStringDyn, None);
+        self.name_seen(Want::ShadowedFixedStringDyn, u, &ans);
+        ans
     }
 
     /// [`Self::walk_scopes_key_from`] over the hit set `symbols ||` a refused clocking item's alias
@@ -452,14 +622,11 @@ impl Elaborator<'_> {
     pub(crate) fn walk_from_net_or_refused_clk(
         &self,
         prefix: &crate::ScopeRef,
-        name: &str,
+        u: &Use<'_>,
     ) -> Option<DeclKey> {
-        self.walk_scopes_key_from(
-            prefix,
-            name,
-            #[inline(always)]
-            |k| self.symbols.contains_at(k) || self.hit_clk_refused(k),
-        )
+        let ans = self.resolve_use(u, Want::FromNetOrRefusedClk, Some(prefix));
+        self.name_seen(Want::FromNetOrRefusedClk, u, &ans);
+        ans
     }
 
     /// [`Self::scoped_key_at_or_above`] over the hit set `gen_singleton_labels`.
@@ -467,14 +634,11 @@ impl Elaborator<'_> {
     pub(crate) fn walk_above_gen_singleton_label(
         &self,
         prefix: &crate::ScopeRef,
-        name: &str,
+        u: &Use<'_>,
     ) -> Option<DeclKey> {
-        self.scoped_key_at_or_above(
-            prefix,
-            name,
-            #[inline(always)]
-            |k| self.gen_singleton_labels.contains_at(k),
-        )
+        let ans = self.resolve_use(u, Want::AboveGenSingletonLabel, Some(prefix));
+        self.name_seen(Want::AboveGenSingletonLabel, u, &ans);
+        ans
     }
 
     /// [`Self::scoped_key_at_or_above`] over the hit set `gen_loop_labels`.
@@ -482,14 +646,11 @@ impl Elaborator<'_> {
     pub(crate) fn walk_above_gen_loop_label(
         &self,
         prefix: &crate::ScopeRef,
-        name: &str,
+        u: &Use<'_>,
     ) -> Option<DeclKey> {
-        self.scoped_key_at_or_above(
-            prefix,
-            name,
-            #[inline(always)]
-            |k| self.gen_loop_labels.contains_at(k),
-        )
+        let ans = self.resolve_use(u, Want::AboveGenLoopLabel, Some(prefix));
+        self.name_seen(Want::AboveGenLoopLabel, u, &ans);
+        ans
     }
 
     /// [`Self::scoped_key_at_or_above`] over the hit set `enum_label_types`.
@@ -497,14 +658,11 @@ impl Elaborator<'_> {
     pub(crate) fn walk_above_enum_label_type(
         &self,
         prefix: &crate::ScopeRef,
-        name: &str,
+        u: &Use<'_>,
     ) -> Option<DeclKey> {
-        self.scoped_key_at_or_above(
-            prefix,
-            name,
-            #[inline(always)]
-            |k| self.enum_label_types.contains_at(k),
-        )
+        let ans = self.resolve_use(u, Want::AboveEnumLabelType, Some(prefix));
+        self.name_seen(Want::AboveEnumLabelType, u, &ans);
+        ans
     }
 
     /// True iff `seg` is a GENERATE-block scope segment (`label[idx]`), as opposed

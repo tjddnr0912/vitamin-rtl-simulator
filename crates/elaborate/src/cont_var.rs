@@ -171,7 +171,9 @@ impl Elaborator<'_> {
     /// check below adds no E3018 for the same variable.
     pub(crate) fn var_multidriver_error(&mut self, name: &str, span: ast::Span, msg: &str) {
         self.error_at(MsgCode::ElabMultidriver, span, msg);
-        self.cont_var.reported.extend(self.lookup_net_scoped(name));
+        self.cont_var
+            .reported
+            .extend(self.lookup_net_scoped(&crate::lexscope::Use::spelt(name)));
     }
 
     /// Keep each recorded `assign` only where the module doc's four rules hold — no other

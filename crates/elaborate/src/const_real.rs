@@ -202,9 +202,10 @@ impl Elaborator<'_> {
             K::Ident(p) if p.segments.len() == 1 => {
                 let n = &p.segments[0].name;
                 if self.real_param_lowers_real(n) {
-                    self.name_real(n)
+                    self.name_real(&crate::lexscope::Use::of(&p.segments[0]))
                 } else {
-                    self.lookup_scoped(n).map(i64_to_real)
+                    self.lookup_scoped(&crate::lexscope::Use::of(&p.segments[0]))
+                        .map(i64_to_real)
                 }
             }
             // The package twin, in the same precedence order (real map first, then the

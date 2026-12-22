@@ -222,7 +222,7 @@ impl Elaborator<'_> {
             // generate-for's scope (`top.i`) resolve inside the loop body's
             // nested prefix (`top.g[0]`), matching Verilog generate scoping.
             ast::ExprKind::Ident(path) if path.segments.len() == 1 => {
-                self.lookup_scoped(&path.segments[0].name)
+                self.lookup_scoped(&crate::lexscope::Use::of(&path.segments[0]))
             }
             // GAP-G: a constant-context element read of a const array parameter
             // (`ROT[i]` — e.g. a generate-scope `localparam R = ROT[g]`). The
@@ -621,7 +621,7 @@ impl Elaborator<'_> {
                     // not fall to the calling module's scope (a same-named module
                     // `localparam` is a different object than the text says).
                     None if self.const_call_pkg.borrow().is_some() => None,
-                    None => self.lookup_scoped(n),
+                    None => self.lookup_scoped(&crate::lexscope::Use::of(&path.segments[0])),
                 }
             }
             // `!e` takes a SELF-DETERMINED operand here too — same rule, same reason.
@@ -907,8 +907,10 @@ impl Elaborator<'_> {
                 }
                 Some(_) => return None, // declared here, shape unknown or too wide
                 None => {
-                    let v = self.lookup_scoped(&seg.name)?;
-                    let (w, s) = self.name_meta(&seg.name).unwrap_or((32, false));
+                    let v = self.lookup_scoped(&crate::lexscope::Use::of(seg))?;
+                    let (w, s) = self
+                        .name_meta(&crate::lexscope::Use::of(seg))
+                        .unwrap_or((32, false));
                     if !(1..=64).contains(&w) {
                         return None;
                     }

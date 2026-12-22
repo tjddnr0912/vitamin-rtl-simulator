@@ -144,6 +144,8 @@ scope_home.tables	ARM_FN	*	RULED	§5.2 Q-NAMERES S5.3: the fn that holds the ent
 scope_home.tables	USE_METHODS	*	RULED	§5.2 Q-NAMERES S5.3: what a door's use may be asked ; only a CODE check reads it -- each changed row is approved
 scope_home.tables	WRAPPER_WANTS	*	RULED	§5.2 Q-NAMERES S5.3: the doors with no entry in the walk's file ; only a CODE check reads it -- each changed row is approved
 scope_home.tables	ENTRY_READERS	*	RULED	§5.2 Q-NAMERES S5.3: who asks H6's entry answer for its refusals ; only a CODE check reads it -- each changed row is approved
+scope_home.tables	HSPELT	*	RULED	§5.2 Q-NAMERES S5.3: the exits of `a door's use carries its occurrence` ; why is a judgement no census prints -- each changed row is approved
+scope_home.tables	HSPELT_WHY	*	RULED	§5.2 Q-NAMERES S5.3: the words of HSPELT's hand column ; only a CODE check reads it -- each changed row is approved
 escatom_home.tables	REL_STORES	*	SPLIT:1,2:LABEL=0	C5: moved from escatom_home.rs#REL_STORES ; plan pass 8: its stores select what is counted (a new store's row is read from this tree)
 escatom_home.tables	REL_ROWS	*	RULED	plan pass 8: class and note are a judgement ; only a CODE check reads the rows -- each changed row is approved
 escatom_home.tables	REL_FEEDER_ROWS	*	RULED	plan pass 8: why is a judgement ; only a CODE check reads the rows -- each changed row is approved

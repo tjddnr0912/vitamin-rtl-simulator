@@ -55,6 +55,7 @@ pub(crate) use key::{
 };
 use key::{found_text, key_text};
 use obj::{ObjId, Objs};
+pub(crate) use walk::{Use, Want};
 
 /// An interned scope text. Private to the module: no id leaves it.
 #[derive(Clone, PartialEq, Eq)]

@@ -320,7 +320,7 @@ impl Elaborator<'_> {
                 if let Some(elems) = dyn_pattern_elems(&rhs) {
                     if p.segments.len() == 1 {
                         if let Some((_, kind @ (ir::NetKind::Queue | ir::NetKind::DynArray))) =
-                            self.dyn_handle(&p.segments[0].name, p.span)
+                            self.dyn_handle(&crate::lexscope::Use::of(&p.segments[0]), p.span)
                         {
                             stmts.extend(self.dyn_decl_init_stmts(&p.segments[0], kind, elems));
                             continue;

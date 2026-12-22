@@ -562,7 +562,7 @@ impl Elaborator<'_> {
     pub(crate) fn dotted_hit_is_pkg_alias(&self, joined: &str) -> bool {
         !self.pkg_var_aliases.has_no_key()
             && self
-                .walk_key_net(joined)
+                .walk_key_net(&crate::lexscope::Use::spelt(joined))
                 .is_some_and(|k| self.pkg_var_aliases.contains_found(&k))
     }
 
@@ -573,12 +573,12 @@ impl Elaborator<'_> {
     /// unroll-transient). Such a name must never resolve to the package net:
     /// reads see the constant, so a write/array-view resolving the alias
     /// would be a SILENT divergence. Callers turn a `true` into a loud path.
-    pub(crate) fn bare_hit_is_shadowed_pkg_alias(&self, name: &str) -> bool {
+    pub(crate) fn bare_hit_is_shadowed_pkg_alias(&self, u: &crate::lexscope::Use<'_>) -> bool {
         !self.pkg_var_aliases.has_no_key()
             && self
-                .walk_key_net(name)
+                .walk_key_net(u)
                 .is_some_and(|k| self.pkg_var_aliases.contains_found(&k))
-            && (self.lookup_scoped(name).is_some() || self.walk_key_genvar(name).is_some())
+            && (self.lookup_scoped(u).is_some() || self.walk_key_genvar(u).is_some())
     }
 
     /// Does `base` (a part/indexed-select base) peel through ≥1 array-element

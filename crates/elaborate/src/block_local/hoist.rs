@@ -232,7 +232,9 @@ impl Elaborator<'_> {
         // prefix is not the scope the import bound at.
         let shadows_module = d.names.iter().any(|n| {
             self.local_decl_names.fr_has(&n.name.name)
-                || self.walk_key_pkg_var_alias(&n.name.name).is_some()
+                || self
+                    .walk_key_pkg_var_alias(&crate::lexscope::Use::of(&n.name))
+                    .is_some()
         });
         // Decl-ANY, matching `gather_auto_block_locals` and `block_local_scope_seg`.
         let static_init = d.lifetime != Some(true) && d.names.iter().any(|n| n.init.is_some());

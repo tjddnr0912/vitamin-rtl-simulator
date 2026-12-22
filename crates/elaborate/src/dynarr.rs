@@ -130,7 +130,8 @@ impl Elaborator<'_> {
     /// name — nothing is ever written to it).
     pub(crate) fn fresh_dyn_temp(&mut self, elem_w: u32, elem_signed: bool) -> u32 {
         let name = self.fresh_dyn_temp_named(elem_w, elem_signed);
-        self.lookup_net_scoped(&name).unwrap_or(0)
+        self.lookup_net_scoped(&crate::lexscope::Use::spelt(&name))
+            .unwrap_or(0)
     }
 
     /// §10.9.2: rewrite a call's `'{e0,…}` actuals that land on `input` DYNAMIC-ARRAY
@@ -265,7 +266,12 @@ impl Elaborator<'_> {
     /// = 99;` read and MUTATED the outer `int V[$]` at exit 0, where both oracles
     /// reject ("Object top.g.V has no method size(...)" / "Enable of unknown task
     /// V.push_back").
-    pub(crate) fn dyn_handle(&self, name: &str, at: ast::Span) -> Option<(u32, ir::NetKind)> {
+    pub(crate) fn dyn_handle(
+        &self,
+        u: &crate::lexscope::Use<'_>,
+        at: ast::Span,
+    ) -> Option<(u32, ir::NetKind)> {
+        let name = u.spelling();
         // T1: a ROUTED fixed string array is registered under a MANGLED net name, so it
         // resolves through its side map, and that map is consulted with the SAME
         // shadow-aware walk (`walk_scopes_key_shadowed`) and in the SAME order as the
@@ -283,7 +289,7 @@ impl Elaborator<'_> {
         // Zero cost for a design that routes none: the map is empty, so the closure can
         // never hit and the walk is one `BTreeMap` miss.
         let n = match self
-            .walk_shadowed_fixed_string_dyn(name)
+            .walk_shadowed_fixed_string_dyn(u)
             .and_then(|k| self.fixed_string_dyn_key.get_found(&k))
         {
             Some(&n) => n,
@@ -301,7 +307,12 @@ impl Elaborator<'_> {
     /// alias (a read-only `input` dyn-array formal → caller net). WRITE paths call
     /// the plain `dyn_handle` (no alias) so a write to such a formal misses `symbols`
     /// and stays loud — the read-only asymmetry is exactly this call-site choice.
-    pub(crate) fn dyn_handle_read(&self, name: &str, at: ast::Span) -> Option<(u32, ir::NetKind)> {
+    pub(crate) fn dyn_handle_read(
+        &self,
+        u: &crate::lexscope::Use<'_>,
+        at: ast::Span,
+    ) -> Option<(u32, ir::NetKind)> {
+        let name = u.spelling();
         // The `dyn_subst` ALIAS is checked FIRST: while an R2 body is being lowered, a
         // dyn-array formal must SHADOW any outer same-named net (a module-level `int
         // b[]`/`b[$]` sharing the formal's name must NOT win — that would read the
@@ -312,7 +323,7 @@ impl Elaborator<'_> {
                 return Some((net, nv.kind));
             }
         }
-        self.dyn_handle(name, at)
+        self.dyn_handle(u, at)
     }
 
     /// V2A: allocate a fresh `DynArray` temp net MIRRORING the element type of
@@ -396,7 +407,7 @@ impl Elaborator<'_> {
         let name = &path.segments[0].name;
         let net = self
             .dyn_subst_lookup(name)
-            .or_else(|| self.lookup_net_scoped(name))?;
+            .or_else(|| self.lookup_net_scoped(&crate::lexscope::Use::of(&path.segments[0])))?;
         let (nw, ns) = {
             let nv = self.nets.get(net as usize)?;
             if nv.kind != ir::NetKind::DynArray {
@@ -509,7 +520,8 @@ impl Elaborator<'_> {
         }
         // R2: `dyn_handle_read` so `b[i]` on a read-only aliased input dyn-array formal
         // reads the caller's `dyn_heap[a]`.
-        let (net, kind) = self.dyn_handle_read(&p.segments[0].name, p.span)?;
+        let (net, kind) =
+            self.dyn_handle_read(&crate::lexscope::Use::of(&p.segments[0]), p.span)?;
         // A single index on a routed MULTI-dim array is a partial index; the flat
         // container would read the row number as an element number.
         self.reject_partial_md_string_index(net);
@@ -557,7 +569,7 @@ impl Elaborator<'_> {
                     return false;
                 }
                 let Some((net_of, kind @ (ir::NetKind::Queue | ir::NetKind::DynArray))) =
-                    self.dyn_handle(&p.segments[0].name, p.span)
+                    self.dyn_handle(&crate::lexscope::Use::of(&p.segments[0]), p.span)
                 else {
                     return false; // not a dyn handle → the plain (packed/array) path
                 };
@@ -656,12 +668,14 @@ impl Elaborator<'_> {
             // marker (the timeformat pattern) — the engine deep-clones the
             // src heap object into dst.
             ast::ExprKind::Ident(p) if p.segments.len() == 1 => {
-                let Some((src_net, src_kind)) = self.dyn_handle(&p.segments[0].name, p.span) else {
+                let Some((src_net, src_kind)) =
+                    self.dyn_handle(&crate::lexscope::Use::of(&p.segments[0]), p.span)
+                else {
                     return false; // rhs is not a handle → the plain path
                 };
                 let dst = match lhs {
                     ast::Lvalue::Ident(dp) if dp.segments.len() == 1 => {
-                        self.dyn_handle(&dp.segments[0].name, dp.span)
+                        self.dyn_handle(&crate::lexscope::Use::of(&dp.segments[0]), dp.span)
                     }
                     _ => None,
                 };
@@ -740,7 +754,7 @@ impl Elaborator<'_> {
             ast::ExprKind::PartSelect { base, msb, lsb } => {
                 let src = match &base.kind {
                     ast::ExprKind::Ident(p) if p.segments.len() == 1 => {
-                        self.dyn_handle(&p.segments[0].name, p.span)
+                        self.dyn_handle(&crate::lexscope::Use::of(&p.segments[0]), p.span)
                     }
                     _ => None,
                 };
@@ -749,7 +763,7 @@ impl Elaborator<'_> {
                 };
                 let dst = match lhs {
                     ast::Lvalue::Ident(dp) if dp.segments.len() == 1 => {
-                        self.dyn_handle(&dp.segments[0].name, dp.span)
+                        self.dyn_handle(&crate::lexscope::Use::of(&dp.segments[0]), dp.span)
                     }
                     _ => None,
                 };
@@ -810,12 +824,15 @@ impl Elaborator<'_> {
             ast::ExprKind::New { size, src } => {
                 // V2005 compat: a net actually named `new` → not the
                 // allocation form; the plain path re-lowers it as a read.
-                if self.lookup_net_scoped("new").is_some() {
+                if self
+                    .lookup_net_scoped(&crate::lexscope::Use::spelt("new"))
+                    .is_some()
+                {
                     return false;
                 }
                 let handle = match lhs {
                     ast::Lvalue::Ident(p) if p.segments.len() == 1 => {
-                        self.dyn_handle(&p.segments[0].name, p.span)
+                        self.dyn_handle(&crate::lexscope::Use::of(&p.segments[0]), p.span)
                     }
                     _ => None,
                 };
@@ -857,7 +874,7 @@ impl Elaborator<'_> {
                 if let Some(s) = src {
                     let src_handle = match &s.kind {
                         ast::ExprKind::Ident(p) if p.segments.len() == 1 => {
-                            self.dyn_handle(&p.segments[0].name, p.span)
+                            self.dyn_handle(&crate::lexscope::Use::of(&p.segments[0]), p.span)
                         }
                         _ => None,
                     };
@@ -899,8 +916,10 @@ impl Elaborator<'_> {
                 if amw.recv.segments.len() != 1 {
                     return false;
                 }
-                let Some((net, kind)) = self.dyn_handle(&amw.recv.segments[0].name, amw.recv.span)
-                else {
+                let Some((net, kind)) = self.dyn_handle(
+                    &crate::lexscope::Use::of(&amw.recv.segments[0]),
+                    amw.recv.span,
+                ) else {
                     return false;
                 };
                 let method = amw.method.name.clone();
@@ -944,7 +963,7 @@ impl Elaborator<'_> {
                     // on it (it is a `DynArray` net) and `lookup_net_scoped` does not
                     // (it lives under a mangled name).
                     let routed = self
-                        .dyn_handle_read(&name.segments[0].name, name.span)
+                        .dyn_handle_read(&crate::lexscope::Use::of(&name.segments[0]), name.span)
                         .map(|(n, _)| n)
                         .filter(|&n| self.is_fixed_string_dyn(n));
                     if let Some(arr) = routed {
@@ -956,7 +975,9 @@ impl Elaborator<'_> {
                         return self.lower_fixed_foreach_step(b, lhs, arr, m, &args[0], dim);
                     }
                     if args.len() == 2 {
-                        if let Some(arr) = self.lookup_net_scoped(&name.segments[0].name) {
+                        if let Some(arr) =
+                            self.lookup_net_scoped(&crate::lexscope::Use::of(&name.segments[0]))
+                        {
                             if self.net_is_static_array(arr) {
                                 let dim =
                                     self.const_eval_in_scope(&args[1]).unwrap_or(1).max(1) as u32;
@@ -972,10 +993,15 @@ impl Elaborator<'_> {
                     }
                     if args.len() == 1
                         && self
-                            .dyn_handle_read(&name.segments[0].name, name.span)
+                            .dyn_handle_read(
+                                &crate::lexscope::Use::of(&name.segments[0]),
+                                name.span,
+                            )
                             .is_none()
                     {
-                        if let Some(arr) = self.lookup_net_scoped(&name.segments[0].name) {
+                        if let Some(arr) =
+                            self.lookup_net_scoped(&crate::lexscope::Use::of(&name.segments[0]))
+                        {
                             if self.net_is_static_array(arr) {
                                 return self.lower_fixed_foreach_step(b, lhs, arr, m, &args[0], 1);
                             }
@@ -989,7 +1015,8 @@ impl Elaborator<'_> {
                 // fell through to the generic method path → E3009 (inline static-task gap,
                 // §4.5.170; the frame/automatic path already worked). `dyn_subst` is empty
                 // outside an inline dyn-formal body ⇒ byte-identical for every other array.
-                let Some((net, kind)) = self.dyn_handle_read(&name.segments[0].name, name.span)
+                let Some((net, kind)) =
+                    self.dyn_handle_read(&crate::lexscope::Use::of(&name.segments[0]), name.span)
                 else {
                     return false;
                 };

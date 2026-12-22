@@ -660,7 +660,9 @@ impl Elaborator<'_> {
                                 }
                             },
                         };
-                        let Some(src_id) = self.lookup_net_scoped(&src_name) else {
+                        let Some(src_id) =
+                            self.lookup_net_scoped(&crate::lexscope::Use::spelt(&src_name))
+                        else {
                             self.error(
                                 MsgCode::ElabUnresolvedName,
                                 &format!(
@@ -708,7 +710,9 @@ impl Elaborator<'_> {
                                 continue;
                             }
                         }
-                        let hid = self.lookup_net_scoped(&clean).unwrap_or(hid_before);
+                        let hid = self
+                            .lookup_net_scoped(&crate::lexscope::Use::spelt(&clean))
+                            .unwrap_or(hid_before);
                         // Alias `cb.sig` → holding net (writable — NOT added to clocking_hold_nets).
                         let alias = self.mint_key(&Decl::with(
                             it.name.id,
@@ -747,7 +751,8 @@ impl Elaborator<'_> {
                         }
                     },
                 };
-                let Some(src_id) = self.lookup_net_scoped(&src_name) else {
+                let Some(src_id) = self.lookup_net_scoped(&crate::lexscope::Use::spelt(&src_name))
+                else {
                     self.error(
                         MsgCode::ElabUnresolvedName,
                         &format!(
@@ -789,7 +794,9 @@ impl Elaborator<'_> {
                         continue;
                     }
                 }
-                let hid = self.lookup_net_scoped(&clean).unwrap_or(hid_before);
+                let hid = self
+                    .lookup_net_scoped(&crate::lexscope::Use::spelt(&clean))
+                    .unwrap_or(hid_before);
                 // Alias `cb.sig` → the holding net (resolution only; the net keeps its
                 // clean VCD name). Manual insert mirrors interface-member aliasing.
                 let alias = self.mint_key(&Decl::with(

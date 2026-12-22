@@ -223,22 +223,24 @@ impl Elaborator<'_> {
             .iter()
             .enumerate()
             .filter_map(|(i, t)| {
-                self.lookup_net_scoped(&t.bitmap).map(|net| CovItem {
-                    name: t.name.clone().unwrap_or_else(|| format!("cp_{i}")),
-                    is_cross: false,
-                    bitmap_net: net,
-                    num_bins: t.num_bins,
-                    weight: t.weight,
-                })
+                self.lookup_net_scoped(&crate::lexscope::Use::spelt(&t.bitmap))
+                    .map(|net| CovItem {
+                        name: t.name.clone().unwrap_or_else(|| format!("cp_{i}")),
+                        is_cross: false,
+                        bitmap_net: net,
+                        num_bins: t.num_bins,
+                        weight: t.weight,
+                    })
             })
             .chain(crosses.iter().enumerate().filter_map(|(i, cx)| {
-                self.lookup_net_scoped(&cx.bitmap).map(|net| CovItem {
-                    name: format!("cross_{i}"),
-                    is_cross: true,
-                    bitmap_net: net,
-                    num_bins: cx.num_bins,
-                    weight: 1,
-                })
+                self.lookup_net_scoped(&crate::lexscope::Use::spelt(&cx.bitmap))
+                    .map(|net| CovItem {
+                        name: format!("cross_{i}"),
+                        is_cross: true,
+                        bitmap_net: net,
+                        num_bins: cx.num_bins,
+                        weight: 1,
+                    })
             }))
             .collect();
         self.cover_insts.insert_new(key.clone(), trackers);
@@ -363,7 +365,7 @@ impl Elaborator<'_> {
                 self.synth_cover_sample_explicit(b, t);
                 continue;
             }
-            let Some(bnet) = self.lookup_net_scoped(&t.bitmap) else {
+            let Some(bnet) = self.lookup_net_scoped(&crate::lexscope::Use::spelt(&t.bitmap)) else {
                 continue;
             };
             // Auto-bins with a coverpoint `iff` (slice B): gate the `1<<(v&63)` sample
@@ -528,7 +530,9 @@ impl Elaborator<'_> {
             if t.num_bins == 0 {
                 continue; // not a coverage target — excluded from the average
             }
-            let bnet = self.lookup_net_scoped(&t.bitmap).unwrap_or(POISON_NET);
+            let bnet = self
+                .lookup_net_scoped(&crate::lexscope::Use::spelt(&t.bitmap))
+                .unwrap_or(POISON_NET);
             let bm = self.push_expr(ir::Expr::Signal {
                 net: bnet,
                 word: None,
@@ -575,7 +579,9 @@ impl Elaborator<'_> {
         // (cross coverage = $countones(crossmap) * 100.0 / product_bins).
         if let Some(crosses) = self.cross_inst(inst) {
             for cx in &crosses {
-                let bnet = self.lookup_net_scoped(&cx.bitmap).unwrap_or(POISON_NET);
+                let bnet = self
+                    .lookup_net_scoped(&crate::lexscope::Use::spelt(&cx.bitmap))
+                    .unwrap_or(POISON_NET);
                 let bm = self.push_expr(ir::Expr::Signal {
                     net: bnet,
                     word: None,

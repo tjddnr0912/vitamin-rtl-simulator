@@ -102,7 +102,9 @@ impl Elaborator<'_> {
                 // §2 🆕 O: a shadowing CONSTANT wins for the same §6.21 reason a
                 // shadowing net does — the innermost binding decides, and the
                 // lowering's own route (`bare_ident_route`) takes the constant.
-                if self.lookup_net_scoped(f).is_some()
+                if self
+                    .lookup_net_scoped(&crate::lexscope::Use::of(&segs[0]))
+                    .is_some()
                     || self.bare_name_binds_constant(f, path.span)
                 {
                     return None; // a shadowing local/formal net or constant wins

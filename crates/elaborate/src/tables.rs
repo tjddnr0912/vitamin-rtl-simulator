@@ -524,6 +524,9 @@ pub struct Sidecars {
     /// Q-NAMERES S4.4b: the frame record's drain (a debug build fills it ; empty in release).
     /// Read by `crates/cli/tests/frame_dual.rs` only: not serialized, no decision reads it.
     pub frame_dual: crate::FrameOut,
+    /// Q-NAMERES S5.3: the funnel's door counts (a debug build fills them ; empty in release).
+    /// Read by `crates/cli/tests/name_dual.rs` only: not serialized, no decision reads it.
+    pub name_dual: crate::NameOut,
     /// OBS-1b: per covergroup-instance coverage manifest (see [`CovgInstMeta`]).
     /// EMPTY ⇒ no covergroups ⇒ no `coverage.json` payload. Golden-neutral.
     pub coverage_manifest: Vec<CovgInstMeta>,

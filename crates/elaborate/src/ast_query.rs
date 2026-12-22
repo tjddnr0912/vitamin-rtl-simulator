@@ -397,7 +397,11 @@ impl Elaborator<'_> {
                     .map(|s| s.name.as_str())
                     .collect::<Vec<_>>()
                     .join(".");
-                self.lookup_net_scoped(&name) == Some(target)
+                self.lookup_net_scoped(&if p.segments.len() == 1 {
+                    crate::lexscope::Use::of(&p.segments[0])
+                } else {
+                    crate::lexscope::Use::spelt(&name)
+                }) == Some(target)
             }
             ast::ExprKind::BitSelect { base, index } => {
                 self.expr_reads_net(base, target) || self.expr_reads_net(index, target)
@@ -443,7 +447,7 @@ impl Elaborator<'_> {
             // `new[i]` lowers as a READ of that net (adversarial find #3) —
             // check the fallback target and walk the children.
             ast::ExprKind::New { size, src } => {
-                self.lookup_net_scoped("new") == Some(target)
+                self.lookup_net_scoped(&crate::lexscope::Use::spelt("new")) == Some(target)
                     || self.expr_reads_net(size, target)
                     || src.as_ref().is_some_and(|s| self.expr_reads_net(s, target))
             }
@@ -486,8 +490,20 @@ impl Elaborator<'_> {
                 // wrongly loud-rejected — adversarial soundness find).
                 self.subst_lookup(&name).is_none()
                     && self.out_subst_lookup(&name).is_none()
-                    && self.lookup_scoped(&name).is_none()
-                    && self.lookup_net_scoped(&name).is_some()
+                    && self
+                        .lookup_scoped(&if p.segments.len() == 1 {
+                            crate::lexscope::Use::of(&p.segments[0])
+                        } else {
+                            crate::lexscope::Use::spelt(&name)
+                        })
+                        .is_none()
+                    && self
+                        .lookup_net_scoped(&if p.segments.len() == 1 {
+                            crate::lexscope::Use::of(&p.segments[0])
+                        } else {
+                            crate::lexscope::Use::spelt(&name)
+                        })
+                        .is_some()
             }
             ast::ExprKind::Paren { inner } => self.count_reads_runtime_net(inner),
             ast::ExprKind::Unary { operand, .. } => self.count_reads_runtime_net(operand),

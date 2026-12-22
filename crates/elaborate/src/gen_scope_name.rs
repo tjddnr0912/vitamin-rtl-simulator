@@ -36,7 +36,10 @@ impl Elaborator<'_> {
         let full = path.join(".");
         let head = path.first()?;
         if let Some(label) = Self::gen_seg_label(head) {
-            if self.walk_above_gen_singleton_label(prefix, label).is_some() {
+            if self
+                .walk_above_gen_singleton_label(prefix, &crate::lexscope::Use::spelt(label))
+                .is_some()
+            {
                 let mut fixed = path.to_vec();
                 fixed[0] = label.to_string();
                 return Some(format!(
@@ -48,13 +51,14 @@ impl Elaborator<'_> {
             }
             return None;
         }
-        self.walk_above_gen_loop_label(prefix, head).map(|_| {
-            format!(
-                "hierarchical name `{full}`: `{head}` is a generate-for block — IEEE 1800 \
+        self.walk_above_gen_loop_label(prefix, &crate::lexscope::Use::spelt(head))
+            .map(|_| {
+                format!(
+                    "hierarchical name `{full}`: `{head}` is a generate-for block — IEEE 1800 \
                      §27.4 makes it an ARRAY of scopes, so the name needs an index \
                      (`{head}[0].…`)."
-            )
-        })
+                )
+            })
     }
 
     /// Report an unresolved hierarchical `path` read/written at `prefix`, stating the

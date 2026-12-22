@@ -68,7 +68,12 @@ impl Elaborator<'_> {
     ///    all (verilator refuses it). `net_is_static_array` is false for a net
     ///    with no declared unpacked dims, so this returns `No` and the caller's
     ///    own diagnostic stands.
-    pub(crate) fn static_array_recv(&self, name: &str, at: ast::Span) -> StaticArrayRecv {
+    pub(crate) fn static_array_recv(
+        &self,
+        u: &crate::lexscope::Use<'_>,
+        at: ast::Span,
+    ) -> StaticArrayRecv {
+        let name = u.spelling();
         // Resolution priority mirrors `expr_array_view`: an inline-subst formal,
         // an out-formal or a constant shadows a net of the same name, and a
         // shadowed import alias must never silently reach the package storage.
@@ -83,11 +88,11 @@ impl Elaborator<'_> {
         if self.subst_lookup(name).is_some()
             || self.out_subst_lookup(name).is_some()
             || self.bare_name_binds_constant(name, at)
-            || self.bare_hit_is_shadowed_pkg_alias(name)
+            || self.bare_hit_is_shadowed_pkg_alias(u)
         {
             return StaticArrayRecv::No;
         }
-        let Some(net) = self.lookup_net_scoped(name) else {
+        let Some(net) = self.lookup_net_scoped(u) else {
             return StaticArrayRecv::No;
         };
         // Declared array-ness, not `array_len > 1`: `int a[1]` is still an array

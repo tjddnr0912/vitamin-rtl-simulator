@@ -96,15 +96,15 @@ impl Elaborator<'_> {
     /// META-WALK: the declared `(width, signed)` of `n` by the outward walk over
     /// `param_meta` alone (it may answer from another key than the value walk).
     #[inline]
-    pub(crate) fn name_meta(&self, n: &str) -> Option<(u32, bool)> {
-        self.walk_key_meta(n)
+    pub(crate) fn name_meta(&self, u: &crate::lexscope::Use<'_>) -> Option<(u32, bool)> {
+        self.walk_key_meta(u)
             .and_then(|k| self.param_meta.get_found(&k).copied())
     }
 
     /// REAL-WALK: the `real` value of `n` by the outward walk over `real_param_val`.
     #[inline]
-    pub(crate) fn name_real(&self, n: &str) -> Option<f64> {
-        self.walk_key_real(n)
+    pub(crate) fn name_real(&self, u: &crate::lexscope::Use<'_>) -> Option<f64> {
+        self.walk_key_real(u)
             .and_then(|k| self.real_param_val.get_found(&k).copied())
     }
 

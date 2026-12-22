@@ -162,7 +162,7 @@ impl Elaborator<'_> {
     pub(crate) fn has_fixed_string_array_storage(&self, name: &str, at: ast::Span) -> bool {
         self.string_array_elems.contains_at(&self.lex.at_cur(name))
             || self
-                .dyn_handle(name, at)
+                .dyn_handle(&crate::lexscope::Use::spelt(name), at)
                 .is_some_and(|(n, _)| self.fixed_string_dyn.contains_key(&n))
     }
 
@@ -585,7 +585,8 @@ impl Elaborator<'_> {
                     cur = b;
                 }
                 ast::Lvalue::Ident(p) if p.segments.len() == 1 => {
-                    let (net, _) = self.dyn_handle(&p.segments[0].name, p.span)?;
+                    let (net, _) =
+                        self.dyn_handle(&crate::lexscope::Use::of(&p.segments[0]), p.span)?;
                     let word = self.routed_string_word(net, idxs)?;
                     return Some((net, word));
                 }
@@ -611,7 +612,8 @@ impl Elaborator<'_> {
                     cur = b;
                 }
                 ast::ExprKind::Ident(p) if p.segments.len() == 1 => {
-                    let (net, _) = self.dyn_handle_read(&p.segments[0].name, p.span)?;
+                    let (net, _) =
+                        self.dyn_handle_read(&crate::lexscope::Use::of(&p.segments[0]), p.span)?;
                     let word = self.routed_string_word(net, idxs)?;
                     return Some((net, word));
                 }

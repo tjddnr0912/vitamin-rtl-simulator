@@ -108,7 +108,9 @@ impl Elaborator<'_> {
                 // the unguarded walk answered the outer array to the wide and `$size`
                 // consumers; the value arm carried the same hole, recorded as GAP-G's
                 // root in `const_select_base`, closed here for every consumer).
-                if let Some(key) = self.walk_key_array_const_value_or_net(n) {
+                if let Some(key) = self
+                    .walk_key_array_const_value_or_net(&crate::lexscope::Use::of(&path.segments[0]))
+                {
                     if self.array_const_vals.contains_found(&key) {
                         return Some(ConstArrayRef::Local(key));
                     }
@@ -118,10 +120,15 @@ impl Elaborator<'_> {
                         return None;
                     }
                 }
-                if self.local_decl_names.fr_has(n) || self.lookup_scoped(n).is_some() {
+                if self.local_decl_names.fr_has(n)
+                    || self
+                        .lookup_scoped(&crate::lexscope::Use::of(&path.segments[0]))
+                        .is_some()
+                {
                     return None;
                 }
-                let akey = self.walk_key_pkg_var_alias(n)?;
+                let akey =
+                    self.walk_key_pkg_var_alias(&crate::lexscope::Use::of(&path.segments[0]))?;
                 let (pkg, _) = self.pkg_var_aliases.get_found(&akey)?;
                 self.pkg_array_const_vals.get(pkg)?.get(n)?;
                 Some(ConstArrayRef::Pkg(pkg.clone(), n.to_string()))

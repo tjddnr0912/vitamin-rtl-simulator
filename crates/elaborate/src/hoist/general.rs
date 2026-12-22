@@ -254,9 +254,11 @@ impl Elaborator<'_> {
             // `dyn_handle` covers the heap-backed containers INCLUDING the routed fixed string
             // array; it does not report a scalar `string`, whose methods (`len`, `substr`, …)
             // are equally body-less, so that one is resolved plainly.
-            let recv_is_container = self.dyn_handle(&recv.name, recv.span).is_some()
+            let recv_is_container = self
+                .dyn_handle(&crate::lexscope::Use::of(recv), recv.span)
+                .is_some()
                 || self
-                    .lookup_net_scoped(&recv.name)
+                    .lookup_net_scoped(&crate::lexscope::Use::of(recv))
                     .and_then(|id| self.nets.get(id as usize))
                     .is_some_and(|n| matches!(n.kind, ir::NetKind::String));
             // A PACKAGE-scoped call `pk::h(...)` is safe for a different reason, and vita has
@@ -519,7 +521,7 @@ impl Elaborator<'_> {
             return None;
         }
         for root in &st.hazards {
-            let net = self.lookup_net_scoped(root)?;
+            let net = self.lookup_net_scoped(&crate::lexscope::Use::spelt(root))?;
             let nv = self.nets.get(net as usize)?;
             if nv.array_len != 1
                 || !matches!(
@@ -646,7 +648,7 @@ impl Elaborator<'_> {
     /// snapshot's name. `None` if `root` does not resolve to a net — `order_plan` already
     /// required that it does, so this only guards a stale lookup.
     fn emit_pre_call_snapshot(&mut self, b: &mut ProcessBuilder, root: &str) -> Option<String> {
-        let src = self.lookup_net_scoped(root)?;
+        let src = self.lookup_net_scoped(&crate::lexscope::Use::spelt(root))?;
         let mut nv = self.nets.get(src as usize)?.clone();
         // A synthesized temp is internal STORAGE, whatever the source net was: a `wire`
         // clone would be a procedurally-assigned wire, and the source's `init` is the

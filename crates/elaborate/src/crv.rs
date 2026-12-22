@@ -744,7 +744,7 @@ impl Elaborator<'_> {
         if name.segments.len() != 2 || name.segments[1].name != "randomize" {
             return false;
         }
-        let Some(net) = self.lookup_net_scoped(&name.segments[0].name) else {
+        let Some(net) = self.lookup_net_scoped(&crate::lexscope::Use::of(&name.segments[0])) else {
             return false;
         };
         if !self.net_class.contains_key(&net) {

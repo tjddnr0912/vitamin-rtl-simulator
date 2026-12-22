@@ -88,7 +88,10 @@ impl Elaborator<'_> {
         if let ast::ExprKind::Ident(p) = &e.kind {
             if p.segments.len() == 1 {
                 let n = &p.segments[0].name;
-                return self.lookup_net_scoped(n).is_none() && self.prop_table.contains_key(n);
+                return self
+                    .lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))
+                    .is_none()
+                    && self.prop_table.contains_key(n);
             }
         }
         false

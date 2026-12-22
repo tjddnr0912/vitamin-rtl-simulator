@@ -919,7 +919,12 @@ impl Elaborator<'_> {
                     cont_assign_var_conflict(&name, decl_span, has_init, &procs, &cont_assigns)
                 })
                 .flatten()
-                .map(|verdict| (verdict, self.lookup_net_scoped(&name)))
+                .map(|verdict| {
+                    (
+                        verdict,
+                        self.lookup_net_scoped(&crate::lexscope::Use::spelt(&name)),
+                    )
+                })
                 // A typedef'd unpacked array carries no dimension in its declaration;
                 // the net built for it does.
                 .filter(|(_, net)| !net.is_some_and(|n| self.net_is_static_array(n)));

@@ -180,7 +180,10 @@ impl Elaborator<'_> {
         // `idx_base` is the array's DECLARED low index. The engine iterates FLAT
         // slots, so `item.index` over `int a[-1:1]` would read 0,1,2 where §7.12.3
         // says -1,0,1; `lower_with_expr` rebases it. A handle is always 0-based.
-        let (net, idx_base) = match self.dyn_handle(&amw.recv.segments[0].name, amw.recv.span) {
+        let (net, idx_base) = match self.dyn_handle(
+            &crate::lexscope::Use::of(&amw.recv.segments[0]),
+            amw.recv.span,
+        ) {
             Some((net, kind)) => {
                 if !matches!(
                     kind,
@@ -197,7 +200,10 @@ impl Elaborator<'_> {
                 }
                 (net, 0i64)
             }
-            None => match self.static_array_recv(&amw.recv.segments[0].name, amw.recv.span) {
+            None => match self.static_array_recv(
+                &crate::lexscope::Use::of(&amw.recv.segments[0]),
+                amw.recv.span,
+            ) {
                 StaticArrayRecv::Integral(net, lo) => (net, lo),
                 StaticArrayRecv::Unsupported(msg) => {
                     self.error(MsgCode::ElabUnsupported, msg);
@@ -273,7 +279,7 @@ impl Elaborator<'_> {
         }
         let dst = match lhs {
             ast::Lvalue::Ident(p) if p.segments.len() == 1 => {
-                self.dyn_handle(&p.segments[0].name, p.span)
+                self.dyn_handle(&crate::lexscope::Use::of(&p.segments[0]), p.span)
             }
             _ => None,
         };
@@ -364,7 +370,7 @@ impl Elaborator<'_> {
         }
         let key_net = match &args[0].kind {
             ast::ExprKind::Ident(p) if p.segments.len() == 1 => {
-                self.lookup_net_scoped(&p.segments[0].name)
+                self.lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))
             }
             _ => None,
         };
@@ -557,7 +563,14 @@ impl Elaborator<'_> {
                     .map(|s| s.name.as_str())
                     .collect::<Vec<_>>()
                     .join(".");
-                if self.lookup_net_scoped(&joined).is_none() {
+                if self
+                    .lookup_net_scoped(&if p.segments.len() == 1 {
+                        crate::lexscope::Use::of(&p.segments[0])
+                    } else {
+                        crate::lexscope::Use::spelt(&joined)
+                    })
+                    .is_none()
+                {
                     let eid = self.int_result_expr(32);
                     // a value guess: a width or count over it is undecided until the
                     // patch, and the write view stands down (`wext.rs`)
@@ -816,7 +829,9 @@ impl Elaborator<'_> {
             // formal/param shadows a same-named decl.
             if me.subst_lookup(root).is_some()
                 || me.out_subst_lookup(root).is_some()
-                || me.lookup_scoped(root).is_some()
+                || me
+                    .lookup_scoped(&crate::lexscope::Use::spelt(root))
+                    .is_some()
             {
                 return None;
             }
@@ -858,18 +873,21 @@ impl Elaborator<'_> {
                     // package parameter binds at the module key the flattened local
                     // also uses — is the object `$bits` names; the value read already
                     // prefers it (`bare_ident_route`'s shadow test, mirrored here).
-                    let local_shadows = me.walk_key_value_or_net(name).is_some_and(|key| {
-                        me.symbols.contains_found(&key)
-                            && (me.block_local_declared_at(&key, e.span)
-                                || (!me.params.contains_found(&key)
-                                    && me.block_local_covers(&key, e.span)))
-                    });
-                    if !local_shadows && me.lookup_scoped(name).is_some() {
+                    let local_shadows = me
+                        .walk_key_value_or_net(&crate::lexscope::Use::of(seg))
+                        .is_some_and(|key| {
+                            me.symbols.contains_found(&key)
+                                && (me.block_local_declared_at(&key, e.span)
+                                    || (!me.params.contains_found(&key)
+                                        && me.block_local_covers(&key, e.span)))
+                        });
+                    if !local_shadows && me.lookup_scoped(&crate::lexscope::Use::of(seg)).is_some()
+                    {
                         // A TYPED param/localparam has a declared width (`logic
                         // [11:0] P` ⇒ 12); `$bits` must report THAT, not the
                         // value-inferred 32. An untyped param / genvar (no recorded
                         // width) stays 32 (the width-less i64 domain).
-                        if let Some((w, _)) = me.name_meta(name) {
+                        if let Some((w, _)) = me.name_meta(&crate::lexscope::Use::of(seg)) {
                             return Some(w);
                         }
                         // §2 🆕 L ⓐ: a `real` / `realtime` parameter is 64 bits
@@ -888,12 +906,12 @@ impl Elaborator<'_> {
                         // names, exactly as the value read does. `shortreal` never
                         // arrives — the parser refuses that keyword — so no 32-bit
                         // real is folded to 64 here.
-                        if me.name_real(name).is_some() {
+                        if me.name_real(&crate::lexscope::Use::of(seg)).is_some() {
                             return Some(64);
                         }
                         return Some(32);
                     }
-                    if let Some(net) = me.lookup_net_scoped(name) {
+                    if let Some(net) = me.lookup_net_scoped(&crate::lexscope::Use::of(seg)) {
                         let nv = me.nets.get(net as usize)?;
                         if nv.kind == ir::NetKind::String {
                             return None; // dynamic length — loud at the site

@@ -59,6 +59,11 @@
 //!   between an attribute and its fn takes it with nothing else failing. A const or static owner is
 //!   refused, never a row (`HINL OWNER`) ; every such attribute of the text has an owner (`HINL
 //!   UNREAD`). It does not say whether rustc follows them.
+//! - HSPELT (§5.2 Q-NAMERES S5.3) the door uses made from a text: every `Use::spelt` (a call, or the fn
+//!   named as a value) per (file, fn) with a count and a reason per site (hand, a word of `HSPELT_WHY`).
+//!   A use made from an identifier (`Use::of`) carries its occurrence, one made from a text carries
+//!   none, and no output tells the two apart: this list does. One the reader does not place is refused
+//!   (`HSPELT UNREAD`), and so is a site more with no reason more (`HSPELT WHY`).
 //! - H7 the fn-local name collections: every `let` whose declared collection type, or the
 //!   collection its initializer constructs, names `String` or `str`, per (file, fn) with
 //!   the bound names ; every `let` with no declared type whose initializer calls a crate fn
@@ -4874,6 +4879,192 @@ fn hinl_the_forced_inline_attributes_are_pinned() {
         msgs.push(hinl_line("GONE", k, w, "-"));
     }
     finish("HINL", &msgs);
+}
+
+// =====================================================================================
+// HSPELT the door uses made from a text (§5.2 Q-NAMERES S5.3)
+// =====================================================================================
+
+/// HSPELT's reader: every path `Use::spelt` of a file (a call, or the fn named as a value ; a macro's argument too), by the fn
+/// it stands in.
+fn hspelt_rows_of(rel: &str, file: &syn::File) -> BTreeMap<String, usize> {
+    struct V<'r> {
+        rel: &'r str,
+        path: Vec<String>,
+        rows: BTreeMap<String, usize>,
+    }
+    impl V<'_> {
+        fn within(&mut self, name: String, go: impl FnOnce(&mut Self)) {
+            self.path.push(name);
+            go(self);
+            self.path.pop();
+        }
+    }
+    impl<'a> Visit<'a> for V<'_> {
+        fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+            self.within(f.sig.ident.to_string(), |s| visit::visit_item_fn(s, f));
+        }
+        fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
+            self.within(f.sig.ident.to_string(), |s| visit::visit_impl_item_fn(s, f));
+        }
+        fn visit_trait_item_fn(&mut self, f: &'a syn::TraitItemFn) {
+            self.within(f.sig.ident.to_string(), |s| {
+                visit::visit_trait_item_fn(s, f)
+            });
+        }
+        fn visit_item_impl(&mut self, i: &'a syn::ItemImpl) {
+            let ty = type_idents(&i.self_ty).into_iter().next();
+            self.within(ty.unwrap_or_else(|| "?".into()), |s| {
+                visit::visit_item_impl(s, i)
+            });
+        }
+        fn visit_path(&mut self, p: &'a syn::Path) {
+            let seg: Vec<String> = p.segments.iter().map(|s| s.ident.to_string()).collect();
+            if let [.., t, f] = seg.as_slice() {
+                if t == "Use" && f == "spelt" {
+                    *self
+                        .rows
+                        .entry(format!("{}\t{}", self.rel, self.path.join("::")))
+                        .or_default() += 1;
+                }
+            }
+            visit::visit_path(self, p);
+        }
+        fn visit_macro(&mut self, m: &'a syn::Macro) {
+            for e in mac_exprs(m) {
+                self.visit_expr(&e);
+            }
+        }
+    }
+    let mut v = V {
+        rel,
+        path: Vec::new(),
+        rows: BTreeMap::new(),
+    };
+    v.visit_file(file);
+    v.rows
+}
+
+/// HSPELT's lines: the subject is the fn, the evidence its calls of `spelt`.
+fn hspelt_line(kind: &str, k: &str, old: &str, new: &str) -> String {
+    let (file, item) = k.split_once('\t').expect("HSPELT key");
+    pinform::line(
+        "scope_home",
+        "HSPELT",
+        "TABLE",
+        kind,
+        &format!("src:{file}::{item}"),
+        &pinform::evidence(&src_dir(), file, Some(item), &[("CALL", "spelt")]),
+        old,
+        new,
+        &format!("scope_home.tables#HSPELT:{file} · {item}"),
+    )
+}
+
+/// HSPELT's hand column: `word=count[+word=count]`, one count per word even for one site, each word of HSPELT_WHY, the sum
+/// the row's count: a site more asks for a reason more.
+fn hspelt_why(col: &str, n: usize, words: &[String]) -> Option<String> {
+    if !col.contains('=') {
+        return Some("no `<word>=<count>`".to_string());
+    }
+    match hand_words(col, n) {
+        Err(e) => Some(e),
+        Ok(ws) => ws
+            .iter()
+            .find(|(w, _)| !words.contains(w))
+            .map(|(w, _)| format!("`{w}` is no word of HSPELT_WHY")),
+    }
+}
+
+#[test]
+fn hspelt_the_uses_made_from_a_text_are_listed() {
+    // the reader: a call, one branch of an `if`, the fn as a value, a macro's argument ; `Use::of`, `is_spelt` and a text are
+    // none ; an item in a macro and another name for `Use` are placed by no row, so the text's count says more than the rows do
+    let fx = "impl E { fn a(&self, n: &str) { self.w(&crate::lexscope::Use::spelt(n)); self.w(&if one { Use::of(i) } else { Use::spelt(&j) }) } \
+              fn b(&self) { let v: Vec<Use> = l.iter().map(Use::spelt).collect(); u.is_spelt(); \"Use::spelt\" } } \
+              fn c() { matches!(w(&Use::spelt(n)), Some(_)); m! { fn q() { Use::spelt(n) } } U::spelt(n) }";
+    let f: syn::File = syn::parse_str(fx).expect("HSPELT fixture");
+    let r: Vec<String> = hspelt_rows_of("f.rs", &f)
+        .into_iter()
+        .map(|(k, n)| format!("{k}\t{n}"))
+        .collect();
+    assert_eq!(
+        (r.join(" ; "), hspelt_written(fx)),
+        ("f.rs\tE::a\t2 ; f.rs\tE::b\t1 ; f.rs\tc\t1".to_string(), 6),
+        "HSPELT FIXTURE: the reader"
+    );
+    // the hand column
+    let words = ["made".to_string(), "list".to_string()];
+    let ask = |col: &str, n: usize| hspelt_why(col, n, &words).is_none();
+    assert_eq!(
+        [
+            ask("made=2", 2),
+            ask("list=1+made=1", 2),
+            ask("made", 2),
+            ask("made=1", 2),
+            ask("held=2", 2),
+        ],
+        [true, true, false, false, false],
+        "HSPELT FIXTURE: the hand column"
+    );
+
+    let mut got: BTreeMap<String, String> = BTreeMap::new();
+    let mut msgs = Vec::new();
+    for s in &load_src() {
+        let rows = hspelt_rows_of(&s.rel, &s.file);
+        let (placed, written) = (rows.values().sum::<usize>(), hspelt_written(&s.text));
+        if placed != written {
+            msgs.push(format!(
+                "HSPELT UNREAD  {}: `::spelt` stands {written} time(s) in the text, {placed} with a fn — a use made from a \
+                 text where this reader does not look (an item in a macro, another name for `Use`): write the call out",
+                s.rel
+            ));
+        }
+        got.extend(rows.into_iter().map(|(k, n)| (k, n.to_string())));
+    }
+    dump(
+        "HSPELT",
+        "file\tfn\tcount",
+        &got.iter()
+            .map(|(k, n)| format!("{k}\t{n}"))
+            .collect::<Vec<_>>(),
+    );
+    let words = col0("HSPELT_WHY");
+    let mut want: BTreeMap<String, String> = BTreeMap::new();
+    for r in table(&tables::get("HSPELT")) {
+        assert_eq!(
+            r.len(),
+            4,
+            "HSPELT table row has {} columns, not 4: {r:?}",
+            r.len()
+        );
+        if let Some(e) = hspelt_why(&r[3], r[2].parse().expect("count"), &words) {
+            msgs.push(format!(
+                "HSPELT WHY  {} · {} [{}]: {e} — why does no identifier reach this door ; one that is in hand goes in as \
+                 `Use::of`",
+                r[0], r[1], r[3]
+            ));
+        }
+        want.insert(r[..2].join("\t"), r[2].clone());
+    }
+    for (k, n) in &got {
+        match want.get(k) {
+            None => msgs.push(hspelt_line("NEW", k, "-", n)),
+            Some(w) if w != n => msgs.push(hspelt_line("CHANGED", k, w, n)),
+            _ => {}
+        }
+    }
+    for (k, w) in want.iter().filter(|(k, _)| !got.contains_key(*k)) {
+        msgs.push(hspelt_line("GONE", k, w, "-"));
+    }
+    finish("HSPELT", &msgs);
+}
+
+/// How often `::spelt` stands in a file's code (its comments and literals blanked).
+fn hspelt_written(text: &str) -> usize {
+    String::from_utf8_lossy(&blank(text))
+        .matches("::spelt")
+        .count()
 }
 
 // =====================================================================================

@@ -167,7 +167,9 @@ impl Elaborator<'_> {
             ast::ExprKind::Ident(path) if path.segments.len() == 1 => {
                 let n = &path.segments[0].name;
                 if self.let_table.contains_key(n)
-                    && self.lookup_net_scoped(n).is_none()
+                    && self
+                        .lookup_net_scoped(&crate::lexscope::Use::of(&path.segments[0]))
+                        .is_none()
                     && !self.has_func(n)
                     && !self.has_task(n)
                 {

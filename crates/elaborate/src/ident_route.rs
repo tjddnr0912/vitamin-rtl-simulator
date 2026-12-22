@@ -71,7 +71,18 @@ impl Elaborator<'_> {
     /// 6. a numeric constant in this or an enclosing generate scope
     ///    (`lookup_scoped`) — resolved before `resolve_net` so a param never
     ///    errors as an undeclared net.
-    pub(crate) fn bare_ident_route(&self, seg: &str, at: ast::Span) -> BareIdentRoute {
+    pub(crate) fn bare_ident_route(
+        &self,
+        u: &crate::lexscope::Use<'_>,
+        at: ast::Span,
+    ) -> BareIdentRoute {
+        let ans = self.bare_ident_route_pre(u, at);
+        self.name_seen(crate::lexscope::Want::Bare, u, &ans);
+        ans
+    }
+
+    fn bare_ident_route_pre(&self, u: &crate::lexscope::Use<'_>, at: ast::Span) -> BareIdentRoute {
+        let seg = u.spelling();
         if self.array_iter.fr_is(seg) {
             let (width, signed) = self.array_iter_elem.unwrap_or((32, true));
             return BareIdentRoute::ArrayItem { width, signed };
@@ -96,7 +107,7 @@ impl Elaborator<'_> {
             return BareIdentRoute::Other;
         }
         let mut local_shadows_param = false;
-        if let Some(key) = self.walk_key_any_const_or_net(seg) {
+        if let Some(key) = self.walk_key_any_const_or_net(u) {
             if let Some(raw) = self.str_param_raw.get_found(&key) {
                 return BareIdentRoute::Str(raw.clone());
             }
@@ -116,10 +127,10 @@ impl Elaborator<'_> {
             // which resolves that innermost binding.
         }
         if !local_shadows_param {
-            if let Some(v) = self.lookup_scoped(seg) {
-                let meta = self.name_meta(seg);
+            if let Some(v) = self.lookup_scoped(u) {
+                let meta = self.name_meta(u);
                 let guessed = self
-                    .walk_key_value(seg)
+                    .walk_key_value(u)
                     .is_some_and(|k| self.param_type_guessed.contains_found(&k));
                 return BareIdentRoute::Param { v, meta, guessed };
             }
@@ -155,7 +166,7 @@ impl Elaborator<'_> {
     /// tie-break gets the reader-position rule right.
     pub(crate) fn bare_name_binds_constant(&self, name: &str, at: ast::Span) -> bool {
         matches!(
-            self.bare_ident_route(name, at),
+            self.bare_ident_route(&crate::lexscope::Use::spelt(name), at),
             BareIdentRoute::Param { .. }
                 | BareIdentRoute::Str(_)
                 | BareIdentRoute::Wide(_)
@@ -183,7 +194,7 @@ impl Elaborator<'_> {
         if self.bare_name_binds_constant(name, at) {
             return None;
         }
-        self.lookup_net_scoped(name)
+        self.lookup_net_scoped(&crate::lexscope::Use::spelt(name))
     }
 
     /// Does the bare single-segment name at the ROOT of `lv` bind to a constant —
@@ -368,7 +379,10 @@ impl Elaborator<'_> {
     /// same-named net is an ordinary constant, and a site that cannot use one there
     /// keeps whatever diagnostic it already had.
     pub(crate) fn bare_const_shadows_net(&self, name: &str, at: ast::Span) -> bool {
-        self.bare_name_binds_constant(name, at) && self.lookup_net_scoped(name).is_some()
+        self.bare_name_binds_constant(name, at)
+            && self
+                .lookup_net_scoped(&crate::lexscope::Use::spelt(name))
+                .is_some()
     }
 
     /// The ONE §2 🆕 O refusal. `why` completes the sentence for the site: every
@@ -397,7 +411,7 @@ impl Elaborator<'_> {
         if let ast::ExprKind::Ident(p) = &e.kind {
             if let [seg] = p.segments.as_slice() {
                 return self
-                    .walk_key_value(&seg.name)
+                    .walk_key_value(&crate::lexscope::Use::of(seg))
                     .is_some_and(|k| self.param_type_guessed.contains_found(&k));
             }
         }

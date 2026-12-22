@@ -5,8 +5,9 @@
 
 == FORGED_SITES
 # moved from nameres_home.rs#FORGED_SITES (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
+# §5.2 Q-NAMERES S5.3 (2026-12-22, the doors take the use): was [43]
 count
-43
+44
 
 == READS
 # moved from nameres_home.rs#READS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)

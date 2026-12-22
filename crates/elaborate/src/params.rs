@@ -934,7 +934,7 @@ impl Elaborator<'_> {
         // (`param_range` is a SUBSET of `params`, populated only for non-zero-LSB params
         // at a couple of decl sites) and drift outward to an OUTER param, normalizing
         // the offset against the wrong LSB while the value came from the inner binding.
-        let key = self.walk_key_value_or_net(seg)?;
+        let key = self.walk_key_value_or_net(&crate::lexscope::Use::of(&path.segments[0]))?;
         self.param_range.get_found(&key).copied()
     }
 

@@ -19,6 +19,7 @@ decl_reentered
 decl_wins
 dual
 frames
+name_uses
 
 == HDP_DBG_OTHER
 # moved from escatom_home.rs#HDP_DBG_OTHER (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
@@ -32,6 +33,7 @@ frames_reserve.rs	1
 held.rs	1
 iface_inst.rs	1
 instance.rs	2
+name_dual.rs	4
 net_util.rs	3
 ports.rs	1
 read_set.rs	2

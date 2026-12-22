@@ -197,8 +197,7 @@ impl Elaborator<'_> {
                     }
                     return self.hier_leaf_net(p).is_none();
                 }
-                let name = &p.segments[0].name;
-                match self.bare_ident_route(name, e.span) {
+                match self.bare_ident_route(&crate::lexscope::Use::of(&p.segments[0]), e.span) {
                     BareIdentRoute::Subst(eid) => self.value_shape(eid).real.pre(PreTag::Q055),
                     BareIdentRoute::Real(_) => true,
                     BareIdentRoute::ArrayItem { .. }
@@ -209,7 +208,7 @@ impl Elaborator<'_> {
                     // vector either — declining costs only the opt-in.
                     BareIdentRoute::Str(_) => true,
                     BareIdentRoute::Other => self
-                        .lookup_net_scoped(name)
+                        .lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))
                         .is_none_or(|net| self.net_is_real(net)),
                 }
             }

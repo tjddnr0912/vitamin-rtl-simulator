@@ -121,6 +121,9 @@ MintClass	enum
 # DeclId / FrameAt: no field, no variant crate-visible) -- Decl::tag and Scopes::frame_key return them
 DeclTag	struct
 FrameKey	struct
+# §5.2 Q-NAMERES S5.3 (2026-12-22): what a door is asked with (lexscope/walk.rs) -- Use, an occurrence and its spelling (private fields ; read by its accessors) ; Want, the door, an enum: also on ENUMS
+Use	struct
+Want	enum
 == SURF_KEY_DERIVES
 # KEY-DERIVE (§5.2 Q-RTNSCOPE RS1, R-M9): the comparison derives of RtnKey (lexscope/rtn.rs) ; ALLOWED_DERIVES is not widened
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind Copy (the stub's derive, P1 3.1: a payload-free kind passed by value into each Node)
@@ -180,6 +183,14 @@ FrameKey	Eq
 FrameKey	Ord
 FrameKey	PartialEq
 FrameKey	PartialOrd
+# §5.2 Q-NAMERES S5.3 (2026-12-22): Want keys the debug record's BTreeMap (name_dual.rs NameLog) and is printed by name_drain ; Use is a number and a borrowed text
+Use	Copy
+Want	Copy
+Want	Debug
+Want	Eq
+Want	Ord
+Want	PartialEq
+Want	PartialOrd
 == SURF_TRAITS
 # the crate-visible traits allowed (plan10/g/surface.tsv: 1, the boundary trait)
 name
@@ -209,7 +220,8 @@ present
 # §5.2 Q-NAMERES S4.4b (2026-12-18): [present=present files=14 rows=515 out_types=57 e_fns=91 text_flows=82] -> [present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=82]
 # §5.2 Q-NAMERES S5.1 (2026-12-22, F-WALKKEY (a)): [present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=82] -> [present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=83]
 # §5.2 Q-NAMERES S5.2 (2026-12-22, DeclTag::is_text): [present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=83] -> [present=present files=14 rows=528 out_types=60 e_fns=91 text_flows=83]
-present=present files=14 rows=528 out_types=60 e_fns=91 text_flows=83
+# §5.2 Q-NAMERES S5.3 (2026-12-22, the doors take the use): [present=present files=14 rows=528 out_types=60 e_fns=91 text_flows=83] -> [present=present files=14 rows=517 out_types=60 e_fns=92 text_flows=83]
+present=present files=14 rows=517 out_types=60 e_fns=92 text_flows=83
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -381,6 +393,8 @@ lexscope/mod.rs	-	USE	rtn::rtn_show	-	-	PASS	-
 lexscope/mod.rs	-	USE	rtn::rtn_spelled_in	-	-	PASS	-
 lexscope/mod.rs	-	USE	rtn::rtn_spells	-	-	PASS	-
 lexscope/mod.rs	-	USE	rtn::taskarg_net_name	-	-	PASS	-
+lexscope/mod.rs	-	USE	walk::Use	-	-	PASS	-
+lexscope/mod.rs	-	USE	walk::Want	-	-	PASS	-
 lexscope/mod.rs	K	FN	Outgoing::plain	RET	Self::Plain	LEAVE:L0	-
 lexscope/mod.rs	K	FN	ScopeKeyed::drain_keys_shown	RET	Vec<Shown>	CARD:list:the scopes still holding a value	-
 lexscope/mod.rs	K	FN	ScopeKeyed::entry_under_cur	IN:name	&str	ENTER:to-scope	-
@@ -489,52 +503,39 @@ lexscope/rtn.rs	K	FN	rtn_spells	RET	bool	PASS	-
 lexscope/rtn.rs	K	FN	taskarg_net_name	IN:local	u32	ENTER:lookup	-
 lexscope/rtn.rs	K	FN	taskarg_net_name	IN:port	&str	ENTER:lookup	-
 lexscope/rtn.rs	K	FN	taskarg_net_name	RET	String	LEAVE:L15	-
-lexscope/walk.rs	E	FN	Elaborator::walk_above_enum_label_type	IN:name	&str	ENTER:lookup	-
+lexscope/walk.rs	-	ENUM	Want	-	-	PASS	-
+lexscope/walk.rs	-	TYPE	Use	-	-	PASS	-
 lexscope/walk.rs	E	FN	Elaborator::walk_above_enum_label_type	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_above_gen_loop_label	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_above_gen_loop_label	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_above_gen_singleton_label	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_above_gen_singleton_label	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_from_net_or_refused_clk	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_from_net_or_refused_clk	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_any_const	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_any_const	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_any_const_or_net	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_any_const_or_net	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_array_const_value_or_net	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_array_const_value_or_net	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_genvar	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_genvar	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_iface_inst	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_iface_inst	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_meta	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_meta	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_net	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_net	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_net_or_value	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_net_or_value	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_pkg_var_alias	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_pkg_var_alias	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_real	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_real	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_real_value_or_net	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_real_value_or_net	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_str_real_value_wide_or_net	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_str_real_value_wide_or_net	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_value	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_value	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_value_or_net	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_value_or_net	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_value_or_other_kind	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_value_or_other_kind	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_wide	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_wide	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_key_wide_value_or_net	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_key_wide_value_or_net	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_shadowed_fixed_string_dyn	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_shadowed_fixed_string_dyn	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
-lexscope/walk.rs	E	FN	Elaborator::walk_shadowed_string_array_elem	IN:name	&str	ENTER:lookup	-
 lexscope/walk.rs	E	FN	Elaborator::walk_shadowed_string_array_elem	RET	Option<DeclKey>	CARD:hit:the declaration key the walk found	-
+lexscope/walk.rs	K	FN	Use::is_forged	RET	bool	PASS	-
+lexscope/walk.rs	K	FN	Use::is_numbered	RET	bool	PASS	-
+lexscope/walk.rs	K	FN	Use::is_spelt	RET	bool	PASS	-
+lexscope/walk.rs	K	FN	Use::of	IN:i	&hdl_ast::Ident	ENTER:lookup	-
+lexscope/walk.rs	K	FN	Use::of	RET	Self	PASS	-
+lexscope/walk.rs	K	FN	Use::spelling	RET	&str	LEAVE:L16	REF
+lexscope/walk.rs	K	FN	Use::spelt	IN:name	&str	ENTER:lookup	-
+lexscope/walk.rs	K	FN	Use::spelt	RET	Self	PASS	-
 lexscope/elab.rs	E	FN	Elaborator::names_with_pkg_var_aliases	IN:names	Option<&std::collections::BTreeSet<String>>	ENTER:lookup	-
 lexscope/frames.rs	K	FN	BlockNames::fr_block_has	RET	bool	PASS	-
 lexscope/frames.rs	K	FN	BlockNames::fr_feed	RET	()	PASS	-
@@ -862,6 +863,8 @@ L15	taskarg_net_name	RET	String	permanent
 L15	rtn_obs_name	RET	String	permanent
 L0	scope_out	RET	T::Plain	permanent
 L0	Outgoing::plain	RET	Self::Plain	permanent
+# §5.2 Q-NAMERES S5.3 (2026-12-22, owner R10-4 Q4): L16, the spelling of a door's use, for the fns outside that still ask by text (scope_home.tables HBR_END lists them)
+L16	Use::spelling	RET	&str	permanent
 == SURF_ENTER
 # ENTER: text or a number in (IN-TOTAL, DELTA12 S2), by role (to-scope / to-display / lookup /
 # carried / index) and what the position holds (the kind and IN-TOTAL's path ; a moved path FAILS)
@@ -912,29 +915,6 @@ Scopes::at_cur	local	lookup	TEXT str
 Scopes::show_miss	local	to-display	TEXT str
 Elaborator::hier_resolve	path	lookup	TEXT String
 key_in	member	lookup	TEXT str
-Elaborator::walk_above_enum_label_type	name	lookup	TEXT str
-Elaborator::walk_above_gen_loop_label	name	lookup	TEXT str
-Elaborator::walk_above_gen_singleton_label	name	lookup	TEXT str
-Elaborator::walk_from_net_or_refused_clk	name	lookup	TEXT str
-Elaborator::walk_key_any_const	name	lookup	TEXT str
-Elaborator::walk_key_any_const_or_net	name	lookup	TEXT str
-Elaborator::walk_key_array_const_value_or_net	name	lookup	TEXT str
-Elaborator::walk_key_genvar	name	lookup	TEXT str
-Elaborator::walk_key_iface_inst	name	lookup	TEXT str
-Elaborator::walk_key_meta	name	lookup	TEXT str
-Elaborator::walk_key_net	name	lookup	TEXT str
-Elaborator::walk_key_net_or_value	name	lookup	TEXT str
-Elaborator::walk_key_pkg_var_alias	name	lookup	TEXT str
-Elaborator::walk_key_real	name	lookup	TEXT str
-Elaborator::walk_key_real_value_or_net	name	lookup	TEXT str
-Elaborator::walk_key_str_real_value_wide_or_net	name	lookup	TEXT str
-Elaborator::walk_key_value	name	lookup	TEXT str
-Elaborator::walk_key_value_or_net	name	lookup	TEXT str
-Elaborator::walk_key_value_or_other_kind	name	lookup	TEXT str
-Elaborator::walk_key_wide	name	lookup	TEXT str
-Elaborator::walk_key_wide_value_or_net	name	lookup	TEXT str
-Elaborator::walk_shadowed_fixed_string_dyn	name	lookup	TEXT str
-Elaborator::walk_shadowed_string_array_elem	name	lookup	TEXT str
 Elaborator::net_key_shown	net_id	lookup	NUMBER u32
 Elaborator::bare_name_of_net	net_id	lookup	NUMBER u32
 Elaborator::net_is_compiler_internal	net_id	lookup	NUMBER u32
@@ -1054,6 +1034,9 @@ Decl::probe	local	carried	TEXT str
 Decl::text	local	carried	TEXT str
 Decl::with	id	carried	NUMBER hdl_ast::UseId.0 -> u32
 Decl::with	local	carried	TEXT str
+# §5.2 Q-NAMERES S5.3 (2026-12-22): the 23 named entries take a `&Use` (a type of SURF_VOCAB): their `name` rows gone ; the text enters where a Use is made, by an occurrence or by a spelling: the bare name the walk composes each key from -- lookup
+Use::of	i	lookup	TEXT hdl_ast::Ident.name -> String
+Use::spelt	name	lookup	TEXT str
 == SURF_ENUMS
 # crate-visible enums allowed (payload-free): the mark selector at LS3
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind, the kind of a producer's entry (13 variants, payload-free)
@@ -1065,6 +1048,8 @@ BirthMode
 RtnOrigin
 # §5.2 Q-NAMERES S4.4a (2026-12-18): 1 row(s) the test asked for
 MintClass
+# §5.2 Q-NAMERES S5.3 (2026-12-22): Want, the door a use came in through (26 variants, payload-free)
+Want
 == SURF_SHIMS
 # RT-a shims (DELTA10 L2): shim, the private fn it wraps, the wrapper
 shim	private	wrapper
@@ -1371,6 +1356,31 @@ Elaborator::resolve_rtn_key	OUT-F	cur_rtn_pkg	1	in
 Elaborator::resolve_rtn_key	OUT-F	func_table	2	in
 Elaborator::resolve_rtn_key	OUT-F	rtn_decl_scope	1	in
 Elaborator::resolve_rtn_key	OUT-F	task_table	2	in
+Elaborator::resolve_use	FN	-	-	-
+Elaborator::resolve_use	OUT-C	.contains_at	10	in
+Elaborator::resolve_use	OUT-C	.hit_any_const	1	in
+Elaborator::resolve_use	OUT-C	.hit_any_const_or_net	1	in
+Elaborator::resolve_use	OUT-C	.hit_array_const_value_or_net	1	in
+Elaborator::resolve_use	OUT-C	.hit_clk_refused	1	in
+Elaborator::resolve_use	OUT-C	.hit_meta	1	in
+Elaborator::resolve_use	OUT-C	.hit_net_or_value	1	in
+Elaborator::resolve_use	OUT-C	.hit_real	1	in
+Elaborator::resolve_use	OUT-C	.hit_real_value_or_net	1	in
+Elaborator::resolve_use	OUT-C	.hit_str_real_value_wide_or_net	1	in
+Elaborator::resolve_use	OUT-C	.hit_value	1	in
+Elaborator::resolve_use	OUT-C	.hit_value_or_net	1	in
+Elaborator::resolve_use	OUT-C	.hit_value_or_other_kind	1	in
+Elaborator::resolve_use	OUT-C	.hit_wide	1	in
+Elaborator::resolve_use	OUT-C	.hit_wide_value_or_net	1	in
+Elaborator::resolve_use	OUT-F	enum_label_types	1	in
+Elaborator::resolve_use	OUT-F	fixed_string_dyn_key	1	in
+Elaborator::resolve_use	OUT-F	gen_loop_labels	1	in
+Elaborator::resolve_use	OUT-F	gen_singleton_labels	1	in
+Elaborator::resolve_use	OUT-F	genvar_decls	1	in
+Elaborator::resolve_use	OUT-F	iface_insts	1	in
+Elaborator::resolve_use	OUT-F	pkg_var_aliases	1	in
+Elaborator::resolve_use	OUT-F	string_array_elems	1	in
+Elaborator::resolve_use	OUT-F	symbols	2	in
 Elaborator::scope_chain_abs	FN	-	-	-
 Elaborator::scope_chain_abs	OUT-C	.clone	1	text:Shown
 Elaborator::scope_chain_abs	OUT-C	.collect	1	text:Shown
@@ -1410,61 +1420,57 @@ Elaborator::stmt_loc_instance	OUT-C	.unwrap_or	1	text:Shown
 Elaborator::stmt_loc_instance	OUT-C	Shown	1	text:Shown
 Elaborator::stmt_loc_instance	OUT-M	format	1	text:Shown
 Elaborator::walk_above_enum_label_type	FN	-	-	-
-Elaborator::walk_above_enum_label_type	OUT-C	.contains_at	1	in
-Elaborator::walk_above_enum_label_type	OUT-F	enum_label_types	1	in
+Elaborator::walk_above_enum_label_type	OUT-C	.name_seen	1	in
+Elaborator::walk_above_enum_label_type	OUT-C	Some	1	in
 Elaborator::walk_above_gen_loop_label	FN	-	-	-
-Elaborator::walk_above_gen_loop_label	OUT-C	.contains_at	1	in
-Elaborator::walk_above_gen_loop_label	OUT-F	gen_loop_labels	1	in
+Elaborator::walk_above_gen_loop_label	OUT-C	.name_seen	1	in
+Elaborator::walk_above_gen_loop_label	OUT-C	Some	1	in
 Elaborator::walk_above_gen_singleton_label	FN	-	-	-
-Elaborator::walk_above_gen_singleton_label	OUT-C	.contains_at	1	in
-Elaborator::walk_above_gen_singleton_label	OUT-F	gen_singleton_labels	1	in
+Elaborator::walk_above_gen_singleton_label	OUT-C	.name_seen	1	in
+Elaborator::walk_above_gen_singleton_label	OUT-C	Some	1	in
 Elaborator::walk_from_net_or_refused_clk	FN	-	-	-
-Elaborator::walk_from_net_or_refused_clk	OUT-C	.contains_at	1	in
-Elaborator::walk_from_net_or_refused_clk	OUT-C	.hit_clk_refused	1	in
-Elaborator::walk_from_net_or_refused_clk	OUT-F	symbols	1	in
+Elaborator::walk_from_net_or_refused_clk	OUT-C	.name_seen	1	in
+Elaborator::walk_from_net_or_refused_clk	OUT-C	Some	1	in
 Elaborator::walk_hits_decl_pos	FN	-	-	-
 Elaborator::walk_hits_decl_pos	OUT-C	.as_ref	1	in
 Elaborator::walk_hits_decl_pos	OUT-C	.as_str	1	in
 Elaborator::walk_hits_decl_pos	OUT-C	.map	1	in
 Elaborator::walk_hits_decl_pos	OUT-C	Some	1	in
+Elaborator::walk_hits_decl_pos	OUT-C	crate::lexscope::Use::spelt	1	in
 Elaborator::walk_key_any_const	FN	-	-	-
-Elaborator::walk_key_any_const	OUT-C	.hit_any_const	1	in
+Elaborator::walk_key_any_const	OUT-C	.name_seen	1	in
 Elaborator::walk_key_any_const_or_net	FN	-	-	-
-Elaborator::walk_key_any_const_or_net	OUT-C	.hit_any_const_or_net	1	in
+Elaborator::walk_key_any_const_or_net	OUT-C	.name_seen	1	in
 Elaborator::walk_key_array_const_value_or_net	FN	-	-	-
-Elaborator::walk_key_array_const_value_or_net	OUT-C	.hit_array_const_value_or_net	1	in
+Elaborator::walk_key_array_const_value_or_net	OUT-C	.name_seen	1	in
 Elaborator::walk_key_genvar	FN	-	-	-
-Elaborator::walk_key_genvar	OUT-C	.contains_at	1	in
-Elaborator::walk_key_genvar	OUT-F	genvar_decls	1	in
+Elaborator::walk_key_genvar	OUT-C	.name_seen	1	in
 Elaborator::walk_key_iface_inst	FN	-	-	-
-Elaborator::walk_key_iface_inst	OUT-C	.contains_at	1	in
-Elaborator::walk_key_iface_inst	OUT-F	iface_insts	1	in
+Elaborator::walk_key_iface_inst	OUT-C	.name_seen	1	in
 Elaborator::walk_key_meta	FN	-	-	-
-Elaborator::walk_key_meta	OUT-C	.hit_meta	1	in
+Elaborator::walk_key_meta	OUT-C	.name_seen	1	in
 Elaborator::walk_key_net	FN	-	-	-
-Elaborator::walk_key_net	OUT-C	.contains_at	1	in
-Elaborator::walk_key_net	OUT-F	symbols	1	in
+Elaborator::walk_key_net	OUT-C	.name_seen	1	in
 Elaborator::walk_key_net_or_value	FN	-	-	-
-Elaborator::walk_key_net_or_value	OUT-C	.hit_net_or_value	1	in
+Elaborator::walk_key_net_or_value	OUT-C	.name_seen	1	in
 Elaborator::walk_key_pkg_var_alias	FN	-	-	-
-Elaborator::walk_key_pkg_var_alias	OUT-C	.contains_at	1	in
-Elaborator::walk_key_pkg_var_alias	OUT-F	pkg_var_aliases	1	in
+Elaborator::walk_key_pkg_var_alias	OUT-C	.name_seen	1	in
 Elaborator::walk_key_real	FN	-	-	-
-Elaborator::walk_key_real	OUT-C	.hit_real	1	in
+Elaborator::walk_key_real	OUT-C	.name_seen	1	in
 Elaborator::walk_key_real_value_or_net	FN	-	-	-
-Elaborator::walk_key_real_value_or_net	OUT-C	.hit_real_value_or_net	1	in
+Elaborator::walk_key_real_value_or_net	OUT-C	.name_seen	1	in
 Elaborator::walk_key_str_real_value_wide_or_net	FN	-	-	-
-Elaborator::walk_key_str_real_value_wide_or_net	OUT-C	.hit_str_real_value_wide_or_net	1	in
+Elaborator::walk_key_str_real_value_wide_or_net	OUT-C	.name_seen	1	in
 Elaborator::walk_key_value	FN	-	-	-
-Elaborator::walk_key_value	OUT-C	.hit_value	1	in
+Elaborator::walk_key_value	OUT-C	.name_seen	1	in
 Elaborator::walk_key_value_or_net	FN	-	-	-
-Elaborator::walk_key_value_or_net	OUT-C	.hit_value_or_net	1	in
+Elaborator::walk_key_value_or_net	OUT-C	.name_seen	1	in
 Elaborator::walk_key_value_or_other_kind	FN	-	-	-
-Elaborator::walk_key_value_or_other_kind	OUT-C	.hit_value_or_other_kind	1	in
+Elaborator::walk_key_value_or_other_kind	OUT-C	.name_seen	1	in
 Elaborator::walk_key_wide	FN	-	-	-
-Elaborator::walk_key_wide	OUT-C	.hit_wide	1	in
+Elaborator::walk_key_wide	OUT-C	.name_seen	1	in
 Elaborator::walk_key_wide_value_or_net	FN	-	-	-
-Elaborator::walk_key_wide_value_or_net	OUT-C	.hit_wide_value_or_net	1	in
+Elaborator::walk_key_wide_value_or_net	OUT-C	.name_seen	1	in
 Elaborator::walk_out_from	FN	-	-	-
 Elaborator::walk_out_from	OUT-C	.as_str	1	in
 Elaborator::walk_out_from	OUT-C	.clear	1	in
@@ -1494,11 +1500,9 @@ Elaborator::walk_scopes_key_inner	OUT-C	Some	1	text:DeclKey
 Elaborator::walk_scopes_key_inner	OUT-C	String::new	1	in
 Elaborator::walk_scopes_key_shadowed	FN	-	-	-
 Elaborator::walk_shadowed_fixed_string_dyn	FN	-	-	-
-Elaborator::walk_shadowed_fixed_string_dyn	OUT-C	.contains_at	1	in
-Elaborator::walk_shadowed_fixed_string_dyn	OUT-F	fixed_string_dyn_key	1	in
+Elaborator::walk_shadowed_fixed_string_dyn	OUT-C	.name_seen	1	in
 Elaborator::walk_shadowed_string_array_elem	FN	-	-	-
-Elaborator::walk_shadowed_string_array_elem	OUT-C	.contains_at	1	in
-Elaborator::walk_shadowed_string_array_elem	OUT-F	string_array_elems	1	in
+Elaborator::walk_shadowed_string_array_elem	OUT-C	.name_seen	1	in
 Elaborator::with_func_scope	FN	-	-	-
 Elaborator::with_func_scope	OUT-M	format	1	in
 Elaborator::with_itask_scope	FN	-	-	-
@@ -1681,20 +1685,43 @@ Elaborator::flush_block_local_inits	Elaborator::flush_ranked	2	none	-
 Elaborator::indexed_gen_singleton	Elaborator::gen_seg_label	1	in	-
 Elaborator::report_at	Elaborator::error	1	error	-
 Elaborator::report_at	Elaborator::error_at	1	error	-
-Elaborator::walk_from_net_or_refused_clk	Elaborator::hit_clk_refused	1	none	-
-Elaborator::walk_key_any_const	Elaborator::hit_any_const	1	none	-
-Elaborator::walk_key_any_const_or_net	Elaborator::hit_any_const_or_net	1	none	-
-Elaborator::walk_key_array_const_value_or_net	Elaborator::hit_array_const_value_or_net	1	none	-
-Elaborator::walk_key_meta	Elaborator::hit_meta	1	none	-
-Elaborator::walk_key_net_or_value	Elaborator::hit_net_or_value	1	none	-
-Elaborator::walk_key_real	Elaborator::hit_real	1	none	-
-Elaborator::walk_key_real_value_or_net	Elaborator::hit_real_value_or_net	1	none	-
-Elaborator::walk_key_str_real_value_wide_or_net	Elaborator::hit_str_real_value_wide_or_net	1	none	-
-Elaborator::walk_key_value	Elaborator::hit_value	1	none	-
-Elaborator::walk_key_value_or_net	Elaborator::hit_value_or_net	1	none	-
-Elaborator::walk_key_value_or_other_kind	Elaborator::hit_value_or_other_kind	1	none	-
-Elaborator::walk_key_wide	Elaborator::hit_wide	1	none	-
-Elaborator::walk_key_wide_value_or_net	Elaborator::hit_wide_value_or_net	1	none	-
+Elaborator::resolve_use	Elaborator::hit_any_const	1	none	-
+Elaborator::resolve_use	Elaborator::hit_any_const_or_net	1	none	-
+Elaborator::resolve_use	Elaborator::hit_array_const_value_or_net	1	none	-
+Elaborator::resolve_use	Elaborator::hit_clk_refused	1	none	-
+Elaborator::resolve_use	Elaborator::hit_meta	1	none	-
+Elaborator::resolve_use	Elaborator::hit_net_or_value	1	none	-
+Elaborator::resolve_use	Elaborator::hit_real	1	none	-
+Elaborator::resolve_use	Elaborator::hit_real_value_or_net	1	none	-
+Elaborator::resolve_use	Elaborator::hit_str_real_value_wide_or_net	1	none	-
+Elaborator::resolve_use	Elaborator::hit_value	1	none	-
+Elaborator::resolve_use	Elaborator::hit_value_or_net	1	none	-
+Elaborator::resolve_use	Elaborator::hit_value_or_other_kind	1	none	-
+Elaborator::resolve_use	Elaborator::hit_wide	1	none	-
+Elaborator::resolve_use	Elaborator::hit_wide_value_or_net	1	none	-
+Elaborator::walk_above_enum_label_type	Elaborator::name_seen	1	none	-
+Elaborator::walk_above_gen_loop_label	Elaborator::name_seen	1	none	-
+Elaborator::walk_above_gen_singleton_label	Elaborator::name_seen	1	none	-
+Elaborator::walk_from_net_or_refused_clk	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_any_const	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_any_const_or_net	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_array_const_value_or_net	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_genvar	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_iface_inst	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_meta	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_net	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_net_or_value	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_pkg_var_alias	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_real	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_real_value_or_net	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_str_real_value_wide_or_net	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_value	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_value_or_net	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_value_or_other_kind	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_wide	Elaborator::name_seen	1	none	-
+Elaborator::walk_key_wide_value_or_net	Elaborator::name_seen	1	none	-
+Elaborator::walk_shadowed_fixed_string_dyn	Elaborator::name_seen	1	none	-
+Elaborator::walk_shadowed_string_array_elem	Elaborator::name_seen	1	none	-
 Scopes::gen_binding_encloses	span_holds	2	none	-
 # §5.2 Q-ESCATOM EA1 (probe P1'): 7 row(s) the test asked for ; build round d (R-EA28): 6, hier_resolve's row gone with the Hier question
 Elaborator::cur_gen_rtn_key	Elaborator::dual_seen	1	none	-
@@ -1736,7 +1763,8 @@ Elaborator::error_at
 # §5.2 Q-NAMERES S4.4b (2026-12-18): [self=26 recv=1 free=2 rows=27 blind_names=1 blind_calls=51] -> [self=26 recv=2 free=2 rows=28 blind_names=1 blind_calls=51] -- Scopes::frame_key's `o.raw()` (ObjId::raw, lexscope/obj.rs) is a RECV call
 # read by its NAME (N4's shape): `raw` names proc_builder.rs BlockId::raw(self) -> u32 outside the file set -> its row, class none (no text
 # parameter), as Elaborator::decl_probe_key · .declares
-self=26 recv=2 free=2 rows=28 blind_names=1 blind_calls=51
+# §5.2 Q-NAMERES S5.3 (2026-12-22, the doors take the use): was [self=26 recv=2 free=2 rows=28 blind_names=1 blind_calls=51]
+self=49 recv=2 free=2 rows=51 blind_names=1 blind_calls=51
 == SURF_CARD
 # CARD (DELTA11 R2): an OUT position holding Option / Vec / a slice / an array / two or more
 # `bool`, with MEANS (hand): caller | hit:<question> | list:<what> ; a missing row FAILS CARD,
@@ -1892,7 +1920,7 @@ lexscope/elab.rs	Elaborator::net_is_compiler_internal	04191785d6922cf895acb85590
 lexscope/elab.rs	Elaborator::push_block_local_init	1e7349e2e3b8b72df1ad90ee701abf9bb7dfa53afd8107b2839f67a2558d4601
 lexscope/elab.rs	Elaborator::report_at	0a7914e184740a121f3ad5e2e54417d01cd3b8cab4d3b818ab91ea08640b7928
 lexscope/elab.rs	Elaborator::scoped_init_key	e8e6bdb08ad2356dd41579fa21fbae58edd780656be45d5940d1b66b359beddf
-lexscope/elab.rs	Elaborator::walk_hits_decl_pos	1024295b62c9a7aea818c6074ef7f92312a9cc1e446fd546559a4b0fc5b9db64
+lexscope/elab.rs	Elaborator::walk_hits_decl_pos	43c13ab7f3f307eb2bd272733542e91df6a35908b3d8bfad7e4ebe758fc40ec0
 lexscope/elab.rs	Elaborator::walk_rtn_scopes	5a3e06dab74905f4ea2980f802a3c65db71d8e3e7d2da7f40999b3a76bb059b7
 lexscope/elab.rs	Elaborator::with_scope	e5667b314ccc8afe270b52908b8519dafdad6b13ac80cb6e8913686e9b09a03e
 lexscope/hier.rs	Elaborator::hier_key_within	40d381f9c6923c26b0c27e55f65a3eee4b1141ad96bcfce86095390de872c257
@@ -2060,35 +2088,42 @@ lexscope/tests.rs	fb_shown_leaves_only_through_scope_out	c70ffab01d5a21bc7ec9161
 lexscope/tests.rs	fb_swap_take_pkg_repoint_hold	e302735bb1506b6ea5aafab52f290984905791182850740566c105b9b389231c
 lexscope/walk.rs	Elaborator::decl_probe_key	9a6b9dddb3cd1d06116c6d32530e05be46fa8e0e4bc8bf04b8e89346d18014d7
 lexscope/walk.rs	Elaborator::is_gen_scope_segment	f2090092f044115ebc9aa27a032234eed2fdd4e31434d23fafb6c6eb51531fda
+lexscope/walk.rs	Elaborator::resolve_use	c2eef101097c32f9581ed58ac69cc53033a61741479e1b329182f2ecae30344a
 lexscope/walk.rs	Elaborator::scoped_key_at_or_above	5ee9d046e3f2d963400a72d7775d16202a2dc31b3f956bce5af0f12fced4af52
-lexscope/walk.rs	Elaborator::walk_above_enum_label_type	9bd225d5d63969fd266b53ffa573f3b7779ec4c34d4d3278350c8f444eb4fed2
-lexscope/walk.rs	Elaborator::walk_above_gen_loop_label	5355763557e93656b7de17fa4cc6dab2fd643480e59f693aa7ba1a871f964ea3
-lexscope/walk.rs	Elaborator::walk_above_gen_singleton_label	9ebc77c4f4c682ee2d5a25c8a493356580f5110ff857477dd01d94f557eb0d50
-lexscope/walk.rs	Elaborator::walk_from_net_or_refused_clk	6abd8053b7e97a10ec8e4eeee038b46c0e12ca12f4af662ea54921d695130196
-lexscope/walk.rs	Elaborator::walk_key_any_const	d9aa3a1c3e242dbc5795859ab651be8becba708b093af5b07bcd0a24e71cd6db
-lexscope/walk.rs	Elaborator::walk_key_any_const_or_net	748d9aec5ed8c2d9f7385db55804a0ba77bc90b98ab18840b552b66a57265bc9
-lexscope/walk.rs	Elaborator::walk_key_array_const_value_or_net	67c8d0ab18906be14d0ba45c2d9f71c6e8dd610088235a2520da8ef0b63ce56d
-lexscope/walk.rs	Elaborator::walk_key_genvar	eb72a8cb1d7994360a8a830efeca1aa278ed68d2dd019ad64f71f0fe4f9d1890
-lexscope/walk.rs	Elaborator::walk_key_iface_inst	40bbcea94fc0f0163a4ea900ae0dee19235df2f62ab160721874bffeeefa2e14
-lexscope/walk.rs	Elaborator::walk_key_meta	ec58d04e9a2f7b5a7701affb354549ebc8f9d4fca8290e705df053fa7227b0ef
-lexscope/walk.rs	Elaborator::walk_key_net	1ab0a58256cef0eb3c72dc0fc5c0b05a961dba29521b135bc0b72617540af3e3
-lexscope/walk.rs	Elaborator::walk_key_net_or_value	d401e808fda1d00b5d2da8a82e09831b9ffe748f9cd7895c0af3e901bf8e4591
-lexscope/walk.rs	Elaborator::walk_key_pkg_var_alias	f3bf4cfd9e38a3a71e915323136dc8639e1b423612b81d80b01a95718302c66c
-lexscope/walk.rs	Elaborator::walk_key_real	10c593980d690c7cce6d82b74c7863f11e798643e04461795439baad09828541
-lexscope/walk.rs	Elaborator::walk_key_real_value_or_net	e05cfedd05ac5e27b69a2d4c9df053fd9bf236848d2ae1fd1dabd25684087bf1
-lexscope/walk.rs	Elaborator::walk_key_str_real_value_wide_or_net	bbf416632e9a1238775650d637364cf85fe8b07e0c4877644f82dc67d04a9711
-lexscope/walk.rs	Elaborator::walk_key_value	d60b32d292e16fbd2ae478da9f638d0b7861e93bf6d56fce491784b79466dacb
-lexscope/walk.rs	Elaborator::walk_key_value_or_net	695b392cb7c961bd1b5d518475d523a3e486b054fc8d0c4c47e522680d80bc08
-lexscope/walk.rs	Elaborator::walk_key_value_or_other_kind	07fc3980cbac4f815925ab196372918d9a6bd5e1632cfe894185f7216a3dfa8d
-lexscope/walk.rs	Elaborator::walk_key_wide	0d56c67441028bf417cca34a561f3f93a4317afacc5df69046659588ac271bf5
-lexscope/walk.rs	Elaborator::walk_key_wide_value_or_net	381ca80ff14caad4570f51d1174389a214cba3aa14bdc6e4910a856ba3cb1d3b
+lexscope/walk.rs	Elaborator::walk_above_enum_label_type	70c5c3de774065a818917c714d42690cf6ad8a002d069ccab831fb59118c72a7
+lexscope/walk.rs	Elaborator::walk_above_gen_loop_label	14649a24d78128b74b7b4449f98749bb190a45f383b8df72a4496207efd24191
+lexscope/walk.rs	Elaborator::walk_above_gen_singleton_label	00be2bc021f486f3528691994bb44f864047ddc0ee65cc2724c9ead80c0d132f
+lexscope/walk.rs	Elaborator::walk_from_net_or_refused_clk	7f3edc007644f179bd02ce2c680c12fd46b2a045ab7b68430a9182047f5f2e90
+lexscope/walk.rs	Elaborator::walk_key_any_const	b840449bd5e52d54390fe197beb6c45eef0b237958a79590ae0831c49ceb622b
+lexscope/walk.rs	Elaborator::walk_key_any_const_or_net	3492218493aeaa2f6eb7913210b8bf6288b606eadb7fda924b9b066734d6070a
+lexscope/walk.rs	Elaborator::walk_key_array_const_value_or_net	50b1996e8e2c27a920acb058dcfc37c8433e986f45dea84a9eb678e5237fc614
+lexscope/walk.rs	Elaborator::walk_key_genvar	a3c8882462f0c7b056fff63ecf7bba0095bb91197f61ea247799cd51a4a3b150
+lexscope/walk.rs	Elaborator::walk_key_iface_inst	eb00fb6a502afd644cfb0efc8cdf2697780bca8167c617affd7c0dbe62d441ed
+lexscope/walk.rs	Elaborator::walk_key_meta	cb44d3c1961a334315a201aaea4fb533ebf94df49f0a05c66b27b1daab00e11f
+lexscope/walk.rs	Elaborator::walk_key_net	affc1775f70fc33083bd3a80c30b75784e6ea0f00fab874e2b401f7db25388c5
+lexscope/walk.rs	Elaborator::walk_key_net_or_value	56db636c558e05b0a4ec0a57027a1e98e43691b7bc2e0abc3d2c9ff911207704
+lexscope/walk.rs	Elaborator::walk_key_pkg_var_alias	73243ce4b935c71045768f7660069901c09d146b249cc6a01e0a87c079dfd765
+lexscope/walk.rs	Elaborator::walk_key_real	c451b7761d2bc9bf019f75a59be34a7ab3f9276d85685e9f7fc255a155f4160e
+lexscope/walk.rs	Elaborator::walk_key_real_value_or_net	f21ac85f20f3c5831d26367cf0c74edda961625e98f552a25196afd8017b1057
+lexscope/walk.rs	Elaborator::walk_key_str_real_value_wide_or_net	2cac4236a685f7acd9b40da6b0e9806a95e3594b014bf764a6a746eab46caf87
+lexscope/walk.rs	Elaborator::walk_key_value	6856dbe1cb5863eea3c3bd1ddfe85810cb85800ec91f6a62388feea90074e846
+lexscope/walk.rs	Elaborator::walk_key_value_or_net	e8fce9eb041acae65599ca182b7f90b583172fa10a6f3a00e117bd63011df30e
+lexscope/walk.rs	Elaborator::walk_key_value_or_other_kind	77ad5bcf79c471e7dc09a6b5f2b91d3e738eea2e8fc8a55a9c37f7784d9f12fa
+lexscope/walk.rs	Elaborator::walk_key_wide	7ddc420f910043afb74e36690d87916309315062a1d137ea63af2449c9855d59
+lexscope/walk.rs	Elaborator::walk_key_wide_value_or_net	a18b984b4c38586fa071d264ba1f73346540c8839d36700ba9f59b9773f73481
 lexscope/walk.rs	Elaborator::walk_out_from	129a3e0345e6a8b001b89355b241a12e4b910a2aa7afa94df3a6c0bc27e1875a
 lexscope/walk.rs	Elaborator::walk_scopes_key	1a07594158e568fc20bccbdc57f2274e40bd43030b8b46b433eb7188b2c1174c
 lexscope/walk.rs	Elaborator::walk_scopes_key_from	05e4bbb729062b007ce4b35098f0005a3a4f0430cc5df12af9408714223b2abe
 lexscope/walk.rs	Elaborator::walk_scopes_key_inner	a6fb4d71da247e3fc265703223e7e7b5bf25ddf930413f166a1d85d6d87eba3a
 lexscope/walk.rs	Elaborator::walk_scopes_key_shadowed	129d6d3259a98a5ea739de7d649e6a60c0b338be69d0a2ce73eaff9f6651a199
-lexscope/walk.rs	Elaborator::walk_shadowed_fixed_string_dyn	27723cbfbfaf997818fe6e49e7f66f68665a9a1cc2e4b07c91729f0224f67302
-lexscope/walk.rs	Elaborator::walk_shadowed_string_array_elem	32feee643841f76d21afb44546b81d380399d2d104fcbadb4b43980a0d8cfd43
+lexscope/walk.rs	Elaborator::walk_shadowed_fixed_string_dyn	79d84053cc459cccab270f983d7b0685e862adb77a034faf90bd862de1e997bd
+lexscope/walk.rs	Elaborator::walk_shadowed_string_array_elem	770062e78e3ae45381fa70ad57589694095d7c37fb34f04deeeaf582cec19c67
+lexscope/walk.rs	Use::is_forged	37afdc4d7d9ef95b441f7e7974179ffd9f93b91e316a233f587ac68bb8c2b7dd
+lexscope/walk.rs	Use::is_numbered	6ac2e5d520c21157885209b863b434beecaf8c40656ada05ab7544d7d79543f3
+lexscope/walk.rs	Use::is_spelt	b1d63445bc0e3a7ea21768f098c536199d88164c87c6a5c3d01b577a41c7a4a0
+lexscope/walk.rs	Use::of	2a6776a6d925a3f0846e416a805c7a12edee4cbf1e9186e5b4d998791a74e8c3
+lexscope/walk.rs	Use::spelling	bf6434738de2f3a5d41d5537ea9655a3c65d823545b0f75b5e69b0ee92263850
+lexscope/walk.rs	Use::spelt	ffad6dd39559394141337e869a170066ae81a926ba45901f449034f9c4ef36d4
 lexscope/frames.rs	BlockNames::fr_block_has	ec40a41921db25adf4c8a319a0fd399020fc66ec786c55660cfa507f9cf34f29
 lexscope/frames.rs	BlockNames::fr_feed	400d1ddd62ee4c007a86b01f926000b394998afa7f0e91ba6933881d2428406d
 lexscope/frames.rs	BlockNames::fr_is_block	61b477c163a371217219d06e0aa54c28cc867a62134e6919c00c32057ea45e99

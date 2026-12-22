@@ -308,7 +308,9 @@ impl Elaborator<'_> {
                 // `ident_route.rs`); this arm only materializes what it decided.
                 if path.segments.len() == 1 {
                     let seg = &path.segments[0].name;
-                    match self.bare_ident_route(seg, e.span) {
+                    match self
+                        .bare_ident_route(&crate::lexscope::Use::of(&path.segments[0]), e.span)
+                    {
                         BareIdentRoute::ArrayItem { width, signed } => {
                             return self.push_expr(ir::Expr::ArrayItem {
                                 index: false,
@@ -369,7 +371,9 @@ impl Elaborator<'_> {
                     // when no net AND no function/task binds the name (the genuine
                     // callable wins — review: illegal co-declaration must not silent-shadow).
                     if self.let_table.contains_key(seg)
-                        && self.lookup_net_scoped(seg).is_none()
+                        && self
+                            .lookup_net_scoped(&crate::lexscope::Use::of(&path.segments[0]))
+                            .is_none()
                         && !self.has_func(seg)
                         && !self.has_task(seg)
                     {
@@ -402,7 +406,13 @@ impl Elaborator<'_> {
                     // A2b-prereq F2: a dotted hit on a package-var import alias
                     // is NOT a known dotted symbol — defer, so the hierarchical
                     // resolver (which skips aliases per §26.3) stays loud.
-                    if self.lookup_net_scoped(&joined).is_none()
+                    if self
+                        .lookup_net_scoped(&if path.segments.len() == 1 {
+                            crate::lexscope::Use::of(&path.segments[0])
+                        } else {
+                            crate::lexscope::Use::spelt(&joined)
+                        })
+                        .is_none()
                         || self.dotted_hit_is_pkg_alias(&joined)
                     {
                         let eid = self.push_expr(ir::Expr::Signal {
@@ -1421,7 +1431,11 @@ impl Elaborator<'_> {
             ast::ExprKind::New { size, src } => {
                 // V2005 compat: a net actually named `new` — re-lower as the
                 // indexed read the source meant (`new[i]`).
-                if src.is_none() && self.lookup_net_scoped("new").is_some() {
+                if src.is_none()
+                    && self
+                        .lookup_net_scoped(&crate::lexscope::Use::spelt("new"))
+                        .is_some()
+                {
                     let span = e.span;
                     let fake = ast::Expr {
                         kind: ast::ExprKind::BitSelect {

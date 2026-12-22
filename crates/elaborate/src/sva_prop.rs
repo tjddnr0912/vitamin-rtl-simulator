@@ -86,9 +86,9 @@ impl Elaborator<'_> {
     /// the run), so there is no spurious fire on top of the error.
     pub(crate) fn flatten_prop_consequent(&mut self, sva: &mut PendingSva) {
         let sp = sva.span;
-        let name = match &sva.cons {
+        let seg = match &sva.cons {
             ast::Sequence::Boolean(e) => match &e.kind {
-                ast::ExprKind::Ident(p) if p.segments.len() == 1 => p.segments[0].name.clone(),
+                ast::ExprKind::Ident(p) if p.segments.len() == 1 => p.segments[0].clone(),
                 _ => return,
             },
             _ => return,
@@ -96,9 +96,14 @@ impl Elaborator<'_> {
         // A real net of the same name wins the leaf path (preserves byte-identity for
         // a design with a net named like a property); a non-property name is left for
         // the ordinary lowering (a loud undeclared-net if neither).
-        if self.lookup_net_scoped(&name).is_some() || !self.prop_table.contains_key(&name) {
+        if self
+            .lookup_net_scoped(&crate::lexscope::Use::of(&seg))
+            .is_some()
+            || !self.prop_table.contains_key(&seg.name)
+        {
             return;
         }
+        let name = seg.name;
         // Inner NON-OVERLAP property reference (slice SVA-R2): `a |-> (b |=> c)`
         // ≡ `(a && b) |=> c` — the obligation spans a clock, so (unlike A4's
         // overlap `!b || c`) it cannot collapse to a single-tick boolean. Only the
@@ -406,7 +411,11 @@ impl Elaborator<'_> {
             if let ast::ExprKind::Ident(p) = &e.kind {
                 if p.segments.len() == 1 {
                     let n = &p.segments[0].name;
-                    if self.lookup_net_scoped(n).is_none() && self.prop_table.contains_key(n) {
+                    if self
+                        .lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))
+                        .is_none()
+                        && self.prop_table.contains_key(n)
+                    {
                         return Some(n.clone());
                     }
                 }
@@ -504,7 +513,9 @@ impl Elaborator<'_> {
             ast::Sequence::Boolean(e) => match &e.kind {
                 ast::ExprKind::Ident(p)
                     if p.segments.len() == 1
-                        && self.lookup_net_scoped(&p.segments[0].name).is_none()
+                        && self
+                            .lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))
+                            .is_none()
                         && self.prop_table.contains_key(&p.segments[0].name) =>
                 {
                     let inner = p.segments[0].name.clone();
@@ -730,7 +741,11 @@ impl Elaborator<'_> {
             return None;
         };
         if let ast::ExprKind::Ident(p) = &e.kind {
-            if p.segments.len() == 1 && self.lookup_net_scoped(&p.segments[0].name).is_none() {
+            if p.segments.len() == 1
+                && self
+                    .lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))
+                    .is_none()
+            {
                 let n = &p.segments[0].name;
                 if Some(n.as_str()) == self_name {
                     self.error(
@@ -785,7 +800,9 @@ impl Elaborator<'_> {
         if let ast::ExprKind::Ident(p) = &e.kind {
             return p.segments.len() == 1
                 && p.segments[0].name == sn
-                && self.lookup_net_scoped(sn).is_none();
+                && self
+                    .lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))
+                    .is_none();
         }
         false
     }
@@ -907,7 +924,7 @@ impl Elaborator<'_> {
         let sp = sig_expr.span;
         let rise_fall = ast::sysfn::sva_lsb_edge(func);
         let mut src = None;
-        let held = match self.bare_ident_route(sig, sp) {
+        let held = match self.bare_ident_route(&crate::lexscope::Use::spelt(sig), sp) {
             BareIdentRoute::Real(_) => Some(Held::Real),
             BareIdentRoute::Str(_) => Some(Held::String),
             BareIdentRoute::Param { .. } | BareIdentRoute::Wide(_) => Some(Held::Integral),
@@ -917,7 +934,7 @@ impl Elaborator<'_> {
             }
             BareIdentRoute::Other => {
                 // `lower_expr`'s tail: a `let` binds only where no net does.
-                src = self.lookup_net_scoped(sig);
+                src = self.lookup_net_scoped(&crate::lexscope::Use::spelt(sig));
                 src.map(|net| self.held_of_storage(net, false))
             }
             BareIdentRoute::ArrayItem { .. } | BareIdentRoute::Subst(_) => None,
@@ -975,7 +992,7 @@ impl Elaborator<'_> {
             // formal): the unsigned register at the net walk's width, else 1 bit.
             (Some(Held::Integral | Held::NoHolder(_) | Held::Deferred), None) | (None, _) => {
                 let width = self
-                    .lookup_net_scoped(sig)
+                    .lookup_net_scoped(&crate::lexscope::Use::spelt(sig))
                     .map(|id| self.nets[id as usize].width)
                     .unwrap_or(1);
                 self.fresh_sva_reg(width, "prev")

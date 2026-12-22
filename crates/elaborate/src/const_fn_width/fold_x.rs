@@ -48,7 +48,7 @@ impl Elaborator<'_> {
                 !envw.contains_key(n)
                     && (self.names_imported_real(e)
                         || self
-                            .walk_key_real_value_or_net(n)
+                            .walk_key_real_value_or_net(&crate::lexscope::Use::of(&p.segments[0]))
                             .is_some_and(|k| self.real_param_val.contains_found(&k)))
             }
             ast::ExprKind::PkgScoped { pkg, name } => self

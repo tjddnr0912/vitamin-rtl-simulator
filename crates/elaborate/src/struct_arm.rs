@@ -109,7 +109,7 @@ impl Elaborator<'_> {
         {
             return None;
         }
-        let walked = self.walk_key_net(&seg.name)?;
+        let walked = self.walk_key_net(&crate::lexscope::Use::of(seg))?;
         if !walked.is_formed_as(key) || self.symbols.get_found(&walked) != Some(&c.net) {
             return None;
         }

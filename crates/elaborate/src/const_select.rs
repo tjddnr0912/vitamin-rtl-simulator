@@ -522,7 +522,7 @@ impl Elaborator<'_> {
         if self.const_array_vals_of_base(base).is_some() {
             return None;
         }
-        let v = self.lookup_scoped(&seg.name)?;
+        let v = self.lookup_scoped(&crate::lexscope::Use::of(seg))?;
         // ⚠️⚠️ `param_sel_range` IS THE PROVENANCE GATE, and it is the only source of
         // a width here. Reading `param_meta` instead — or falling back to it — is
         // exactly the measured regression: `param_decl_width`'s last arm sizes an

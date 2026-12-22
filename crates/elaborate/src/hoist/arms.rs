@@ -46,7 +46,7 @@ impl Elaborator<'_> {
                 let [seg] = p.segments.as_slice() else {
                     return None;
                 };
-                let net = self.lookup_net_scoped(&seg.name)?;
+                let net = self.lookup_net_scoped(&crate::lexscope::Use::of(seg))?;
                 self.bitvec_net_ws(net)
             }
             // A single-segment call → its function's declared return (a 2-segment
@@ -147,7 +147,7 @@ impl Elaborator<'_> {
         let [seg] = p.segments.as_slice() else {
             return None;
         };
-        let net = self.lookup_net_scoped(&seg.name)?;
+        let net = self.lookup_net_scoped(&crate::lexscope::Use::of(seg))?;
         Some(self.bitvec_net_ws(net)?.1)
     }
 

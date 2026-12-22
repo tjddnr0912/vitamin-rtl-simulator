@@ -95,7 +95,7 @@ impl Elaborator<'_> {
         nonh.extend_found(
             ports
                 .iter()
-                .filter_map(|p| self.walk_key_net(&p.name.name))
+                .filter_map(|p| self.walk_key_net(&crate::lexscope::Use::of(&p.name)))
                 .collect(),
         );
         loop {
@@ -238,7 +238,7 @@ impl Elaborator<'_> {
                     .as_ref()
                     .is_some_and(|init| !self.frame_static_init_t0_safe(init))
             })
-            .filter_map(|decl| self.walk_key_net(&decl.name.name))
+            .filter_map(|decl| self.walk_key_net(&crate::lexscope::Use::of(&decl.name)))
             .collect()
     }
 
@@ -252,7 +252,7 @@ impl Elaborator<'_> {
                     .as_ref()
                     .is_some_and(|init| self.frame_static_init_once(d, init))
             })
-            .filter_map(|decl| self.walk_key_net(&decl.name.name))
+            .filter_map(|decl| self.walk_key_net(&crate::lexscope::Use::of(&decl.name)))
             .collect()
     }
 
@@ -279,7 +279,7 @@ impl Elaborator<'_> {
             K::IntLit { .. } | K::RealLit { .. } | K::StrLit { .. } | K::PkgScoped { .. } => false,
             K::Ident(p) => {
                 p.segments.len() == 1 && {
-                    self.walk_key_net(&p.segments[0].name)
+                    self.walk_key_net(&crate::lexscope::Use::of(&p.segments[0]))
                         .is_some_and(|k| admitted.contains_found(&k))
                 }
             }
@@ -383,7 +383,10 @@ impl Elaborator<'_> {
         match &e.kind {
             K::IntLit { .. } | K::RealLit { .. } | K::StrLit { .. } => true,
             K::Ident(p) => {
-                p.segments.len() == 1 && self.frame_init_name_is_local_or_const(&p.segments[0].name)
+                p.segments.len() == 1
+                    && self.frame_init_name_is_local_or_const(&crate::lexscope::Use::of(
+                        &p.segments[0],
+                    ))
             }
             K::Paren { inner } => self.frame_static_init_t0_safe(inner),
             K::Unary { operand, .. } => self.frame_static_init_t0_safe(operand),
@@ -428,11 +431,11 @@ impl Elaborator<'_> {
     /// which folds to the same value at any time), or a net of THIS frame (a sibling
     /// local, whose own initializer precedes this one in the same declaration-ordered
     /// flush)? A name that resolves to a net outside the frame is not.
-    fn frame_init_name_is_local_or_const(&self, name: &str) -> bool {
-        if self.lookup_scoped(name).is_some() {
+    fn frame_init_name_is_local_or_const(&self, u: &crate::lexscope::Use<'_>) -> bool {
+        if self.lookup_scoped(u).is_some() {
             return true;
         }
-        self.walk_key_net(name).is_some_and(|k| {
+        self.walk_key_net(u).is_some_and(|k| {
             let has = k.has_func_segment();
             self.dual_seen(
                 crate::DualQ::FuncSegment,

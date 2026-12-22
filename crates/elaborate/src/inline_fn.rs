@@ -157,7 +157,9 @@ impl Elaborator<'_> {
             }
             // R2: `dyn_handle_read` so a read-only `input` dyn-array formal (aliased
             // to the caller net via `dyn_subst`) resolves `b.size()` / `b.num()`.
-            if let Some((net, kind)) = self.dyn_handle_read(&name.segments[0].name, name.span) {
+            if let Some((net, kind)) =
+                self.dyn_handle_read(&crate::lexscope::Use::of(&name.segments[0]), name.span)
+            {
                 return self.lower_dyn_method_expr(net, kind, &name.segments[1].name, args);
             }
             // V34-4: the BARE (`with`-less) §7.12.3 reductions on a fixed-size
@@ -170,7 +172,9 @@ impl Elaborator<'_> {
                 name.segments[1].name.as_str(),
                 "sum" | "product" | "and" | "or" | "xor"
             ) {
-                match self.static_array_recv(&name.segments[0].name, name.span) {
+                match self
+                    .static_array_recv(&crate::lexscope::Use::of(&name.segments[0]), name.span)
+                {
                     StaticArrayRecv::Integral(net, _) => {
                         return self.lower_static_array_reduction(
                             net,
@@ -203,7 +207,7 @@ impl Elaborator<'_> {
             // false loud (the unshadowed one reported an "unsupported hierarchical
             // function call `S.len`" where both oracles print 2).
             if matches!(
-                self.bare_ident_route(&name.segments[0].name, name.span),
+                self.bare_ident_route(&crate::lexscope::Use::of(&name.segments[0]), name.span),
                 BareIdentRoute::Str(_)
             ) {
                 let base = ast::Expr {
