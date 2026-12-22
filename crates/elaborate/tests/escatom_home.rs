@@ -472,7 +472,7 @@ fn esc_hsr_lines(
             &ev,
             &w.map_or_else(|| "-".to_string(), |x| x.to_string()),
             &n.to_string(),
-            &format!("escatom_home.baseline:{}", k.replace('\t', " · ")),
+            &format!("escatom_home.baseline#-:{}", k.replace('\t', " · ")),
         ));
     }
     if out.is_empty() {
@@ -1092,13 +1092,16 @@ fn hdp_the_dual_is_pure() {
 
 #[test]
 fn hdp_negative_control() {
+    // the fixture's cell field is the table's first row: a commit that renames a field moves its row, not this control
+    let cell = format!("cell field {}", hdp_cell_fields()[0]);
     let f: syn::File = syn::parse_str(
-        "impl E { fn rec_x(&self, r: &mut ReadSet) -> Option<bool> { let a = self.v[0]; let b = self.m.get(1)?; \
+        &"impl E { fn rec_x(&self, r: &mut ReadSet) -> Option<bool> { let a = self.v[0]; let b = self.m.get(1)?; \
          self.decl_phase.get(); self.lex.intern(t); Some(a.unwrap()) } \
          fn f(&self) { self.dual_seen(Q, || self.sink.x, |r| { return None; }); } \
          fn rec_ok(&self) -> bool { self.n.get(0).is_some() } \
          fn rec_up(&self, mut n: ScopeId) -> bool { loop { n = self.p(n).parent; } } \
-         fn rec_up_ok(&self, mut n: ScopeId) -> bool { while n != ScopeId(0) { n = self.p(n).parent; } true } }",
+         fn rec_up_ok(&self, mut n: ScopeId) -> bool { while n != ScopeId(0) { n = self.p(n).parent; } true } }"
+            .replace("decl_phase", &hdp_cell_fields()[0]),
     )
     .expect("fixture");
     let mut v = Hdp {
@@ -1110,7 +1113,7 @@ fn hdp_negative_control() {
     for want in [
         "index",
         "?",
-        "cell field decl_phase",
+        cell.as_str(),
         "call intern",
         "unwrap",
         ".sink",

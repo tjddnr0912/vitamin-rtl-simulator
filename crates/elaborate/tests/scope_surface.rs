@@ -7319,6 +7319,23 @@ fn ht_surf_plan_today_signatures_are_pinned() {
     let (mut n_card, mut n_cb, mut n_interior) = (0, 0, 0);
     let (mut n_enter, mut n_enter_num, mut n_unknown) = (0, 0, 0);
     let want = rows_of(&tables::get("SURF_PLAN"), 9, "SURF_PLAN");
+    // PIN1 (PLAN-pinform C8): a row that names no fn of its file is CODE
+    let pin = |kind: &str, w: &[String], ev: &str, old: &str, new: &str| {
+        pinform::line(
+            "scope_surface",
+            "SURF_PLAN",
+            if kind == "FAIL" { "CODE" } else { "TABLE" },
+            kind,
+            &format!("src:{}::{}", w[2], w[1]),
+            ev,
+            old,
+            new,
+            &format!(
+                "scope_surface.tables#SURF_PLAN:{} · {} · {}",
+                w[0], w[1], w[2]
+            ),
+        )
+    };
     let mut want_map = BTreeMap::new();
     for w in &want {
         want_map.insert(format!("{}\t{}", w[1], w[2]), w[3..].join("\t"));
@@ -7326,9 +7343,8 @@ fn ht_surf_plan_today_signatures_are_pinned() {
     for w in &want {
         let (unit, fname, file) = (&w[0], &w[1], &w[2]);
         match plan_row(&vfs, &cfg, &tys, file, fname) {
-            Err(e) => msgs.push(format!(
-                "SURF_PLAN {fname} ({file}): {e} — the fn moved or was renamed: re-read L2's row"
-            )),
+            // the fn moved or was renamed: re-read L2's row
+            Err(e) => msgs.push(pin("FAIL", w, "-", "-", &e)),
             Ok(PlanOut {
                 vis,
                 tier,
@@ -7386,11 +7402,13 @@ fn ht_surf_plan_today_signatures_are_pinned() {
                 got_rows.push(format!("{unit}\t{fname}\t{file}\t{v}"));
                 let k = format!("{fname}\t{file}");
                 if want_map.get(&k) != Some(&v) {
-                    msgs.push(format!(
-                        "SURF_PLAN CHANGED {fname} ({file})\n    table [{}]\n    code  [{}] — a signature L2 moves changed: re-judge its RT row",
-                        want_map.get(&k).map(|s| s.replace('\t', " · ")).unwrap_or_default(),
-                        v.replace('\t', " · ")
-                    ));
+                    // a signature L2 moves changed: re-judge its RT row
+                    let ev = pf_ev(file, Some(fname), &[("BODY", "")]);
+                    let old = want_map
+                        .get(&k)
+                        .map(|s| s.replace('\t', " · "))
+                        .unwrap_or_default();
+                    msgs.push(pin("CHANGED", w, &ev, &old, &v.replace('\t', " · ")));
                 }
             }
         }
@@ -7406,9 +7424,16 @@ fn ht_surf_plan_today_signatures_are_pinned() {
         want.len() - n_pass
     );
     if counts != tables::get("SURF_PLAN_COUNTS") {
-        msgs.push(format!(
-            "SURF_PLAN_COUNTS table [{}] now [{counts}]",
-            tables::get("SURF_PLAN_COUNTS")
+        msgs.push(pinform::line(
+            "scope_surface",
+            "SURF_PLAN_COUNTS",
+            "AGG",
+            "CHANGED",
+            "-",
+            "ROWS:SURF_PLAN_COUNTS",
+            &tables::get("SURF_PLAN_COUNTS"),
+            &counts,
+            "scope_surface.tables#SURF_PLAN_COUNTS",
         ));
     }
     assert!(
@@ -7624,7 +7649,13 @@ fn pf_fail(f: &Fail) -> String {
                 format!("SURF_E:{} · {}", f.item, f.rule),
             )
         }
-        "E-LIST" | "TYPE-UNLISTED" | "ENUM" => line(
+        "E-LIST" => line_at(
+            "DERIVED",
+            kind_of(&f.detail),
+            pf_ev(&file, Some(&item), &[("SUBJECT", "")]),
+            format!("SURF_E:{} · {}", f.item, f.pos),
+        ),
+        "TYPE-UNLISTED" | "ENUM" => line(
             "DERIVED",
             kind_of(&f.detail),
             pf_ev(&file, Some(&item), &[("SUBJECT", "")]),
@@ -7727,8 +7758,11 @@ fn surf_pin_lines(s: &Surface, msgs: &[String]) -> Vec<String> {
             continue;
         }
         let row_of = |pfx: &str| -> Option<String> {
-            m.strip_prefix(pfx)
-                .map(|r| r.split(" — ").next().unwrap_or(r).replace(" · ", "\t"))
+            m.strip_prefix(pfx).map(|r| {
+                r.rsplit_once(" — ")
+                    .map_or(r, |(row, _)| row)
+                    .replace(" · ", "\t")
+            })
         };
         if let Some(x) = row_of("SURF_ROWS NEW ROW  ") {
             out.push(pf_surf_row("NEW", &x));

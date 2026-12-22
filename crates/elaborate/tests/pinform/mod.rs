@@ -658,6 +658,19 @@ pub fn section_rows(data: &str, name: &str) -> Vec<String> {
         .collect()
 }
 
+/// this tree's own rows of a section, whatever its role: for what is written by hand in a pinned table and steers another table's census
+/// (H5's code decides which fields H5_V holds ; the names W4_ORDER watches) -- never for a value a census compares
+pub fn cur_rows(file: &str, section: &str) -> Vec<Vec<String>> {
+    assert!(
+        has_section(cur_text(file), section),
+        "pinform: {file} has no section `{section}`, and its rows are still read"
+    );
+    section_rows(cur_text(file), section)
+        .iter()
+        .map(|r| r.split('\t').map(|c| c.trim().to_string()).collect())
+        .collect()
+}
+
 /// the rows of `file#section` read through `routed` (PLAN-pinform C5: a pin moved out of a test's code is read back by this),
 /// PF-DATA v1's inverse: the header and `#` / blank lines left out, each row split at TAB, every cell trimmed
 pub fn data_rows(file: &str, section: &str, reader: &str) -> Vec<Vec<String>> {
@@ -706,20 +719,36 @@ pub fn role(file: &str, section: &str, reader: &str) -> String {
     let r = best.map(|b| b.1).unwrap_or_else(|| {
         panic!("pinform/roles.tsv names no role for {file}#{section} (reader {reader})")
     });
-    if let Some(form) = r.strip_prefix("PIN:") {
-        // plan pass 3 (PLAN-pinform C5, E3 E4 E6): a PIN role's form ; any other suffix is no role (fail-closed)
-        let label = form.strip_prefix("LABEL=").is_some_and(|c| {
-            !c.is_empty() && c.split(',').all(|x| x.trim().parse::<usize>().is_ok())
-        });
-        assert!(
-            form == "COUNT" || form == "ORDER" || label,
-            "pinform/roles.tsv: role {r} of {file}#{section} is no PIN form (PIN:COUNT | PIN:ORDER | PIN:LABEL=<cols>)"
-        );
-    }
+    // a role's forms (PLAN-pinform C5, C8) ; any other suffix is no role (fail-closed)
+    let cols = |c: &str| !c.is_empty() && c.split(',').all(|x| x.parse::<usize>().is_ok());
+    let hand = |f: &str| {
+        f.strip_prefix("LABEL=").is_some_and(cols)
+            || f.strip_prefix("HAND=")
+                .and_then(|h| h.split_once('='))
+                .is_some_and(|(c, w)| c.parse::<usize>().is_ok() && !w.is_empty())
+    };
+    let ok = match r.split_once(':') {
+        Some(("PIN", f)) => f == "COUNT" || f == "ORDER" || f.split(':').all(hand),
+        Some(("SPLIT", f)) => {
+            let mut f = f.split(':');
+            f.next().is_some_and(cols) && f.all(hand)
+        }
+        _ => true,
+    };
+    assert!(
+        ok,
+        "pinform/roles.tsv: role {r} of {file}#{section} is no role (PIN[:COUNT | :ORDER] | SPLIT:<cols>, then :LABEL=<cols> :HAND=<col>=<word>)"
+    );
     r
 }
 
-/// a role read as PIN: `PIN` and its forms (`PIN:COUNT`, `PIN:ORDER`, `PIN:LABEL=<cols>` -- `role` refuses any other)
+/// the key columns of a SPLIT role
+fn split_cols(role: &str) -> Option<Vec<usize>> {
+    let c = role.strip_prefix("SPLIT:")?.split(':').next()?;
+    Some(c.split(',').filter_map(|x| x.parse().ok()).collect())
+}
+
+/// a role read as PIN: `PIN` and its forms (`role` refuses any other)
 pub fn is_pin(role: &str) -> bool {
     role == "PIN" || role.starts_with("PIN:")
 }
@@ -758,13 +787,19 @@ fn cur_text(file: &str) -> &'static str {
 }
 
 /// the text a reader parses `file#section` from (`section` `*` / `-`: the whole file), routed by the role file:
-///   PIN      (and its forms PIN:COUNT / PIN:ORDER / PIN:LABEL=<cols>, PLAN C5) the parent's copy ($PIN_OLD) ; a file or a section the parent lacks falls back to this tree's copy (B5a:
+///   PIN      (and its forms) the parent's copy ($PIN_OLD) ; a file or a section the parent lacks falls back to this tree's copy (B5a:
 ///            PF_NEWFILE / PF_NEWSECTION, printed by pin_inputs_<file> as RULED and judged by F4 + F8's moved-pin equality)
 ///   INPUT | RULED | FIXTURE  this tree's copy ($PIN_CUR)
 ///   SPLIT:<cols>  this tree's key set, each key's row taken from the parent's copy when the parent has that key
 /// With PIN_OLD / PIN_CUR unset both copies are the tree's own (the ordinary run is unchanged).
 pub fn routed(file: &str, section: &str, reader: &str) -> &'static str {
     let r = role(file, section, reader);
+    // a section no copy has: the check that read it leaves with it (owner R10-13 Q3) -- compared with nothing, it would only look green
+    let has = |v: &str| env_text(v, file).is_some_and(|t| has_section(t, section));
+    assert!(
+        matches!(section, "*" | "-") || has("PIN_CUR") || is_pin(&r) && has("PIN_OLD"),
+        "pinform: {file} has no section `{section}`, and {reader} still reads it"
+    );
     if is_pin(&r) {
         return match env_text("PIN_OLD", file) {
             Some(own)
@@ -778,8 +813,8 @@ pub fn routed(file: &str, section: &str, reader: &str) -> &'static str {
             _ => cur_text(file),
         };
     }
-    if let Some(cols) = r.strip_prefix("SPLIT:") {
-        return split_text(file, section, cols);
+    if let Some(cols) = split_cols(&r) {
+        return split_text(file, section, &cols);
     }
     if matches!(r.as_str(), "INPUT" | "RULED" | "FIXTURE") {
         return cur_text(file);
@@ -806,7 +841,7 @@ fn split_key(row: &str, cols: &[usize]) -> String {
         .join("\t")
 }
 
-fn split_text(file: &str, section: &str, cols: &str) -> &'static str {
+fn split_text(file: &str, section: &str, cols: &[usize]) -> &'static str {
     use std::sync::{Mutex, OnceLock};
     static CACHE: OnceLock<Mutex<BTreeMap<String, &'static str>>> = OnceLock::new();
     let k = format!("{file}#{section}");
@@ -818,17 +853,13 @@ fn split_text(file: &str, section: &str, cols: &str) -> &'static str {
     {
         return s;
     }
-    let cols: Vec<usize> = cols
-        .split(',')
-        .filter_map(|x| x.trim().parse().ok())
-        .collect();
     let cur = section_block(cur_text(file), section);
     let own: BTreeMap<String, String> = match env_text("PIN_OLD", file) {
         Some(o) => section_block(o, section)
             .into_iter()
             .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
             .skip(1)
-            .map(|l| (split_key(&l, &cols), l))
+            .map(|l| (split_key(&l, cols), l))
             .collect(),
         None => BTreeMap::new(),
     };
@@ -841,7 +872,7 @@ fn split_text(file: &str, section: &str, cols: &str) -> &'static str {
             header = false;
             out.push(l);
         } else {
-            out.push(own.get(&split_key(&l, &cols)).cloned().unwrap_or(l));
+            out.push(own.get(&split_key(&l, cols)).cloned().unwrap_or(l));
         }
     }
     let s: &'static str = Box::leak(out.join("\n").into_boxed_str());
@@ -913,16 +944,10 @@ pub fn input_lines(stem: &str, file: &str, reader: &str, src: &Path) -> Vec<Stri
         let (class, key_cols): (&str, Option<Vec<usize>>) = match r.as_str() {
             "INPUT" => ("INPUT", None),
             "RULED" => ("RULED", None),
-            x if x.starts_with("SPLIT:") => (
-                "INPUT",
-                Some(
-                    x[6..]
-                        .split(',')
-                        .filter_map(|c| c.trim().parse().ok())
-                        .collect(),
-                ),
-            ),
-            _ => continue,
+            x => match split_cols(x) {
+                Some(c) => ("INPUT", Some(c)),
+                None => continue,
+            },
         };
         let a = section_rows(old, name);
         let b = section_rows(cur, name);

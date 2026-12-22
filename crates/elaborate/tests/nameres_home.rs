@@ -981,17 +981,20 @@ fn planted(files: &[(String, String)], file: &str, from: &str, to: &str) -> Vec<
 fn controls_nameres_s1_planted_defects_fail() {
     let fs = files();
     let base = check(&fs);
-    // N1: one more forged site
+    // N1: one more forged site ; two where one would meet the row (the parent's, in a commit that removes one)
+    let n = census(&fs).forged.len();
+    let k = 1 + usize::from(n + 1 == forged_sites());
     let p = planted(
         &fs,
         "toplevel.rs",
         "pub(crate) fn collect_instantiated",
-        "fn _f() { let _ = hdl_ast::UseId::FORGED; }\npub(crate) fn collect_instantiated",
+        &format!(
+            "fn _f() {{ {} }}\npub(crate) fn collect_instantiated",
+            "let _ = hdl_ast::UseId::FORGED;".repeat(k)
+        ),
     );
-    assert!(check(&p).iter().any(|m| m.starts_with(&format!(
-        "N1 FORGED sites {} ",
-        census(&fs).forged.len() + 1
-    ))));
+    let want = format!("N1 FORGED sites {} ", n + k);
+    assert!(check(&p).iter().any(|m| m.starts_with(&want)));
     // N2: a raw id
     let p = planted(
         &fs,

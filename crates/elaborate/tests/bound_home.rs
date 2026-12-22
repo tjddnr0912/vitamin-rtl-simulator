@@ -497,7 +497,11 @@ fn field_at(t: &[Tok], i: usize, names: &[&str]) -> bool {
 fn hits(src: &str) -> Vec<(String, String)> {
     let pkg_store = pkg_store();
     let pkg_store: Vec<&str> = pkg_store.iter().map(String::as_str).collect();
-    let w4_order = w4_order();
+    // the names the order is read of: this tree's (a name it adds is watched before its pin moves)
+    let w4_order: Vec<String> = pinform::cur_rows("bound_home.tables", "W4_ORDER")
+        .into_iter()
+        .map(|r| r[0].clone())
+        .collect();
     let t = tokens(src);
     let tx = |i: usize| t.get(i).map_or("", |x| x.text.as_str());
     let mut out: Vec<(String, String)> = Vec::new();

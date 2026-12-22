@@ -1,7 +1,7 @@
 # pinform/roles.tsv -- Q-PINFORM's ONE data-role file (fold 1, premise round 1 B4 / B5b). Read by: every home test's data routing
 # (pinform::routed), every pin_inputs_<file> test (pinform::input_lines) and the gate's F8 (pfgate.py --roles). No other copy.
 # Columns (TAB): file  section  reader  role  note
-#   file     a data file of crates/elaborate/tests, or a home test source (`<test>.rs`) for an in-code const
+#   file     a data file of crates/elaborate/tests (or a home test source, `<test>.rs`: a VOCAB row)
 #   section  a `== NAME` section ; `*` = every section of the file not named on its own row ; `-` = a flat file (no sections)
 #   reader   the reading test ; `*` = every reader. The most specific row wins: (section, reader) > (section, *) > (*, reader) > (*, *)
 #   role     PIN      an owned pin: read from the PARENT's copy (PIN_OLD) ; a section / file the parent lacks falls back to this tree's
@@ -13,19 +13,44 @@
 #            SPLIT:<cols>  key columns INPUT (0-based <cols>: this tree's key set ; a key change is an INPUT line), the other
 #                     columns PIN (each key's values from the parent's row ; a value change is the reader's own TABLE line)
 #            FIXTURE  the engine's own controls: rule code, read at the commit (PIN_CUR) ; judged by pass 2, never re-pinned ; F8 skips
-#            CODEPIN  an in-code const compared against a census output (census BY USE, tools/pf_constuse.py): until C5 moves it to a
-#                     data section, F8 STOPs any edit of its literal (IN-CODE-PIN: no pass judges a want compiled into the commit)
-#            VOCAB    an in-code const the by-use census flags COMPARED that is vocabulary (a token / path the census matches, or a
-#                     driver list whose rows are pinned in data) -- named here so F8's UNNAMED-CODE-PIN guard can tell them apart
+#            VOCAB    a row about an in-code const, left by the by-use census that plan pass 7 replaced: it exempts nothing (every const /
+#                     static of the home code is an item of the gate's list, pf_items.py ; a new value is data)
+#            PIN may be PIN:COUNT (one integer row) or PIN:ORDER (the rows are a sequence). PIN and SPLIT may add
+#              :LABEL=<cols>      columns written by hand (0-based): no census prints them, so their edit is one RULED line HAND per section
+#              :HAND=<col>=<word> a row whose cell <col> is <word> is written by hand as a whole ; its edit is on the same line
 # Sources: G1.c deletion flips (OUT/run/g1/class_*.tsv) + G1.d add flips (OUT/run/g1/addflip) [method 1 + 2] ; the hand-read verdict
-# inputs of G1.c ; the by-use const census (OUT/fold1/census/constuse_T.tsv). OUT/tools/pf_roles.py lints this file against them.
+# inputs of G1.c ; plan pass 8's census of every row (OUT/plan8/run/routes.tsv). tools/pf_roles.py lints this file.
 #
-# ---------------------------------------------------------------- scope_home.tables (87 sections ; reader scope_home, AST_* scope_ast_home + lexwalk.rs)
+# ---------------------------------------------------------------- scope_home.tables (reader scope_home, AST_* scope_ast_home + lexwalk.rs)
 scope_home.tables	*	*	PIN	83 sections G1.c PIN + SB_STATICS (NONE: inert last row ; owned, fail-closed) ; AST_* readers unconverted (B1 advisory)
 scope_home.tables	HS_STORES	*	INPUT	G1.c: the store vocabulary drives HS (82 lines)
 scope_home.tables	HC_CARRY_LOCAL	*	INPUT	G1.c: a policy count
 scope_home.tables	W12_SCOPEQ	*	INPUT	G1.c: moves hc_scopeq AND hwrap ; G1.d OTHER
-# ---------------------------------------------------------------- scope_surface.tables (51 sections ; reader scope_surface, 3 also scope_home)
+scope_home.tables	H2	*	PIN:LABEL=7,8,9:HAND=2=HAND	plan pass 8: KIND MODEL ROLE, and the HAND row: written by hand, no census prints them -- an edit is one RULED line per section
+scope_home.tables	H3	*	PIN:LABEL=4	plan pass 8: kinds: written by hand, no census prints them -- an edit is one RULED line per section
+scope_home.tables	H5	*	PIN:LABEL=4,5,6	plan pass 8: CLASS CODE STORE: written by hand, no census prints them -- an edit is one RULED line per section
+scope_home.tables	H5_V	*	PIN:LABEL=5	plan pass 8: owner: written by hand, no census prints it -- an edit is one RULED line per section
+scope_home.tables	H6C	*	PIN:LABEL=3	plan pass 8: class: written by hand, no census prints them -- an edit is one RULED line per section
+scope_home.tables	HF	*	PIN:LABEL=14,15	plan pass 8: PLAN8 READ: written by hand, no census prints them -- an edit is one RULED line per section
+scope_home.tables	HK	*	PIN:LABEL=4	plan pass 8: KIND: written by hand, no census prints them -- an edit is one RULED line per section
+scope_home.tables	HM	*	PIN:LABEL=5:HAND=2=derived-fn	plan pass 8: TAG, and the derived-fn rows: written by hand, no census prints them -- an edit is one RULED line per section
+scope_home.tables	HS	*	PIN:LABEL=5,6:HAND=5=HAND	plan pass 8: KIND ENTRY, and the HAND rows: written by hand, no census prints them -- an edit is one RULED line per section
+scope_home.tables	HSEG	*	PIN:LABEL=5,6	plan pass 8: TAG UNIT: written by hand, no census prints them -- an edit is one RULED line per section
+scope_home.tables	HWRAP	*	PIN:LABEL=5	plan pass 8: WHY: written by hand, no census prints them -- an edit is one RULED line per section
+scope_home.tables	H7_READERS	*	RULED	plan pass 8: the readers of `names` ; only a CODE check reads it, so no evidence line can print its edit -- each changed row is approved
+scope_home.tables	HRK_UNWALKED	*	RULED	plan pass 8: an exit list that only falls ; only a CODE check reads it, so no evidence line can print its edit -- each changed row is approved
+scope_home.tables	SB_GATHER	*	RULED	plan pass 8: the gather's own call graph ; only a CODE check reads it, so no evidence line can print its edit -- each changed row is approved
+scope_home.tables	SB_GATHER_U0	*	RULED	plan pass 8: the gather's own call graph ; only a CODE check reads it, so no evidence line can print its edit -- each changed row is approved
+scope_home.tables	SB_GATHER_TOKENS	*	RULED	plan pass 8: the gather's own call graph ; only a CODE check reads it, so no evidence line can print its edit -- each changed row is approved
+scope_home.tables	SB_HANDED	*	RULED	plan pass 8: the gather's own call graph ; only a CODE check reads it, so no evidence line can print its edit -- each changed row is approved
+scope_home.tables	SB_STATICS	*	RULED	plan pass 8: the gather's own call graph ; only a CODE check reads it, so no evidence line can print its edit -- each changed row is approved
+scope_home.tables	FORM_MATRIX	*	RULED	plan pass 8: what each engine reads of each spelling ; only a CODE check reads it, so no evidence line can print its edit -- each changed row is approved
+scope_home.tables	AST_T1	*	RULED	C8: hdl-ast's pinned shape -- its subject lies outside this crate, so no evidence can show ; each changed row is approved
+scope_home.tables	AST_T2	*	RULED	C8: hdl-ast's pinned shape -- its subject lies outside this crate, so no evidence can show ; each changed row is approved
+scope_home.tables	AST_DESCENT	*	RULED	C8: hdl-ast's pinned shape -- its subject lies outside this crate, so no evidence can show ; each changed row is approved
+scope_home.tables	AST_ROUTES	*	RULED	C8: hdl-ast's pinned shape -- its subject lies outside this crate, so no evidence can show ; each changed row is approved
+scope_home.tables	AST_STD_WORDS	*	RULED	C8: hdl-ast's pinned shape -- its subject lies outside this crate, so no evidence can show ; each changed row is approved
+# ---------------------------------------------------------------- scope_surface.tables (reader scope_surface, 3 also scope_home)
 scope_surface.tables	*	*	PIN	G1.c PIN (SURF_ROWS SURF_COUNTS SURF_OUT_TYPES SURF_OUTCALL_COUNTS SURF_PRESENT SURF_PLAN_COUNTS SURF_E SURF_OUTCALL SURF_BODY SURF_ADDR_CALLS ADDR_TOOLCHAIN FIX_ROWS FIX_OUT_TYPES FIX_OUTCALL_COUNTS)
 scope_surface.tables	ADDR_NAMES	*	INPUT	G1.c NONE (inert last row) ; the address-fn vocabulary (prototype hand list)
 scope_surface.tables	SURF_ADDR	*	INPUT	G1.c INPUT: moves the CALLS check (premise1 B4: missing from the prototype's PF_INPUTS)
@@ -44,7 +69,13 @@ scope_surface.tables	SURF_KEY_DERIVES	*	RULED	G1.c hand-read allow / policy list
 scope_surface.tables	SURF_OUTGOING	*	RULED	G1.c hand-read allow / policy list
 scope_surface.tables	SURF_SHIMS	*	RULED	G1.c NONE (inert last row) ; allow list (prototype hand list)
 scope_surface.tables	SURF_UNWIND	*	RULED	G1.c NONE (inert last row) ; allow list (prototype hand list)
-scope_surface.tables	SURF_PLAN	*	SPLIT:1,2	G1.c INPUT + G1.d OTHER: keys (fn, file) SELECT the judged fns, values compared per fn (premise1 B4)
+scope_surface.tables	SURF_E	*	PIN:LABEL=4	plan pass 8: flow: written by hand, no census prints it -- an edit is one RULED line per section
+scope_surface.tables	SURF_OUTCALL	*	PIN:LABEL=3,4	plan pass 8: class closes: written by hand, no census prints them -- an edit is one RULED line per section
+scope_surface.tables	SURF_ADDR_CALLS	*	RULED	plan pass 8: only a CODE check reads it, so no evidence line can print its edit -- each changed row is approved
+scope_surface.tables	FIX_ROWS	*	FIXTURE	plan pass 8: what the engine must print on the fixtures: rule code kept as data, like the fixtures -- an edit is one item row
+scope_surface.tables	FIX_OUT_TYPES	*	FIXTURE	plan pass 8: what the engine must print on the fixtures: rule code kept as data, like the fixtures -- an edit is one item row
+scope_surface.tables	FIX_OUTCALL_COUNTS	*	FIXTURE	plan pass 8: what the engine must print on the fixtures: rule code kept as data, like the fixtures -- an edit is one item row
+scope_surface.tables	SURF_PLAN	*	SPLIT:1,2:LABEL=0	G1.c INPUT + G1.d OTHER: keys (fn, file) SELECT the judged fns, values compared per fn (premise1 B4)
 scope_surface.tables	SURF_ROWS	scope_home	INPUT	G1.c DOUBLE ROLE: scope_surface's pin, scope_home's rule input (hc_scopeq)
 scope_surface.tables	FIX_LEAVE	*	INPUT	G1.c INPUT: the fixture test's config
 scope_surface.tables	FIX_ENTER	*	INPUT	G1.c INPUT
@@ -107,6 +138,14 @@ nameres_home.tables	*	*	PIN	C5: the moved in-code pins of nameres_home.rs
 scope_home.tables	HBR_END	*	PIN:LABEL=0	C5: moved from scope_home.rs#HBR_END
 scope_home.tables	LEAVE_IDS_END	*	RULED	C5: moved from scope_home.rs#LEAVE_IDS_END
 scope_home.tables	LEAVE_PERMANENT	*	RULED	C5: moved from scope_home.rs#LEAVE_PERMANENT
-escatom_home.tables	REL_STORES	*	PIN:LABEL=0	C5: moved from escatom_home.rs#REL_STORES
+escatom_home.tables	REL_STORES	*	SPLIT:1,2:LABEL=0	C5: moved from escatom_home.rs#REL_STORES ; plan pass 8: its stores select what is counted (a new store's row is read from this tree)
+escatom_home.tables	REL_ROWS	*	RULED	plan pass 8: class and note are a judgement ; only a CODE check reads the rows -- each changed row is approved
+escatom_home.tables	REL_FEEDER_ROWS	*	RULED	plan pass 8: why is a judgement ; only a CODE check reads the rows -- each changed row is approved
+nameres_home.tables	NUMBERING_AT	*	RULED	plan pass 8: one point ; only a raw assert reads it -- a changed row is approved
+bound_home.tables	PKG_STORE	*	INPUT	plan pass 8: the maps W3 looks for: a new one is read from this tree
+bound_home.tables	F2_ORDER	*	SPLIT:0	plan pass 8: its fns select what is ordered: a new fn's row is read from this tree
+bound_home.tables	WRITERS	*	PIN:LABEL=3	plan pass 8: writes: written by hand, no census prints it -- an edit is one RULED line per section
+bound_home.tables	W4_CALLERS	*	PIN:LABEL=3	plan pass 8: reason: written by hand
+bound_home.tables	W5B_EXCEPT	*	PIN:LABEL=3	plan pass 8: reason: written by hand
 nameres_home.tables	FORGED_SITES	*	PIN:COUNT	C5: moved from nameres_home.rs#FORGED_SITES
 bound_home.tables	W4_ORDER	*	PIN:ORDER	C5: moved from bound_home.rs#W4_ORDER

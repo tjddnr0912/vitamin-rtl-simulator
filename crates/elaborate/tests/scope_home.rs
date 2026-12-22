@@ -2820,7 +2820,7 @@ fn h2_the_statement_walkers_are_pinned() {
                     "H2 HAND ROW {k} is now a walker by syntax — drop HAND and pin the computed row (arms, catch-all)"
                 ));
             }
-            got.insert(k.clone(), row[2..7].join("\t"));
+            got.entry(k.clone()).or_insert_with(|| row[2..7].join("\t"));
         }
         want.insert(k.clone(), row[2..7].join("\t"));
         hand.push((k, row[7].clone(), row[8].clone(), row[9].clone()));
@@ -5599,10 +5599,12 @@ fn h5_the_name_typed_fields_are_classified() {
             .entry(format!("{}:{}", row[4], row[5]))
             .or_default() += 1;
         *by_store.entry(row[6].clone()).or_default() += 1;
-        if row[5] == "V" {
-            coded_v.push(k.clone());
-        }
         want.insert(k, row[3].clone());
+    }
+    for row in pinform::cur_rows("scope_home.tables", "H5") {
+        if row.get(5).is_some_and(|c| c == "V") {
+            coded_v.push(row[..3].join("\t"));
+        }
     }
     msgs.extend(diff_rows(
         "H5",
