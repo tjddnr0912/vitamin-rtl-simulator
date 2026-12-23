@@ -810,3 +810,86 @@ fn names_parameter_type_classes() {
         ["Untyped", "Integral", "Wide", "Sized"]
     );
 }
+
+/// 23.7, 23.9: the head of a path outside a body is looked up in its whole scope, not from its place: the `u` of `u.x`
+/// is the instance `u` that the block declares behind the use, and is left to the path's slice, where a net `u` in front
+/// of the block would be the answer by its place. The name written alone is by its place.
+#[test]
+fn names_a_dotted_head_outside_a_body_is_asked_by_its_scope() {
+    let path =
+        |segments: Vec<ast::Ident>| ex(ast::ExprKind::Ident(ast::HierPath { segments, span: SP }));
+    let bind = |read: ast::Expr| {
+        let g = ast::GenItem::Block {
+            label: Some(ident("g")),
+            items: vec![
+                gitem(cont_assign(lv_id("y"), read)),
+                gitem(inst_named("leaf", "u", vec![])),
+            ],
+            span: SP,
+        };
+        Bound::laid(0, vec![wire("u"), wire("y"), generate(vec![g])]).binds_of("u")
+    };
+    // the net, the head, the instance
+    assert_eq!(
+        bind(path(vec![ident("u"), ident("x")])),
+        [B::Decl(0), later("S10"), B::Decl(2)]
+    );
+    assert_eq!(
+        bind(path(vec![ident("u")])),
+        [B::Decl(0), B::Decl(0), B::Decl(2)]
+    );
+}
+
+/// 7.12: a `with` clause outside a body opens a scope this tree does not model: the names in it are left unruled, also
+/// where a net of the spelling stands in front of the clause.
+#[test]
+fn names_a_with_clause_outside_a_body_is_not_ruled() {
+    let with = ex(ast::ExprKind::ArrayMethodWith(Box::new(
+        ast::ArrayMethodWithExpr {
+            recv: hpath("q"),
+            method: ident("sum"),
+            iter_var: None,
+            with_expr: id_expr("item"),
+        },
+    )));
+    let b = Bound::laid(
+        0,
+        vec![
+            wire("item"),
+            wire("q"),
+            wire("y"),
+            cont_assign(lv_id("y"), with),
+        ],
+    );
+    assert_eq!(b.binds_of("item"), [B::Decl(0), later("Unruled")]);
+    assert_eq!(b.binds_of("y"), [B::Decl(0), B::Decl(0)]);
+}
+
+/// A declarator left to a later slice defers its uses with it: the name of a `let` or a sequence is no declaration the
+/// binder names, whatever stands in front of the use.
+#[test]
+fn names_a_use_of_a_deferred_declarator_is_deferred() {
+    let b = Bound::laid(
+        0,
+        vec![
+            wire("w"),
+            ast::ModuleItem::LetDecl(ast::LetDecl {
+                name: ident("L"),
+                formals: vec![],
+                body: dec("1"),
+                span: SP,
+            }),
+            ast::ModuleItem::SequenceDecl(ast::SeqDecl {
+                name: ident("sq"),
+                formals: vec![],
+                body: ast::Sequence::Boolean(dec("1")),
+                span: SP,
+            }),
+            cont_assign(lv_id("w"), id_expr("L")),
+            cont_assign(lv_id("w"), id_expr("sq")),
+        ],
+    );
+    assert_eq!(b.binds_of("L"), [later("S7"), later("S7")]);
+    assert_eq!(b.binds_of("sq"), [later("S7"), later("S7")]);
+    assert_eq!(b.binds_of("w"), [B::Decl(0), B::Decl(0), B::Decl(0)]);
+}

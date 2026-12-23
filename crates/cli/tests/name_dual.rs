@@ -911,6 +911,8 @@ endmodule
         total("unit name", &o);
         assert!(calls(&o, "AGREE") > 0, "{o:?}");
         assert_eq!(calls(&o, "DEFERRED(S9)"), 0, "{o:?}");
+        // the use of `K` is told as the module's, not left to a slice that does not own it
+        assert_eq!(calls(&o, "DEFERRED(UNRULED)"), 0, "{o:?}");
         assert!(o.judged.rows.is_empty(), "{o:?}");
     }
 }
@@ -974,6 +976,8 @@ endmodule
     ] {
         total(n, &o);
         assert!(calls(&o, "AGREE") > 0, "{n}: {o:?}");
+        // the head `a` of the path is told as the module's, not left to a slice that does not own it
+        assert_eq!(calls(&o, "DEFERRED(UNRULED)"), 0, "{n}: {o:?}");
         assert!(o.judged.rows.is_empty(), "{n}: {o:?}");
     }
 }
@@ -1800,4 +1804,205 @@ endmodule
     );
     total("twin", &o);
     assert!(odd(&o).is_empty(), "{o:?}");
+}
+
+// ── S5b: what the record tells inexactly (each program below is right or refused by the standard ; the record's
+// verdict is the one pinned) ──
+
+/// What the binder tells wrong: a name the compilation unit declares and a scope declares as well. The parser copies the
+/// unit's item into the scope only for the kinds it lists, so an enum label of the scope (`X` here, a typedef in the unit)
+/// stands beside the copy and the first is kept. The use means the scope's own declaration (23.9, 26.3: the unit is searched
+/// last ; iverilog, verilator and vita print 2). The record says the unit's typedef, which mints no object, and the walk's
+/// find, the label, is a disagreement of kind. A process's body and a function's body.
+#[test]
+fn a_unit_item_copied_beside_the_scopes_own_declaration_stands_for_it() {
+    let process = "typedef int X;
+module top;
+  typedef enum { X = 2 } e_t;
+  initial begin #1 $display(\"X=%0d\", X); $finish; end
+endmodule
+";
+    let routine = "typedef int X;
+module top;
+  typedef enum { X = 2 } e_t;
+  int r;
+  function automatic int f(); return X; endfunction
+  initial begin r = f(); #1 $display(\"X=%0d\", r); $finish; end
+endmodule
+";
+    for (n, src) in [("process", process), ("routine", routine)] {
+        let o = names_of(src);
+        total(n, &o);
+        let rows: BTreeSet<_> = o
+            .judged
+            .rows
+            .iter()
+            .map(|r| (r.verdict.as_str(), r.found.as_str(), r.record.as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            BTreeSet::from([("DISAGREE(KIND)", "top.X", "-")]),
+            "{n}: {o:?}"
+        );
+        assert_eq!(calls(&o, "DISAGREE(KIND)"), 4, "{n}: {o:?}");
+    }
+}
+
+/// What the record tells inexactly: a name that nothing declares, answered by the map of an inlined task (13.5). `g` reads
+/// an `x` that no scope around it declares (23.9), and the program is refused (iverilog and verilator) ; vita prints 42,
+/// because the caller `f`'s formal `x` answers by its text. The door's answer is told as left to no slice (`outside`: the
+/// binder names no declaration) ; `DISAGREE(UNDECLARED)` is the verdict of a key a walk found for such a name.
+#[test]
+fn a_map_that_answers_a_name_nothing_declares_is_told_as_outside() {
+    let o = names_of(
+        "module top;
+  int v = 42;
+  int r;
+  task g(output int o); o = x; endtask
+  task f(input int x, output int o); g(o); endtask
+  initial begin #1 f(v, r); $display(\"r=%0d\", r); $finish; end
+endmodule
+",
+    );
+    total("undeclared", &o);
+    assert!(
+        o.judged
+            .verdicts
+            .iter()
+            .any(|(w, v, _)| w == "Bare" && v == "DEFERRED(outside)"),
+        "{o:?}"
+    );
+    assert_eq!(calls(&o, "DEFERRED(outside)"), 2, "{o:?}");
+    assert_eq!(calls(&o, "DISAGREE(UNDECLARED)"), 0, "{o:?}");
+}
+
+/// What the record tells inexactly: a package item that a caller's argument answers (13.5, 26.3). The package's function
+/// `g` reads the package's `x` ; the task `f` that calls it has a formal `x` of the same spelling, and the map of the
+/// formal answers the read by its text (vita prints 99 ; iverilog and verilator 10). The binder binds the read to the
+/// package's declaration, which is right, and the answer is told as one given off the chain (`SUBST(OFFCHAIN)`), not as
+/// a substitution of the formal for another declaration (`DISAGREE(SUBST)`: the words of a function's own names).
+#[test]
+fn a_callers_argument_that_answers_a_package_item_is_told_off_the_chain() {
+    let o = names_of(
+        "package p;
+  localparam int x = 10;
+  function int g(input int dummy); return x + dummy; endfunction
+endpackage
+module top;
+  int v = 99;
+  int r;
+  task f(input int x, output int o); o = p::g(0); endtask
+  initial begin #1 f(v, r); $display(\"r=%0d\", r); $finish; end
+endmodule
+",
+    );
+    total("package item", &o);
+    assert_eq!(calls(&o, "SUBST(OFFCHAIN)"), 1, "{o:?}");
+    assert_eq!(calls(&o, "DISAGREE(SUBST)"), 0, "{o:?}");
+}
+
+/// What the record tells inexactly: a door that finds nothing for a declaration its own table holds is told as declined
+/// by type whenever the type is not a plain one, so the miss stands in no count of misses. A real parameter in a block
+/// whose escaped label carries a dot (vita refuses the program): the door of plain values declines it by type (`KeyReal`),
+/// and the one door that holds it, `KeyRealValueOrNet`, says `DISAGREE(NONE)`.
+#[test]
+fn a_real_parameter_a_door_misses_is_told_by_type_at_that_door() {
+    let o = names_of_any(
+        "module top;
+  localparam real R = 1.5;
+  if (1) begin : \\a.b 
+    localparam real R2 = R + 1.0;
+    initial #1 $display(\"%0f\", R2);
+  end
+endmodule
+",
+    );
+    total("real", &o);
+    let by = |door: &str, verdict: &str| {
+        o.judged
+            .rows
+            .iter()
+            .any(|r| r.door == door && r.verdict == verdict)
+    };
+    assert!(
+        o.judged
+            .verdicts
+            .iter()
+            .any(|(w, v, _)| w == "KeyReal" && v == "DECLINE(TYPE)"),
+        "{o:?}"
+    );
+    assert!(!by("KeyReal", "DISAGREE(NONE)"), "{o:?}");
+    assert!(by("KeyRealValueOrNet", "DISAGREE(NONE)"), "{o:?}");
+}
+
+/// The same for a dynamic array: a static task's formal `b` (13.5: an input formal is a variable of the task ; iverilog
+/// and verilator accept the program, vita refuses `b`) stands in the table of nets under the task's own key, and the net
+/// doors that find nothing for it say `DECLINE(TYPE)`: no call of the program is a `DISAGREE(NONE)`.
+#[test]
+fn a_dynamic_array_formal_no_door_finds_is_told_by_type() {
+    let o = names_of_any(
+        "module t;
+byte arr[];
+task consume(input byte b[]); b[0]=9; endtask
+initial begin arr=new[2]; consume(arr); $finish; end endmodule
+",
+    );
+    total("dynamic formal", &o);
+    assert!(
+        o.judged
+            .verdicts
+            .iter()
+            .any(|(w, v, _)| w == "KeyNet" && v == "DECLINE(TYPE)"),
+        "{o:?}"
+    );
+    assert_eq!(calls(&o, "DISAGREE(NONE)"), 0, "{o:?}");
+}
+
+/// What the record tells wrong: two compilation units of a library share one text. 3.12.1: an import of the unit stands in
+/// the unit's own text and in no other unit's. The library's compose puts the items of several units in one tree
+/// whose spans each start at 0 (the units' texts overlap), so the binder takes the second unit's `K` for a name that the
+/// first unit's `import p::*;` stands in front of. `K` is the second unit's own implicit net (6.10: alone, every call
+/// agrees) ; with the first unit before it, 18 calls are left to the imports' slice. The compose is the merge of the units'
+/// items that the staged elaboration does.
+#[test]
+fn two_library_units_are_not_one_coordinate_space() {
+    let a = "package p; localparam int K = 5; endpackage
+import p::*;
+module a(output logic [7:0] o); assign o = K; endmodule
+";
+    // the padding puts the second unit's uses at places behind the first unit's import
+    let b = "// a second compilation unit: the import of the first is not one of this unit
+// padding padding padding padding padding padding padding padding padding padding padding padding
+module top;
+  wire [7:0] o;
+  a u(.o(o));
+  assign K = 1'b1;
+  wire y;
+  assign y = K;
+  initial begin #1 $display(\"o=%0d y=%b K=%b\", o, y, K); end
+endmodule
+";
+    let alone = names_of_any(b);
+    total("second unit alone", &alone);
+    assert_eq!(calls(&alone, "DEFERRED(S9)"), 0, "{alone:?}");
+    assert!(calls(&alone, "AGREE") > 0, "{alone:?}");
+    let parse = |src: &str| {
+        let (toks, le) = hdl_lexer::lex(src);
+        assert!(le.is_empty(), "lex");
+        let (su, pe) = hdl_parser::parse(&toks, src);
+        assert!(pe.is_empty(), "parse");
+        su.expect("unit")
+    };
+    let mut merged = hdl_ast::SourceUnit {
+        items: Vec::new(),
+        span: hdl_ast::Span { lo: 0, hi: 0 },
+    };
+    for src in [a, b] {
+        merged.items.extend(parse(src).items);
+    }
+    let o = elaborate::elaborate_with_timescale(&merged, &Quiet, &BTreeMap::new(), -9)
+        .1
+        .name_dual;
+    total("two units", &o);
+    assert_eq!(calls(&o, "DEFERRED(S9)"), 18, "{o:?}");
 }
