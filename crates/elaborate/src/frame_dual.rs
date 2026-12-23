@@ -3,9 +3,9 @@
 //! minted (the three coalesce sites) is shown through [`Elaborator::frame_coalesce`]. In a debug
 //! build the hook records, per frame (`Scopes::frame_key`: the current scope's object, or its text
 //! under no object), DeclId (as `Decl::tag`) -> key text, and the drain counts PROJECTION-COLLIDE (a key text held
-//! by two or more distinct (frame, DeclId) pairs) and FRAME-SPLIT (one non-Mint pair under two
-//! texts). Release: the hooks are no-ops and the drain returns an empty record. Read by
-//! `crates/cli/tests/frame_dual.rs` only ; its first reader in a decision is S5's dual (debug).
+//! by two or more distinct (frame, DeclId) pairs) and FRAME-SPLIT (one pair under two texts ; a Mint pair is a site and
+//! a Text pair no declaration, so neither is one). Release: the hooks are no-ops and the drain returns an empty record.
+//! Read by `crates/cli/tests/frame_dual.rs` and by the name dual (name_dual.rs, debug).
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,6 +28,9 @@ struct Inner {
     pairs: BTreeMap<(FrameKey, DeclTag), PairRec>,
     /// Each key text and the pairs holding it (PROJECTION-COLLIDE = a text held by two or more).
     holders: BTreeMap<String, BTreeSet<(FrameKey, DeclTag)>>,
+    /// Each declaration and the frame that first minted it (the name dual's lookup).
+    #[cfg(debug_assertions)]
+    first: BTreeMap<DeclTag, FrameKey>,
     none_mints: BTreeMap<(&'static str, u32), u64>,
 }
 
@@ -74,6 +77,7 @@ fn note(g: &mut Inner, fk: FrameKey, d: &Decl<'_>, site: (&'static str, u32), te
         .entry(text.clone())
         .or_default()
         .insert((fk, d.tag()));
+    g.first.entry(d.tag()).or_insert(fk);
     g.pairs
         .entry((fk, d.tag()))
         .or_insert_with(|| PairRec {
@@ -177,11 +181,43 @@ impl Elaborator<'_> {
     #[inline(always)]
     pub(crate) fn frame_coalesce(&self, _d: &Decl<'_>) {}
 
-    /// The record, taken (a release build drains an empty one).
+    /// Q-NAMERES S5.5: the texts frame `f` holds declaration `tag` under (`None`: it minted none).
+    #[cfg(debug_assertions)]
+    pub(crate) fn frame_texts(&self, f: FrameKey, tag: DeclTag) -> Option<Vec<String>> {
+        let g = self.frames.inner.borrow();
+        let r = g.pairs.get(&(f, tag))?;
+        Some(r.texts.iter().cloned().collect())
+    }
+
+    /// Q-NAMERES S5.5: the frame that first minted declaration `tag` (`None`: none did).
+    #[cfg(debug_assertions)]
+    pub(crate) fn frame_first(&self, tag: DeclTag) -> Option<FrameKey> {
+        self.frames.inner.borrow().first.get(&tag).copied()
+    }
+
+    /// Q-NAMERES S5.5: the pairs holding key text `text`.
+    #[cfg(debug_assertions)]
+    pub(crate) fn frame_holders(&self, text: &str) -> Vec<(FrameKey, DeclTag)> {
+        let g = self.frames.inner.borrow();
+        g.holders.get(text).into_iter().flatten().copied().collect()
+    }
+
+    /// Q-NAMERES S5.5: each recorded pair's declaration, its class name and first minting site.
+    #[cfg(debug_assertions)]
+    pub(crate) fn frame_tags(&self) -> Vec<(DeclTag, &'static str, String)> {
+        let g = self.frames.inner.borrow();
+        let site = |r: &PairRec| format!("{}:{}", r.site.0, r.site.1);
+        g.pairs
+            .iter()
+            .map(|((_, d), r)| (*d, class_name(r.class), site(r)))
+            .collect()
+    }
+
+    /// The record, read (a release build drains an empty one). It stays: `name_drain` asks it for its declarations.
     pub(crate) fn frame_drain(&self) -> FrameOut {
         #[cfg(debug_assertions)]
         {
-            let g = std::mem::take(&mut *self.frames.inner.borrow_mut());
+            let g = self.frames.inner.borrow();
             let mut split = Vec::new();
             let mut none_frames = BTreeSet::new();
             let mut text_pairs = 0u64;
@@ -280,6 +316,20 @@ mod tests {
         let o = el.frame_drain();
         assert_eq!((o.pairs, o.text_pairs), (2, 1), "{o:?}");
         assert!(o.split.is_empty(), "{o:?}");
+    }
+
+    /// Q-NAMERES S5.5: the drain leaves the record in place, so the name dual, drained after it (api.rs), still lists a
+    /// declaration the binder does not know. A drain that took the record would empty that list in silence.
+    #[test]
+    fn a_declaration_without_a_binding_is_listed_after_the_drain() {
+        let sink = Quiet;
+        let el = Elaborator::new(&sink);
+        let a = ident("a", 3);
+        let _ = el.mint_key(&Decl::of(&a));
+        assert_eq!(el.frame_drain().pairs, 1);
+        let o = el.name_drain();
+        assert_eq!(o.judged.frame_unknown.len(), 1, "{o:?}");
+        assert_eq!(o.judged.frame_unknown[0].2, 1, "{o:?}");
     }
 
     /// MF4's killer: one declaration shown under two key texts in one frame is one FRAME-SPLIT.

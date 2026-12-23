@@ -268,4 +268,33 @@ impl super::Scopes {
             None => FrameAt::Text(self.cur.0),
         })
     }
+
+    /// The active frame chain, the innermost first: the current object and its parents (when the scope has one), then the
+    /// current scope text and the texts around it. The cursor names each by an id: no key or scope text is read.
+    pub(crate) fn frame_chain(&self) -> Vec<FrameKey> {
+        let mut out = Vec::new();
+        let mut o = self.cur_obj;
+        while let Some(x) = o {
+            out.push(FrameKey(FrameAt::Obj(x.raw())));
+            o = self.objs.parent_of(x);
+        }
+        let mut t = self.cur.0;
+        while let Some(d) = self.nodes.get(t as usize) {
+            out.push(FrameKey(FrameAt::Text(t)));
+            if d.parent.0 == t {
+                break;
+            }
+            t = d.parent.0;
+        }
+        out
+    }
+
+    /// The kind of a recorded frame's scope.
+    pub(crate) fn frame_kind(&self, f: &FrameKey) -> super::ScopeKind {
+        let t = match f.0 {
+            FrameAt::Obj(o) => self.objs.text_of(o),
+            FrameAt::Text(t) => t,
+        };
+        self.nodes[t as usize].kind
+    }
 }

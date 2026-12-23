@@ -670,6 +670,60 @@ fn names_unruled_regions() {
     assert_eq!(b.binds_of("v"), [B::Decl(0), B::Decl(0)]);
 }
 
+/// What may answer for a declaration by its text alone (`map_holds`, `window_holds`): a routine's formal, a function's
+/// locals and its return variable ; a package's items. A task's own local, a block's in it, and a name from around the
+/// routine are in neither. Kills MB16 (a task's locals taken for mapped) and MB17 (a module's items for a package's).
+#[test]
+fn names_answered_by_their_text() {
+    let inner = |uses: &[&str]| {
+        let s = uses.iter().map(|u| bassign(u, id_expr("w"))).collect();
+        block(Some("m"), vec![netvar_decl_reg("b")], s)
+    };
+    let arg = |n: &str| vec![tf_port(ast::PortDir::Input, None, n)];
+    let reg = |n: &str| vec![netvar_decl_reg(n)];
+    let task = task_def("t", arg("a"), reg("l"), inner(&["a", "l", "b"]));
+    let func = func_def("f", None, arg("p"), reg("q"), inner(&["p", "q", "b", "f"]));
+    let told = |b: &Bound, n: &str| -> BTreeSet<(bool, bool)> {
+        let decl = |i: &ast::Ident| b.map.use_decl(Use::of(i).key_of());
+        let own = b.occurrences(n).into_iter().filter_map(decl);
+        own.map(|d| (b.map.map_holds(d), b.map.window_holds(d)))
+            .collect()
+    };
+    let one = |m: bool, w: bool| BTreeSet::from([(m, w)]);
+    let b = Bound::laid(0, vec![wire("w"), task]);
+    assert_eq!(told(&b, "a"), one(true, false), "a task's formal");
+    assert_eq!(told(&b, "l"), one(false, false), "a task's local");
+    assert_eq!(
+        told(&b, "b"),
+        one(false, false),
+        "a block's local in a task"
+    );
+    assert_eq!(told(&b, "w"), one(false, false), "a module's net");
+    let b = Bound::laid(0, vec![wire("w"), func.clone()]);
+    assert_eq!(told(&b, "p"), one(true, false), "a function's formal");
+    assert_eq!(told(&b, "q"), one(true, false), "a function's local");
+    assert_eq!(
+        told(&b, "b"),
+        one(true, false),
+        "a block's local in a function"
+    );
+    assert!(
+        told(&b, "f").contains(&(true, false)),
+        "its return variable"
+    );
+    let mut unit = Bound::laid_unit(0, vec![wire("w"), func]);
+    for it in &mut unit.items {
+        if let ast::TopItem::Module(m) = it {
+            *it = ast::TopItem::Package(m.clone());
+        }
+    }
+    assert_eq!(
+        told(&Bound::new(unit), "w"),
+        one(false, true),
+        "a package's"
+    );
+}
+
 /// One name of each later slice, with its reason ; every occurrence has a row.
 #[test]
 fn names_deferred_per_slice() {

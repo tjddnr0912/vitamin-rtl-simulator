@@ -4,7 +4,7 @@ use super::*;
 
 impl Elaborator<'_> {
     // ── scope helpers (FQ-name keying) ─────────────────────────────
-    /// Resolve a bare param/genvar `name` to its value, searching the current
+    /// Resolve the bare param/genvar a use names to its value, searching the current
     /// scope then each enclosing GENERATE-block scope (strip one trailing
     /// `.segment` at a time). A genvar bound at the generate-for's scope (`top.i`)
     /// is visible inside the loop body's nested prefix (`top.g[0]`, `top.g[0].h`,
@@ -12,10 +12,11 @@ impl Elaborator<'_> {
     /// INSTANCE boundary (a plain-identifier segment) so a child instance never
     /// sees a parent module's param by bare name. Innermost binding wins.
     pub(crate) fn lookup_scoped(&self, u: &crate::lexscope::Use<'_>) -> Option<i64> {
+        self.name_walks(crate::lexscope::Want::Scoped);
         let ans = self
             .walk_key_value(u)
             .and_then(|k| self.params.get_found(&k).copied());
-        self.name_seen(crate::lexscope::Want::Scoped, u, &ans);
+        self.name_wrap_seen(crate::lexscope::Want::Scoped, u);
         ans
     }
 
@@ -422,13 +423,13 @@ impl Elaborator<'_> {
         }
     }
 
-    /// Resolve a bare net `name` to its NetId, searching the current scope then
+    /// Resolve the bare net a use names to its NetId, searching the current scope then
     /// each enclosing GENERATE-block scope. Symmetric with [`Self::lookup_scoped`]
     /// for params/genvars; STOPS at an instance boundary (per-instance net
     /// isolation). Returns the innermost (most specific) binding.
     pub(crate) fn lookup_net_scoped(&self, u: &crate::lexscope::Use<'_>) -> Option<u32> {
         let ans = self.lookup_net_scoped_pre(u);
-        self.name_seen(crate::lexscope::Want::NetScoped, u, &ans);
+        self.name_wrap_seen(crate::lexscope::Want::NetScoped, u);
         ans
     }
 
@@ -441,6 +442,7 @@ impl Elaborator<'_> {
         if let Some(net) = self.pkg_body_var(name) {
             return Some(net);
         }
+        self.name_walks(crate::lexscope::Want::NetScoped);
         let key = self.walk_key_net(u)?;
         // IEEE 1800 §27.5 (`indexed_gen_singleton`), in the one walk every net reader
         // shares: a net inside a conditional / `case` / bare labelled generate block is

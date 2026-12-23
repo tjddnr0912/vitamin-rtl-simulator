@@ -85,6 +85,22 @@ impl ObjId {
     }
 }
 
+#[allow(dead_code)] // read by the debug record only (name_dual.rs)
+impl Objs {
+    /// The object around `o` (`None` at the root).
+    pub(super) fn parent_of(&self, o: ObjId) -> Option<ObjId> {
+        if o == ROOT {
+            return None;
+        }
+        self.objs.get(o.0 as usize).map(|x| x.parent)
+    }
+    /// The scope text's id of object number `o` (the root's for a label object).
+    pub(super) fn text_of(&self, o: u32) -> u32 {
+        let t = self.objs.get(o as usize).and_then(|x| x.text.as_ref());
+        t.map_or(0, |t| t.0)
+    }
+}
+
 impl Objs {
     /// The store holding only the root object (text id 0, the empty scope).
     pub(super) fn new() -> Objs {

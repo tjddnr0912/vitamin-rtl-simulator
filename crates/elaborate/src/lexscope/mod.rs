@@ -51,6 +51,8 @@ pub(crate) use bind::{bind_unit, Bindings};
 pub(crate) use body::BodyDecls;
 pub(crate) use decl::{Decl, DeclTag, FrameKey, MintClass};
 pub(crate) use frames::{BlockNames, FrDepth, FrEntered, IterName, NameMap, NameSet, NameStack};
+#[allow(unused_imports)] // named by the debug record only
+pub(crate) use key::show_found;
 pub(crate) use key::{
     at_same, key_in, key_same, key_show, AtKey, DeclKey, Keyed, KeyedSet, NewKey,
 };

@@ -119,7 +119,6 @@ pub(crate) struct DeclInfo {
     ty: DType,
     dims: bool,
     /// The span of the scope that declares it.
-    #[allow(dead_code)] // the verdict reads it (S5.5)
     at: (u32, u32),
     /// Where it begins to stand: its first text (a port declared twice, 23.2.2.1 ; an implied net, 6.10).
     from: u32,
@@ -151,6 +150,11 @@ pub(crate) struct UseBinds {
     implied: BTreeMap<u32, DeclInfo>,
     /// The occurrences at a value position (a path head or a bare name read or written as an object).
     value: BTreeSet<ast::UseId>,
+    /// The declarations a map may answer for by their text: a routine's formal, a function's own local, an iterator of a
+    /// `with`.
+    mapped: BTreeSet<u32>,
+    /// The packages' spans: a routine's body there reads their items through a window, by their text.
+    windows: BTreeSet<(u32, u32)>,
 }
 
 impl UseBinds {
@@ -211,6 +215,45 @@ impl UseBinds {
             at: (0, 0),
             from: 0,
         })
+    }
+    /// Whether the unit writes declaration `d`: a declarator of it, or an occurrence that implies it.
+    pub(crate) fn decl_known(&self, d: DeclTag) -> bool {
+        self.info_of(d).is_some()
+    }
+    /// Whether `d` names a numbered occurrence of which the map has no declaration.
+    pub(crate) fn decl_lacks(&self, d: DeclTag) -> bool {
+        d.tag_source().is_some_and(|(id, _)| id.is_numbered()) && !self.decl_known(d)
+    }
+    /// Whether the maps of an inlined body or of a `with` may answer for declaration `d`. A task's own locals and whatever
+    /// stands around a routine are in none: a map that answers there took another declaration of that spelling.
+    pub(crate) fn map_holds(&self, d: DeclTag) -> bool {
+        match d.tag_source() {
+            Some((id, false)) => self.mapped.contains(&id.0),
+            Some((_, true)) => matches!(self.decl_info(d).kind, DKind::RetVar),
+            None => false,
+        }
+    }
+    /// Whether the window of a package's routines may answer for declaration `d`: an item of the package.
+    pub(crate) fn window_holds(&self, d: DeclTag) -> bool {
+        self.info_of(d)
+            .is_some_and(|i| self.windows.contains(&i.at))
+    }
+    /// Whether occurrence `u` stands inside the scope that declares `d`.
+    pub(crate) fn use_within(&self, u: UseKey, d: DeclTag) -> bool {
+        let at = self.at_of(u.0);
+        self.info_of(d)
+            .is_some_and(|i| i.at.0 <= at.0 && at.1 <= i.at.1)
+    }
+    /// Whether occurrence `u` stands in front of the first text that declares, or implies, `d`.
+    pub(crate) fn use_before(&self, u: UseKey, d: DeclTag) -> bool {
+        self.info_of(d).is_some_and(|i| self.at_of(u.0).0 < i.from)
+    }
+    /// Whether the scope that declares `d` is another one, around the scope that declares `e`.
+    pub(crate) fn scope_around(&self, d: DeclTag, e: DeclTag) -> bool {
+        match (self.info_of(d), self.info_of(e)) {
+            (Some(o), Some(i)) => o.at.0 <= i.at.0 && i.at.1 <= o.at.1 && o.at != i.at,
+            (None, _) | (_, None) => false,
+        }
     }
 }
 
@@ -393,6 +436,8 @@ pub(crate) fn bind_names(unit: &ast::SourceUnit, n: u32) -> UseBinds {
             decls: BTreeMap::new(),
             implied: BTreeMap::new(),
             value: BTreeSet::new(),
+            mapped: BTreeSet::new(),
+            windows: BTreeSet::new(),
         },
         unit_imports: Imports::default(),
         unit_names: BTreeSet::new(),
@@ -431,6 +476,7 @@ pub(crate) fn bind_names(unit: &ast::SourceUnit, n: u32) -> UseBinds {
     }
     for it in &unit.items {
         if let ast::TopItem::Package(m) = it {
+            b.m.windows.insert(span(&m.span));
             b.definition(m);
         }
     }
@@ -1747,6 +1793,7 @@ impl NameBinder {
             }
         }
         let decls = r.decl_binds();
+        let fun = decls.iter().any(|d| d.kind == NameKind::FunctionName);
         for d in &decls {
             let k = match d.kind {
                 NameKind::EnumLabel => DKind::EnumLabel,
@@ -1765,6 +1812,10 @@ impl NameBinder {
                 _ => shapes.get(&d.leaf.id).copied().unwrap_or(NO_SHAPE),
             };
             self.record(d.leaf, k, sh, d.at.unwrap_or(root));
+            // an inlined task binds its formals alone, an inlined function its locals too
+            if fun || matches!(d.kind, NameKind::TfPort | NameKind::WithIter) {
+                self.m.mapped.insert(d.leaf.id.0);
+            }
         }
         for u in r.bind_rows() {
             if u.value {

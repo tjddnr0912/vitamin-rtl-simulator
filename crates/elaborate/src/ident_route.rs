@@ -48,7 +48,7 @@ pub(crate) enum BareIdentRoute {
 }
 
 impl Elaborator<'_> {
-    /// Decide [`BareIdentRoute`] for `seg` read at `at`. Pure: no diagnostics,
+    /// Decide [`BareIdentRoute`] for the use `u` read at `at`. Pure: no diagnostics,
     /// no IR. The order is the lowering's and is load-bearing at every step:
     ///
     /// 1. the `with`-clause iterator name;
@@ -77,7 +77,7 @@ impl Elaborator<'_> {
         at: ast::Span,
     ) -> BareIdentRoute {
         let ans = self.bare_ident_route_pre(u, at);
-        self.name_seen(crate::lexscope::Want::Bare, u, &ans);
+        self.name_wrap_seen(crate::lexscope::Want::Bare, u);
         ans
     }
 
@@ -106,6 +106,7 @@ impl Elaborator<'_> {
         if self.pkg_body_var(seg).is_some() {
             return BareIdentRoute::Other;
         }
+        self.name_walks(crate::lexscope::Want::Bare);
         let mut local_shadows_param = false;
         if let Some(key) = self.walk_key_any_const_or_net(u) {
             if let Some(raw) = self.str_param_raw.get_found(&key) {

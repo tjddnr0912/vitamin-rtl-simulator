@@ -145,6 +145,12 @@ pub(crate) fn key_show(k: &NewKey) -> Shown {
     Shown(k.0.clone())
 }
 
+/// A found key in the name dual's record: the key's bytes, as display text (it leaves through `scope_out`).
+#[allow(dead_code)] // read by the debug record only (name_dual.rs)
+pub(crate) fn show_found(k: &DeclKey) -> Shown {
+    Shown(k.0.clone())
+}
+
 /// A NewKey's text where it meets a text operation inside this module (`Scopes::keys_under_cur`
 /// orders and filters a package fold's saved keys by it). It was L7, the counted bridge out of the
 /// module ; DK1-5b closed it (its last readers, `elaborate_package`'s six key lists, hand the

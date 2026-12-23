@@ -243,7 +243,8 @@ present
 # §5.2 Q-NAMERES S5.2 (2026-12-22, DeclTag::is_text): [present=present files=14 rows=527 out_types=60 e_fns=91 text_flows=83] -> [present=present files=14 rows=528 out_types=60 e_fns=91 text_flows=83]
 # §5.2 Q-NAMERES S5.3 (2026-12-22, the doors take the use): [present=present files=14 rows=528 out_types=60 e_fns=91 text_flows=83] -> [present=present files=14 rows=517 out_types=60 e_fns=92 text_flows=83]
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [present=present files=14 rows=517 out_types=60 e_fns=92 text_flows=83]
-present=present files=15 rows=542 out_types=68 e_fns=92 text_flows=83
+# §5.2 Q-NAMERES S5.5 (2026-12-23) was [present=present files=15 rows=542 out_types=68 e_fns=92 text_flows=83]
+present=present files=15 rows=553 out_types=70 e_fns=92 text_flows=83
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -257,6 +258,7 @@ present=present files=15 rows=542 out_types=68 e_fns=92 text_flows=83
 # §5.2 Q-LEXWALK (2026-11-29): lexscope/body.rs's BodyDecls (TYPE), of and the five agrees_* (IN / RET) ; lexscope/mod.rs's `use body::BodyDecls` — copied from the engine's dump
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind (ENUM, payload-free, on ENUMS) and ScopeKind::walk_continues (RET bool) ; Scopes::scope_swap_text private (the funnel's one intern door: its 2 rows gone) ; its three callers' entries scope_swap_def (driver.rs's per-definition pass) and scope_reenter_init (C4's re-entry) each IN:<text> ENTER:to-scope, RET Saved ; Elaborator::with_scope_chain (C5's 9 chain calls: IN:segs ENTER:to-scope, CB:f once, IN:f INTERIOR as with_scope's)
 # §5.2 Q-NAMERES S5.4 (2026-12-23)
+# §5.2 Q-NAMERES S5.5 (2026-12-23)
 file	tier	kind	item	position	type	verdict	refs
 lexscope/body.rs	-	TYPE	BodyDecls	-	-	PASS	-
 lexscope/body.rs	K	FN	BodyDecls::agrees_auto	IN:out	&[(&str, u32, u32)]	ENTER:lookup	-
@@ -366,6 +368,7 @@ lexscope/key.rs	K	FN	key_in	IN:member	&str	ENTER:lookup	-
 lexscope/key.rs	K	FN	key_in	RET	AtKey	PASS	-
 lexscope/key.rs	K	FN	key_same	RET	bool	PASS	-
 lexscope/key.rs	K	FN	key_show	RET	Shown	PASS	-
+lexscope/key.rs	K	FN	show_found	RET	Shown	PASS	-
 lexscope/mod.rs	-	ASSOC	Outgoing::Plain	ASSOC:Plain	-	PASS	-
 lexscope/mod.rs	-	ENUM	Mark	-	-	PASS	-
 lexscope/mod.rs	-	ENUM	ScopeKind	-	-	PASS	-
@@ -401,6 +404,7 @@ lexscope/mod.rs	-	USE	key::at_same	-	-	PASS	-
 lexscope/mod.rs	-	USE	key::key_in	-	-	PASS	-
 lexscope/mod.rs	-	USE	key::key_same	-	-	PASS	-
 lexscope/mod.rs	-	USE	key::key_show	-	-	PASS	-
+lexscope/mod.rs	-	USE	key::show_found	-	-	PASS	-
 lexscope/mod.rs	-	USE	names::DKind	-	-	PASS	-
 lexscope/mod.rs	-	USE	names::DType	-	-	PASS	-
 lexscope/mod.rs	-	USE	names::DeclInfo	-	-	PASS	-
@@ -507,10 +511,17 @@ lexscope/names.rs	K	FN	DeclInfo::decl_kind	RET	DKind	PASS	-
 lexscope/names.rs	K	FN	DeclInfo::decl_type	RET	DType	PASS	-
 lexscope/names.rs	K	FN	DeclInfo::has_dims	RET	bool	PASS	-
 lexscope/names.rs	K	FN	UseBinds::decl_info	RET	DeclInfo	PASS	-
+lexscope/names.rs	K	FN	UseBinds::decl_known	RET	bool	PASS	-
+lexscope/names.rs	K	FN	UseBinds::decl_lacks	RET	bool	PASS	-
+lexscope/names.rs	K	FN	UseBinds::map_holds	RET	bool	PASS	-
+lexscope/names.rs	K	FN	UseBinds::scope_around	RET	bool	PASS	-
 lexscope/names.rs	K	FN	UseBinds::show_use	RET	Shown	PASS	-
+lexscope/names.rs	K	FN	UseBinds::use_before	RET	bool	PASS	-
 lexscope/names.rs	K	FN	UseBinds::use_decl	RET	Option<DeclTag>	CARD:hit:the declaration the occurrence means (none: the binder gives it none, or the map has no row for it)	-
 lexscope/names.rs	K	FN	UseBinds::use_defer	RET	Option<DeferTo>	CARD:hit:why the binder gives the occurrence no declaration, the slice that owns it or none (none: it gives one, or the map has no row for it)	-
+lexscope/names.rs	K	FN	UseBinds::use_within	RET	bool	PASS	-
 lexscope/names.rs	K	FN	UseBinds::value_uses	RET	Vec<UseKey>	CARD:list:the occurrences looked up as an object, by their number	-
+lexscope/names.rs	K	FN	UseBinds::window_holds	RET	bool	PASS	-
 lexscope/names.rs	K	FN	bind_names	IN:n	u32	ENTER:index	-
 lexscope/names.rs	K	FN	bind_names	IN:unit	&ast::SourceUnit	ENTER:lookup	-
 lexscope/names.rs	K	FN	bind_names	RET	UseBinds	PASS	-
@@ -796,6 +807,8 @@ lexscope/decl.rs	K	FN	Decl::text	RET	Self	PASS	-
 lexscope/decl.rs	K	FN	Decl::with	IN:id	UseId	ENTER:carried	-
 lexscope/decl.rs	K	FN	Decl::with	IN:local	&str	ENTER:carried	-
 lexscope/decl.rs	K	FN	Decl::with	RET	Self	PASS	-
+lexscope/decl.rs	K	FN	Scopes::frame_chain	RET	Vec<FrameKey>	CARD:list:the active frame chain, the innermost first: the current object and its parents, then the current scope text and the texts around it	-
+lexscope/decl.rs	K	FN	Scopes::frame_kind	RET	super::ScopeKind	PASS	-
 lexscope/mod.rs	-	USE	decl::Decl	-	-	PASS	-
 lexscope/mod.rs	-	USE	decl::MintClass	-	-	PASS	-
 # §5.2 Q-NAMERES S4.4b (2026-12-18): 12 row(s) the test asked for -- the S4.4b items of lexscope/decl.rs (FrameKey / DeclTag and accessors, Decl::tag / class, Scopes::frame_key, the Outgoing impls) and obj.rs ObjId::raw
@@ -818,6 +831,7 @@ lexscope/mod.rs	-	USE	decl::FrameKey	-	-	PASS	-
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameSet, FrEntered, NameMap<V>, BlockNames and IterName
 # §5.2 Q-LEXWALK (2026-11-29): + BodyDecls<'_> (BodyDecls::of)
 # §5.2 Q-NAMERES S5.4 (2026-12-23)
+# §5.2 Q-NAMERES S5.5 (2026-12-23)
 type
 &V
 &mut V
@@ -858,6 +872,7 @@ T::Plain
 UseBinds
 UseKey
 Vec<&NewKey>
+Vec<FrameKey>
 Vec<Shown>
 Vec<UseKey>
 bool
@@ -893,6 +908,7 @@ ObjDrain
 DeclTag
 FrameKey
 MintClass
+super::ScopeKind
 == SURF_LEAVE
 # LEAVE: text out, counted, each with its closing unit (DELTA10 L1: L0 BOUNDARY, L1-L5 ; DELTA13 D2: L6) — empty
 # until the module exists ; a row matching no failing position fails STALE
@@ -1801,6 +1817,8 @@ Scopes::frame_key	.raw	1	none	-
 block_labels	for_each_nested_stmt	1	none	-
 # §5.2 Q-NAMERES S5.4 (2026-12-23): an undeclared name a gate's input reads implies a net (6.10): the names are collected as elaborate does (net_util.rs) ; its text parameter is the list it fills
 net_positions	collect_bare_idents	1	in	-
+# §5.2 Q-NAMERES S5.5 (2026-12-23): frame_chain names an object by its number, as frame_key does (obj.rs ObjId::raw ; the name is also proc_builder.rs BlockId's)
+Scopes::frame_chain	.raw	1	none	-
 == SURF_OUTCALL_BLIND
 # OUTCALL's blind list (§5.2 Q-DECLKEY DK1-6): a method name both a std type and a fn defined outside the file set carry — a call
 # `<expr>.<name>(..)` on a receiver other than the Elaborator's `self` is NOT resolved (syntax does not know the receiver's type) ;
@@ -1834,7 +1852,8 @@ Elaborator::error_at
 # parameter), as Elaborator::decl_probe_key · .declares
 # §5.2 Q-NAMERES S5.3 (2026-12-22, the doors take the use): was [self=26 recv=2 free=2 rows=28 blind_names=1 blind_calls=51]
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [self=49 recv=2 free=2 rows=51 blind_names=1 blind_calls=51]
-self=49 recv=2 free=4 rows=53 blind_names=1 blind_calls=54
+# §5.2 Q-NAMERES S5.5 (2026-12-23) was [self=49 recv=2 free=4 rows=53 blind_names=1 blind_calls=54]
+self=49 recv=3 free=4 rows=54 blind_names=1 blind_calls=54
 == SURF_CARD
 # CARD (DELTA11 R2): an OUT position holding Option / Vec / a slice / an array / two or more
 # `bool`, with MEANS (hand): caller | hit:<question> | list:<what> ; a missing row FAILS CARD,
@@ -1912,6 +1931,8 @@ Bindings::formal	RET	Option<&T>	hit:the entry of the caller's port or parameter 
 UseBinds::use_decl	RET	Option<DeclTag>	hit:the declaration the occurrence means (none: the binder gives it none, or the map has no row for it)
 UseBinds::use_defer	RET	Option<DeferTo>	hit:why the binder gives the occurrence no declaration, the slice that owns it or none (none: it gives one, or the map has no row for it)
 UseBinds::value_uses	RET	Vec<UseKey>	list:the occurrences looked up as an object, by their number
+# §5.2 Q-NAMERES S5.5 (2026-12-23): the dual walks the frames in force
+Scopes::frame_chain	RET	Vec<FrameKey>	list:the active frame chain, the innermost first: the current object and its parents, then the current scope text and the texts around it
 == SURF_CB
 # CB (DELTA11 R2): a callback parameter of a surface item, kind Fn | FnMut | FnOnce | fn, its
 # argument types, CALLS (hand): once (FnOnce) | per:<what> | probe:<what>. First rows at LS2a.
@@ -1948,6 +1969,7 @@ Elaborator::with_gen_singleton_scope	f	FnOnce	&mut Self	once
 # §5.2 Q-NAMERES S3 (2026-12-15): lexscope/bind.rs Bindings::formal / is_formal, file_formals, param_list, port_list new ; Binder::definitions (the two lists per definition), Binder::instance (file_formals) and bind_unit (the record's formals) re-pinned on S2's body
 # §5.2 Q-NAMERES S3 cost fix (2026-12-15): lexscope/bind.rs bind_unit, Bindings::formal / is_formal and file_formals re-pinned: the record's formals are one u32 slot per numbered occurrence (NOT_FORMAL / NO_ENTRY / ENTRY0 + k) instead of a map ; signatures unchanged
 # §5.2 Q-NAMERES S5.4 (2026-12-23)
+# §5.2 Q-NAMERES S5.5 (2026-12-23)
 file	fn	sha256
 lexscope/body.rs	BodyDecls::agrees_auto	23c60d1bdb21421955d95b96b20030a3053ae2d7aa77e0e76cb8419eedaa6a51
 lexscope/body.rs	BodyDecls::agrees_nested	1a8ba304321666e737fb36b21aa9fee70cc4ab781f3ab9712024c6a27b413481
@@ -2050,6 +2072,7 @@ lexscope/key.rs	key_in	9a8aca0aa37b0c6367c5d77f2cfbdf7e38d94e9d31c9354599116edcf
 lexscope/key.rs	key_same	bf297f95d0e553dd42c2d1c834d4d2e7fc8619999b662301c6e6247a542b7787
 lexscope/key.rs	key_show	61fc9b8c8d9973948d81fa52bb6f470bf2e10c355df265e6c167d4bacea82e66
 lexscope/key.rs	key_text	80304ba5cdaae492d0bc0ab625c80f4162571f6352864fbed7cc41853ad277ad
+lexscope/key.rs	show_found	61fc9b8c8d9973948d81fa52bb6f470bf2e10c355df265e6c167d4bacea82e66
 lexscope/mod.rs	Clone for ScopeRef::clone	d3b8b7bc17562be1f2a0fd9ad8ea64c05bc1d468d68c242c13edc3417a6e916f
 lexscope/mod.rs	Clone for Shown::clone	6ab72e6f44542598375aadaf3d72fe227221b7278a9fcb72ce16822e765f1e41
 lexscope/mod.rs	Clone for ShownCtx::clone	33ba0a59afe2993fbac123d93a8fe342d9c092aeb9e5f1f100d06c0bca6c0b04
@@ -2128,7 +2151,7 @@ lexscope/names.rs	DeclInfo::decl_type	1cec2b31272cebf10b593b5093f2f8a24466d5dff7
 lexscope/names.rs	DeclInfo::has_dims	98e4b11b4691b8bffd8fb44382c7bc6ab2fe10bf2bb906daa759f0bc8a222fa7
 lexscope/names.rs	Imports::add	0e08a0def06df5e924961fde2791e77c852399bf96f076fe0f5c1c47a674b100
 lexscope/names.rs	Imports::may_supply	b529724b5951df19cb57d9a04bdbc5476d9dc511e2bedd56b6a058e387ece14a
-lexscope/names.rs	NameBinder::body	34a517810ff4312e8e8aec47a35a4c5504be8bdd04b3fbdf8e9b7b252e4edd81
+lexscope/names.rs	NameBinder::body	8cb49c6424cbe8df9713bd463bde9e25c2146f8cc1d3a96d6c49280405b86bca
 lexscope/names.rs	NameBinder::body_order	99353f1e756a4892d6b64c0bd99c109f2684f78244d42135bca0888533c524e2
 lexscope/names.rs	NameBinder::branch_bodies	ca3f9cdfb6549a3f57b3bddfb1a1d052dd4d33d92d82d83d13219129ce500991
 lexscope/names.rs	NameBinder::class_decl	c626fe4d1492160c0cc91b99aca00a68d35b8aef6f7984c9163628f9998269f1
@@ -2177,14 +2200,21 @@ lexscope/names.rs	Named::seen_at	308f8d858c5dc28c6801d1df280e51c1993f41e6d691816
 lexscope/names.rs	UseBinds::at_of	b50048375341220d5528169e30b5af84bf9f31022fecdb7b32f57cf4d82ca36c
 lexscope/names.rs	UseBinds::bind_of	4e9bb6b661f48193187bf88b1287ef4ffeff3f8cac5e41e4a27b864a5833aae6
 lexscope/names.rs	UseBinds::decl_info	3e91b66bf1d6fa098c1f5aa420fbe7d34c64333a167d00ec0d7b4170bb07fc0a
+lexscope/names.rs	UseBinds::decl_known	e6457af3069958e51348249f942b4077ed2a63354597ac08a168d9dd134a256d
+lexscope/names.rs	UseBinds::decl_lacks	157462ff8d0b6b326ede76c99b22c894162c26e617890dd1b8f02481b005b1c3
 lexscope/names.rs	UseBinds::info_of	d744658300e9c71beefca1ec748965aeb43d8b108010d580ea87c64c103bc65c
+lexscope/names.rs	UseBinds::map_holds	67b9018730f7f4b4fa7d64d32c222c608ae0e55d22ff3b4520a277f41a064843
+lexscope/names.rs	UseBinds::scope_around	73861024d91d122d58489e1493ccb26fffacd540f68e0020333d566c8d053bc7
 lexscope/names.rs	UseBinds::show_use	53359bf3d80ff99cd9171f52a56734161cccd6f8cd30d8f9b388c223e2b8db5f
+lexscope/names.rs	UseBinds::use_before	0fa64286f9dc6272252f1481a800dad245d3fba5b6e2fde6e9fe3d4fc2e5effb
 lexscope/names.rs	UseBinds::use_decl	a5f5764a8e706315440f6dde1600a89e3f45fc46a1126ac1891099b9bc606fe1
 lexscope/names.rs	UseBinds::use_defer	2f617e2372215a4c79a303ab0401588dc8c7e637ea60f1a54c430098996d63f5
+lexscope/names.rs	UseBinds::use_within	3b5f9192f6f886e60f76ef7917465d97d9623b503e5391e672f0e155fc767dc3
 lexscope/names.rs	UseBinds::value_uses	8b627aeaf6e5b0011bf68f245fa032857a192681e9e023fb1e9bc703867cf112
+lexscope/names.rs	UseBinds::window_holds	9b8a3eaf3410a91c44420c5cc951bc6a4f61adc42ed2155cd2bf446d5cf254b9
 lexscope/names.rs	bare_gen_items	34a8372688c9cef8133ea39dc9a6bde55f27d6a05a838b7aabb0648ab25f6208
 lexscope/names.rs	bare_items	c9d66159177c43144691689f4fa873b13182d3961d43b8deb3b599f22a14a192
-lexscope/names.rs	bind_names	720c74ba97ba68ece80a5232a9ff6125e752ffd1f71bb4ac5c1dbbb863de4dc0
+lexscope/names.rs	bind_names	6a41c011c7df64375ed180f1010d294001725259bb128301336779af234d8fa1
 lexscope/names.rs	block_labels	3472f0ee7a9b5c883f1a9f426030482811e78f50bb467f096ec0b178617ab8c5
 lexscope/names.rs	branch_lo	9eee663c2d71df301c07a900fa153dc226e5a60640ef551d5cadf3d93f82b5b6
 lexscope/names.rs	branches	7440ce1953a0aad14b608bdc71681e60a86fd5194d19b036e4f053d3d5f3d7ab
@@ -2451,6 +2481,8 @@ lexscope/obj.rs	Objs::label_obj_open	1db79dda3dc87a5b19aaeeddff4b669dd34e532a60c
 lexscope/obj.rs	Objs::new	33ff1e979f84991536823af687b8ae31aed75d873a60deab250eee9478da5221
 lexscope/obj.rs	Objs::obj_open	be5c995f684d6bbc3e2d6cd2ab61772bab0726eaad5c3c7511999a5fd21d7686
 lexscope/obj.rs	Objs::out	8cd31702a01ec7ddd43e47be9234b05814bf0ff889ab129b73dfd8418cdf478c
+lexscope/obj.rs	Objs::parent_of	1457eee23b5891e256e0561fcb1892d45640517afbdd3af9902e204bd76dc2db
+lexscope/obj.rs	Objs::text_of	3b5bbd0eaf6b7c9744b69642ffeac3fbe1ddb7d0e10e54463585f3dab0ed532e
 lexscope/obj.rs	class	eb4858fc5403a2b7eb23b45a054105a0cb5f9af0ca08e491496e299aefce3f09
 # §5.2 Q-NAMERES S4.1 (2026-12-18): Bindings::pkg_filed new ; pkg_get re-pinned (the table alone answers, debug_assert of the filing) ; bind_unit re-pinned (`file_pkgs`: the package filing runs when driver.rs passes cfg!(debug_assertions))
 lexscope/bind.rs	Bindings::pkg_filed	0bf0c65c182eddac6873dd42b04d26078c1c2fdd216ec3ef42c4e8eab96c57bf
@@ -2475,6 +2507,8 @@ lexscope/decl.rs	DeclTag::of_use	a9dfcd8a5da20b54b64f2c82140d347d3e4acd3c179606f
 lexscope/decl.rs	DeclTag::recorded	d9c073b3b86af5e1234b760a9eafd810a6d642eec8c432bd2f420210514f3412
 lexscope/decl.rs	DeclTag::tag_source	c63bfb16c9b826f5a6d301943f5fd63cf35edad29c4edcf1ec7592556d8622fe
 lexscope/decl.rs	FrameKey::no_object	6420178acd855ce45ee6345840b87467bdfaa17e5ffe5fb45b637622f229e76e
+lexscope/decl.rs	Scopes::frame_chain	fb3b8a0f26bda5adf9d5ac17c2f24fb754b1ff3b211dc244a26362b4723828eb
+lexscope/decl.rs	Scopes::frame_kind	b301a9a1076f8ce98515803e1e8bd360ebfd5c82072c2e0c57a07868295df260
 lexscope/obj.rs	ObjId::raw	1e7c1e733228338213e5eb2c03ee8ada83462d7a0979e7a3ccef257bcf898634
 lexscope/decl.rs	Outgoing for DeclTag::plain	4d65973ad0efd69422754d9e0a594ecd6af13297c40a213976824f307abf4225
 lexscope/decl.rs	Outgoing for FrameKey::plain	13d43e7106721a57f1981c12d0762af776f792d1805921ae63834f271a4fbec9
