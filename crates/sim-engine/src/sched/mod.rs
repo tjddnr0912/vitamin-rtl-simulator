@@ -423,6 +423,11 @@ pub(crate) struct Scheduler<'a, 'ir> {
     /// nothing for those scans. Byte-identical: the skipped buffer was unused.
     n_expr_waiters: usize,
     n_level_waiters: usize,
+    /// Activities a sweep woke from a condition of `SimState::heap_waits` and that have
+    /// not run since, with the condition ([`Scheduler::wait_went_false`]). Both kernels
+    /// use this one. An activity waits on one thing at a time, and every wake reaches a
+    /// dispatch, a killed activity's too, so an entry never outlives its wake.
+    pub(crate) woken_waits: BTreeMap<u32, u32>,
     /// Static level waiters retired by `take_t0_trigger` (a bumped
     /// `Activity::static_gen`) and not yet dropped by `propagate_changes`, which
     /// checks staleness only while this is non-zero.

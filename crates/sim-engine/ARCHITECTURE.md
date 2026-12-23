@@ -7,6 +7,7 @@
 - **IEEE §4 event region parity.** Zero-delay and deferred activity must drain through canonical LRM region promotions (Active → Inactive `#0` → NBA → reactive/deferred) rather than advancing simulation time prematurely (`sched/{kernel,run_loop,t0_hold,wait_fork}.rs`).
 - **Time-0 settle & init separation.** Static declaration initializers run before process arming and must not generate false value-change wake edges; `always_comb`/`always_latch` implicit initial passes wait until time-0 Active settles so all initial drives converge cleanly (`t0_hold.rs`).
 - **Sequence-stamped wakes & stable-point `$finish`.** Match event waiters against monotonic write-change sequence counters rather than batch dirty flags that get cleared prematurely. When `$finish` or `$fatal` triggers, latch the termination request and drain owed regions/flushes cleanly before exiting (`tests/finish_flush.rs`).
+- **A `wait (expr)` watches what no net holds.** `SimState::install_wait_reads` derives, once from the IR, which queues, arrays, strings and objects the pending conditions may read; a content change of one runs the sweep that asks them again (IEEE 1800-2017 §9.4.3). A new kind of storage outside the nets needs its change reported there (`state/wait_reads.rs`).
 - **Per-process precision rounding (`sched/ca_delay.rs`).** Delayed evaluations round to the declaring scope's `time_precision` before scaling to global simulation ticks, preserving mixed-precision parity in both one-shot and staged execution.
 
 ## Executor Parity & Conversion Funnel

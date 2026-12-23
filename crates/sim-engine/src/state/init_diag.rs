@@ -77,6 +77,9 @@ impl<'a> SimState<'a> {
             dyn_warned: std::cell::RefCell::new(std::collections::BTreeSet::new()),
             dyn_dirty: std::cell::RefCell::new(Vec::new()),
             heap_wake_net: crate::state::heap_wake_nets(ir),
+            heap_waits: std::collections::BTreeSet::new(),
+            object_waits: false,
+            objects_moved: Cell::new(false),
             dyn_is_handle: ir
                 .nets
                 .iter()

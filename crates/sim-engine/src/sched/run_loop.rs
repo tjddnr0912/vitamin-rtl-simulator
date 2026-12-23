@@ -273,7 +273,11 @@ impl Scheduler<'_, '_> {
                         if self.check_call_fatal() {
                             return FinishReason::Error;
                         }
-                        let step = self.run_body(r.proc, r.block);
+                        let step = if !self.woken_waits.is_empty() && self.wait_went_false(r) {
+                            Step::Suspended
+                        } else {
+                            self.run_body(r.proc, r.block)
+                        };
                         // R22 §4: consume a fatal latched BY THIS BODY, before the step it
                         // returned is honored. A frame-body fatal is raised from a `&self`
                         // eval context deep inside an expression, so it cannot return
@@ -489,6 +493,15 @@ impl Scheduler<'_, '_> {
                         return FinishReason::DeltaLimit;
                     }
                     continue;
+                }
+                // A property that a settle evaluation wrote (a method in an `assign`): no
+                // net need have moved with it. Sweep it in its own step, and go on only
+                // when it woke someone, as the tier-3 loop's stable point does.
+                if self.st.objects_moved.get() {
+                    self.propagate_changes();
+                    if !self.cur.active.is_empty() {
+                        continue;
+                    }
                 }
                 // ⚠️ **A CHANGE THAT NOTHING HAS PROPAGATED YET.** Every ordinary
                 // writer is followed by a `propagate_changes`, so `st.dirty` is

@@ -498,7 +498,11 @@ pub(crate) fn run(k: &mut NativeKernel, ir: &SimIr) -> FinishReason {
                     // that same line for the executor that does not go through it.
                     k.sched.st.blocking_writer = Some(r.proc);
                     let tmpl = k.act_template(r.proc);
-                    let step = dispatch_body(k, ir, r.proc, tmpl, r.block);
+                    let step = if !k.sched.woken_waits.is_empty() && wait_went_false(k, r) {
+                        Step::Suspended
+                    } else {
+                        dispatch_body(k, ir, r.proc, tmpl, r.block)
+                    };
                     k.arena.ch.blocking_writer = None;
                     k.sched.st.blocking_writer = None;
                     // The walk drains at every statement boundary; this catches
@@ -1515,7 +1519,14 @@ fn propagate(k: &mut NativeKernel) {
     // with `clear()`, so the taken buffer's contents are never read.
     let mut changed = std::mem::take(&mut k.scratch_changed);
     k.arena.take_changed(&mut changed);
+    // A property of an object is no net: its change alone asks the pending conditions
+    // (`SimState::objects_moved`), as the engine's sweep does.
+    let objects_moved = k.sched.st.objects_moved.replace(false);
     if changed.is_empty() {
+        if objects_moved {
+            fire_waiters(k, &changed, k.sched.wake_seq);
+            k.drain_range_diags();
+        }
         // ⚠️ The early return has to give the buffer back too, and this is the arm it
         // is taken on most often — an idle delta. Dropping it here would leave the
         // field empty and re-allocate on the NEXT delta, i.e. the whole fix undone by
@@ -1612,6 +1623,20 @@ fn drain_heap_marks(k: &mut NativeKernel) {
     k.scratch_dyn_dirty = buf;
 }
 
+/// The engine's `Scheduler::wait_went_false`, over this kernel's waiters and store.
+#[inline(never)]
+fn wait_went_false(k: &mut NativeKernel, r: NativeReady) -> bool {
+    use crate::exec::Kernel;
+    let Some(expr) = k.sched.woken_waits.remove(&r.proc) else {
+        return false;
+    };
+    let gone = !k.k_truthy(expr);
+    if gone {
+        k.k_suspend_on(r.proc, r.block, &sim_ir::WaitCause::Expr { expr });
+    }
+    gone
+}
+
 /// The engine's `propagate_changes` pass (b): in-body waiters.
 ///
 /// Runs AFTER the static-sensitivity pass, as it does there, and pushes through
@@ -1665,6 +1690,9 @@ fn fire_waiters(k: &mut NativeKernel, changed: &[crate::native::dirty::ChangedNe
             _ => false,
         })
         .collect();
+    // What the conditions themselves wrote is no reason to ask them again (the engine's
+    // sweep, same line).
+    k.sched.st.objects_moved.set(false);
     if !fires.iter().any(|&f| f) {
         return;
     }
@@ -1674,6 +1702,11 @@ fn fire_waiters(k: &mut NativeKernel, changed: &[crate::native::dirty::ChangedNe
         let fired = fires[idx];
         idx += 1;
         if fired {
+            if let sim_ir::WaitCause::Expr { expr } = &w.cause {
+                if k.sched.st.heap_waits.contains(expr) {
+                    k.sched.woken_waits.insert(w.proc, *expr);
+                }
+            }
             woken.push(NativeReady {
                 seq: gseq,
                 // The wake table's waiters are per PROCESS — a child activity has

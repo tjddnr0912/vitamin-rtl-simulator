@@ -908,7 +908,11 @@ impl SimState<'_> {
         let mut heap = self.class_heap.borrow_mut();
         match heap.get_mut(&id) {
             Some(obj) if (field as usize) < obj.fields.len() => {
-                obj.fields[field as usize] = resized;
+                let slot = &mut obj.fields[field as usize];
+                if self.object_waits && *slot != resized {
+                    self.note_object_change();
+                }
+                *slot = resized;
             }
             _ => {
                 drop(heap);
@@ -1581,9 +1585,8 @@ pub(crate) fn heap_wake_nets(ir: &sim_ir::SimIr) -> Vec<bool> {
                     mark(n, set);
                 }
             }
-            // No net list: `wait(expr)` (its nets are the expression's, and a
-            // heap change cannot move an expression's NET words), a named event,
-            // `wait fork`.
+            // No net list: `wait(expr)` (its nets are the expression's:
+            // `SimState::install_wait_reads` adds them), a named event, `wait fork`.
             sim_ir::WaitCause::Expr { .. }
             | sim_ir::WaitCause::Named { .. }
             | sim_ir::WaitCause::Fork => {}

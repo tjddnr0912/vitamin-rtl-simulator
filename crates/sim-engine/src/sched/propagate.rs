@@ -43,7 +43,11 @@ impl Scheduler<'_, '_> {
         }
         cand.clear();
         self.st.dirty = cand; // hand the capacity back for the next writes
-        if changed_nets.is_empty() {
+
+        // A property of an object is no net: with conditions pending, its change alone
+        // is a sweep (`SimState::objects_moved`).
+        let objects_moved = self.st.objects_moved.replace(false) && self.n_expr_waiters > 0;
+        if changed_nets.is_empty() && !objects_moved {
             self.scratch_changed = changed_nets;
             return;
         }
@@ -147,6 +151,9 @@ impl Scheduler<'_, '_> {
                 WaitCause::Expr { expr } => self.truthy(*expr),
                 _ => false,
             }));
+            // What the conditions themselves wrote (a method that counts its calls) is
+            // no reason to ask them again.
+            self.st.objects_moved.set(false);
         }
         // Pre-compute Level firing (the retain closure cannot also borrow
         // `&self`). CHANGE SEQUENCE: a level waiter fires on a change of a
@@ -230,7 +237,12 @@ impl Scheduler<'_, '_> {
             if !keep {
                 woken.push(w.ready); // re-armed on resume (Level/Expr) or consumed (Edge)
                 match &w.cause {
-                    WaitCause::Expr { .. } => removed_expr += 1,
+                    WaitCause::Expr { expr } => {
+                        removed_expr += 1;
+                        if self.st.heap_waits.contains(expr) {
+                            self.woken_waits.insert(w.ready.proc, *expr);
+                        }
+                    }
                     WaitCause::Level { .. } => {
                         removed_level += 1;
                         if !w.in_body {
@@ -622,6 +634,22 @@ impl Scheduler<'_, '_> {
             arm_seq,
             gen: 0,
         });
+    }
+
+    /// Did a body that ran earlier in this batch make the condition `r` woke from false
+    /// again? Then `r` waits on, as in both oracles: of two processes at `wait (q.size() >
+    /// 0) v = q.pop_front();` one push resumes one (IEEE 1800-2017 9.4.3: blocked "until
+    /// that condition becomes true").
+    #[inline(never)]
+    pub(crate) fn wait_went_false(&mut self, r: Ready) -> bool {
+        let Some(expr) = self.woken_waits.remove(&r.proc) else {
+            return false;
+        };
+        let gone = !self.truthy(expr);
+        if gone {
+            self.suspend_on(r.proc, r.block, WaitCause::Expr { expr });
+        }
+        gone
     }
 
     /// v5 increment (A): a transport NBA — index + value sampled NOW, update

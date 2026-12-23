@@ -78,7 +78,7 @@ mod read_through;
 use call_deps::expr_call_reads;
 pub(crate) use call_deps::func_effect_free;
 pub(crate) use call_deps::func_read_deps;
-pub(crate) use read_through::proc_read_alias;
+pub(crate) use read_through::{callee_exprs, proc_read_alias};
 
 use sim_ir::{SensKind, SimIr, Stmt};
 

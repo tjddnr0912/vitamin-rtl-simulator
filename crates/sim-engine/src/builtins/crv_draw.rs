@@ -129,6 +129,9 @@ pub(crate) fn class_randomize_run<N: crate::eval::NetReader + ?Sized>(
             if let Some(obj) = heap.get_mut(&id) {
                 for (idx, v) in updates.into_iter().chain(randc_updates) {
                     if let Some(slot) = obj.fields.get_mut(idx as usize) {
+                        if sched.st.object_waits && *slot != v {
+                            sched.st.note_object_change();
+                        }
                         *slot = v;
                     }
                 }

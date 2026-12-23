@@ -23,6 +23,7 @@ mod init_diag;
 pub(crate) use init_diag::STORE_IMAGE_CALLS;
 mod netread;
 mod task_frames;
+mod wait_reads;
 pub(crate) use task_frames::*;
 #[cfg(test)]
 mod tests;
@@ -385,7 +386,8 @@ pub(crate) struct SimState<'a> {
     /// combinational reader forever instead of converging.
     pub dyn_dirty: std::cell::RefCell<Vec<(u32, u32, u64)>>,
     /// Which nets some process's sensitivity NAMES — a static `Level`/`Comb`/
-    /// `Latch` read set, a static edge list, or an in-body `@(…)` wait.
+    /// `Latch` read set, a static edge list, an in-body `@(…)` wait or the condition of
+    /// a `wait (expr)` ([`SimState::install_wait_reads`]).
     ///
     /// The early-out of [`SimState::note_dyn_change`]: a heap mutation of a net
     /// no sensitivity mentions can wake nothing, so a dyn-heavy design that has
@@ -393,6 +395,15 @@ pub(crate) struct SimState<'a> {
     /// mutation and stages nothing. Built once at construction from the IR by
     /// [`crate::state::heap_wake_nets`], like `is_edge_target`.
     pub heap_wake_net: Vec<bool>,
+    /// The `wait (expr)` conditions (ExprIds) that read dynamic storage or an object, or
+    /// call a routine that may ([`SimState::install_wait_reads`]).
+    pub heap_waits: std::collections::BTreeSet<u32>,
+    /// Some condition of `heap_waits` may read a property of an object: the early-out of
+    /// the property writes, as `heap_wake_net` is the array writes'.
+    pub object_waits: bool,
+    /// A property took another value since the last sweep. No net stands for one, so the
+    /// sweep's changed set cannot say it. Raised only while `object_waits` holds.
+    pub objects_moved: Cell<bool>,
     /// Per-net "is a dyn handle" bitmap (DynArray/Queue/Assoc), precomputed so
     /// the hot read/write funnels pay ONE Vec<bool> load — not an `ir.nets`
     /// kind match — per indexed access.

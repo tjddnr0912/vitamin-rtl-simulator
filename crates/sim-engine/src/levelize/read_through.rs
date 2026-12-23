@@ -123,6 +123,30 @@ fn expr_callees(ir: &SimIr, eid: u32, out: &mut BTreeSet<u32>) {
     }
 }
 
+/// Every expression the frame functions called under `eid` evaluate, theirs included in
+/// turn. `None`: a body holds a call terminator, whose callee the block does not name.
+pub(crate) fn callee_exprs(ir: &SimIr, eid: u32) -> Option<Vec<u32>> {
+    let (mut todo, mut seen) = (BTreeSet::new(), BTreeSet::new());
+    let mut out = Vec::new();
+    expr_callees(ir, eid, &mut todo);
+    while let Some(f) = todo.pop_first() {
+        if !seen.insert(f) {
+            continue;
+        }
+        for b in frame_blocks(ir, ir.funcs.get(f as usize)?.entry) {
+            let blk = &ir.blocks[b as usize];
+            if matches!(blk.term, Terminator::Call { .. }) {
+                return None;
+            }
+            block_exprs(ir, blk, &mut |e| {
+                out.push(e);
+                expr_callees(ir, e, &mut todo);
+            });
+        }
+    }
+    Some(out)
+}
+
 /// Walk one block's statements and terminator, handing every expression it
 /// evaluates to `f` (an `ExprId`). The `Call` terminator's in-binds are NOT in the
 /// block — they are in the task-call sidecar, and the caller adds them.

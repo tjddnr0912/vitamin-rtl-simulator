@@ -968,6 +968,7 @@ pub fn simulate(ir: &SimIr, sink: &dyn LogSink, opts: SimOpts) -> SimResult {
     st.func_table = opts.func_table.clone();
     st.func_names = opts.func_names.clone();
     st.build_func_routing();
+    st.install_wait_reads();
     // N7: a class field-read Signal's net is the 32-bit handle, so the field's
     // own width/sign is handed in and applied DURING the pass — a post-hoc patch
     // reached the leaf only, leaving every operator above it unsigned/32-bit.
