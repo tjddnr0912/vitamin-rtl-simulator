@@ -1827,10 +1827,8 @@ struct Elaborator<'s> {
     // Elaborate-only: every index is converted to the key type before the IR.
     assoc_key_shapes: std::collections::BTreeMap<u32, assoc_key::AssocKeyShape>,
     // §5.2 row 27: assoc handle NetIds whose element type is integral (the only
-    // ones `$readmem*` loads; `readmem_assoc.rs`), and the `$readmem*` sites into an
-    // associative array, for the `wait` check once every body exists.
+    // ones `$readmem*` loads; `readmem_assoc.rs`).
     assoc_integral_elem: std::collections::BTreeSet<u32>,
-    readmem_assoc_sites: Vec<readmem_assoc::ReadmemAssocSite>,
     // §5.2 row 20 round 2 (differential B2): ExprIds of indexes written as a bare
     // unbased unsized fill literal (`lower_index_expr`).
     bare_fill_index_eids: std::collections::BTreeSet<u32>,

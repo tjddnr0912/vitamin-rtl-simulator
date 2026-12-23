@@ -860,24 +860,22 @@ endmodule
     assert_eq!((code, lines(&out)), (0, vec!["v=1 3"]), "{err}");
 }
 
-/// Round-1 lens F2: a `wait` over an associative array does not wake when its
-/// elements are written (ROADMAP §2, on queues and dynamic arrays alike; the
-/// element-write twins print only `end` on PRE), so a `$readmem*` into an array that
-/// any `wait` condition reads is refused by name. Each reading: a method (`num`,
-/// `size`, `exists`), a constant or variable element, inside a task body or a fork,
-/// a called function (also one that loops), a hierarchical `wait` in the child over
-/// the array the parent loads, a hierarchical element read, a virtual method an
-/// override of which reads it. verilator 5.052 wakes the direct ones (`woke t=5`);
-/// its function-call `wait`s never wake (`end`).
+/// A `$readmem*` is a write like any other: a `wait` whose condition reads the array wakes
+/// at the load (IEEE 1800-2017 9.4.3), whatever the reading is: a method (`num`, `size`,
+/// `exists`), a constant or variable element, inside a task body or a fork, a called
+/// function (also one that loops), a hierarchical `wait` in the child over the array the
+/// parent loads, a hierarchical element read, a virtual method an override of which reads
+/// it. verilator 5.052 wakes the direct ones (`woke t=5`); its function-call `wait`s never
+/// wake (`end`). Refused by name until the engine watched what a `wait` reads on the heap.
 #[test]
-fn an_array_a_wait_reads_is_refused() {
-    let refused = |src: &str| {
-        let (_, err, code) = run(src, &[("p.hex", "@10 5a a5\n")]);
-        assert_eq!(code, 1, "must be refused:\n{src}\n{err}");
-        assert!(
-            err.contains("VITA-E3009") && err.contains("which a `wait` condition reads"),
-            "{src}\n{err}"
-        );
+fn an_array_a_wait_reads_wakes_it_at_the_load() {
+    let wakes = |src: &str| {
+        for backend in [None, Some("interp"), Some("vm")] {
+            let (out, err, code) = run_with(src, &[("p.hex", "@10 5a a5\n")], backend);
+            let l = lines(&out);
+            assert_eq!(code, 0, "{backend:?}\n{src}\n{err}");
+            assert!(l.contains(&"woke t=5"), "{backend:?}\n{src}\n{out}{err}");
+        }
     };
     let local = |decls: &str, waiter: &str| {
         format!(
@@ -899,29 +897,29 @@ endmodule
         "mem[17] == 8'ha5",
         "mem[k] != 0",
     ] {
-        refused(&local(
+        wakes(&local(
             "int k = 16;",
             &format!("initial begin wait ({cond}); {woke} end"),
         ));
     }
-    refused(&local(
-        "task automatic wt(); wait (mem.num() == 2); $display(\"woke\"); endtask",
+    wakes(&local(
+        "task automatic wt(); wait (mem.num() == 2); $display(\"woke t=%0t\", $time); endtask",
         "initial wt();",
     ));
-    refused(&local(
+    wakes(&local(
         "",
         &format!("initial fork begin wait (mem.num() == 2); {woke} end join_none"),
     ));
-    refused(&local(
+    wakes(&local(
         "function automatic int cnt(); return mem.num(); endfunction",
         &format!("initial begin wait (cnt() == 2); {woke} end"),
     ));
-    refused(&local(
+    wakes(&local(
         "function automatic int cnt(); int n; n = 0; \
          for (int i = 0; i < 32; i++) if (mem.exists(i)) n++; return n; endfunction",
         &format!("initial begin wait (cnt() == 2); {woke} end"),
     ));
-    refused(&local(
+    wakes(&local(
         "class B; virtual function bit [7:0] v(); return 0; endfunction endclass
   class D extends B; virtual function bit [7:0] v(); return top.mem[16]; endfunction endclass
   B b; D d;
@@ -933,7 +931,7 @@ endmodule
     // unrelated class `Q` (whose vtable row is padded at `v`'s slot). verilator 5.052:
     // `woke t=5 n=2` for both.
     for q in ["class Q; int x; endclass", ""] {
-        refused(&local(
+        wakes(&local(
             &format!(
                 "bit [7:0] go;
   {q}
@@ -943,13 +941,13 @@ endmodule
   initial begin d = new; b = d; end
   initial begin #1 wait (b.v() == 8'h5a); $display(\"v woke t=%0t\", $time); end"
             ),
-            "initial begin wait (mem.num() == 2); $display(\"woke t=%0t n=%0d\", $time, mem.num()); end",
+            "initial begin wait (mem.num() == 2); $display(\"woke t=%0t\", $time); end",
         ));
     }
-    refused(
+    wakes(
         "module memm;
   bit [7:0] mem [int];
-  initial begin wait (mem.exists(16)); $display(\"woke\"); end
+  initial begin wait (mem.exists(16)); $display(\"woke t=%0t\", $time); end
 endmodule
 module top;
   memm lmem ();
@@ -957,20 +955,19 @@ module top;
 endmodule
 ",
     );
-    refused(
+    wakes(
         "module memm; bit [7:0] mem [int]; endmodule
 module top;
   memm lmem ();
   initial begin #5 $readmemh(\"p.hex\", lmem.mem); end
-  initial begin wait (lmem.mem[16] == 8'h5a); $display(\"woke\"); end
+  initial begin wait (lmem.mem[16] == 8'h5a); $display(\"woke t=%0t\", $time); end
 endmodule
 ",
     );
 }
 
-/// The `wait` refusal is keyed on the array: a `wait` on something else — a flag, or
-/// a variable an `always_comb` derives from the array (which does wake on the load) —
-/// keeps the load. verilator 5.052: `woke t=5 n=2 v=5a`, `woke t=5 n=2`.
+/// A `wait` on something else beside the load: a flag, or a variable an `always_comb`
+/// derives from the array. verilator 5.052: `woke t=5 n=2 v=5a`, `woke t=5 n=2`.
 #[test]
 fn a_wait_on_something_else_keeps_the_load() {
     let (out, err, code) = run(

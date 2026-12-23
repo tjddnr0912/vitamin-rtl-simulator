@@ -798,7 +798,7 @@ The comment, window and warning rules above apply, with these differences:
 | 2-state element | an `x` or `z` digit reads 0 (`bit`, `int`, …); a 4-state element keeps it |
 | `[string]` key | refused at elaboration (`VITA-E3009`): a `$readmem` address is integral |
 | element type | integral only (`bit`, `logic`, `int`, an enum, a packed struct, …); a class-handle element is refused at elaboration (`VITA-E3009`) |
-| `wait` | an array that a `wait` condition in the design may read — `wait (mem.num() == 2)`, `wait (mem.exists(k))`, `wait (mem[k] == v)`, through a hierarchical name, or in any function the condition calls, directly or in turn — is refused at elaboration (`VITA-E3009`): a `wait` over an associative array does not wake when its elements are written. A virtual method call counts every class's method at the same virtual-table position, so a method of an unrelated class that reads the array also refuses it. An `always_comb` / `assign` over the array does wake; `wait` on a variable it drives |
+| `wait` | a `wait` whose condition reads the array — `wait (mem.num() == 2)`, `wait (mem.exists(k))`, `wait (mem[k] == v)`, through a hierarchical name, or in a function the condition calls — is evaluated again at the load, as at any other write of an element |
 | element select | `$readmemh(f, mem[5])` is not a memory (`VITA-W4023`, nothing loaded) |
 
 `$writemem*` of an associative array is refused (`VITA-E3009`).

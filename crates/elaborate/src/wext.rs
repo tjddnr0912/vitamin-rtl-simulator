@@ -63,7 +63,7 @@
 //! WHEN IT IS BUILT. Once per elaboration, in the end phase (`driver.rs`,
 //! `build_write_view` right before `check_whole_net_multidriver`): every deferred
 //! hierarchical write is patched by then and no array the view reads is appended after it
-//! (the sole-writer checks, `check_readmem_assoc_waits`, then api.rs's
+//! (the sole-writer checks, then api.rs's
 //! `assert_block_local_inits_drained`, `finish_assert_item_gate` and `edge_backstop` only
 //! read them; `finish` moves them), so the writes, their forms and their kernel extents
 //! are read from the finished IR. Three facts are not: the geometry constant, the

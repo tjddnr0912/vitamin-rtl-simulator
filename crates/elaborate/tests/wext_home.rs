@@ -2038,7 +2038,7 @@ fn h15p_the_parser_constructions() {
 
 /// H11 (§5.2 Q-WEXTPOS C1): every in-place write of an `exprs` slot is the patch funnel's.
 /// Also (premise judge round 1, line 3: A4's census widened to api.rs's three passes
-/// after `run`): those passes and the four checks after `build_write_view` hold no H11 or
+/// after `run`): those passes and the three checks after `build_write_view` hold no H11 or
 /// H1b token of their own — what this walker can see of "nothing patches after the view";
 /// the order itself is the funnel's `debug_assert!` (a debug run only).
 #[test]
@@ -2049,7 +2049,6 @@ fn h11_the_exprs_slot_writers() {
         "check_whole_net_multidriver",
         "check_whole_array_sole_writer",
         "check_var_cont_assign_sole_writer",
-        "check_readmem_assoc_waits",
         "assert_block_local_inits_drained",
         "finish_assert_item_gate",
         "edge_backstop",
