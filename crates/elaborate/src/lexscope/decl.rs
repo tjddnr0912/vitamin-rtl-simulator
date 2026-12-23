@@ -55,8 +55,8 @@ pub(crate) enum MintClass {
     Clocking,
     Implicit,
     Mint,
-    /// A source-visible name no declaration declares (8.11 `this`): minted as a Mint, classed apart
-    /// so a use that finds it is not read as a frame miss.
+    /// A source-visible name no declaration declares (8.11 `this`): `DeclId::Text`, neither a declarator nor a
+    /// name vita made, so a use that finds it is not read as a frame miss.
     Text,
     /// A declaration that joins a key already minted in its scope (no mint of its own).
     Coalesce,
@@ -195,6 +195,27 @@ impl DeclTag {
     /// A Text id (8.11 `this`): recorded, counted apart from the minted pairs.
     pub(crate) fn is_text(self) -> bool {
         matches!(self.0, DeclId::Text)
+    }
+    /// The declaration of declarator `u` ; `implied`: the one with no declarator that occurrence `u` implies.
+    pub(super) fn of_use(u: UseId, implied: bool) -> DeclTag {
+        DeclTag(if implied {
+            DeclId::Implicit(u)
+        } else {
+            DeclId::Decl(u)
+        })
+    }
+    /// The occurrence it is known by, and whether that one implies it (`None`: no occurrence of the source does).
+    pub(super) fn tag_source(self) -> Option<(UseId, bool)> {
+        match self.0 {
+            DeclId::Decl(u) => Some((u, false)),
+            DeclId::Implicit(u) => Some((u, true)),
+            DeclId::Construct(_)
+            | DeclId::Mint(_)
+            | DeclId::Text
+            | DeclId::Probe
+            | DeclId::Import
+            | DeclId::Alias => None,
+        }
     }
 }
 

@@ -22,7 +22,7 @@
 //! generic value walk over one caller's store (`scope.rs`) is deleted: its three callers ask an entry
 //! and read the store's entry at the found key themselves (`lookup_scoped`, `name_meta`, `name_real`).
 
-use super::{AtKey, DeclKey};
+use super::{AtKey, DeclKey, UseKey};
 use crate::decl_scope::{DeclArm, DeclPhase};
 use crate::Elaborator;
 use hdl_ast::UseId;
@@ -52,6 +52,10 @@ impl<'a> Use<'a> {
     /// HBR_END lists each read).
     pub(crate) fn spelling(&self) -> &'a str {
         self.name
+    }
+    /// The occurrence in hand, for the name dual (a text's is the sentinel, which no map holds).
+    pub(crate) fn key_of(&self) -> UseKey {
+        UseKey(self.id.unwrap_or(UseId::UNNUMBERED))
     }
     /// No occurrence in hand.
     pub(crate) fn is_spelt(&self) -> bool {

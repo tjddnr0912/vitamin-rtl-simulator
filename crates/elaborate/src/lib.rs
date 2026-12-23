@@ -91,7 +91,7 @@ mod frame_dual;
 mod name_dual;
 pub use escatom::{DualOut, DualQ, DualRow, DualSeen, ObjOut};
 pub use frame_dual::{FrameCollide, FrameOut, FrameSplit};
-pub use name_dual::NameOut;
+pub use name_dual::{NameDualOut, NameOut, NameReach};
 mod dyn_md_elem;
 mod dynarr;
 mod dynarr_method;

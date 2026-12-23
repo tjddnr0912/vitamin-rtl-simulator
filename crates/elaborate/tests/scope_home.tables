@@ -7,6 +7,7 @@
 # calls the row pins ; T2 counted it). KIND g2b catchalls.tsv, MODEL g2b readers.tsv,
 # ROLE g3 askers.tsv (29) / DELTA D1 (9 LEXICAL) / BINDER (2).
 # §5.2 Q-LEXWALK (2026-11-29): lexscope/body.rs descend, the record's own descent (one match, every variant and field named, E-W1') ; hand columns `-` (KIND: no catch-all ; it reads no name ; it asks nothing) — WALKER-OWN 47 -> 48 (N3).
+# §5.2 Q-NAMERES S5.4 (2026-12-23): block_labels, the labelled blocks of a process that are names of the scope around it (26.3 a, 9.3.4): the descent is for_each_nested_stmt's ; a labelled block or one with a declaration ends it, being a scope itself
 file	fn	class	arms	catch_all	calls_FENS	carriers_to_catch_all	KIND	MODEL	ROLE
 ast_query.rs	collect_callee_stmt	WALKER-OWN	Block,Blocking,Case,DelayCtrl,EventCtrl,For,Forever,Fork,If,NonBlocking,Repeat,Return,SysTaskCall,UserTaskCall,Wait,While	_1 bind0 guarded0	n	DeferredAssert,ConcurrentAssert	COLLECTOR-SKIP	Flat	COLLECTOR
 block_local/hoist.rs	hoist_block_local_nets	WALKER-FENS	Block,Fork	_1 bind0 guarded0	y	If,Case,For,While,Repeat,Forever,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	-	LEXICAL	LEX-PRODUCER
@@ -58,6 +59,7 @@ inline_fold.rs	fold_straight_line	WALKER-OWN	Block,Blocking,Null,Return	_1 bind0
 inline_ret_select.rs	body_writes_ret_select	WALKER-OWN	Block,Blocking	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	GATED	Flat	ONE-DECL
 inline_ret_select.rs	stmt	WALKER-OWN	Block,Blocking,Null	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	PREDICATE-DECLINE	LEXICAL	LEX-COMPARER
 lexscope/body.rs	descend	WALKER-OWN	ALL	n	n	-	-	-	-
+lexscope/names.rs	block_labels	WALKER-FENS	Block,Fork	n	y	-	-	LEXICAL	LEX-COLLECTOR
 multidriver.rs	declares_local_named	WALKER-FENS	Block,ConcurrentAssert,DeferredAssert,Fork	_2 bind0 guarded0	y	If,Case,For,While,Repeat,Forever,DelayCtrl,EventCtrl,Wait	-	Flat	ONE-DECL
 multidriver.rs	stmt_writes_whole_ident	WALKER-OWN	ALL	n	n	-	-	Flat	ONE-DECL
 multidriver.rs	top_level_call_writes_whole	WALKER-OWN	Block,Blocking,UserTaskCall	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	INTENDED	Flat	ONE-DECL
@@ -73,7 +75,7 @@ select_scope.rs	blocks	HAND	gather_nested_block_locals,actions	-	-	-	-	Flat	COLL
 stmt_main.rs	lower_stmt_inner	WALKER-OWN	ALL	n	n	-	-	LEXICAL	LEX-PRODUCER
 sva_decl.rs	rewrite_sampled_stmt	WALKER-OWN	Block,Blocking,Case,If,NonBlocking,SysTaskCall,UserTaskCall	_0 bind1 guarded0	n	For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	COLLECTOR-SKIP	-	-
 == H2_COUNTS
-{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 13, "WALKER-OWN": 48, "WALKER-VIA-HELPER": 1} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 10, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 9} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 4, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
+{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 14, "WALKER-OWN": 48, "WALKER-VIA-HELPER": 1} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 10, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
 == H3
 # H3: the 25 sites of u0 T2.txt:281-315 (kinds in source order of the sites ;
 # DEFINITION = driver.rs run's per-definition census pass, T2 "definition context" ;
@@ -216,6 +218,8 @@ spelling
 is_spelt
 is_forged
 is_numbered
+# §5.2 Q-NAMERES S5.4 (2026-12-23): key_of, the occurrence in hand as an opaque key (lexscope/names.rs UseKey) for the debug dual ; no spelling, no number
+key_of
 == WRAPPER_WANTS
 # WRAPPER_WANTS (§5.2 Q-NAMERES S5.3 ; a ruled list): the doors of `Want` that no entry of lexscope/walk.rs asks: their walks are the wrappers outside it. ARM_FN
 # answers them `None` in one arm (rule H6 RESOLVE FORM).
@@ -522,6 +526,7 @@ root
 # §5.2 Q-LEXWALK (2026-11-29, N5 ruling: a typed String / str collection `let` in debug-only certify code is a table edit): certify_body's `empty` (gather_auto's total argument), `auto_rows` (its view) and `rows=count_decls` (the counter's rows) ; body.rs agrees_auto / agrees_nested / agrees_total's views.
 # §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S2 run (i)): the use side's certifies (N5 ruling: a String / str collection in debug-only certify code is a table edit): certify_body / certify_proc / certify_function / certify_task's `uses=count_names` (the counter's use and kind rows) and `want=rtn_declared_names` (C-RTN's set) ; body.rs agrees_uses / agrees_kinds' `mine,theirs` and agrees_rtn's `mine` (the record's side of each compare).
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): C5's two segment lists (B07): block_wrap_prefix / block_local_scope_prefix return the `$blk$` segments (Option<Vec<String>>) instead of their `.join(".")` (HM: the two joins gone), so with_scope_chain enters each as its own Block node: `seg=` UNTYPED in emit_frame_static_prologue and hoist_inline_task_locals
+# §5.2 Q-NAMERES S5.4 (2026-12-23)
 file	fn	lets	bindings
 block_local/certify.rs	certify_body	2	empty,auto_rows
 block_local/certify.rs	certify_body	UNTYPED	rows=count_decls,uses=count_names
@@ -610,6 +615,7 @@ lexscope/elab.rs	alias_iface_port	1	aliases
 lexscope/elab.rs	assert_block_local_inits_drained	1	keys
 lexscope/elab.rs	flush_block_local_inits	3	keys,all,runs
 lexscope/hier.rs	key_spells_indexed_singleton	1	segs
+lexscope/names.rs	implicit	1	want
 multidriver.rs	check_multidriver_processes	2	rule_a_fires,via_call_writers
 multidriver.rs	multidriver_vars	2	body_decls,declared
 net_util.rs	declare_implicit_nets	2	iface_insts,want
@@ -683,7 +689,8 @@ block_local_class.rs	compute_timed_blocks	field:Acc	scoped
 == H7_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [lets 157 fns 88 untyped 33 readers 26]
 # §5.2 Q-NAMERES S2 (2026-12-15): was [lets 158 fns 89 untyped 33 readers 26] ; + lexscope/bind.rs packages `seen`
-lets 159 fns 90 untyped 33 readers 26
+# §5.2 Q-NAMERES S5.4 (2026-12-23) was [lets 159 fns 90 untyped 33 readers 26]
+lets 160 fns 91 untyped 33 readers 26
 == HM
 # HM: the mints of scope-qualified text, by (file, fn, mint kind, name) with a count — g3 mints.tsv's rule
 # (census_g3.rs + link.py): `call` a call of a mint fn (MINT_CALLS), `fmt` / `fmt-tempname` a `format!` /
@@ -933,13 +940,16 @@ lexscope/hier.rs	hier_resolve	call	indexed_gen_singleton	1	key
 lexscope/hier.rs	hier_resolve	call	singleton_scope_key	1	key
 lexscope/hier.rs	hier_resolve	fmt	format	1	key
 lexscope/hier.rs	hier_resolve	join	join	2	scope
+# §5.2 Q-NAMERES S5.4 (2026-12-23): show_use forms an occurrence's display text, its source span or its number (it leaves as Shown)
+lexscope/names.rs	show_use	fmt	format	1	display
 == HM_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [mints 276 kinds {"call": 101, "curp": 5, "derived-fn": 9, "fmt": 43, "fmt-tempname": 25, "join": 85, "push": 8} tags {"display": 21, "key": 120, "scope": 17, "segment": 12, "spelling": 106}]
 # §5.2 Q-ESCATOM EA1 (build): was [mints 281 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 46, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 21, "segment": 12, "spelling": 106}]
 # §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): was [mints 280 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 45, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 20, "segment": 12, "spelling": 106}]
 # §5.2 Q-NETBIND U1 (2026-12-16): was [mints 278 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 43, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 18, "segment": 12, "spelling": 106}] (+ lexscope/obj.rs out's label text, display)
 # §5.2 Q-NAMERES S5.1 (2026-12-22, F-WALKKEY (a): walk_out_from and decl_probe_key push their key's pieces, no `write!`): was [mints 279 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 44, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 22, "key": 121, "scope": 18, "segment": 12, "spelling": 106}]
-mints 281 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 42, "fmt-tempname": 26, "join": 85, "push": 12} tags {"display": 22, "key": 123, "scope": 18, "segment": 12, "spelling": 106}
+# §5.2 Q-NAMERES S5.4 (2026-12-23) was [mints 281 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 42, "fmt-tempname": 26, "join": 85, "push": 12} tags {"display": 22, "key": 123, "scope": 18, "segment": 12, "spelling": 106}]
+mints 282 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 43, "fmt-tempname": 26, "join": 85, "push": 12} tags {"display": 23, "key": 123, "scope": 18, "segment": 12, "spelling": 106}
 == HS_STORES
 # HS: the store set — every `Elaborator` field whose type is a map / set keyed by `String`
 # (through Option / RefCell / Rc / Box / Bound) ; g3 name_keyed_fields.txt's 86 less its
@@ -1391,11 +1401,15 @@ Inner	frame_dual.rs	holders	BTreeMap<String, BTreeSet<(FrameKey, DeclTag)>>	NOT	
 Inner	frame_dual.rs	none_mints	BTreeMap<(&str, u32), u64>	NOT	CHK	-
 PairRec	frame_dual.rs	site	(&str, u32)	NOT	CHK	-
 PairRec	frame_dual.rs	texts	BTreeSet<String>	NOT	CHK	KEY
+# §5.2 Q-NAMERES S5.4 (2026-12-23): the name dual's record of the binder (name_dual.rs, filled in a debug build only, read by name_drain) -- NOT CHK (a check, no store): per door the binder's answer in words ; the uses it has no row for
+NameDual	name_dual.rs	bound	RefCell<BTreeMap<(Want, String), u64>>	NOT	CHK	-
+NameDual	name_dual.rs	unbound	RefCell<BTreeSet<Unbound>>	NOT	CHK	-
 == H5_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [fields 193 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 11, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 4}]
 # §5.2 Q-NAMERES S2 (2026-12-15): was [fields 194 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}] ; + Bindings.pkgs (BINDING V, STORE -)
 # §5.2 Q-NAMERES S4.4b (2026-12-18): the frame record's 4 H5 rows -- fields 195 -> 199, NOT:CHK 2 -> 6, stores - 132 -> 134, KEY 4 -> 6
-fields 199 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 6, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 134, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}
+# §5.2 Q-NAMERES S5.4 (2026-12-23) was [fields 199 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 6, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 134, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}]
+fields 201 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 8, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 136, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}
 == H5_V
 # H5_V: one row per H5 row of CODE V, with the door and `by` the H5 test computes from src (h5_v_check, the definitions
 # below) ; `owner` (hand) is read on an `open` row only: the row that owns the field, or `none yet` (`-` on every other door).
@@ -1646,8 +1660,8 @@ cont_var.rs	check_var_cont_assign_sole_writer	1	scope_swap_empty	saved	-	body	s1
 cover_synth.rs	materialize_cover	1	scope_swap	saved_prefix	&cov.scope	s1/for	s0	e0	-	yes	-	end=r1	-	FIT	-
 dead_arm.rs	settle_dead_arm	1	scope_swap	prefix	&d.prefix	s4/for	s2	e0	-	yes	-	end=r1	-	FIT	-
 driver.rs	new	1	init	-	lexscope::Scopes::new()	-	-	-	-	-	-	-	-	CTOR	-
-driver.rs	run	1	scope_swap_def	saved	m.name.name.clone()	s12/for	s0	e0	-	yes	-	end=r1	-	FIT	-
-driver.rs	run	2	scope_swap_pkg	saved	&pm.name.name	s14/for/s1/then/s0/else	s0	e1	-	yes	-	end=r1	-	FIT	-
+driver.rs	run	1	scope_swap_def	saved	m.name.name.clone()	s13/for	s0	e0	-	yes	-	end=r1	-	FIT	-
+driver.rs	run	2	scope_swap_pkg	saved	&pm.name.name	s15/for/s1/then/s0/else	s0	e1	-	yes	-	end=r1	-	FIT	-
 edge_gate.rs	edge_backstop	1	scope_swap_empty	prefix	-	s3/then	s1	e0	-	yes	-	end=r1	-	FIT	-
 frames_reserve.rs	with_rtn_decl_scope	1	scope_swap	saved	&scope	body	s1	e1	-	yes	-	end=r1	dyn:f	FIT	dyn:f is the caller's closure: a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches ; the early `return f(self)` is before the opener
 lexscope/elab.rs	flush_block_local_inits	1	scope_reenter_init	saved	key	s15/for	s0	e0	-	yes	-	end=r1	-	FIT	-
@@ -1728,6 +1742,7 @@ lexscope/rtn.rs	with_itask_scope	with_scope	&format!("$itask${}$L", key.0)	1
 #   NP21F-2 NEW  an early exit between a display-field save and its restore, the restore still in the text:
 #           `let s = self.lex.disp_chain_swap_rtn(&k); let v = self.step()?; self.lex.disp_restore_chain(s);` — no Drop guard on
 #           SavedChain / SavedRoot / SavedMethod, no pairing check in HOUT ; T's state for every save entry.
+# §5.2 Q-NAMERES S5.4 (2026-12-23)
 file	fn	what	arg	sink	count
 api.rs	elaborate_located_params	LIT:InstanceInfo	path=scope_out(r.path)	CLOSURE>ARG:std::mem::take(&mut el.instances_info).into_iter().map	1
 api.rs	elaborate_located_params	LIT:ProcIdent	scope=scope_out(r.scope)	CLOSURE>ARG:std::mem::take(&mut el.ca_idents).into_iter().map	1
@@ -1815,6 +1830,7 @@ lexscope/mod.rs	disp_root_swap_empty	SAVE:disp_root	.replace(String::new())	ARG:
 lexscope/mod.rs	scope_child	child_prefix	inst_name	LOCAL:text#2	1
 lexscope/mod.rs	scope_out	plain	-	RET	1
 lvalue.rs	check_lvalue_kind	scope_out	fn-value	ARG:self.net_key_shown(c.net).map	1
+name_dual.rs	name_drain	scope_out	log.binds.show_use(id)	OTHER:tuple	1
 net_util.rs	declare_implicit_net	scope_out	key_show(&fq)	MAC:format>ARG:self.warn_code	1
 net_util.rs	warn_implicit_net_truncation	scope_out	self.lex.show_miss(n)	MAC:format>ARG:self.warn_code	1
 netdecl.rs	check_whole_net_multidriver	scope_out	fn-value	ARG:self.net_key_shown(net).map	1
@@ -1879,7 +1895,8 @@ frame_dual.rs	pair_show	scope_out	*f	MAC:format>RET	1
 # §5.2 Q-ESCATOM EA1 (build): was [{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 2, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 52, "shown_from_spelling": 1, "stmt_loc_instance": 1}]
 # §5.2 Q-NETBIND U1 (2026-12-16): was [{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 2, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 53, "shown_from_spelling": 1, "stmt_loc_instance": 1}] (scope_out 53 -> 54: dual_drain's DualOut.obj)
 # §5.2 Q-NAMERES S4.4b (2026-12-18): scope_out 54 -> 57 (frame_seen's key_show, pair_show's FrameKey / DeclTag)
-{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 2, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 57, "shown_from_spelling": 1, "stmt_loc_instance": 1}
+# §5.2 Q-NAMERES S5.4 (2026-12-23) was [{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 2, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 57, "shown_from_spelling": 1, "stmt_loc_instance": 1}]
+{"LIT": 7, "RESTORE": 9, "SAVE": 17, "child_prefix": 2, "ctx_here": 6, "cur_context": 1, "cur_shown": 3, "cur_shown_quoted_or": 1, "disp_chain_abs": 2, "disp_frame_path_of": 2, "disp_here": 2, "disp_inst_top": 1, "disp_inst_top_text": 1, "display_of": 6, "display_of_key_text": 1, "display_prefix": 3, "enter_frame_scope_root": 1, "frame_path": 3, "frame_path_of": 1, "plain": 1, "push_func.m_path": 3, "scope_chain_abs": 2, "scope_out": 58, "shown_from_spelling": 1, "stmt_loc_instance": 1}
 == HDBG
 # HDBG (§5.2 Q-LEXSCOPE LS2a ; DELTA9 N-8, DELTA10 N-g): lexscope's debug-only code. The identifier
 # `debug_assertions` occurs 0 times in lexscope's files (every file of the directory, any spelling: cfg,
@@ -1970,6 +1987,7 @@ ident=0 asserts=9
 # with its code (r4_sink_repin: a use of `tid` added and `LOCAL:tid#2` -> `#3` in this table) passes ; the reads walked are
 # watched_calls' (HKI's K1-K4, HSHOW's WC1-WC6: `(Self::names_with_pkg_var_aliases)(..)`, b2_paren_bridge, is no row).
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): L11 and L12 CLOSED: frame_init_name_is_local_or_const reads DeclKey::has_func_segment (no found_text) ; key_spells_indexed_singleton moved into lexscope/hier.rs (found_text pub(super), indexed_gen_singleton private -> bool) — 3 rows gone
+# §5.2 Q-NAMERES S5.4 (2026-12-23)
 file	fn	entry	sink	count
 block_local_feed.rs	feed_scoped_block_locals	names_with_pkg_var_aliases	LOCAL:shadow_names#3	1
 edge_gate.rs	binding_encloses	spelling	LOCAL:name#2	1
@@ -1985,6 +2003,7 @@ frames_body.rs	seed_subroutine_routes	rtn_obs_name	OTHER:tuple	2
 # is lexscope's own, HT-SURF) -- the same text, which reached the same explicit-import diagnostic through d.local ; the read count (1) and
 # HBR_END's L15 row are unchanged
 inline_task.rs	inline_static_task	taskarg_net_name	LOCAL:lname#3	1
+name_dual.rs	name_seen	spelling	OTHER:tuple	1
 package.rs	rtn_key_pkg	rtn_scoped_pkg	COND	1
 # §5.2 Q-ESCATOM EA1 (probe P1'): 1 row(s) the test asked for ; gone: pkg_body_scope.rs · with_rtn_default_scope · rtn_bare_name · ARG:self.push_rtn_pkg_scope
 pkg_body_scope.rs	with_rtn_default_scope	rtn_bare_name	LOCAL:bare#3	1
@@ -2010,7 +2029,8 @@ static_array_method.rs	static_array_recv	spelling	LOCAL:name#4	1
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): at_text 1 -> 0 (L9 closed), display_of_key_text 1 -> 0 (L4 closed), found_text 3 -> 2 (L11: ports.rs
 # bind_iface_port's read moved in as alias_iface_port), + bare_name_of_net 1 (L13: dynarr.rs dyn_blocking_special) — 13 -> 11
 # §5.2 Q-NAMERES S5.3 (2026-12-22, the doors take the use): was [{"bare_name_of_net": 1, "names_with_pkg_var_aliases": 4, "rtn_bare_name": 1, "rtn_obs_name": 3, "rtn_scoped_pkg": 1, "taskarg_net_name": 1}]
-{"bare_name_of_net": 1, "names_with_pkg_var_aliases": 4, "rtn_bare_name": 1, "rtn_obs_name": 3, "rtn_scoped_pkg": 1, "spelling": 6, "taskarg_net_name": 1}
+# §5.2 Q-NAMERES S5.4 (2026-12-23) was [{"bare_name_of_net": 1, "names_with_pkg_var_aliases": 4, "rtn_bare_name": 1, "rtn_obs_name": 3, "rtn_scoped_pkg": 1, "spelling": 6, "taskarg_net_name": 1}]
+{"bare_name_of_net": 1, "names_with_pkg_var_aliases": 4, "rtn_bare_name": 1, "rtn_obs_name": 3, "rtn_scoped_pkg": 1, "spelling": 7, "taskarg_net_name": 1}
 == HC_ARGS
 # HC ARGS (LS2a ; DELTA11 R4 N-8, DELTA12 S2 r4): keyed by SURF_ENTER's to-scope rows — the token text of
 # the argument at that parameter in every call of the entry, crate-wide (lexscope included), by (file, fn,
@@ -2262,6 +2282,7 @@ fns=1 calls=17 callers=1
 # §5.2 Q-DECLKEY DK2 (2026-11-26, form (c)): the four prefix entries (walk_from_net_or_refused_clk, walk_above_*) hold `prefix: &crate::ScopeRef`: + 4 rows
 # §5.2 Q-DECLKEY DK3-a (2026-11-26): + net_key_shown RET Option<Shown> (the display entry of the three by-id scans) and net_name_table RET Vec<Shown> (moved in)
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): the three new entries' Saved returns (scope_swap_def, scope_reenter_init B06 ; scope_enter_chain B07)
+# §5.2 Q-NAMERES S5.4 (2026-12-23)
 file	item	position	type	count
 cont_array.rs	WholeArrayCa.prefix	FIELD	crate::ScopeRef	1
 cont_var.rs	VarContAssign.prefix	FIELD	crate::ScopeRef	1
@@ -2365,6 +2386,7 @@ lexscope/mod.rs	shown_from_spelling	RET	Shown	1
 lexscope/mod.rs	wrap_ctx	RET	ShownCtx	1
 lexscope/mod.rs	wrap_root	RET	SavedRoot	1
 lexscope/mod.rs	wrap_shown	RET	Shown	1
+lexscope/names.rs	UseBinds::show_use	RET	Shown	1
 lexscope/walk.rs	Elaborator::resolve_use	IN:prefix	Option<&crate::ScopeRef>	1
 lexscope/walk.rs	Elaborator::scoped_key_at_or_above	IN:prefix	&crate::ScopeRef	1
 lexscope/walk.rs	Elaborator::walk_above_enum_label_type	IN:prefix	&crate::ScopeRef	1
@@ -2942,13 +2964,14 @@ frame_dual.rs	mod	tests	cfg(all (test , debug_assertions))	1
 # §5.2 Q-LEXWALK (2026-11-29): allow 22 -> 23 (decl_count.rs count_decls' type_complexity) ; derive 122 -> 126 (body.rs CarrierIx Clone ; decl_count.rs SerFrame, Counter, CountErr).
 # §5.2 Q-SCOPEBIND B1-0 u1 (2026-11-30, spike S2 run (i)): allow 23 -> 27 (decl_count.rs count_names' type_complexity ; body.rs agrees_uses / agrees_kinds' type_complexity, open_use_carrier's too_many_arguments) ; derive 126 -> 130 (body.rs Cx ; decl_count.rs CarrierKind, Form ; certify.rs RtnClass).
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): the derives of ScopeKind (B01) and Node (B02)
+# §5.2 Q-NAMERES S5.4 (2026-12-23)
 kind	name	n
-attr	allow	40
+attr	allow	43
 # §5.2 Q-SCOPEBIND B1a (plan pass 2 probe, 2026-12-05): attr · derive 147 -> 148: lexscope/body.rs's private `Slot` derives Clone (Cx is Clone)
 # §5.2 Q-NAMERES S1 (2026-12-14): attr · derive 148 -> 150: lexscope/bind.rs's private `Def` (Clone, Copy, PartialEq, Eq) and `Bindings` (Default: the empty record of an Elaborator that never ran)
 # §5.2 Q-NETBIND U1 (2026-12-16): attr · derive 150 -> 152: lexscope/obj.rs's private `ObjId` (Clone, Copy, PartialEq, Eq) and escatom.rs's `ObjOut` (Debug, Clone, Default, PartialEq, Eq: the drain's plain data, as DualOut)
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · derive 152 -> 155: lexscope/decl.rs's DeclId and MintClass (Clone, Copy, PartialEq, Eq, PartialOrd, Ord) and Decl (Clone, Copy)
-attr	derive	168
+attr	derive	180
 # §5.2 Q-NAMERES S4.3 (2026-12-18): attr · inline 35 -> 37: const_fn.rs's release twins of const_seed_read and const_seed (`#[cfg(not(debug_assertions))] #[inline(always)]` no-ops)
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · inline 37 -> 38: frame_dual.rs's frame_seen hook (`#[inline(always)]`, a no-op until S4.4b's record)
 attr	inline	41
@@ -2958,7 +2981,7 @@ opq	target names in unread tokens	0
 verbatim	-	0
 # §5.2 Q-ESCATOM EA1 (probe P1'): 1 row(s) the test asked for ; changed: attr · allow [27] -> [28] ; changed: attr · derive [132] -> [146] ; changed: attr · inline [34] -> [35]
 # §5.2 Q-NAMERES S4.3 (2026-12-18, W2 / HREL v2): attr · cfg 2 -> 7: const_fn.rs's const_seed_read, const_seed_read_at and const_seed under cfg(debug_assertions) (the record const_seed_reads and its producer, read in a debug build only) and the cfg(not(debug_assertions)) twins of const_seed_read and const_seed
-attr	cfg	18
+attr	cfg	27
 # §5.2 Q-ESCATOM EA1 (build): changed: attr · derive [146] -> [147]
 # §5.2 Q-NAMERES S4.4a (2026-12-18): changed: attr · derive [152] -> [155] ; changed: attr · inline [37] -> [38]
 # §5.2 Q-NAMERES S4.4b (2026-12-18): the frame record (SiteV's counts) -- allow 28 -> 37: 9 `#[allow(dead_code)]` on the release side of the debug-only record
@@ -3422,6 +3445,8 @@ L16	edge_gate.rs	binding_encloses	spelling	1
 L16	ident_route.rs	bare_ident_route_pre	spelling	1
 L16	scope.rs	lookup_net_scoped_pre	spelling	1
 L16	static_array_method.rs	static_array_recv	spelling	1
+# §5.2 Q-NAMERES S5.4 (2026-12-23): the debug record shows the spelling of a use the binder has no row for
+L16	name_dual.rs	name_seen	spelling	1
 
 == LEAVE_IDS_END
 # moved from scope_home.rs#LEAVE_IDS_END (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)

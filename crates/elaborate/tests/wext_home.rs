@@ -1853,8 +1853,8 @@ fn h15f_the_statement_fields() {
     let n = |c: &str| H15F.iter().filter(|r| r.4 == c).map(|r| r.3).sum::<usize>();
     assert_eq!(
         (n("OWNED"), n("REF")),
-        (17, 12),
-        "L3: 17 owned, 12 references (§5.2 Q-SCOPEBIND B1-0: + RoutineRef's two ; Q-NAMERES S1: the ModuleMap alias is a struct of two fields, + 1)"
+        (17, 13),
+        "L3: 17 owned, 13 references (§5.2 Q-SCOPEBIND B1-0: + RoutineRef's two ; Q-NAMERES S1: the ModuleMap alias is a struct of two fields, + 1 ; S5.4b: the binder's Branch, + 1)"
     );
 }
 
@@ -3199,6 +3199,7 @@ const H15F: &[(&str, &str, &str, usize, &str, &str)] = &[
     ("H15f:GenScope.items:GenItem", "gen_enum.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
     ("H15f:Carrier.node:Stmt", "lexscope/body.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader): §5.2 Q-LEXWALK's record borrows the parsed body (debug certifies only)"),
     ("H15f:Carrier.stmts:Stmt", "lexscope/body.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader): §5.2 Q-LEXWALK's record borrows the parsed body (debug certifies only)"),
+    ("H15f:Branch.items:GenItem", "lexscope/names.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader): §5.2 Q-NAMERES S5.4b's binder reads a conditional generate's branches in the parsed unit (debug only), nothing is lowered from it"),
     ("H15f:HierBodyWriteCallee.def:FunctionDef", "expr_size_hier.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
     ("H15f:LoopRunsOnce:Stmt", "da/mod.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
     ("H15f:ModuleFacts.body_write_funcs:FunctionDef", "expr_size_hier.rs", "-", 1, "OWNED", "a module's body-writing functions: parsed definitions"),

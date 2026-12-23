@@ -668,6 +668,7 @@ impl<'s> Elaborator<'s> {
         let n = hdl_ast::number::number_walk(unit);
         self.nr = lexscope::bind_unit(unit, n, cfg!(debug_assertions));
         let unit: &ast::SourceUnit = unit;
+        self.keep_name_binds(unit, n);
         // Before anything lowers: the parser's design-wide record of `inside` used as a
         // name (one per parsed unit; a library compose merges several units).
         self.inside_name_use = unit.items.iter().find_map(|it| match it {

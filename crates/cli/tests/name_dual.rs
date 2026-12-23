@@ -16,8 +16,8 @@ impl LogSink for Quiet {
     fn emit(&self, _: LogEvent) {}
 }
 
-/// (door, id class, count) of one elaboration.
-fn seen_of(src: &str) -> Vec<(String, String, u64)> {
+/// The drained record of one elaboration.
+fn names_of(src: &str) -> elaborate::NameOut {
     let (toks, le) = hdl_lexer::lex(src);
     assert!(le.is_empty(), "lex");
     let (su, pe) = hdl_parser::parse(&toks, src);
@@ -25,7 +25,7 @@ fn seen_of(src: &str) -> Vec<(String, String, u64)> {
     let unit = su.expect("unit");
     let (ir, sc) = elaborate::elaborate_with_timescale(&unit, &Quiet, &BTreeMap::new(), -9);
     assert!(ir.is_some(), "a witness elaborates with no error");
-    sc.name_dual.seen
+    sc.name_dual
 }
 
 struct Witness {
@@ -241,7 +241,7 @@ const WITNESSES: &[Witness] = &[
 fn each_door_is_asked_with_the_listed_classes() {
     let mut bad = Vec::new();
     for w in WITNESSES {
-        let seen = seen_of(w.src);
+        let seen = names_of(w.src).seen;
         let of: BTreeSet<&str> = seen
             .iter()
             .filter(|r| r.1 == "Of")
@@ -279,4 +279,22 @@ fn each_door_is_asked_with_the_listed_classes() {
         bad.len(),
         bad.join("\n")
     );
+}
+
+/// S5.4: the binder has a row for every numbered use that reaches a door, on every witness and on a module that
+/// declares each kind of name left to a later slice (sequences, properties, a covergroup, a clocking block, a `let`).
+/// Kills MB6 (an SVA body left unwalked).
+#[test]
+fn every_use_at_a_door_has_a_binding() {
+    let sva = ("n11_sva", include_str!("name_dual/n11_sva.sv"));
+    let mut bad = Vec::new();
+    for (name, src) in WITNESSES.iter().map(|w| (w.name, w.src)).chain([sva]) {
+        let o = names_of(src);
+        let bound: u64 = o.judged.bound.iter().map(|r| r.2).sum();
+        let of: u64 = o.seen.iter().filter(|r| r.1 == "Of").map(|r| r.2).sum();
+        assert!(of > 0 && o.judged.reach.value_asked > 0, "{name}: {o:?}");
+        assert_eq!(bound, of, "{name}: one binder answer per numbered use");
+        bad.extend(o.judged.unbound.iter().map(|u| format!("{name}: {u:?}")));
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

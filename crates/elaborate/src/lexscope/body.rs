@@ -1353,10 +1353,44 @@ enum PosClass {
 }
 
 /// Why a use is not ruled (R10: a question touching it answers None).
-enum Unruled {
+pub(super) enum Unruled {
     RandWith,
     BeforeDecl,
     NoClause,
+}
+
+/// Q-NAMERES S5.4: what the record answers for one use row ([`BodyDecls::bind_rows`]) ; the `bool`: the
+/// position names a routine (`CallHead`).
+pub(super) enum BodyBind<'a> {
+    /// A declaration of the record ; no leaf: the implicit `item` (7.12).
+    Decl(Option<(&'a ast::Ident, NameKind)>, bool),
+    /// Declared outside the record.
+    Outside(bool),
+    /// Not ruled (R10).
+    NotRuled(Unruled),
+    Tail,
+    /// A position that is no use of an object or a routine.
+    Other(IdentPos),
+    DeclName,
+}
+
+/// One use row for the binder of simple names (`names.rs`).
+pub(super) struct UseBind<'a> {
+    pub(super) leaf: &'a ast::Ident,
+    pub(super) bind: BodyBind<'a>,
+    /// Under a concurrent assertion.
+    pub(super) sva: bool,
+    /// Looked up as an object (`Var`).
+    pub(super) value: bool,
+    /// The head of a dotted path.
+    pub(super) dotted: bool,
+}
+
+/// One declared name for the binder: its leaf, its kind, its carrier's span (`None`: no carrier).
+pub(super) struct DeclBind<'a> {
+    pub(super) leaf: &'a ast::Ident,
+    pub(super) kind: NameKind,
+    pub(super) at: Option<(u32, u32)>,
 }
 
 /// A use's binding: a declaration of this record, outside this record (R9: "not declared in this
@@ -1659,6 +1693,69 @@ impl<'a> BodyDecls<'a> {
                 Unruled::RandWith | Unruled::BeforeDecl | Unruled::NoClause => None,
             },
         }
+    }
+
+    /// Q-NAMERES S5.4: every use row with the record's answer ([`Self::bind`]), in visit order.
+    pub(super) fn bind_rows(&self) -> Vec<UseBind<'a>> {
+        let mut out = Vec::with_capacity(self.uses.len());
+        for (k, u) in (0u32..).zip(&self.uses) {
+            let ruled = |rtn: bool| match self.bind(&UseIx(k)) {
+                Binds::Decl(d) => BodyBind::Decl(
+                    self.names
+                        .get(d.0 as usize)
+                        .and_then(|n| n.leaf.map(|(i, _)| (i, n.kind))),
+                    rtn,
+                ),
+                Binds::Outside => BodyBind::Outside(rtn),
+                Binds::Unruled(why) => BodyBind::NotRuled(why),
+            };
+            let (bind, value) = match pos_class(u.pos, u.seg) {
+                PosClass::Var => (ruled(false), true),
+                PosClass::CallHead => (ruled(true), false),
+                PosClass::Tail => (BodyBind::Tail, false),
+                PosClass::Other => (BodyBind::Other(u.pos), false),
+                PosClass::DeclName => (BodyBind::DeclName, false),
+            };
+            let mut sva = false;
+            let mut at = u.at;
+            while let Some(c) = at.and_then(|c| self.ucarriers.get(c as usize)) {
+                sva = sva
+                    || match c.form {
+                        Form::Sva => true,
+                        Form::Block | Form::Fork | Form::With | Form::Body => false,
+                    };
+                at = c.parent;
+            }
+            out.push(UseBind {
+                leaf: u.leaf,
+                bind,
+                sva,
+                value,
+                dotted: u.seg.is_some_and(|(_, n)| n >= 2),
+            });
+        }
+        out
+    }
+
+    /// Q-NAMERES S5.4: every declared name that has a leaf, in visit order.
+    pub(super) fn decl_binds(&self) -> Vec<DeclBind<'a>> {
+        self.names
+            .iter()
+            .filter_map(|n| {
+                let (leaf, _) = n.leaf?;
+                let c = n.at.and_then(|c| self.ucarriers.get(c as usize));
+                Some(DeclBind {
+                    leaf,
+                    kind: n.kind,
+                    at: c.map(|c| (c.lo, c.hi)),
+                })
+            })
+            .collect()
+    }
+
+    /// Q-NAMERES S5.4: the block declarations, for the shape each declarator writes.
+    pub(super) fn block_decls(&self) -> impl Iterator<Item = &'a ast::NetVarDecl> + '_ {
+        self.decls.iter().map(|d| d.decl)
     }
 
     /// DECL (P02): does a carrier of this record — the root included — declare `s` in the block

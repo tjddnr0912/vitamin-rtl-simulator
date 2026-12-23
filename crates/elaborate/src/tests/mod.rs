@@ -14,6 +14,7 @@ mod gen_ge;
 mod inst_v3;
 mod lexwalk;
 mod lit_origin;
+mod nameres_names;
 mod nameres_pkg;
 mod proc_v2;
 mod value_shape;

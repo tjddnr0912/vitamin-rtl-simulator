@@ -41,6 +41,7 @@ mod elab;
 mod frames;
 mod hier;
 mod key;
+mod names;
 mod obj;
 #[cfg(test)]
 mod tests;
@@ -54,6 +55,9 @@ pub(crate) use key::{
     at_same, key_in, key_same, key_show, AtKey, DeclKey, Keyed, KeyedSet, NewKey,
 };
 use key::{found_text, key_text};
+pub(crate) use names::{bind_names, UseBinds};
+#[allow(unused_imports)] // named by the debug record only
+pub(crate) use names::{DKind, DType, DeclInfo, DeferTo, UseKey};
 use obj::{ObjId, Objs};
 pub(crate) use walk::{Use, Want};
 
