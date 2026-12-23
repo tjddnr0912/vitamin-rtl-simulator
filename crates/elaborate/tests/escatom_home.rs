@@ -41,7 +41,7 @@
 //!   of are pinned by body (`REL_DRAINS`) and the debts' stores by their release accesses per file
 //!   (`REL_STORES`). A member with neither fails ; a row whose member is read or gated fails. Every
 //!   drain's own record -- an Elaborator field it reads whose type is a struct of the drain's file
-//!   (`dual`, `frames`), and every Elaborator field a drain whose release value holds nothing reads
+//!   (`dual`, `frames`, `name_uses`), and every Elaborator field a drain whose release value holds nothing reads
 //!   -- has no release access outside the drain, and no `Sidecars` stays writable after its literal
 //!   (`let mut`, a `&mut Sidecars` parameter): both derived, both fail. A record that holds nothing
 //!   in release (a gated store ; a drain's record with no release access outside the drain) has its
@@ -70,7 +70,16 @@
 //! method called on anything but `self`, of another type than `Elaborator`, through a trait, or
 //! inside a macro it cannot parse ; a field reached by destructuring the Elaborator
 //! (`let Elaborator { x, .. } = self`) ; `Self { .. }` with no impl type around it (a trait's
-//! default fn) ; an alias spelled other than `type` / `use .. as` (a macro that names a type).
+//! default fn) ; an alias spelled other than `type` / `use .. as` (a macro that names a type). Filed
+//! at S4.3's review, none of these shapes in the tree: a macro whose definition spells the field, the
+//! struct or the mint by a metavariable while its call parses as expressions, and a macro of ours
+//! named `debug_assert..` (NB-S2-1) ; an inherent impl on an alias of `Elaborator`, or a `Deref` to
+//! it: its `self.<field>` is read as another type's (NB-S2-2) ; a helper called by a path
+//! (`Self::h(self)`), and HMINT's `(Scopes::new_key)(..)` in parentheses (NB-S2-4) ; in a consumer
+//! crate a read under a `cfg!` joined by `&&`, after an early return on `cfg!`, under
+//! `cfg(feature)`, or through a closure parameter that hides `sc` counts as a release read, and a
+//! `Sidecars` a closure takes by `&mut` is not seen (NB-S2-5). A drain's helper that something else
+//! calls too is no part of the drain: its reads are not the drain's record.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -2061,22 +2070,62 @@ fn hrel_consumers() -> Vec<String> {
 }
 
 /// The files a release, non-test build does not compile: the files of `mod x;` items under a
-/// `cfg` that is off (x.rs, x/mod.rs and everything under x/).
+/// `cfg` that is off (x.rs, x/mod.rs and everything under x/ ; `#[path = "f"] mod x;`: the file f, read from the
+/// directory of the file that names it, and the files its own `mod`s name beside it).
 fn hrel_off_files(files: &[(String, syn::File)]) -> std::collections::BTreeSet<String> {
-    fn mods(items: &[syn::Item], dir: &str, off: bool, out: &mut Vec<String>) {
+    fn path_of(m: &syn::ItemMod) -> Option<String> {
+        m.attrs.iter().find_map(|a| match &a.meta {
+            syn::Meta::NameValue(v) if a.path().is_ident("path") => match &v.value {
+                syn::Expr::Lit(syn::ExprLit {
+                    lit: syn::Lit::Str(s),
+                    ..
+                }) => Some(s.value()),
+                _ => None,
+            },
+            _ => None,
+        })
+    }
+    /// `dir` (`` or `a/b/`) and a relative path with `.` / `..` steps, joined
+    fn join(dir: &str, p: &str) -> String {
+        let mut v: Vec<&str> = dir.split('/').filter(|x| !x.is_empty()).collect();
+        for x in p.split('/') {
+            match x {
+                "." | "" => {}
+                ".." => {
+                    v.pop();
+                }
+                x => v.push(x),
+            }
+        }
+        v.join("/")
+    }
+    // `at`: the directory of the file the items stand in ; `named`: the files `#[path]` names, off and on
+    fn mods(
+        items: &[syn::Item],
+        dir: &str,
+        at: &str,
+        off: bool,
+        out: &mut Vec<String>,
+        named: &mut Vec<(String, bool)>,
+    ) {
         for i in items {
             if let syn::Item::Mod(m) = i {
                 let o = off || !hrel_release(&m.attrs);
                 let p = format!("{dir}{}", m.ident);
-                match &m.content {
-                    None if o => out.push(p),
-                    None => {}
-                    Some((_, inner)) => mods(inner, &format!("{p}/"), o, out),
+                match (&m.content, path_of(m)) {
+                    (None, Some(f)) => named.push((join(at, &f), o)),
+                    (None, None) if o => out.push(p),
+                    (None, None) => {}
+                    (Some((_, inner)), _) => {
+                        let d = format!("{p}/");
+                        mods(inner, &d, &d, o, out, named)
+                    }
                 }
             }
         }
     }
     let mut pre = Vec::new();
+    let mut named = Vec::new();
     for (rel, f) in files {
         let dir = match rel.rsplit_once('/') {
             Some((d, "mod.rs")) => format!("{d}/"),
@@ -2084,14 +2133,37 @@ fn hrel_off_files(files: &[(String, syn::File)]) -> std::collections::BTreeSet<S
             None if rel == "lib.rs" || rel == "main.rs" => String::new(),
             None => format!("{}/", rel.trim_end_matches(".rs")),
         };
-        mods(&f.items, &dir, false, &mut pre);
+        let at = rel
+            .rsplit_once('/')
+            .map_or(String::new(), |x| format!("{}/", x.0));
+        mods(&f.items, &dir, &at, false, &mut pre, &mut named);
+    }
+    // a file `#[path]` names has its own modules beside it (it is a mod.rs file) ; one an item names in every
+    // profile too is compiled
+    let on: Vec<String> = named.iter().filter(|x| !x.1).map(|x| x.0.clone()).collect();
+    let mut work: Vec<String> = named.into_iter().filter(|x| x.1).map(|x| x.0).collect();
+    let mut off_named: std::collections::BTreeSet<String> = Default::default();
+    while let Some(n) = work.pop() {
+        if on.contains(&n) || !off_named.insert(n.clone()) {
+            continue;
+        }
+        if let Some((_, f)) = files.iter().find(|x| x.0 == n) {
+            let at = n
+                .rsplit_once('/')
+                .map_or(String::new(), |x| format!("{}/", x.0));
+            let mut more = Vec::new();
+            mods(&f.items, &at, &at, true, &mut pre, &mut more);
+            work.extend(more.into_iter().map(|x| x.0));
+        }
     }
     files
         .iter()
         .map(|x| x.0.clone())
         .filter(|r| {
-            pre.iter()
-                .any(|p| *r == format!("{p}.rs") || r.starts_with(&format!("{p}/")))
+            off_named.contains(r)
+                || pre
+                    .iter()
+                    .any(|p| *r == format!("{p}.rs") || r.starts_with(&format!("{p}/")))
         })
         .collect()
 }
@@ -2241,17 +2313,34 @@ fn hrel_expand(
 
 /// A drain's record stores: the Elaborator fields it reads whose type is a struct of the drain's
 /// own file (escatom.rs's DualLog, frame_dual.rs's FrameLog) ; for a drain whose release value
-/// holds nothing, every Elaborator field it reads (all it reads is record). A release access of
-/// one outside the drain is a record written in every profile that no release code reads.
+/// holds nothing, every Elaborator field it reads (all it reads is record), itself or in a method it calls on
+/// `self` (to closure ; NB-S2-3). A release access of one outside the drain is a record written in every profile
+/// that no release code reads ; a helper something else calls too stands outside.
 fn hrel_rec_stores(w: &HrelWalk, d: &str, file: &str, gated: bool, out: &mut HrelOut) {
     let mine = |s: &HrelSite| s.owner.as_deref().is_none_or(|o| o == "Elaborator");
     let fields = w.structs.get("Elaborator").cloned().unwrap_or_default();
+    let mut inside: std::collections::BTreeSet<(String, String)> =
+        [(file.to_string(), d.to_string())].into();
+    let mut work: Vec<(String, String)> = inside.iter().cloned().collect();
+    while let Some(at) = work.pop().filter(|_| gated) {
+        for m in w.mcalls.get(&at).into_iter().flatten() {
+            let defs = w.fns_of.get(&format!("Elaborator::{m}"));
+            for (mf, _, _) in defs.into_iter().flatten() {
+                let h = (mf.clone(), m.clone());
+                let others = w
+                    .mcalls
+                    .iter()
+                    .any(|(by, ms)| ms.contains(m) && !inside.contains(by) && *by != h);
+                if !others && inside.insert(h.clone()) {
+                    work.push(h);
+                }
+            }
+        }
+    }
+    let in_drain = |s: &HrelSite| inside.contains(&(s.file.clone(), s.func.clone()));
     for (x, ty) in fields {
         let sites = w.sites.get(&x).cloned().unwrap_or_default();
-        if !sites
-            .iter()
-            .any(|s| s.func == d && s.file == file && mine(s))
-        {
+        if !sites.iter().any(|s| in_drain(s) && mine(s)) {
             continue;
         }
         let t = match &ty {
@@ -2268,7 +2357,7 @@ fn hrel_rec_stores(w: &HrelWalk, d: &str, file: &str, gated: bool, out: &mut Hre
         // any other base is counted (the failing side)
         let outside: Vec<String> = sites
             .iter()
-            .filter(|s| (s.func != d || s.file != file) && !s.gated && !s.in_lit && mine(s))
+            .filter(|s| !in_drain(s) && !s.gated && !s.in_lit && mine(s))
             .map(|s| format!("{} {}", s.file, s.func))
             .collect();
         if outside.is_empty() {
@@ -2932,6 +3021,58 @@ fn hrel_negative_control() {
         "if cfg!(debug_assertions) { let _ = sc.b.len(); } #[cfg(test)] let _ = &sc.b;",
     );
     assert_eq!(gated(&o, "Sidecars.b"), Some(false));
+    // NB-S2-3: a gated drain that reads its record in a method of its own: the record is the drain's all the same
+    let by_helper = |put: &str| {
+        let l = lib(put).replace(
+            "return self.dlog.v.len() as u32 + self.dn;",
+            "return self.d_inner();",
+        );
+        let l = l.replace(
+            "fn d_drain(&self)",
+            "fn d_inner(&self) -> u32 { self.dlog.v.len() as u32 + self.dn } fn d_drain(&self)",
+        );
+        let elab = vec![
+            ("tables.rs".to_string(), tables.to_string()),
+            ("lib.rs".to_string(), l),
+            ("api.rs".to_string(), api.to_string()),
+        ];
+        hrel_analyze(&elab, &[])
+    };
+    let n = |o: &HrelOut, x: &str| o.rec_stores.get(x).map(|x| x.2.len());
+    let o = by_helper("");
+    assert_eq!((n(&o, "dlog"), n(&o, "dn")), (Some(0), Some(0)));
+    let o = by_helper("fn put(&mut self) { self.dlog.v.push(1); self.dn += 1; }");
+    assert_eq!(
+        (n(&o, "dlog"), n(&o, "dn")),
+        (Some(1), Some(1)),
+        "a release write of a record the drain reads through its helper"
+    );
+    // NB-3: `#[path]` names the file a switched-off module is ; the same file named in every profile is compiled
+    for (decl, want) in [
+        (
+            "#[cfg(debug_assertions)] #[path = \"put_dbg.rs\"] mod w;",
+            true,
+        ),
+        (
+            "#[cfg(debug_assertions)] #[path = \"x/../put_dbg.rs\"] mod w;",
+            true,
+        ),
+        ("#[path = \"put_dbg.rs\"] mod w;", false),
+        ("#[cfg(debug_assertions)] mod w;", false),
+    ] {
+        let elab = vec![
+            ("tables.rs".to_string(), tables.to_string()),
+            ("lib.rs".to_string(), format!("{}{decl}\n", lib(""))),
+            ("api.rs".to_string(), api.to_string()),
+            (
+                "put_dbg.rs".to_string(),
+                "impl Elaborator<'_> { fn put(&self) { self.b.borrow_mut().insert(1); } }"
+                    .to_string(),
+            ),
+        ];
+        let o = hrel_analyze(&elab, &[]);
+        assert_eq!(gated(&o, "Sidecars.b"), Some(want), "{decl}");
+    }
     // a Sidecars writable after its literal (a `let mut`, a `&mut Sidecars` parameter) fails
     for api2 in [
         api.replace("let sc = Sidecars", "let mut sc = Sidecars"),

@@ -150,10 +150,11 @@ escatom_home.tables	REL_STORES	*	SPLIT:1,2:LABEL=0	C5: moved from escatom_home.r
 escatom_home.tables	REL_ROWS	*	RULED	plan pass 8: class and note are a judgement ; only a CODE check reads the rows -- each changed row is approved
 escatom_home.tables	REL_FEEDER_ROWS	*	RULED	plan pass 8: why is a judgement ; only a CODE check reads the rows -- each changed row is approved
 nameres_home.tables	NUMBERING_AT	*	RULED	plan pass 8: one point ; only a raw assert reads it -- a changed row is approved
+nameres_home.tables	DEBUG_FILES	*	RULED	§5.2 Q-NAMERES S5.4: which files are a debug build's is a judgement, and a file taken out of the list leaves N10 (b) silent -- a changed row is approved
 bound_home.tables	PKG_STORE	*	INPUT	plan pass 8: the maps W3 looks for: a new one is read from this tree
 bound_home.tables	F2_ORDER	*	SPLIT:0	plan pass 8: its fns select what is ordered: a new fn's row is read from this tree
 bound_home.tables	WRITERS	*	PIN:LABEL=3	plan pass 8: writes: written by hand, no census prints it -- an edit is one RULED line per section
 bound_home.tables	W4_CALLERS	*	PIN:LABEL=3	plan pass 8: reason: written by hand
 bound_home.tables	W5B_EXCEPT	*	PIN:LABEL=3	plan pass 8: reason: written by hand
-nameres_home.tables	FORGED_SITES	*	PIN:COUNT	C5: moved from nameres_home.rs#FORGED_SITES
+nameres_home.tables	FORGED_SITES	*	RULED	C5: moved from nameres_home.rs#FORGED_SITES ; §5.2 Q-NAMERES S5.4: an identifier elaborate builds asks a door with no occurrence, and a count follows its accident (44 -> 45 was admitted by its own N1 line) -- a changed row is approved
 bound_home.tables	W4_ORDER	*	PIN:ORDER	C5: moved from bound_home.rs#W4_ORDER

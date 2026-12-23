@@ -27,9 +27,10 @@
 //!   for the assignments no opener of an enclosing block covers ; the kind per site is a
 //!   hand column (u0 T2.txt:281-315).
 //! - H6 the scope-walk call sites (since §5.2 Q-DECLKEY DK2 a site calls a NAMED ENTRY of
-//!   `lexscope/walk.rs`, one per hit set: the entry set is computed from that file (E-1c: every
-//!   non-private fn but `is_gen_scope_segment`, each ONE call of one of the four generic walks
-//!   with a closure literal last, rule `H6 ENTRY FORM`), a site's hit text is its entry's arm,
+//!   `lexscope/walk.rs`, one per hit set: the entry set is computed from that file (every
+//!   non-private fn but `is_gen_scope_segment`, each the three statements that ask `resolve_use`
+//!   for its door, show the answer to `name_seen` and return it ; a door's walk and closure are its
+//!   arm in `resolve_use`, rule `H6 ENTRY FORM`, §5.2 Q-NAMERES S5.3), a site's hit text is its entry's arm,
 //!   table H6A ; rules `H6 ARM BLIND`, `H6 ENTRY UNUSED`, `H6 HIT HOME` ; REVIEW-ONLY: an entry
 //!   called by UFCS or through a fn value, a macro body, a lane's body beyond its fields (`&&`
 //!   for `||`, a negation, another verb than `contains_at`), a guard, a negation or a formed key
@@ -64,6 +65,11 @@
 //!   A use made from an identifier (`Use::of`) carries its occurrence, one made from a text carries
 //!   none, and no output tells the two apart: this list does. One the reader does not place is refused
 //!   (`HSPELT UNREAD`), and so is a site more with no reason more (`HSPELT WHY`).
+//! - HPICK (§5.2 Q-NAMERES S5.4) the use a branch picks: an `if` or a `match` one of whose branches is
+//!   a `Use::of` / `Use::spelt` has one form, `if P.segments.len() == 1 { Use::of(&P.segments[0]) }
+//!   else { Use::spelt(..) }` with one place P (`HPICK FORM`). The guard decides whether a door is told
+//!   the occurrence, and no output shows it. Not seen: a pick made by `then` / `map_or_else`, by two
+//!   calls in two branches, or by a helper ; and what the spelt text is.
 //! - H7 the fn-local name collections: every `let` whose declared collection type, or the
 //!   collection its initializer constructs, names `String` or `str`, per (file, fn) with
 //!   the bound names ; every `let` with no declared type whose initializer calls a crate fn
@@ -129,7 +135,8 @@
 //! module's lists in `scope_surface.tables`:
 //!
 //! - HDBG the identifier `debug_assertions` occurs 0 times in lexscope's files ; its
-//!   `debug_assert*!` calls by (file, fn, macro) with a count (DELTA9 N-8, DELTA10 N-g).
+//!   `debug_assert*!` calls by (file, fn, macro) with a count (DELTA9 N-8, DELTA10 N-g). What a
+//!   debug build alone fills there comes in by a profile-flag parameter: nameres_home.rs N10.
 //! - HBR every call of a bridge entry (SURF_LEAVE's items) outside lexscope by (file, fn,
 //!   entry, SINK) with a count, SINK as HOUT's (DELTA10 w1 ; TW-BR: a bridge that closes at a
 //!   unit — L2 / L3 closed at RS1 ; L11 / L12 closed at DK3-b — may only fall ; L13, the permanent class of
@@ -4816,6 +4823,206 @@ fn hspelt_written(text: &str) -> usize {
 }
 
 // =====================================================================================
+// HPICK the use a branch picks (§5.2 Q-NAMERES S5.4, S5a's soundness lens NB1)
+// =====================================================================================
+
+/// The use a branch's value makes: through `&`, parentheses and a block's last expression.
+fn hpick_use(e: &Expr) -> Option<(&'static str, &Expr)> {
+    match e {
+        Expr::Reference(r) => hpick_use(&r.expr),
+        Expr::Paren(p) => hpick_use(&p.expr),
+        Expr::Block(b) => hpick_tail(&b.block),
+        Expr::Call(c) => use_ctor(c),
+        _ => None,
+    }
+}
+
+fn hpick_tail(b: &syn::Block) -> Option<(&'static str, &Expr)> {
+    match b.stmts.last() {
+        Some(syn::Stmt::Expr(e, None)) => hpick_use(e),
+        _ => None,
+    }
+}
+
+/// `<P>.segments` -> P
+fn hpick_path(e: &Expr) -> Option<&Expr> {
+    match e {
+        Expr::Field(f) if matches!(&f.member, syn::Member::Named(i) if i == "segments") => {
+            Some(&f.base)
+        }
+        _ => None,
+    }
+}
+
+/// Whether an `if` that picks a use has the one form ; else what is not.
+fn hpick_if(i: &syn::ExprIf) -> Result<(), &'static str> {
+    let int = |e: &Expr, n: &str| matches!(e, Expr::Lit(l) if matches!(&l.lit, syn::Lit::Int(x) if x.to_string() == n));
+    let p = match &*i.cond {
+        Expr::Binary(b) if matches!(b.op, syn::BinOp::Eq(_)) && int(&b.right, "1") => {
+            match &*b.left {
+                Expr::MethodCall(m) if m.method == "len" && m.args.is_empty() => {
+                    hpick_path(&m.receiver)
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    let p = p.ok_or("the condition is not `P.segments.len() == 1`")?;
+    let of = match (i.then_branch.stmts.as_slice(), hpick_tail(&i.then_branch)) {
+        ([_], Some(("of", Expr::Reference(r)))) => match &*r.expr {
+            Expr::Index(x) if int(&x.index, "0") => hpick_path(&x.expr),
+            _ => None,
+        },
+        _ => None,
+    };
+    if of != Some(p) {
+        return Err("the first branch is not `Use::of(&P.segments[0])` of the tested path");
+    }
+    match i.else_branch.as_ref().map(|x| &*x.1) {
+        Some(Expr::Block(b)) if b.block.stmts.len() == 1 => match hpick_tail(&b.block) {
+            Some(("spelt", _)) => Ok(()),
+            _ => Err("the other branch is not `Use::spelt(..)`"),
+        },
+        _ => Err("the other branch is not `Use::spelt(..)`"),
+    }
+}
+
+/// HPICK's reader: the picks of a file that have the one form, and `<fn>: <why>` for each other one (an `if`, a `match`).
+fn hpick_of(file: &syn::File) -> (usize, Vec<String>) {
+    #[derive(Default)]
+    struct V {
+        path: Vec<String>,
+        ok: usize,
+        bad: Vec<String>,
+    }
+    impl V {
+        fn within(&mut self, name: String, go: impl FnOnce(&mut Self)) {
+            self.path.push(name);
+            go(self);
+            self.path.pop();
+        }
+        fn refuse(&mut self, why: &str) {
+            self.bad.push(format!("{}: {why}", self.path.join("::")));
+        }
+    }
+    impl<'a> Visit<'a> for V {
+        fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+            self.within(f.sig.ident.to_string(), |s| visit::visit_item_fn(s, f));
+        }
+        fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
+            self.within(f.sig.ident.to_string(), |s| visit::visit_impl_item_fn(s, f));
+        }
+        fn visit_expr_if(&mut self, i: &'a syn::ExprIf) {
+            let other = i.else_branch.as_ref().and_then(|x| hpick_use(&x.1));
+            if hpick_tail(&i.then_branch).or(other).is_some() {
+                match hpick_if(i) {
+                    Ok(()) => self.ok += 1,
+                    Err(why) => self.refuse(why),
+                }
+            }
+            visit::visit_expr_if(self, i);
+        }
+        fn visit_expr_match(&mut self, m: &'a syn::ExprMatch) {
+            if m.arms.iter().any(|a| hpick_use(&a.body).is_some()) {
+                self.refuse("a `match` arm");
+            }
+            visit::visit_expr_match(self, m);
+        }
+        fn visit_macro(&mut self, m: &'a syn::Macro) {
+            for e in mac_exprs(m) {
+                self.visit_expr(&e);
+            }
+        }
+    }
+    let mut v = V::default();
+    v.visit_file(file);
+    (v.ok, v.bad)
+}
+
+#[test]
+fn hpick_a_branch_picks_its_use_by_the_length_of_its_own_path() {
+    let one = "if p.segments.len() == 1 { crate::lexscope::Use::of(&p.segments[0]) } else { crate::lexscope::Use::spelt(&joined) }";
+    let ask = |body: &str| {
+        let f = format!("impl E {{ fn a(&self) {{ {body} }} }}");
+        hpick_of(&syn::parse_str(&f).unwrap_or_else(|e| panic!("HPICK fixture {body}: {e}")))
+    };
+    let none: Vec<String> = Vec::new();
+    // the form, also in a macro and with a longer path ; a use made without a branch, and a branch that makes none
+    for (body, n) in [
+        (format!("self.w(&{one});"), 1),
+        (format!("matches!(self.w(&{one}), Some(_));"), 1),
+        (
+            format!("let u = {}; self.w(&u);", one.replace("p.", "a.recv.")),
+            1,
+        ),
+        (
+            "if n { self.w(&Use::of(&p.segments[0])); } else { self.w(&Use::spelt(n)); }".into(),
+            0,
+        ),
+        (
+            "let n = if p.segments.len() > 1 { join(p) } else { one(p) };".to_string(),
+            0,
+        ),
+    ] {
+        assert_eq!(ask(&body), (n, none.clone()), "HPICK FIXTURE {body}");
+    }
+    // the two plants of the lens, then one per part of the form
+    let (cond, first, other) = (
+        "a: the condition is not `P.segments.len() == 1`",
+        "a: the first branch is not `Use::of(&P.segments[0])` of the tested path",
+        "a: the other branch is not `Use::spelt(..)`",
+    );
+    for (from, to, want) in [
+        ("== 1", "> 1", cond),
+        ("== 1", "== 0", cond),
+        ("p.segments.len() == 1", "one", cond),
+        ("of(&p.segments[0])", "of(&q.segments[0])", first),
+        ("[0]", "[1]", first),
+        (
+            "{ crate::lexscope::Use::of",
+            "{ n(); crate::lexscope::Use::of",
+            first,
+        ),
+        ("Use::of(&p.segments[0])", "Use::spelt(&joined)", first),
+        ("Use::spelt(&joined)", "Use::of(&p.segments[0])", other),
+        ("else {", "else if two { n() } else {", other),
+    ] {
+        assert!(one.contains(from), "{from}");
+        let (_, bad) = ask(&format!("self.w(&{});", one.replacen(from, to, 1)));
+        assert_eq!(
+            bad.first().map(String::as_str),
+            Some(want),
+            "HPICK FIXTURE {from} -> {to}"
+        );
+    }
+    let m = "self.w(&match p.segments.len() { 1 => Use::of(&p.segments[0]), _ => Use::spelt(&joined) });";
+    assert_eq!(
+        ask(m),
+        (0, vec!["a: a `match` arm".to_string()]),
+        "HPICK FIXTURE a match"
+    );
+
+    let mut msgs = Vec::new();
+    let mut n = 0;
+    for s in &load_src() {
+        let (ok, bad) = hpick_of(&s.file);
+        n += ok;
+        msgs.extend(bad.into_iter().map(|b| {
+            format!(
+                "HPICK FORM  {} · {b} — a use carries its occurrence when its path has one segment and its joined text \
+                 otherwise: `if P.segments.len() == 1 {{ Use::of(&P.segments[0]) }} else {{ Use::spelt(..) }}`",
+                s.rel
+            )
+        }));
+    }
+    if n == 0 {
+        msgs.push("HPICK EMPTY  no use is picked by a branch: the rule reads nothing".to_string());
+    }
+    finish("HPICK", &msgs);
+}
+
+// =====================================================================================
 // H7 fn-local name collections
 // =====================================================================================
 
@@ -9474,8 +9681,9 @@ fn hdbg_the_debug_only_code_is_pinned() {
     let mut msgs = Vec::new();
     if idents != 0 {
         msgs.push(format!(
-            "HDBG the identifier `debug_assertions` occurs {idents} time(s) in lexscope's files: lexscope has no \
-             representation or code that differs by profile but `debug_assert*!` statements (DELTA9 N-8)"
+            "HDBG the identifier `debug_assertions` occurs {idents} time(s) in lexscope's files: lexscope's code \
+             differs by profile in its `debug_assert*!` statements and in what a profile-flag parameter fills, and \
+             nowhere else (DELTA9 N-8 ; nameres_home.rs N10 derives the parameters: `bind_unit`'s `file_pkgs`)"
         ));
     }
     msgs.extend(diff_rows(

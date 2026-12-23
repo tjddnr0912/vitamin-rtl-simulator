@@ -3,10 +3,10 @@
 //! and an item under `#[cfg(test)]` are test code, not counted):
 //!
 //! - N1 FORGED: the nodes elaborate builds itself carry `UseId::FORGED` (or come from
-//!   `Ident::forged`): their sites are counted, `== 43` (PREMISE b9-n1 P5: 42 sites in 18
+//!   `Ident::forged`): their sites are counted, `== 44` (PREMISE b9-n1 P5: 42 sites in 18
 //!   files at 24271146, none building a module name ; Q-NAMERES S4.4a's generate.rs FORGED
-//!   compare the 43rd) — a new forged site is a unit's
-//!   decision, not a silent addition (the plan's `<= 44` left two slots unseen).
+//!   compare the 43rd, S5.3c's Use::is_forged the 44th) — a new forged site is a unit's
+//!   decision, not a silent addition.
 //! - N2 no raw id: no production `UseId(..)` construction (the ids are `number_walk`'s
 //!   alone).
 //! - N3 READS: the five instantiation reads ask the record — `Bindings::module` /
@@ -38,6 +38,17 @@
 //! - N9 PKG ARMS (S2): inside a `PkgScoped` region (a match arm, an `if let`, the rest of a
 //!   block after a `let .. else` whose pattern names `PkgScoped`) no package value table is
 //!   read other than as `pkg_get`'s table argument (the want is empty).
+//! - N10 DEBUG-FILLED (S5.4): what lexscope holds for a debug build alone is made and read in
+//!   debug code alone (HDBG keeps `debug_assertions` out of lexscope, so no type there says so).
+//!   Two kinds, both derived. (a) A profile flag: a parameter of a lexscope fn that some call
+//!   passes `cfg!(debug_assertions)`. Every call passes it so ; it is read as an `if` condition
+//!   alone ; the fns called under it run nowhere else ; a lexscope fn of another type that reads
+//!   a field they alone touch is called in debug code only. (b) A free fn a file of `DEBUG_FILES`
+//!   shows outside itself is called in debug code only. Debug code is a `debug_assert*!`'s arguments, the
+//!   first branch of `if cfg!(debug_assertions)`, and what a `#[cfg(debug_assertions)]` or
+//!   `#[cfg(test)]` (an item, a method, a `let`, a block) switches off ; an `else` and a `!`
+//!   are release code. Not seen: a fn taken as a value under another name, and a field read through
+//!   a method of the filler's own type.
 //!
 //! Each rule has a planted control (`controls_*`).
 
@@ -76,7 +87,7 @@ fn nr_data3(section: &str) -> Vec<(String, String, String, usize)> {
         .collect()
 }
 
-/// N1: the forged sites' count (nameres_home.tables#FORGED_SITES, PIN:COUNT). Q-NAMERES S4.4a (2026-12-18): 42 -> 43,
+/// N1: the forged sites' count (nameres_home.tables#FORGED_SITES, RULED). Q-NAMERES S4.4a (2026-12-18): 42 -> 43,
 /// generate.rs's unnamed-label test `l.id == UseId::FORGED` (the label id of an unnamed generate construct is
 /// DeclId::Construct(span lo), PLAN-s4 3.2 C2)
 fn forged_sites() -> usize {
@@ -721,7 +732,7 @@ fn check(files: &[(String, String)]) -> Vec<String> {
 // row of READS (N3) / TEXT_READS (N4) / FORMAL_READS (N7) / PKG_READS (N8) / PKG_DIRECT (N9) a TABLE line (its (file, fn)
 // and the counter's typed evidence) ; N2 / N5 / N6 CODE. The controls judge what their plant ADDS (`nr_rel`). Since
 // PLAN-pinform C5 the pins are sections of nameres_home.tables and a line's rows name the section's row (`<section>:<key>` ;
-// N1's lines keyless: FORGED_SITES is PIN:COUNT).
+// N1's lines keyless: FORGED_SITES is one count, RULED).
 // =====================================================================================
 
 /// a key's typed evidence tokens (POS, token)
@@ -943,6 +954,339 @@ fn nr_rel(m: Vec<String>, base: &[String]) -> Vec<String> {
     m.into_iter().filter(|s| !base.contains(s)).collect()
 }
 
+// ── N10 DEBUG-FILLED ──
+
+/// The lexscope files that are a debug build's as a whole (nameres_home.tables#DEBUG_FILES, RULED).
+fn debug_files() -> Vec<String> {
+    let r = nr_data("DEBUG_FILES");
+    assert!(
+        !r.is_empty() && r.iter().all(|c| c.len() == 1),
+        "nameres_home.tables#DEBUG_FILES is a file a row, not {r:?}"
+    );
+    r.concat()
+}
+
+/// `cfg!(debug_assertions)`, spelled so.
+fn df_flag(e: &syn::Expr) -> bool {
+    matches!(e, syn::Expr::Macro(m)
+        if m.mac.path.is_ident("cfg") && m.mac.tokens.to_string() == "debug_assertions")
+}
+
+/// Whether `attrs` keep the code out of a release build: `cfg(debug_assertions)` or `cfg(test)`, spelled so.
+fn df_off(attrs: &[syn::Attribute]) -> bool {
+    attrs.iter().any(|a| {
+        a.path().is_ident("test")
+            || (a.path().is_ident("cfg")
+                && a.meta.require_list().is_ok_and(|l| {
+                    let t = l.tokens.to_string();
+                    t == "debug_assertions" || t == "test"
+                }))
+    })
+}
+
+/// One name a file calls or reads.
+struct DfUse {
+    name: String,
+    /// the fn it stands in
+    at: String,
+    /// a release build compiles it
+    release: bool,
+    /// written alone, with no path or receiver before it
+    bare: bool,
+}
+
+/// Every name of a file used as `.name`, as a path's last segment, as a pattern's field or in a macro ; and every call's
+/// arguments (the callee, which of them are [`df_flag`]).
+#[derive(Default)]
+struct DfUses {
+    fns: Vec<String>,
+    off: usize,
+    out: Vec<DfUse>,
+    calls: Vec<(String, Vec<bool>)>,
+}
+
+impl DfUses {
+    fn hit(&mut self, name: String, bare: bool) {
+        let at = self.fns.last().cloned().unwrap_or_else(|| "-".to_string());
+        let release = self.off == 0;
+        self.out.push(DfUse {
+            name,
+            at,
+            release,
+            bare,
+        });
+    }
+    fn under(&mut self, off: bool, f: impl FnOnce(&mut Self)) {
+        self.off += usize::from(off);
+        f(self);
+        self.off -= usize::from(off);
+    }
+}
+
+impl<'a> Visit<'a> for DfUses {
+    fn visit_item(&mut self, i: &'a syn::Item) {
+        let attrs: &[syn::Attribute] = match i {
+            syn::Item::Fn(x) => &x.attrs,
+            syn::Item::Impl(x) => &x.attrs,
+            syn::Item::Mod(x) => &x.attrs,
+            syn::Item::Use(_) => return,
+            _ => &[],
+        };
+        self.under(df_off(attrs), |v| visit::visit_item(v, i));
+    }
+    fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+        self.fns.push(f.sig.ident.to_string());
+        visit::visit_item_fn(self, f);
+        self.fns.pop();
+    }
+    fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
+        self.fns.push(f.sig.ident.to_string());
+        self.under(df_off(&f.attrs), |v| visit::visit_impl_item_fn(v, f));
+        self.fns.pop();
+    }
+    fn visit_local(&mut self, l: &'a syn::Local) {
+        self.under(df_off(&l.attrs), |v| visit::visit_local(v, l));
+    }
+    fn visit_expr_block(&mut self, b: &'a syn::ExprBlock) {
+        self.under(df_off(&b.attrs), |v| visit::visit_expr_block(v, b));
+    }
+    fn visit_expr_if(&mut self, e: &'a syn::ExprIf) {
+        self.visit_expr(&e.cond);
+        self.under(df_flag(&e.cond), |v| v.visit_block(&e.then_branch));
+        if let Some((_, x)) = &e.else_branch {
+            self.visit_expr(x);
+        }
+    }
+    fn visit_expr_call(&mut self, c: &'a syn::ExprCall) {
+        if let syn::Expr::Path(p) = &*c.func {
+            let flags = c.args.iter().map(df_flag).collect();
+            self.calls.push((last2(&p.path).1, flags));
+        }
+        visit::visit_expr_call(self, c);
+    }
+    fn visit_expr_method_call(&mut self, m: &'a syn::ExprMethodCall) {
+        // the receiver is a method's first input
+        let flags = std::iter::once(false).chain(m.args.iter().map(df_flag));
+        self.calls.push((m.method.to_string(), flags.collect()));
+        self.hit(m.method.to_string(), false);
+        visit::visit_expr_method_call(self, m);
+    }
+    fn visit_expr_field(&mut self, f: &'a syn::ExprField) {
+        if let syn::Member::Named(n) = &f.member {
+            self.hit(n.to_string(), false);
+        }
+        visit::visit_expr_field(self, f);
+    }
+    fn visit_expr_path(&mut self, p: &'a syn::ExprPath) {
+        self.hit(last2(&p.path).1, p.path.segments.len() == 1);
+    }
+    fn visit_field_pat(&mut self, f: &'a syn::FieldPat) {
+        if let syn::Member::Named(n) = &f.member {
+            self.hit(n.to_string(), false);
+        }
+        visit::visit_field_pat(self, f);
+    }
+    fn visit_macro(&mut self, m: &'a syn::Macro) {
+        let dbg = m.path.segments.last();
+        let dbg = dbg.is_some_and(|l| l.ident.to_string().starts_with("debug_assert"));
+        let mut t = Vec::new();
+        flat(m.tokens.clone(), &mut t);
+        self.under(dbg, |v| {
+            let mut before = String::new();
+            for w in t {
+                v.hit(w.clone(), before != "." && before != ":");
+                before = w;
+            }
+        });
+    }
+}
+
+/// A fn of lexscope, with the type of its impl (`-`: a free fn).
+struct DfFn {
+    file: String,
+    of: String,
+    /// more than its own file may call it
+    open: bool,
+    sig: syn::Signature,
+    body: syn::Block,
+}
+
+/// The names the calls of `b` name, in order.
+fn df_calls(b: &syn::Block) -> Vec<String> {
+    let mut u = DfUses::default();
+    u.visit_block(b);
+    u.calls.into_iter().map(|c| c.0).collect()
+}
+
+/// The fields of `self` a body names.
+fn df_self_fields(b: &syn::Block) -> std::collections::BTreeSet<String> {
+    struct F(std::collections::BTreeSet<String>);
+    impl<'a> Visit<'a> for F {
+        fn visit_expr_field(&mut self, f: &'a syn::ExprField) {
+            if let Some(n) = self_field(&syn::Expr::Field(f.clone())) {
+                self.0.insert(n);
+            }
+            visit::visit_expr_field(self, f);
+        }
+    }
+    let mut f = F(Default::default());
+    f.visit_block(b);
+    f.0
+}
+
+/// How a body reads its parameter `name`: the blocks it runs `if name { .. }`, and every mention.
+fn df_ifs(name: &str, body: &syn::Block) -> (Vec<syn::Block>, usize) {
+    struct Ifs<'n>(&'n str, Vec<syn::Block>, usize);
+    impl<'a> Visit<'a> for Ifs<'_> {
+        fn visit_expr_if(&mut self, e: &'a syn::ExprIf) {
+            if matches!(&*e.cond, syn::Expr::Path(p) if p.path.is_ident(self.0)) {
+                self.1.push(e.then_branch.clone());
+            }
+            visit::visit_expr_if(self, e);
+        }
+        fn visit_ident(&mut self, i: &'a proc_macro2::Ident) {
+            self.2 += usize::from(i == self.0);
+        }
+    }
+    let mut i = Ifs(name, Vec::new(), 0);
+    i.visit_block(body);
+    (i.1, i.2)
+}
+
+/// The violations of N10 over `files`.
+fn check_debug_filled(files: &[(String, String)], debug: &[String]) -> Vec<String> {
+    let mut fns: Vec<DfFn> = Vec::new();
+    let mut uses: Vec<(String, DfUse)> = Vec::new();
+    let mut calls: Vec<(String, Vec<bool>)> = Vec::new();
+    for (rel, text) in files {
+        let f = syn::parse_file(text).unwrap_or_else(|e| panic!("syn cannot parse {rel}: {e}"));
+        let mut u = DfUses::default();
+        u.visit_file(&f);
+        uses.extend(u.out.into_iter().map(|x| (rel.clone(), x)));
+        calls.extend(u.calls);
+        for i in f.items.iter().filter(|_| rel.starts_with("lexscope/")) {
+            let mut take = |of: &str, vis, sig: &syn::Signature, body: &syn::Block| {
+                fns.push(DfFn {
+                    file: rel.clone(),
+                    of: of.to_string(),
+                    open: !matches!(vis, &syn::Visibility::Inherited),
+                    sig: sig.clone(),
+                    body: body.clone(),
+                })
+            };
+            match i {
+                syn::Item::Fn(x) if !df_off(&x.attrs) => take("-", &x.vis, &x.sig, &x.block),
+                syn::Item::Impl(im) => {
+                    let of = type_text(&im.self_ty);
+                    for x in &im.items {
+                        if let syn::ImplItem::Fn(m) = x {
+                            if !df_off(&m.attrs) {
+                                take(&of, &m.vis, &m.sig, &m.block);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut msgs = Vec::new();
+    let mut readers: Vec<(String, String)> = Vec::new();
+    let mut flags = 0;
+    for f in &fns {
+        let name = f.sig.ident.to_string();
+        let of_it: Vec<&Vec<bool>> = calls.iter().filter(|c| c.0 == name).map(|c| &c.1).collect();
+        for (i, p) in f.sig.inputs.iter().enumerate() {
+            let n = of_it.iter().filter(|c| c.get(i) == Some(&true)).count();
+            if n == 0 {
+                continue;
+            }
+            flags += 1;
+            if n != of_it.len() {
+                msgs.push(format!(
+                    "N10 DEBUG-FILLED {name}: {} call(s) pass its profile flag another value than cfg!(debug_assertions)",
+                    of_it.len() - n
+                ));
+            }
+            let flag = match p {
+                syn::FnArg::Typed(t) => match &*t.pat {
+                    syn::Pat::Ident(p) => p.ident.to_string(),
+                    _ => String::new(),
+                },
+                syn::FnArg::Receiver(_) => String::new(),
+            };
+            let (blocks, reads) = df_ifs(&flag, &f.body);
+            if blocks.is_empty() || reads != blocks.len() {
+                msgs.push(format!(
+                    "N10 DEBUG-FILLED {name}: its profile flag `{flag}` is read {reads} time(s), {} as an `if` condition",
+                    blocks.len()
+                ));
+            }
+            let under: Vec<String> = blocks.iter().flat_map(df_calls).collect();
+            for g in &under {
+                let inside = under.iter().filter(|x| *x == g).count();
+                let all = calls.iter().filter(|c| c.0 == *g).count();
+                if all != inside {
+                    msgs.push(format!(
+                        "N10 DEBUG-FILLED {g}: a filler of `{flag}` run {} time(s) outside its `if`",
+                        all.abs_diff(inside)
+                    ));
+                }
+                let Some(d) = fns.iter().find(|x| x.sig.ident == g) else {
+                    msgs.push(format!("N10 DEBUG-FILLED {g}: a filler of no lexscope fn"));
+                    continue;
+                };
+                let mut own = df_self_fields(&d.body);
+                for o in fns.iter().filter(|x| x.of == d.of && x.sig.ident != g) {
+                    for x in df_self_fields(&o.body) {
+                        own.remove(&x);
+                    }
+                }
+                if own.is_empty() {
+                    msgs.push(format!(
+                        "N10 DEBUG-FILLED {g}: no field of its own is filled"
+                    ));
+                }
+                for x in own {
+                    for m in fns.iter().filter(|m| m.of != d.of) {
+                        if df_self_fields(&m.body).contains(&x) {
+                            readers.push((
+                                m.sig.ident.to_string(),
+                                format!("it reads the filled field `{x}`"),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if flags == 0 {
+        msgs.push("N10 DEBUG-FILLED: no profile-flag parameter found in lexscope".to_string());
+    }
+    if readers.is_empty() {
+        msgs.push("N10 DEBUG-FILLED: no reader found of what the flag fills".to_string());
+    }
+    readers.sort();
+    readers.dedup();
+    let of_file = |f: &&DfFn| f.of == "-" && f.open && debug.contains(&f.file);
+    for f in fns.iter().filter(of_file) {
+        readers.push((f.sig.ident.to_string(), format!("a fn of {}", f.file)));
+    }
+    for (n, what) in &readers {
+        let mine = |f: &String| debug.contains(f);
+        let free = what.starts_with("a fn of ");
+        for (file, u) in &uses {
+            if u.name == *n && u.release && !mine(file) && (free || !u.bare) {
+                msgs.push(format!(
+                    "N10 DEBUG-FILLED {file} {}: a release build compiles `{n}` ({what})",
+                    u.at
+                ));
+            }
+        }
+    }
+    msgs
+}
+
 /// the failing test's message: its header and exactly its PIN1 lines
 fn nr_finish(name: &str, lines: &[String]) {
     assert!(
@@ -965,6 +1309,15 @@ fn nameres_s1_one_numbering_point() {
     let m = check_numbering(&workspace_files());
     nr_finish(
         "nameres_n5",
+        &m.iter().map(|s| nr_code(s)).collect::<Vec<_>>(),
+    );
+}
+
+#[test]
+fn nameres_s5_debug_filled_records_stay_in_debug_code() {
+    let m = check_debug_filled(&files(), &debug_files());
+    nr_finish(
+        "nameres_n10",
         &m.iter().map(|s| nr_code(s)).collect::<Vec<_>>(),
     );
 }
@@ -1153,6 +1506,114 @@ fn controls_nameres_s1_numbering_point_planted_defects_fail() {
     let m = check_numbering(&p);
     assert!(
         m.len() == 1 && m[0].starts_with(&format!("N5 NUMBERING points {} ", at + 1)),
+        "{m:?}"
+    );
+}
+
+/// N10 on a small tree of its own: the tree passes ; each plant is one line.
+#[test]
+fn controls_nameres_s5_debug_filled_planted_defects_fail() {
+    let tree: Vec<(String, String)> = [
+        (
+            "lexscope/bind.rs",
+            "struct Binder { defs: Vec<u32>, pkgs: Vec<u32> }
+impl Binder { fn definitions(&mut self) { self.defs.push(1); } fn packages(&mut self) { self.pkgs.push(1); } }
+pub(crate) struct Rec { defs: Vec<u32>, pkgs: Vec<u32> }
+impl Rec { pub(crate) fn def(&self) -> u32 { self.defs[0] } pub(crate) fn filed(&self) -> bool { self.pkgs.is_empty() } }
+pub(crate) fn bind_unit(n: u32, file_pkgs: bool) -> Rec {
+    let mut b = Binder { defs: vec![n], pkgs: Vec::new() }; b.definitions();
+    if file_pkgs { b.packages(); }
+    Rec { defs: b.defs, pkgs: b.pkgs } }",
+        ),
+        (
+            "lexscope/names.rs",
+            "pub(crate) fn bind_names(n: u32) -> Vec<u32> { row(n) } fn row(n: u32) -> Vec<u32> { vec![n] }",
+        ),
+        (
+            "driver.rs",
+            "impl E {
+fn run(&mut self) { self.nr = lexscope::bind_unit(1, cfg!(debug_assertions)); if cfg!(debug_assertions) { self.keep(lexscope::bind_names(1)); } }
+fn get(&self) -> u32 { debug_assert!(self.nr.filed()); self.nr.def() + self.row }
+#[cfg(debug_assertions)] fn see(&self) -> bool { self.nr.filed() }
+}",
+        ),
+    ]
+    .iter()
+    .map(|(f, t)| (f.to_string(), t.to_string()))
+    .collect();
+    let none: Vec<String> = Vec::new();
+    let ask = |t: &[(String, String)]| check_debug_filled(t, &["lexscope/names.rs".to_string()]);
+    assert_eq!(ask(&tree), none, "the small tree");
+    let end = "#[cfg(debug_assertions)] fn see";
+    let release = |of: &str, n: &str, what: &str| {
+        format!("N10 DEBUG-FILLED driver.rs {of}: a release build compiles `{n}` ({what})")
+    };
+    let (field, file) = (
+        "it reads the filled field `pkgs`",
+        "a fn of lexscope/names.rs",
+    );
+    for (rel, from, to, want) in [
+        // NB-1: a release caller of the filing check
+        (
+            "driver.rs",
+            end,
+            "fn p(&self) -> bool { self.nr.filed() } #[cfg(debug_assertions)] fn see",
+            release("p", "filed", field),
+        ),
+        // NB-2: a release build binds the simple names
+        (
+            "driver.rs",
+            end,
+            "fn q(&self) { lexscope::bind_names(1); } #[cfg(debug_assertions)] fn see",
+            release("q", "bind_names", file),
+        ),
+        (
+            "driver.rs",
+            end,
+            "fn r(&self) { if cfg!(debug_assertions) {} else { bind_names(1); } } #[cfg(debug_assertions)] fn see",
+            release("r", "bind_names", file),
+        ),
+        (
+            "driver.rs",
+            end,
+            "fn s(&self) { m!(bind_names(1)); } #[cfg(debug_assertions)] fn see",
+            release("s", "bind_names", file),
+        ),
+        (
+            "lexscope/bind.rs",
+            "b.definitions();",
+            "b.definitions(); b.packages();",
+            "N10 DEBUG-FILLED packages: a filler of `file_pkgs` run 1 time(s) outside its `if`"
+                .to_string(),
+        ),
+        (
+            "lexscope/bind.rs",
+            "if file_pkgs {",
+            "if file_pkgs { b.packages(); } if file_pkgs || n == 0 {",
+            "N10 DEBUG-FILLED bind_unit: its profile flag `file_pkgs` is read 2 time(s), 1 as an `if` condition"
+                .to_string(),
+        ),
+        (
+            "driver.rs",
+            end,
+            "fn t() { lexscope::bind_unit(1, true); } #[cfg(debug_assertions)] fn see",
+            "N10 DEBUG-FILLED bind_unit: 1 call(s) pass its profile flag another value than cfg!(debug_assertions)"
+                .to_string(),
+        ),
+    ] {
+        let m = ask(&planted(&tree, rel, from, to));
+        assert!(m.contains(&want), "{to}: {m:?}");
+        assert!(m.len() <= 2, "{to}: {m:?}");
+    }
+    let m = ask(&planted(
+        &tree,
+        "driver.rs",
+        "cfg!(debug_assertions));",
+        "true);",
+    ));
+    assert!(
+        m.iter()
+            .any(|x| x.ends_with("no profile-flag parameter found in lexscope")),
         "{m:?}"
     );
 }

@@ -231,11 +231,11 @@ NetScoped
 fn	count
 h6_the_walk_call_sites_are_pinned	2
 == H6A
-# H6A (§5.2 Q-DECLKEY DK2, form (c), E-2c ; DELTA19C J2 L1, q26): one row per NAMED ENTRY of lexscope/walk.rs (E-1c: a non-private fn
-# of the file that is ONE call of one of the four generic walks with a closure literal last) — the entry ; kind = the walk it calls ;
-# arm_text = probes_of(its closure) in source order ; order = the arm text with each `hit_*` lane replaced by its own fields in source
+# H6A (§5.2 Q-DECLKEY DK2, form (c), E-2c ; DELTA19C J2 L1, q26): one row per NAMED ENTRY of lexscope/walk.rs (a non-private fn of the
+# file: `resolve_use` asked for its door, `name_seen` shown the answer, the answer ; §5.2 Q-NAMERES S5.3) — the entry ; kind = the walk its
+# door's arm in `resolve_use` calls ; arm_text = probes_of(the arm's closure) in source order ; order = the arm text with each `hit_*` lane replaced by its own fields in source
 # order (the `||` order a site spelled before DK2) ; set = the store set ; sites = the H6 SITE calls of the entry. Rules in the h6 test:
-# H6 ENTRY FORM (A1c with P71: every non-private fn of the file but is_gen_scope_segment), H6 ARM BLIND (A2, on the closure), H6 ENTRY
+# H6 ENTRY FORM (every non-private fn of the file but is_gen_scope_segment), H6 ARM BLIND (A2, on the arm's closure), H6 ENTRY
 # UNUSED (A4), H6 HIT HOME (A6). Not seen (REVIEW-ONLY, scope_home.rs head ; NP19-4): a guard, a negation or a formed key inside an
 # entry's closure (its SURF_BODY hash is the pin), `&&` for `||` or a negation inside a lane, a field probed twice in one lane.
 # NOT-PROMISED (one shape a line ; measured by the negative controls of plan19/s8b M7 and §5.2 Q-DECLKEY DK2's M7, W/scopebind/dk2/m7/SUMMARY.txt):

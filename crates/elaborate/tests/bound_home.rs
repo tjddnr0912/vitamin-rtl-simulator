@@ -14,7 +14,7 @@
 //!   struct literal or pattern `Self {` / `Elaborator {` (not `-> Self {`): 0, 0, 0 and
 //!   the one constructor ; F2's two hits on another struct's `params` field
 //!   (`ModuleFacts`, `W2_OTHER_STRUCT`) are listed and counted.
-//! - W3 the package constant store: each of its ten maps has one write (`insert` /
+//! - W3 the package constant store: each of its eleven maps has one write (`insert` /
 //!   `remove` / `entry` / `clear` / `extend` / `retain` / `get_mut` / `append` call, or
 //!   F1 / F2) in `elaborate_package` (`pkg_var_aliases` is another store, left out).
 //! - W4 DECL-ORDER: `bind_decl (` called by the three tails, one per (file, fn), and its
@@ -43,7 +43,7 @@
 //!   the home are a table (`W5D_CALLS`), so a lane call dropped, added or swapped for a
 //!   neighbouring rule moves a count (battery k01-k28 ; batch 4 pins r1). What W5d does
 //!   not see is REVIEW-ONLY (batch 4 pins-judge r1): two lane calls swapped inside one
-//!   (file, fn) (ident_route.rs:99 / :122 in `bare_ident_route` until DK2, entry calls since: NP19-1), a UFCS spelling
+//!   (file, fn) (`bare_ident_route`'s two until DK2, entry calls since: NP19-1), a UFCS spelling
 //!   `Self::hit_value(self, k)`, a changed argument, a move between closures of one fn.
 //!   Also REVIEW-ONLY (batch 4 pins-judge r2, W/batch4/pins-judge2/REPORT.txt:12): two fns
 //!   of one name in one file share one key (0 of the 24 fns in `W5D_CALLS` share their name
@@ -51,7 +51,7 @@
 //!   Since §5.2 Q-DECLKEY DK2 a walk site calls a named entry of `lexscope/walk.rs` (one per hit
 //!   set, its closure calls the lane): W5a and W5c have no row (their readers stay, a trip for a
 //!   re-added `walk_scopes` or a closure at a re-widened walk), W5b keeps two, W5d's lane rows
-//!   are the named entries' thirteen (the per-site entry is scope_home's H6 / H6A), and
+//!   are the thirteen of `resolve_use`, the named entries' one answer (the per-site entry is scope_home's H6 / H6A), and
 //!   `the_walk_names_no_guarded_map` (P51) counts the nine maps' field tokens in
 //!   `lexscope/walk.rs` (0).
 //! - W6 the raw primitives' callers (soundness lens N-S3c): `set_range_raw`,

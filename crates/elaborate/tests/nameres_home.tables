@@ -113,6 +113,12 @@ instance.rs	elaborate_child_instances_inner	1
 lexscope/bind.rs	instance	1
 toplevel.rs	from_item	1
 
+== DEBUG_FILES
+# §5.2 Q-NAMERES S5.4: the files of lexscope that a debug build alone uses as a whole: N10 (b) holds each free fn such a file shows outside
+# itself to debug code. lexscope/names.rs comes with the commit after this section's own (S5.4b). Not asked here: that a listed file exists.
+file
+lexscope/names.rs
+
 == NUMBERING_AT
 # moved from nameres_home.rs#NUMBERING_AT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
 file	fn
