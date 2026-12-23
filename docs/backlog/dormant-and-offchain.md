@@ -1872,7 +1872,7 @@
 * n7_prop_typed_width: PRE `FAIL pw t=5 | FAIL pb t=5 | P-PASS pu t=5`, verilator `P-PASS pw t=5 | P-PASS pb t=5 | P-PASS pu t=5`
 * IEEE 1800-2017 §16.8.1 (ieee1800-2017.txt:17366–17370); K2 Q-LETCAST's line "are E3010 today and stay" is corrected there
 
-## K7 — Accepted though IEEE forbids & driver checks (32)
+## K7 — Accepted though IEEE forbids & driver checks (38)
 
 ### `Q-HIERE3001` — a hierarchical call over an initialized variable is a false multi-driver error (`①`)
 * slot: after 75
@@ -2132,6 +2132,56 @@
 * reaches Q-CLKSKEW's reader today; the defect is the preprocessor's
 * witness: s1_cont_mac_double_bs PRE = POST (batch 8's `c6115da5` vs §4.5.658's `132563c1`, re-run at batch 9's landing); the include end from batch 9's agy soundness review round 2 (S2-1, PRE = U2 = round-2 tip), not re-run
 * source: batch 9's agy soundness reviews, round 2 (S2-1) and round 3 (S1-N1)
+
+### `block-label-hides-net-accepted` — a nested block's label that hides a net is read as the net (`①` · state: `filed`)
+* symptom: in a block, `s` names both a nested `begin : s` and (in the module) a variable; a read of `s` in the outer block is the variable's, where the label is the nearer declaration and the program is illegal; rc 0
+* witness: e38, `int s = 11;` in `t` and `initial begin : p int q; q = s; begin : s int v; v = q + 1; r = v; end … $display("e38 r=%0d s=%0d", r, t.s); end`: main = pre `e38 r=12 s=11`
+* oracles: iverilog 13.0 `error: Unable to bind wire/reg/memory `s' in `t.p'`; verilator 5.054 `Found definition of 's' as a BEGIN but expected a variable`
+* IEEE 1800-2017 §23.9 (ieee1800-2017.txt:33529-33533): a name declared locally, here as the block's label, "shall be used"; it is not a variable
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5b plan, filing F3
+
+### `unpacked-dim-names-own-name` — an unpacked dimension that names the variable being declared takes the outer constant (`①` · state: `filed`)
+* symptom: `logic u [u-1:0];` in a generate block under an outer `localparam int u = 4` takes the outer `u` (size 4); a package function's local `bit u [((u == q::U) ? 3 : 7)]` answers size 0
+* witness: own2, `localparam int u = 4; if (1) begin : g logic u [u-1:0]; initial $display("own2 size=%0d", $size(u)); end`: main = pre `own2 size=4`; own4, the function form in a package: `own4 size=0`
+* oracles: iverilog 13.0 `Circular dependency detected in declaration of 'u'.`; verilator 5.054 `Internal Error: … V3Width.cpp:3433: circular, but without value`
+* IEEE 1800-2017 §23.9 (ieee1800-2017.txt:33523-33533): `u` is declared in the block, so its own dimension is circular
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5b plan, filing F4
+
+### `nonvoid-function-name-alone-accepted` — a non-void function's name without parentheses reads the outer constant of its spelling (`①` · state: `filed`)
+* symptom: in a generate block that declares `function int f()`, the expression `f` (no parentheses) under a module `localparam int f = 5` prints 5; in the module's own scope vita refuses it
+* witness: w1_function_name_alone, `localparam int f = 5; if (1) begin : g function int f(); return 7; endfunction initial begin #1 $display("%0d", f); end end`: main = pre `5`
+* oracles: iverilog 13.0 `ERROR: … $display does not support argument type (vpiFunction).`; verilator 5.054 `Found definition of 'f' as a FUNC but expected a variable`
+* IEEE 1800-2017 §13.5.5 (ieee1800-2017.txt:14924-14926): the parentheses are optional only for a void function, a task, or a class method; §23.9
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5b plan, filing F10
+
+### `unnamed-clocking-accepted` — an unnamed non-default clocking block is accepted and an unnamed default block's item can be read (`①` · state: `filed`)
+* symptom: `clocking @(posedge clk); input q; endclocking` (no name, not `default`) compiles and runs; and a reference to an item of an unnamed default block through the compiler's own name `__anon_clk_0.q` reads it
+* witness: k_anonclk, `always @(posedge clk) q <= q+1; clocking @(posedge clk); input q; endclocking`, `$display("q=%0d", q)` after four edges: main = pre `q=3`; k_anonleak, `default clocking @(posedge clk); input q; endclocking` and `$display("leak=%0d", __anon_clk_0.q)`: `leak=3`
+* oracles: verilator 5.054 `syntax error, unexpected '@'` (k_anonclk) and `Can't find definition of scope/variable: '__anon_clk_0'` (k_anonleak); iverilog 13.0 syntax error on both (no clocking)
+* IEEE 1800-2017 §14.3 (ieee1800-2017.txt:15078-15079): "Only default clocking blocks may be unnamed. Declarations in unnamed clocking blocks may not be referenced."
+* cause (read at `3ac5fb47`): `elaborate/src/sva_clocking.rs:601` names the block `__anon_clk_<n>` and :790-791 mints `<scope>.__anon_clk_<n>.<item>`, though the comment at :597-599 says "No `cb.sig` alias"; `crates/cli/tests/clocking_n4.rs:338` `anonymous_block_compiles_without_error` pins the acceptance (that pin flips with the repair)
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S4 plan (F-ANONCLK, premise rounds 3 and 4)
+
+### `coverpoint-undeclared-name-accepted` — a coverpoint of a name nothing declares gives no diagnostic (`①` · state: `filed`)
+* symptom: `coverpoint nosig;` with no `nosig` in scope is accepted at rc 0 and the design runs
+* witness: kg36, `module t; covergroup cg; coverpoint nosig; endgroup cg c = new; endmodule`: main = pre rc 0, no message but the timescale warning
+* oracles: verilator 5.054 `Can't find definition of variable: 'nosig'`; iverilog 13.0 syntax error (no covergroup): 1 oracle
+* IEEE 1800-2017 §26.3 (ieee1800-2017.txt:35870-35872): "it shall be illegal if no identifier can be found that matches the reference"
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5a differential review (lens-d P6)
+
+### `inline-callee-undeclared-name` — an inlined task's undeclared name is answered by the caller's formal (`①` · state: `filed`)
+* symptom: task `g` reads `x`, which nothing declares; called from task `f`, whose formal is `x`, `g` reads the caller's formal and runs
+* witness: q3_undecl_inline, `task g(output int o); o = x; endtask task f(input int x, output int o); g(o); endtask`, `initial begin #1 f(v, r); $display("r=%0d", r); end` with `int v = 42;`: main = pre `r=42`
+* oracles: iverilog 13.0 `Unable to bind wire/reg/memory `x' in `top.g'`; verilator 5.054 `Can't find definition of variable: 'x'`
+* IEEE 1800-2017 §23.9 (ieee1800-2017.txt:33529-33533), §26.3: a name nothing declares is an error; a callee's scope does not include its caller's
+* note: the same class as `nested-inline-subst` (a nested inline callee sees the outer formal's substitution), here with no declaration to hide
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5b review (F15); the S5b addenda's row R21
 
 ## K8 — Hygiene, hardening & performance (12)
 

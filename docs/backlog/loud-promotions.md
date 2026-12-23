@@ -1345,6 +1345,7 @@ _Section notes:_
 * variation: c4_for_shift_nosel, c4_for_shift with `8'(i)` for `8'(i[3:2])`: PRE rc 0 `V P=00000011`, as iverilog and verilator; so the for-init declaration is not what refuses, the select read of the local is
 * witness (Q-CONSTSELLSB premise judge 1, local run log): `bit [0:3] t;` `t = 4'b1100;` `f = {t[0:1], t[2:3], 4'b0000};`: PRE rc 1 ``parameter `P` value is not a constant: `f(…)` has no constant-fold arm [in top]``
   * oracles: iverilog and verilator `A P=11000000`
+* witness (batch 10's S5a differential review, lens-d P7 kh18, and the landing docs' reduction): a select of a FORMAL, not a local: `function automatic logic [7:0] sw(logic [7:0] x); return x[7:4]; endfunction`, `localparam logic [7:0] C = sw(8'h3A);`: main (`132563c1`) = pre (`9fdcdba7`) `parameter `C` value is not a constant: `sw(…)` has no constant-fold arm`; the same read assigned to a 4-bit local (`a = x[7:4]; return {4'h0, a};`) refuses likewise, `return {x[3:0], x[7:4]};` folds; kh18 itself (`hi = x[7:4]; lo = x[3:0]; return {lo, hi};` with a module `hi`) refuses; iverilog 13.0 = verilator 5.054 `a3`
 * status: OPEN
 
 #### `const-fn-bits-of-local` — `$bits` of a constant-function local declines · **OPEN**
@@ -1597,6 +1598,7 @@ _Section notes:_
   * oracles: iverilog 13.0 `v=xx0x`; sv2v → iverilog `v=xx0x`; verilator 5.054 `v=0000`
 * note: §5.2 Q-ESCSCOPE holds the backslash an escaped identifier keeps (`%m`, the resolvers reading `\x ` and `x` apart); §5.2 Q-ESCTDKEEP an escaped type name holding `::`; this entry is the `.` inside the name, and which producer splits it is not located (UNMEASURED)
 * oracles: 2 oracles
+* witness (batch 10's S5a differential review, agy-diff F3; the dot is in a generate label or a genvar): s22 (`begin : \g.1 ` reading the module's `OUTER_P` and `outer_n`), s32 (the same beside an instance `\g ` and a child `P`) and k24 (`genvar \i.idx ;`, `begin : \g.loop ` with `\x.y `): main (`132563c1`) = pre (`9fdcdba7`) `error[VITA-E3010] … undeclared net/variable `t.\g.1[0].OUTER_P`` / `t.\g.1[0].P` / `t.\g.loop[0].\i.idx`; iverilog 13.0 = verilator 5.054 `s22 y=50`, `s32 y=15 P=10 x=5`, `k24=1,8,15`
 * status: OPEN
 
 #### `task-output-select-write` — a select write to a task's output formal is E3010, undeclared · **OPEN**
@@ -2176,6 +2178,76 @@ _Section notes:_
 * witness: b39_lib_pkg_mod_top, b42_lib_bind_across_files, b54_L_dup_package, b55_L_iface_vs_package (the same files one-shot run); PRE = batch 8's binary `c6115da5`, POST = batch 9's U2 binary `1feb73d2` (the reviews' runs; not re-run at `3fda037d`, whose later commits touch no library code path by their messages): PRE = POST staged `-L` velab rc 1: b39 `myp::K` unknown; b42 `bind checker module chk not found`; b54 / b55 `` error[VITA-E3009] E-ELAB-UNSUPPORTED: `p::X` does not name a package constant or variable `` (one-shot: b39 `r=37`, b42 `chk=42`)
 * oracles: the one-shot runs of the same files as the reference (no library flow in the oracles)
 * note: batch 9's agy differential review (F-5) and differential review (F10); S2's duplicate-package filing rule is unreachable through `-L` today
+* status: OPEN
+
+#### `cu-localparam-over-generate-declaration` — a unit's `localparam` and the module's own `localparam` of its name in a `generate` region are a duplicate · **OPEN**
+* cause (read at `3ac5fb47`): `hdl-parser/src/module_items.rs:69` `inject_cu_items_filtered` copies the unit's declarations into the module except those of the kinds it collects; an item of a `generate … endgenerate` region is not collected (the match ends in `_ => {}`, :129), so the copy and the module's own declaration meet in one scope
+* witness: `localparam int X = 1;` at the unit and `module top; generate localparam int X = 2; endgenerate wire [7:0] w = X; localparam int Y = X + 10; …`: main = pre `error[VITA-E3009] E-ELAB-UNSUPPORTED: duplicate declaration of parameter `X`: this `localparam` repeats the `localparam` already declared in this scope` at the region's `X`, with a note at the unit's
+* oracles: iverilog 13.0 = verilator 5.054 `w=2 Y=12`
+* IEEE 1800-2017 §3.12.1 (a unit's declarations are outside the module's scope), §23.9, §27.2 (an unlabelled region is transparent: its declarations belong to the module scope, where `X` is declared once)
+* note: the silent half is `unit-constant-over-module-let`
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5b review (F12)
+* status: OPEN
+
+#### `library-unit-import-leak` — a compilation unit's `import` of a library is in force in a second unit of the same work library · **OPEN**
+* symptom: with two units compiled into one work library, the wildcard import written in the first unit (`import p::*;` in front of its module) is in force in the second, so a name that the second unit's text implies as a net (`assign K = 1'b1;`) is E3009 "resolves to a constant"
+* witness: a.sv `package p; localparam int K = 5; endpackage import p::*; module a(output logic [7:0] o); assign o = K; endmodule`, b.sv `module top; wire [7:0] o; a u(.o(o)); assign K = 1'b1; wire y; assign y = K; initial begin #1 $display("o=%0d y=%b K=%b", o, y, K); end endmodule`: `vcmp --work work=wl a.sv`, `vcmp --work work=wl b.sv`, `velab -L work=wl --top top`: main = pre rc 1 `error[VITA-E3009] E-ELAB-UNSUPPORTED: `K` here resolves to a constant (parameter / localparam / genvar / enum label), which shadows the net of the same name` [in top]; the one-shot `vita a.sv b.sv` the same
+* oracles: the oracles have no library flow; b.sv's text run alone with a module `a` of its own and no import (`assign o = 8'd5`): main = pre = iverilog 13.0 `o=5 y=1 K=1`, K an implicit net
+* IEEE 1800-2017 §3.12.1 (a compilation unit's declarations and imports are its own), §6.10
+* cause (not traced): the S5b plan's row R24 records that one coordinate space per unit is false for a library compose (`vcmp --work` twice, `velab -L`)
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5b review (F14)
+* status: OPEN
+
+#### `gen-block-struct-member-refused` — a member of a packed struct declared in a generate block, read through the block's path, is refused · **OPEN**
+* symptom: `g[0].s.a` and `g.p.hi`, a member select of a struct variable declared inside a generate block, are E3010 `undeclared hierarchical name`; the whole struct (`g.p`) reads right
+* witness: p17, `typedef struct packed { logic [7:0] a; logic [7:0] b; } st_t;` and `for (i = 0; i < 2; i = i + 1) begin : g st_t s; initial begin s.a = 8'd10 + i; s.b = 8'd20 + i; end end`, `$display("p17=%0d,%0d", g[0].s.a, g[1].s.b)`: main = pre `error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared hierarchical name `g[0].s.a` (no such cross-instance net or parameter)`
+* witness: kd24, `if (1) begin : g p_t p; … end` and `$display("%h %h %h", p, g.p, g.p.hi)`: main = pre E3010 `g.p.hi`
+* oracles: iverilog 13.0 = verilator 5.054 `p17=10,21` and `12 a1 a`
+* IEEE 1800-2017 §23.6, §7.2.1 (a packed struct's member is selected by name)
+* note: the sibling of `hier-struct-member-refused` (a child instance's struct), through a generate block's path
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5a lenses (agy-diff F4, lens-d P7 kd24)
+* status: OPEN
+
+#### `hier-enum-label-refused` — an enum label of a child instance read through its instance name is refused · **OPEN**
+* symptom: `l.AA`, the label of an enum type declared in module `leaf`, read from the parent through the instance name `l`, is E3010; `l.PP` for a `localparam` of the same module reads right
+* witness: kh23, `module leaf; typedef enum int {AA=5, BB=6} e_t; e_t e; initial e = BB; endmodule`, `module t; leaf l(); initial #1 $display("%0d %0d", l.e, l.AA); endmodule`: main = pre `error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared hierarchical name `l.AA` (no such cross-instance net or parameter)`
+* oracles: iverilog 13.0 = verilator 5.054 `6 5`
+* IEEE 1800-2017 §6.19 (enumeration names are declared in the enclosing scope), §23.6
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5a differential review (lens-d P7 kh23)
+* status: OPEN
+
+#### `class-field-init-package-constant` — a class field's default naming a package constant is refused · **OPEN**
+* symptom: `int v = pa44::W;` as a class field default is E3009 "a non-constant class field initializer is outside the N7 MVP"; the same value assigned in the constructor runs
+* witness: pa44, `package pa44; parameter int W = 7; endpackage` and `class K; int v = pa44::W; function int dbl(); return v * 2; endfunction endclass`: main = pre `error[VITA-E3009] E-ELAB-UNSUPPORTED: a non-constant class field initializer is outside the N7 MVP (assign it in the constructor)`; with `function new(); v = pa44::W; endfunction` instead: `dbl=14`
+* oracles: iverilog 13.0 = verilator 5.054 `dbl=14`
+* IEEE 1800-2017 §8.5 and A.1.9 (`class_property ::= … data_declaration`, which takes an initializer, §6.8), §26.2 (a package constant is visible by its scoped name)
+* cause (read at `3ac5fb47`): `elaborate/src/classes.rs:356`
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S4 differential review (lens-diff F5)
+* status: OPEN
+
+#### `enum-type-cast-refused` — a cast to an enum type, `e_t'(2)`, is refused · **OPEN**
+* symptom: `q_t'(expr)` with `q_t` an enum typedef is E3009 for a module's own enum, for one imported by name or by wildcard from a package, and `pa42::q_t'(2)` with the scoped name is E3009 with another text ("size cast width must be a positive constant expression")
+* witness: pa42, `package pa42; typedef logic [9:0] w_t; typedef enum {Q0, Q1, Q2} q_t; endpackage`, `module t; pa42::q_t q; initial begin q = pa42::q_t'(2); $display("%0d %s %0d", $bits(pa42::w_t), q.name(), q); end`: main = pre `error[VITA-E3009] E-ELAB-UNSUPPORTED: size cast width must be a positive constant expression`; the module's own `typedef enum {Q0, Q1, Q2} q_t;` with `q = q_t'(2)`, and `import pa42::*` or `import pa42::q_t` with `q_t'(2)` or `q_t'(k)`: `error[VITA-E3009] … typedef/class cast `name'(expr)` is outside the v1 cast scope`
+* oracles: iverilog 13.0 = verilator 5.054 `10 Q2 2` (pa42), `2 Q2` on the others
+* IEEE 1800-2017 §6.24.1 (a cast to any type, including an enumeration type)
+* cause (read at `3ac5fb47`): `elaborate/src/expr_cast.rs:216` (the typedef-cast refusal) and :96 (the scoped spelling reaches the size-cast arm); `hdl-parser/src/typedefs.rs:13` `simple_typedef_cast` answers only atom and `bit` typedefs (`typedef-atom-cast` is its sibling)
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S4 differential review (lens-diff F4; the module-own and imported forms measured at the landing docs)
+* status: OPEN
+
+#### `integer-unsigned-return-refused` — a function whose return type is `integer unsigned` is a parse error · **OPEN**
+* symptom: `function automatic integer unsigned f(...)` is E2002 "expected identifier, found keyword 'unsigned'" and a cascade; `int unsigned`, `byte unsigned` and `integer unsigned` as a parameter or variable type run
+* witness: integer_u__ashr, `package pk; function automatic integer unsigned f(input int n); f = 32'hFFFF_FFF0; f = f + n; endfunction … endpackage`, `localparam longint Q = pk::f(1) >>> 4;`: main = pre `error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected identifier, found keyword 'unsigned'` at the return type, then `expected ';' after function header` and `expected statement`
+* oracles: iverilog 13.0 = verilator 5.054 `R=268435455` (integer_u__param_cmp: `R=1`)
+* IEEE 1800-2017 §6.11.1, A.2.6 (`function_data_type_or_implicit` takes `data_type`, whose `integer_vector_type`/`integer_atom_type` carries `[ signing ]`)
+* note: the source of the BLKLEAK row's measurement F10 said the parser "loses `unsigned`" (read, not run); run at the landing docs it is a refusal
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's BLKLEAK row measures (its F10)
 * status: OPEN
 
 ### 3.c Intentionally loud (not gaps)

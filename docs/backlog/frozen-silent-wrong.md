@@ -1006,6 +1006,11 @@
 * A nested inline callee sees the outer formal's `subst` (`param_sel_range`)
 * use the callee's `frame_base`
 * 2 oracles
+* witness (batch 10's S5b plan, filing F1; the entry's one named site is `param_sel_range`, these reach three other places): e56, `int x = 9;` in `t`, `task g(input int q, output int o); o = x + q; endtask`, `task k(input int x, output int y); g(x, y); endtask`, `k(3, r)`: main (`132563c1`) = pre (`9fdcdba7`) `e56 r=6`; iverilog 13.0 = verilator 5.054 `e56 r=12` (the callee reads the module's `x`; the bare read, `bare_ident_route`)
+* witness: e57, `int y = 9;` and `task g(input int q); y = q; endtask`, `task k(input int x, output int y); y = 1; g(x); endtask`, `k(3, r)`: main (`132563c1`) = pre (`9fdcdba7`) `e57 r=3 y=9`; iverilog = verilator `e57 r=1 y=3` (the callee's write lands in the caller's output formal; `lvalue.rs:207`)
+* witness: e58, `task g(input int q, output int o); int x; x = 40 + q; o = x; endtask` called from `task k(input int x, output int y)` with `k(3, r)`: main (`132563c1`) = pre (`9fdcdba7`) `e58 r=3`; iverilog = verilator `e58 r=43` (the callee's own local, §23.9, loses to the caller's formal)
+* witness: q3_pkg_inline, `package p; localparam int x = 10; function int g(input int dummy); return x + dummy; endfunction endpackage`, `task f(input int x, output int o); o = p::g(0); endtask` with `int v = 99;` and `f(v, r)`: main (`132563c1`) = pre (`9fdcdba7`) `r=99`; iverilog = verilator `r=10` (a package function's free name answered by the caller's argument; S5b's row R22)
+* note (batch 10): the undeclared-name face of the same class is `inline-callee-undeclared-name` (§K7)
 * OPEN
 
 #### `inline-sysfn-context-width` — a `$bits` term in a 64-bit function body loses the context width · **OPEN**
@@ -1583,6 +1588,9 @@
 * `$bits(T)` of an unpacked record that shadows an outer packed struct `T` (a generate block or a function declaring `typedef struct { logic [7:0] a; logic [7:0] b; } s_t;` under a module's 8-bit `struct packed` `s_t`) returns the outer struct's width (k13 `b1=8 b2=8`, verilator `b1=16 b2=16`; k05, k05b, k09, k12 alike)
 * PRE = POST
 * the record writes no typedef entry, so the name's stale one answers (struct-binding-by-name's root)
+* witness (batch 10's S5b premise round 2, F11; the outer declaration is a variable, not a packed struct): a01, `int s_t = 5;` in `t` and in a function `typedef struct { logic [7:0] a; logic [7:0] b; } s_t; return $bits(s_t);`: main (`132563c1`) = pre (`9fdcdba7`) `U1 32`; verilator 5.054 and by hand (§23.9, §20.6.2) `U1 16`; iverilog 13.0 `sorry: Unpacked structs not supported.`
+* witness: b06, a task and a process's block each declaring `typedef struct { logic [7:0] a; int b; } s_t;` / `{ logic [7:0] a; logic [7:0] b; }` under the module's `int s_t = 5;`: main (`132563c1`) = pre (`9fdcdba7`) `U2 32` / `U1 32`; verilator `U2 16` / `U1 40`
+* note: without the outer variable vita refuses the program (E3010 undeclared); the parser keeps no declarator of an unpacked struct's typedef in a body
 * OPEN
 
 #### `gen-event-shadow-param` — a generate block's `event` shadowing an outer parameter runs silently · **OPEN**
@@ -1595,6 +1603,7 @@
 * witness: b11_indexed_width_shadow_net (`v[0 +: W]` under `logic [2:0] W = 3'd2`, outer `W = 4`) `A 4`, probe q6 (`logic [2:0] N = 3'd5; localparam int R = N + 1; logic [R:0] x;`) `A R=5 bx=6`, and D4 cells e02, e21, each PRE = POST at rc 0
 * b11, q6: iverilog ``A reference to a net or variable (`W') is not allowed in a constant expression.`` (`N` for q6), verilator `%Error: t.sv:6:40: Expecting expression to be constant, but variable isn't const: 'W'` (q6 `t.sv:5:24`, `'N'`)
 * the consumers seen: a replication count, an indexed width, a range bound, a localparam's value; this line named an `event` only, PRE = POST, not batch 4's
+* witness (batch 10's S5a differential review, lens-d P5; a consumer not in the line above): kb40, `localparam int K = 2;` in `t` and `if (1) begin : g int K; initial begin K = 8; $display("%0d", K'(255)); end end`: main (`132563c1`) = pre (`9fdcdba7`) `-1` rc 0; iverilog 13.0 `A reference to a net or variable (`K') is not allowed in a constant expression.`, verilator 5.054 `Expecting expression to be constant, but variable isn't const: 'K'`; the replication kb02 / kb39 and the declared range s21 (`logic [N-1:0] bad;` under `logic [3:0] N;`, `s21 bits=8 N=4`, both oracles refuse) read the outer constant as listed
 * OPEN
 
 #### `bits-flat-prescan` — `$bits` reads the flat prescan before the scope-aware net table · **OPEN**
@@ -1958,6 +1967,7 @@
 * a decision it moves can reach 🆕 AE's 0 (Z1g), so it obeys §5.2's 4-state rule
 * must stay: Z5i, Z5j hierarchical reads (all three `K=5`)
 * oracles: iverilog + hand-IEEE (sv2v and verilator bind scope-wide: "Oracle splits")
+* witness (batch 10's S5a differential review, lens-d P4; three oracle answers, not ruled): kh36 (a 72-bit `W` at the module and in `g` a later 8-bit `localparam W` after block `h`'s `localparam logic [71:0] X = W ^ 72'h1`): main (`132563c1`) = pre (`9fdcdba7`) `ab00000000000000cc xx cc` / `11` (the initializer reads the outer `W`, `W[71:64]` the inner), iverilog `11` / `ab00000000000000cc ab cc`, verilator `000000000000000010 11 10` / `11`; kh27 (`if (P == 2)` before a later `localparam int P = 3` in the block): vita = verilator `not`, iverilog `two`; kh28 (`logic [P-1:0] w;` before `localparam int P = 5`): vita = iverilog `2 5`, verilator `5 5`
 * status: OPEN
 
 #### `generate-param-overridable` — a generate-block parameter is treated as overridable · **RECORD**
@@ -2129,6 +2139,177 @@
 * oracles: iverilog 13.0 `t.sv:10: error: Unable to bind wire/reg/memory `w' in `top.g[0]'`; verilator 5.054 `%Warning-MULTITOP` and `%Error: t.sv:10:40: Can't find definition of variable: 'w'`
 * IEEE 1800-2017 §23.9
 * note (2026-12-11, §5.2 Q-SCOPEBIND's B3k fix round, local run log): with B3k's walk on, the same cell was refused twice (E3010 `\top.g[0].w`); the walk is off at §4.5.656, so PRE's accept stands, and its fix needs scope identity beyond text (the B1b re-entry)
+* status: OPEN
+
+#### `gen-iface-instance-shadow` — an interface instance in a generate block named like a module-level one reads and writes the module-level one · **OPEN**
+* symptom: an interface instance declared in a generate block under the name of a module-level instance is not a second instance: `u.d` inside the block reads and writes the outer one, and the block's own `g2.u.d` stays x; rc 0
+* witness: s31, `interface bus31; logic [7:0] d; endinterface`, `bus31 u();` in module `t` and `bus31 u();` inside `if (1) begin : g2`, the block's `initial` writing `u.d = 8'd99` and printing `u.d` after `#2`, the module's writing `u.d = 8'd44` and printing `u.d` and `g2.u.d` after `#3`: main = pre `s31 g2=44` / `s31 top=44 g2_hier=x`
+* oracles: iverilog 13.0 = verilator 5.054 `s31 g2=99` / `s31 top=44 g2_hier=99`
+* IEEE 1800-2017 §23.9 (ieee1800-2017.txt:33529-33533): "If it is declared locally, then the local item shall be used"
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5a differential review (agy lens, F1); main reproduced it
+* status: OPEN
+
+#### `string-array-elem-shadow-const` — a bit select of a block constant that hides an outer string array reads the array's element · **OPEN**
+* symptom: `s[2]` in a generate block that declares a constant `s` over an outer `string s[3]` reads the outer array's element (empty, 0) where the nearer declaration is the constant
+* witness: ki01, `string s[3];` in `t` and `if (1) begin : g localparam int s = 4; int r; initial begin r = s[2]; $display("%0d %0d %0d", s[2], r, s); end end`: main = pre `0 0 4`
+* oracles: iverilog 13.0 = verilator 5.054 `1 1 4` (bit 2 of 4)
+* IEEE 1800-2017 §23.9 (ieee1800-2017.txt:33529-33533)
+* cause (read, not traced, at `3ac5fb47`): `elaborate/src/strings.rs:113-137` `string_array_elem_net` asks `walk_shadowed_string_array_elem` and has no `bare_name_binds_constant` guard, which `elaborate/src/arrays.rs:45`, `:116` and `:354` carry
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5a differential review (lens-d P1)
+* status: OPEN
+
+#### `bits-wide-param-shadow` — `$bits` of a block parameter over 64 bits that hides a narrow outer one answers the outer width · **OPEN**
+* symptom: `$bits(X)` where a generate block's `localparam logic [99:0] X` hides the module's `localparam int X` is 32, the outer's width; the value reads (`X`, `X[15:0]`) are the block's
+* witness: kb12, `localparam int X = 6;` in `t`, `if (1) begin : g localparam logic [99:0] X = 100'hF_0000_0000_0000_0000_0000_1234; initial $display("%h %h %0d", X, X[15:0], $bits(X)); end`: main = pre `f000000000000000000001234 1234 32`
+* oracles: iverilog 13.0 = verilator 5.054 `f000000000000000000001234 1234 100`
+* IEEE 1800-2017 §23.9 (ieee1800-2017.txt:33529-33533), §20.6.2
+* cause (read, not traced, at `3ac5fb47`): `elaborate/src/expr_special.rs:822` `bits_of_view` asks `lookup_scoped` (:834, parameters only) and then `name_meta`
+* note: the family of `bits-flat-prescan` and `bits-record-shadow`
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5a differential review (lens-d P2)
+* status: OPEN
+
+#### `block-local-init-reads-later-local` — a block-local's initializer reads a local declared after it in the same block · **OPEN**
+* symptom: in `automatic int a = b; automatic int b = 3;` under an outer `b`, the initializer of `a` takes the block's later `b` (3); a loop-variable twin reads the block's later `i` (100) where the loop's `i` stands in front
+* witness: e45, `int b = 5;` in `t` and `initial begin : p automatic int a = b; automatic int b = 3; r = a; s = b; ... end`: main = pre `e45 r=3 s=3 b=5`
+* witness: p30, `for (int i = 3; i < 5; i++) begin automatic int j = i; automatic int i = 100; s = s + j + i; end`: main = pre `p30 s=300`
+* oracles: iverilog 13.0 refuses both (`sorry: Overriding the default variable lifetime is not yet supported.`); verilator 5.054 `e45 r=0 s=3 b=5` (it binds the later `b`, before its value) and `p30 s=300`: NO oracle confirms the value below
+* IEEE 1800-2017 §26.3 (ieee1800-2017.txt:35855-35857: a name is searched among the declarations "defined at the point of the reference") and §6.5 (ieee1800-2017.txt:3544: "Data shall be declared before they are used"): by hand `e45 r=5` and `p30 s=207`, or an illegal program; vita's 3 and 300 are neither. The position rule is the one `gen-param-later-walk` and PROBE_CATALOG PC-010 rule for generate parameters
+* cause (read, not traced): the hoist flattens the block's locals onto one key, so an initializer sees every local of its block; the parser's loop-variable rename (`hdl-parser/src/monomorph.rs:405` `rename_ident_in_stmt`) stops at a block that redeclares the variable, its initializers in front included; a second witness is `crates/cli/tests/bind_dual/bd1.sv` (vita `a=2`, verilator `a=0`, by hand 7)
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5b plan, filings F2 and F5(c), and its premise rounds
+* status: OPEN
+
+#### `loop-var-rename-misses` — a for-loop variable's rename misses the event of an intra-assignment control and renames a `with` clause's own iterator · **OPEN**
+* symptom: the parser renames a loop's own variable apart from an outer name of its spelling; the rename visits an intra-assignment `delay` and not its `event`, so `x = @(i) 7;` waits on the outer `i`; and it renames the iterator of an array method's `with` clause, which §7.12 makes its own
+* witness: loopev1, `int i = 100;` in `top` and `for (int i = 0; i < 1; i++) fork x = @(i) 7; #1 i = 5; join`: main = pre `timeout x=0` (the 10-unit watchdog); loopev3, `x <= @(i) 7;` in a loop with `#1 i = 5; #1 $display("x=%0d", x);`: `x=0`
+* oracles: iverilog 13.0 = verilator 5.054 `x=7` on both
+* witness: p29, `for (int i = 0; i < 2; i++) s = s + q.sum(i) with (i * 10);` and `foreach (q[i]) r = r + q.sum(i) with (i);` over `int q [3] = '{1, 2, 3}`: main = pre `p29 s=30` / `p29 r=9 i=1`; verilator 5.054 `p29 s=120` / `p29 r=18 i=1`, by hand (§7.12) 120 and 18; iverilog 13.0 `Malformed statement`
+* IEEE 1800-2017 §12.7.1 (ieee1800-2017.txt:14016-14018: the loop's variables are local to the loop scope), §7.12 (ieee1800-2017.txt:7087: the iterator argument "specifies the name of the variable used by the with expression")
+* cause (read at `3ac5fb47`): `hdl-parser/src/monomorph.rs:405` `rename_ident_in_stmt` visits `delay` and not `event` of the two assignments (visiting both prints 7, tried and taken back in the S5b plan); the `with` arm is `monomorph.rs:546` (`ExprKind::ArrayMethodWith` renamed with the loop's variable)
+* note: the same function leaves the `iff` guard of an in-body event control; the measured symptom there is the LOUD `iff-loop-variable` (loopiff: main = pre E3010 undeclared `top.j`; verilator `n=0`)
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5b plan, filing F5 (a), (b) and its premise round 1
+* status: OPEN
+
+#### `implicit-net-later-declaration` — an implicit net is taken from a later or other scope's declaration of its name, or prints x · **OPEN**
+* symptom: a net implied where nothing in front declares the name (§6.10) belongs to the scope of the reference; vita reads the module's later declaration or leaves it x, so values differ from both oracles (which differ from each other)
+* witness: p01, `if (1) begin : g one u(.o(n)); initial #1 $display("p01 g.n=%b", n); end zero v(.o(n)); initial #2 $display("p01 t.n=%b", n);` (`one` drives 1, `zero` drives 0): main = pre `p01 g.n=x` / `p01 t.n=x`; iverilog 13.0 `1` / `0`, verilator 5.054 `0` / `0`
+* witness: p17, `if (1) begin : h if (1) begin : g one u(.o(n)); assign y = n; end wire n; assign n = 1'b0; assign z = n; end`: main = pre `p17 y=x z=x`; iverilog `y=1 z=0`, verilator `y=0 z=0`
+* witness: p16, `if (1) begin : g assign n = a; assign y = n; end buf b0(z, n);` with `logic a = 1'b1;`: main = pre `p16 y=1 z=1` = verilator; iverilog `y=1 z=z`
+* IEEE 1800-2017 §6.10 (ieee1800-2017.txt:4318-4324: "The implicit net declaration shall belong to the scope in which the net reference appears")
+* note: `implicit-net-generate` (loud) is the half with no later declaration; §8 calls implicit nets a non-goal, but these programs are not refused, they print a wrong value
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5b plan, filing F6
+* status: OPEN
+
+#### `direct-nested-gen-scope` — a conditional generate construct directly inside a branch opens a scope of its own · **OPEN**
+* symptom: `if (1) if (1) begin : s … end` inside a generate block is, by §27.5, a block of the outer construct, so `s.v` read from that block names the inner one; vita opens a scope for each `if` and reads the module's `s`
+* witness: r17_direct, `if (1) begin : s int v = 1; end` and `if (1) begin : g initial begin #1 $display("%0d", s.v); end if (1) if (1) begin : s int v = 2; end end`: main = pre `1`; r16_direct_else, the same with `else begin : n end else begin : m end`: `1`
+* oracles: iverilog 13.0 `2` on both (= by hand); verilator 5.054 `1` (= vita)
+* IEEE 1800-2017 §27.5 (ieee1800-2017.txt:36656-36659): a directly nested generate construct is "not treated as a separate scope"; its blocks "are treated as if they belong to the outer construct"
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5b plan, filing F7 (oracles split: iverilog and the clause against verilator and vita)
+* status: OPEN
+
+#### `task-formal-redeclared` — a static task's formal declared again as a variable reads the module's, not the formal · **OPEN**
+* symptom: `task tk; input a; int a; …` is the old-style port plus its data declaration; the call's actual is lost and the body reads another `a`
+* witness: r19_formal_twice, `task tk; input a; int a; begin $display("%0d", a); end endtask initial begin #1 tk(103); $finish; end`: main = pre `1`
+* oracles: iverilog 13.0 = verilator 5.054 `103`
+* IEEE 1800-2017 §13.3 (ieee1800-2017.txt:14280: a task has "the formal arguments either in parentheses ... or in declarations"); both oracles read the two declarations as one object
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5b plan, filing F8
+* status: OPEN
+
+#### `let-body-names-at-use` — a `let` body's free names are read where the `let` is used, not where it is declared · **OPEN**
+* symptom: a name in a `let` body that is not a formal resolves in the scope of the use, so a generate block that redeclares it changes the `let`'s value
+* witness: r20_let_scope, `localparam int a = 5; let lt = a + 0; if (1) begin : g localparam int a = 9; initial begin #1 $display("%0d", lt); end end`: main = pre `9`
+* oracles: verilator 5.054 `5`; iverilog 13.0 `sorry: let declarations (lt) are not currently supported.`; 1 oracle plus the text
+* IEEE 1800-2017 §11.12 (ieee1800-2017.txt:13001-13002): "Variables used in a let that are not formal arguments to the let are resolved according to the scoping rules from the scope in which the let is declared"
+* note: `docs/backlog/dormant-and-offchain.md` `Q-LETCAST` and loud `let-decl-scopes` are other defects of the construct
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5b plan, filing F9
+* status: OPEN
+
+#### `unit-constant-over-module-let` — a unit's `localparam` answers over the module's own `let` of its name · **OPEN**
+* symptom: the parser copies the unit's declarations into each module except those the module declares, and its list of module-declared kinds holds no `let`, so the unit's constant answers
+* witness: `localparam int X = 1;` at the unit and `module top; int q = 5; let X = q + 1; initial #1 $display("X=%0d", X); endmodule`: main = pre `X=1`
+* oracles: verilator 5.054 `X=6` (= by hand: the module's `let` is nearer, §3.12.1); iverilog 13.0 `sorry: let declarations (X) are not currently supported.`
+* IEEE 1800-2017 §3.12.1 (ieee1800-2017.txt:2095 on): a unit's declarations are in the scope outside the module's, and §23.9 takes the nearer
+* cause (read at `3ac5fb47`): `hdl-parser/src/module_items.rs:69` `inject_cu_items_filtered` collects the module's own names from `PortDecl`, `Import`, `Typedef`, `Param`, `Func`, `Task`, `NetVar`, `Genvar`, `Instance` and ends the match with `_ => {}` (:129): an item of a generate region and a `let` are not collected (the loud half is `cu-localparam-over-generate-declaration`)
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5b review (F13); the record row R20 of the S5b plan's addenda names the same function
+* status: OPEN
+
+#### `return-var-unwritten-x` — a 2-state function's return variable that is never written reads x · **OPEN**
+* symptom: a function returning `int` that leaves a path without `return` or an assignment to its name returns x, where a 2-state variable starts at 0
+* witness: `package pk; function automatic int f(input int n); if (n) return 27; endfunction endpackage`, `module top; int a; initial begin a = 0; #1 $display("R=%0d", pk::f(a)); #1 $display("R=%0d", pk::f(a)); end endmodule`: main = pre `R=x` twice
+* oracles: iverilog 13.0 = verilator 5.054 `R=0` twice
+* IEEE 1800-2017 §13.4.1 (ieee1800-2017.txt:14539-14541: the implicit variable "has the same type as the function return value"), §6.8 (a 2-state variable's initial value is 0)
+* cause (read at `3ac5fb47`): `elaborate/src/frames_reserve.rs:985` the return slot's kind is `ir::NetKind::Reg` and its `init` is `default_init(ast::NetVarKind::Reg, ret_width)` (:993-997) whatever the declared type
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's BLKLEAK row measures (its F1; `q1/h10/ret_unset`)
+* status: OPEN
+
+#### `static-fn-return-kept` — a static function's return variable keeps the last call's value on a path that writes none · **OPEN**
+* symptom: a static function with a path that does not write its return value returns the previous call's value
+* witness: `package pk; function int f(input int n); if (n > 2) return n; endfunction endpackage`, called with `7, 1, 8, 0`: main = pre `R=7`, `R=7`, `R=8`, `R=8`
+* oracles: iverilog 13.0 = verilator 5.054 `R=7`, `R=0`, `R=8`, `R=0`
+* IEEE 1800-2017 §13.4.2 (ieee1800-2017.txt:14570-14572): items of a static function are statically allocated and shared; §13.4.1: the return variable is implicit. The text can be read both ways for the implicit variable, and two oracles agree against vita: recorded, not ruled
+* note: the other half of `static-fn-return-read`, which is about the first read
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's BLKLEAK row measures (its F2; `q1/h14/st_unset`)
+* status: OPEN
+
+#### `auto-local-slot64-static` — an explicit `automatic` local at frame slot 64 or higher is static · **OPEN**
+* symptom: in a static function with many locals, `begin automatic int q; q = q + 1; … end` keeps `q` across calls once the local's slot number reaches 64
+* witness: n_static_61 and n_static_62 (a package `function int g(int n)` with 61 or 62 `int` locals, then `begin int x; end` and `begin automatic int q; q = q + 1; x = x + q; end`, called with `6, 6, 7`): main = pre `R=7`, `R=8`, `R=10`
+* oracles: verilator 5.054 `R=7`, `R=7`, `R=8`; iverilog 13.0 `sorry: Overriding the default variable lifetime is not yet supported.`; 1 oracle
+* IEEE 1800-2017 §6.21 (ieee1800-2017.txt:5350): automatic variables of a block are "initialized on each entry to the" block
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's BLKLEAK row measures (its F3)
+* status: OPEN
+
+#### `pkg-const-range-not-folded` — the constant lane does not fold a range that names the package's own constant · **OPEN**
+* symptom: in a package function called in a constant context, a local, formal or static whose range names a package constant (`logic [PP:0] x`) keeps its operand unmasked: the value is not cut to the declared width, and a formal of that kind compares as signed
+* witness: local.c, `package pk; localparam int PP = 5; function automatic int f(input int n); logic [PP:0] x; x = n; return x; endfunction endpackage`, `localparam int L = pk::f(200);`: main = pre `R=200` (formal.c and static.c the same)
+* witness: r1_range_alone, `localparam int PP = 28; function automatic byte g(input int n); return n - 100; endfunction function automatic int f(input bit [PP:0] n); n = g(6); if (n > 27) return 3; return 27; endfunction`, `localparam int L = pk::f(8);`: main = pre `R=27`
+* oracles: iverilog 13.0 = verilator 5.054 `R=8` (200 cut to 6 bits) and `R=3`
+* IEEE 1800-2017 §10.7 (ieee1800-2017.txt:10773-10774: the left-hand side's size forms the context, a narrower variable truncates), §6.8
+* cause (read, not traced, at `3ac5fb47`): `elaborate/src/const_fn.rs` `eval_const_call_at` binds a formal whose range does not fold with an unknown shape ("no masking"), so `n` is -94 and compares as signed
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's BLKLEAK row measures (its F4)
+* status: OPEN
+
+#### `class-method-block-local-leak` — a class method's block-local overwrites the method's variable of its name · **OPEN**
+* symptom: `int x; x = n; begin int x; x = 100; end return x + 1;` in a class method returns 101 for `n = 6`, the block's `x` having written the outer one; the same body in a package function is the BLKLEAK row's
+* witness: class_method, `class C; function int f(int n); int x; x = n; begin int x; x = 100; end return x + 1; endfunction endclass`, `a = 6; c = new; c.f(a)`: main = pre `R=101`
+* oracles: iverilog 13.0 = verilator 5.054 `R=7`
+* IEEE 1800-2017 §23.9 (ieee1800-2017.txt:33529-33533)
+* note: not gated by the block-local check at all; `method-sibling-locals` is the loud twin
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's BLKLEAK row measures (its F6, lane L6)
+* status: OPEN
+
+#### `routine-decl-init-reads-block-local` — a package routine's declaration initializer reads a block-local declared later in the routine · **OPEN**
+* symptom: `int b = x;` in a package function, with `x` the package variable and a nested block declaring its own `x` later, takes the block's `x`; the block-local check does not read initializers
+* witness: pi1s (m7_decl_init), `package p; int x = 3; function automatic int f(input int a); int b = x; begin int x; x = 7; b = b + x; end return b + a; endfunction endpackage`, `p::f(1)`: main = pre `pi1s r=8`
+* oracles: iverilog 13.0 = verilator 5.054 `pi1s r=11`
+* IEEE 1800-2017 §23.9 (ieee1800-2017.txt:33529-33533), §26.3
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's BLKLEAK row measures (its F8)
+* status: OPEN
+
+#### `assoc-key-type-hidden` — an associative array's key type naming a block `localparam type` is read as the outer constant of its name · **OPEN**
+* symptom: `bit [7:0] m [T]` where a generate block declares `localparam type T = byte` over the module's `localparam int T = 4` is read as a fixed array of 4, not an array keyed by `byte`
+* witness: c01c, `localparam int T = 4;` in `t` and `if (1) begin : g localparam type T = byte; bit [7:0] m [T]; initial begin m[8'sd100] = 8'd9; #1 $display("U1 %0d", m[8'sd100]); end end`: main = pre `warning[VITA-E4002] E-RUN-RANGE: array word index of `t.g.m` (out of range; read X / write ignored)` and `U1 x`
+* oracles: verilator 5.054 `U1 9`; iverilog 13.0 `Type names are not valid expressions here.`; 1 oracle plus by hand
+* IEEE 1800-2017 §23.9 (ieee1800-2017.txt:33529-33533), §7.8
+* note: the twin of `Q-TYPEOVERVAL`'s direction (a name read as a type bound to the wrong object)
+* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
+* source: batch 10's S5b premise round 2 (F11, the associative twin)
 * status: OPEN
 
 ### Delays / events
