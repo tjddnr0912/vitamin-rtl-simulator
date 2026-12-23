@@ -33,6 +33,7 @@ def collect_files(root: str) -> list[str]:
         "README.md",
         "CONTRIBUTING.md",
         "docs/README.md",
+        "docs/PRODUCT.md",
         "docs/METHOD.md",
         "docs/ROADMAP.md",
         "docs/PROBE_CATALOG.md",

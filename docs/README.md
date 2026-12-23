@@ -19,9 +19,10 @@ any of them.
 |---|---|---|---|
 | 1 | [manual/](manual/) | Current | how to use the simulator — install, CLI, supported language, system tasks, limits, error codes. Chapters `000`–`007`, in order |
 | 2 | [ROADMAP.md](ROADMAP.md) | Current | goal chains, order rules (`O1–O9`, `K1–K10`), active queue ([roadmap/](roadmap/README.md)) and consolidated backlogs ([backlog/](backlog/)) |
-| 3 | [METHOD.md](METHOD.md) | Current | how work is done here: the accuracy ladder, census, review and testing method (crate invariants in `crates/*/ARCHITECTURE.md`) |
-| 4 | [IEEE_CHECKLIST.md](IEEE_CHECKLIST.md) | Current | clause-by-clause IEEE 1800 / 1364 coverage checklist |
-| 5 | [PROBE_CATALOG.md](PROBE_CATALOG.md) | Current | pre-existing defects measured outside a slice's fix path, structured with repro and oracle values |
+| 3 | [PRODUCT.md](PRODUCT.md) | Current | what comes first when two things conflict, the trade-offs already decided, and who decides |
+| 4 | [METHOD.md](METHOD.md) | Current | how work is done here: the accuracy ladder, census, review and testing method (crate invariants in `crates/*/ARCHITECTURE.md`) |
+| 5 | [IEEE_CHECKLIST.md](IEEE_CHECKLIST.md) | Current | clause-by-clause IEEE 1800 / 1364 coverage checklist |
+| 6 | [PROBE_CATALOG.md](PROBE_CATALOG.md) | Current | pre-existing defects measured outside a slice's fix path, structured with repro and oracle values |
 
 ### Roadmap, Goals & Consolidated Backlogs
 

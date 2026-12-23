@@ -38,15 +38,15 @@ vitamin is complete on real designs when every design in the 23-design real-desi
 
 **Operational rules (`O1–O9`):**
 
-- **O1 Next row:** start the first `OPEN` row on the current goal's chain whose `needs` are met (or a file-disjoint filler from the next goal chain when blocked). Nothing off-ladder starts without owner instruction.
+- **O1 Next row:** start the first `OPEN` row on the current goal's chain whose `needs` are met (or a file-disjoint filler from the next goal chain when blocked). Nothing off-ladder starts without owner instruction, with one exception: a silent wrong answer older than the batch that ordinary code meets enters the batch in progress as a row of its own (`O9`, [PRODUCT.md](PRODUCT.md)).
 - **O2 Record before reader:** insert a narrowed structural record row directly ahead of its reader when (a) ≥2 chain rows need the same unrecorded fact, (b) a premise judge returns a design-blocking failure (`BLOCKING_DESIGN`) twice on one root class and the record is chosen over a fresh re-plan (METHOD rule 16), or (c) a plan requires a record as its first commit.
 - **O3 Prerequisite defect:** promote a frozen `§2`/`§3` backlog entry ahead of its chain reader only when the active row would route traffic onto it during the current goal.
 - **O4 Park and return:** park a row (cleanly restoring PRE code) when the re-plan made on a second same-class failure, or its trip-wire, fails or its blocker sits outside owned scope. Record a named prerequisite or move to `DORMANT`. Three consecutive design-blocking premise failures (`BLOCKING_DESIGN`: a falsified premise or a design defect that needs a re-plan), across any classes, halt execution for owner direction; a failure that needs only list or config edits (`BLOCKING_CLERICAL`) is fixed and checked without a re-judge and does not count.
-- **O5 Batching:** stack ≤5 active goal-chain rows sequentially on the integration branch (`batch<N>`); cut a boundary before a previously parked row with ≥2 finished rows under it, at goal completion, or run a format/`SchemaHash` bump solo.
+- **O5 Batching:** stack ≤5 active goal-chain rows sequentially on the integration branch (`batch<N>`); cut a boundary before a previously parked row with ≥2 finished rows under it, at goal completion, or run a format/`SchemaHash` bump solo unless its row carries it (`O9`).
 - **O6 Goal order:** propose ladder re-ordering to the owner if a chain grows past 1.5× listed rows, ≥2 rows park simultaneously, a row goes `DORMANT`, or an entry census shows higher payoff per row elsewhere.
 - **O7 Pre-emption:** external bug reports reproduced at `HEAD` and silent-wrong values observed on a set design pre-empt the chain (first fix makes the bug honest-loud).
 - **O8 Off-ladder findings:** record unrelated defects in `docs/PROBE_CATALOG.md` or `docs/backlog/` with repro + verbatim oracle outputs; filing alone never starts a row.
-- **O9 Decision authority:** the owner decides the goal ladder, `O6` re-orders, goal refusals/waivers, cost increases past the gate, goal entry/parks/checkpoints, and **landing/merging a batch onto `main`**.
+- **O9 Decision authority:** the owner decides the goal ladder, `O6` re-orders, goal refusals/waivers, cost increases past the gate, goal entry/parks/checkpoints, and **landing/merging a batch onto `main`**. Whoever leads the work decides the rest and reports it in one line; what that includes, and the trade-offs already decided, stand in [PRODUCT.md](PRODUCT.md).
 
 ### Off-chain groups (`K1–K10`)
 

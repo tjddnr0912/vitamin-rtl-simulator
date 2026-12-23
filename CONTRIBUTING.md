@@ -339,6 +339,7 @@ pull request, and needs one approval. Force-pushing to `main` is not permitted.
 | `crates/hdl-ast/src/range_rules.rs` | the range record `RangeFacts` and every rule over a pair of bounds (count, width, direction, offset, position), a declaration kind's difference a named `Lane`; `tests/range_rules_home.rs` fails on such a rule spelled elsewhere. Elaborate builds the record with `range_facts` or `range_facts_if` (the lsb folded only once the msb folded), or `range_facts_pair` (both folded first) only at the sites that test pins |
 | `examples/` | four runnable designs used by the manual |
 | `bench/` | the workload corpus and its runner; upstream RTL is cloned at a pinned commit, never redistributed |
+| [`docs/PRODUCT.md`](docs/PRODUCT.md) | what comes first, the trade-offs already decided, who decides |
 | [`docs/METHOD.md`](docs/METHOD.md) | the canonical method: accuracy ladder, census, review and testing rules (`crates/*/ARCHITECTURE.md` holds crate invariants) |
 | [`docs/preview/`](docs/preview/) | the design specifications |
 | [`docs/manual/`](docs/manual/) | the user manual |
