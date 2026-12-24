@@ -699,46 +699,7 @@ impl Elaborator<'_> {
         let n_params = func.ports.len() as u32;
         // ENG-2 B2: the `ref` / `const ref` formals (`read_set.rs`).
         self.note_ref_formals(fid, &func.ports);
-        // Family D (r17): register this per-instance FuncId for a hierarchical call
-        // `u1.f(x)` IF the function is HIER-CALLABLE — a plain module function (no
-        // `::`), input-only SCALAR formals, non-`string` formals, and a non-`string`
-        // return. `cur_prefix` is the current instance path, so the key is the full
-        // `<inst>.<fname>` that `hier_resolve` reconstructs from the call's segments. A
-        // non-callable function (output/inout/array/string formal or string return) gets
-        // NO entry → a hier call to it stays loud at resolution (correct-or-loud).
-        let is_pkg = lexscope::is_pkg_scoped(name);
-        self.dual_seen(
-            crate::DualQ::RtnIsPkg,
-            || is_pkg,
-            |r| self.rtn_rec_is_pkg(name, r),
-        );
-        let is_gen = lexscope::is_gen_scoped(name);
-        self.dual_seen(
-            crate::DualQ::RtnIsGen,
-            || is_gen,
-            |r| self.rtn_rec_is_gen(name, r),
-        );
-        if !is_pkg
-            // §27.3: a GENERATE-scoped key (`g[0]$f`) is not a name `hier_resolve`
-            // can ever reconstruct — it rebuilds `<inst>.<fname>` from the call's
-            // own segments (`u`, `g`, `f`). Composing an entry from this key would
-            // register `t.u.g[0].g[0]$f`, which nothing looks up, so a hierarchical
-            // `u.g.f(x)` stays LOUD at resolution. Same rule as the non-callable
-            // function below: no entry rather than a wrong one.
-            && !is_gen
-            && !func.ret_string
-            && func.ports.iter().all(|p| {
-                matches!(p.dir, ast::PortDir::Input)
-                    && p.unpacked.is_empty()
-                    && !matches!(
-                        self.shape_kind(p.dtype.port().unwrap_or(ast::NetVarKind::Reg), &p.shape_param),
-                        ast::NetVarKind::String
-                    )
-            })
-        {
-            let key = self.mint_key_of_rtn(name, &Decl::of(&func.name));
-            self.hier_funcs.insert_new(key, fid);
-        }
+        self.note_hier_func(name, func, fid);
         // v7: per-formal `string` bitmask — a `string` formal lowers to a 1-bit
         // Wire slot, so the engine needs this to bind a string LITERAL actual as a
         // heap string rather than truncating it (see `FuncMeta.str_params`).
@@ -1051,6 +1012,10 @@ impl Elaborator<'_> {
         });
         let locals_len = self.nets.len() as u32 - base_net;
         self.frame_idx.insert(name.clone(), fid);
+        if !func.automatic {
+            let home = self.func_home(name);
+            self.keep_home_frame(home, fid);
+        }
         let fp = self.disp_frame_path_of(name, &func.name.name); // %m
         let pushed = self.push_func(
             ir::FuncDef {
@@ -1137,56 +1102,7 @@ impl Elaborator<'_> {
         let n_params = task.ports.len() as u32;
         // ENG-2 B2: the `ref` / `const ref` formals (`read_set.rs`).
         self.note_ref_formals(fid, &task.ports);
-        // Family D (r18): register this per-instance FuncId for a hierarchical enable
-        // `u1.tk(x)` IF the task is HIER-CALLABLE — a plain module task (no `::`) with
-        // SCALAR non-`string`, non-array formals of ANY direction (§4.5.201: input/output/
-        // inout). An input/inout formal copies IN by value; an output/inout formal copies
-        // OUT to the caller lvalue at the task's exit — both via the standard `TaskCallInfo`
-        // in/out binds the engine already applies. An array/string formal gets NO entry → a
-        // hier enable to it stays loud at resolution (correct-or-loud). `cur_prefix` is the
-        // current instance path, so the key is the full `<inst>.<tname>` that `hier_resolve`
-        // reconstructs from the enable's segments; `hier_task_port_dirs` records the
-        // directions so the resolver can route each arg without the callee def in scope.
-        let is_pkg = lexscope::is_pkg_scoped(name);
-        self.dual_seen(
-            crate::DualQ::RtnIsPkg,
-            || is_pkg,
-            |r| self.rtn_rec_is_pkg(name, r),
-        );
-        let is_gen = lexscope::is_gen_scoped(name);
-        self.dual_seen(
-            crate::DualQ::RtnIsGen,
-            || is_gen,
-            |r| self.rtn_rec_is_gen(name, r),
-        );
-        if !is_pkg
-            // §27.3: see the function half — a generate-scoped key is not hier-callable.
-            && !is_gen
-            && task.ports.iter().all(|p| {
-                // A SCALAR non-`string` formal of any direction is hier-callable (§4.5.201
-                // in/out/inout binds).
-                let scalar_ok = p.unpacked.is_empty()
-                    && !matches!(
-                        self.shape_kind(p.dtype.port().unwrap_or(ast::NetVarKind::Reg), &p.shape_param),
-                        ast::NetVarKind::String
-                    );
-                // §4.5.207 / item 1: a FIXED unpacked-array formal of ANY direction is
-                // hier-callable. INPUT packs the actual array into the md-packed slot at
-                // resolution; OUTPUT/INOUT additionally UNPACKS the slot back into the caller
-                // array at the enable's ret block (deferred copy-out, §13.5.2). A string/dyn
-                // formal is still NOT hier-callable, so a task carrying one stays loud. An
-                // unsupported array SHAPE (descending non-zero-base, …) gets no
-                // `frame_arr_formal_meta` entry → the resolver treats it as a scalar and the
-                // whole-array actual is loud there (correct-or-loud).
-                let fixed_array_ok = self.is_fixed_unpacked_array_formal(p);
-                scalar_ok || fixed_array_ok
-            })
-        {
-            let key = self.mint_key_of_rtn(name, &Decl::of(&task.name));
-            self.hier_tasks.insert_new(key, fid);
-            self.hier_task_port_dirs
-                .insert(fid, task.ports.iter().map(|p| p.dir).collect());
-        }
+        self.note_hier_task(name, task, fid);
         // v7: per-formal `string` bitmask (mirror of reserve_frame_func) — a
         // `string` formal lowers to a 1-bit Wire slot, so the `run_task` copy-in
         // needs this to bind a string LITERAL actual as a heap string rather than
@@ -1375,6 +1291,10 @@ impl Elaborator<'_> {
         });
         let locals_len = self.nets.len() as u32 - base_net;
         self.task_frame_idx.insert(name.clone(), fid);
+        if !task.automatic {
+            let home = self.task_frame_home(name);
+            self.keep_home_frame(home, fid);
+        }
         if task.is_void_fn {
             // ENG-2: a framed void function's body is walked like a function's (R2.1).
             self.rs.void_fids.insert(fid);
@@ -1405,5 +1325,105 @@ impl Elaborator<'_> {
             Some(task.name.span), // R2 ⓒ declaration site
         );
         debug_assert_eq!(pushed, fid, "FuncId reserved above is not the one minted");
+    }
+
+    /// The frame `fid` answers a hierarchical call of the function filed under `name`, if such a
+    /// call can name it.
+    pub(crate) fn note_hier_func(&mut self, name: &RtnKey, func: &ast::FunctionDef, fid: u32) {
+        // Family D (r17): register this per-instance FuncId for a hierarchical call
+        // `u1.f(x)` IF the function is HIER-CALLABLE — a plain module function (no
+        // `::`), input-only SCALAR formals, non-`string` formals, and a non-`string`
+        // return. `cur_prefix` is the current instance path, so the key is the full
+        // `<inst>.<fname>` that `hier_resolve` reconstructs from the call's segments. A
+        // non-callable function (output/inout/array/string formal or string return) gets
+        // NO entry → a hier call to it stays loud at resolution (correct-or-loud).
+        let is_pkg = lexscope::is_pkg_scoped(name);
+        self.dual_seen(
+            crate::DualQ::RtnIsPkg,
+            || is_pkg,
+            |r| self.rtn_rec_is_pkg(name, r),
+        );
+        let is_gen = lexscope::is_gen_scoped(name);
+        self.dual_seen(
+            crate::DualQ::RtnIsGen,
+            || is_gen,
+            |r| self.rtn_rec_is_gen(name, r),
+        );
+        if !is_pkg
+            // §27.3: a GENERATE-scoped key (`g[0]$f`) is not a name `hier_resolve`
+            // can ever reconstruct — it rebuilds `<inst>.<fname>` from the call's
+            // own segments (`u`, `g`, `f`). Composing an entry from this key would
+            // register `t.u.g[0].g[0]$f`, which nothing looks up, so a hierarchical
+            // `u.g.f(x)` stays LOUD at resolution. Same rule as the non-callable
+            // function below: no entry rather than a wrong one.
+            && !is_gen
+            && !func.ret_string
+            && func.ports.iter().all(|p| {
+                matches!(p.dir, ast::PortDir::Input)
+                    && p.unpacked.is_empty()
+                    && !matches!(
+                        self.shape_kind(p.dtype.port().unwrap_or(ast::NetVarKind::Reg), &p.shape_param),
+                        ast::NetVarKind::String
+                    )
+            })
+        {
+            let key = self.mint_key_of_rtn(name, &Decl::of(&func.name));
+            self.hier_funcs.insert_new(key, fid);
+        }
+    }
+
+    /// The frame `fid` answers a hierarchical enable of the task filed under `name`, if such an
+    /// enable can name it.
+    pub(crate) fn note_hier_task(&mut self, name: &RtnKey, task: &ast::TaskDef, fid: u32) {
+        // Family D (r18): register this per-instance FuncId for a hierarchical enable
+        // `u1.tk(x)` IF the task is HIER-CALLABLE — a plain module task (no `::`) with
+        // SCALAR non-`string`, non-array formals of ANY direction (§4.5.201: input/output/
+        // inout). An input/inout formal copies IN by value; an output/inout formal copies
+        // OUT to the caller lvalue at the task's exit — both via the standard `TaskCallInfo`
+        // in/out binds the engine already applies. An array/string formal gets NO entry → a
+        // hier enable to it stays loud at resolution (correct-or-loud). `cur_prefix` is the
+        // current instance path, so the key is the full `<inst>.<tname>` that `hier_resolve`
+        // reconstructs from the enable's segments; `hier_task_port_dirs` records the
+        // directions so the resolver can route each arg without the callee def in scope.
+        let is_pkg = lexscope::is_pkg_scoped(name);
+        self.dual_seen(
+            crate::DualQ::RtnIsPkg,
+            || is_pkg,
+            |r| self.rtn_rec_is_pkg(name, r),
+        );
+        let is_gen = lexscope::is_gen_scoped(name);
+        self.dual_seen(
+            crate::DualQ::RtnIsGen,
+            || is_gen,
+            |r| self.rtn_rec_is_gen(name, r),
+        );
+        if !is_pkg
+            // §27.3: see the function half — a generate-scoped key is not hier-callable.
+            && !is_gen
+            && task.ports.iter().all(|p| {
+                // A SCALAR non-`string` formal of any direction is hier-callable (§4.5.201
+                // in/out/inout binds).
+                let scalar_ok = p.unpacked.is_empty()
+                    && !matches!(
+                        self.shape_kind(p.dtype.port().unwrap_or(ast::NetVarKind::Reg), &p.shape_param),
+                        ast::NetVarKind::String
+                    );
+                // §4.5.207 / item 1: a FIXED unpacked-array formal of ANY direction is
+                // hier-callable. INPUT packs the actual array into the md-packed slot at
+                // resolution; OUTPUT/INOUT additionally UNPACKS the slot back into the caller
+                // array at the enable's ret block (deferred copy-out, §13.5.2). A string/dyn
+                // formal is still NOT hier-callable, so a task carrying one stays loud. An
+                // unsupported array SHAPE (descending non-zero-base, …) gets no
+                // `frame_arr_formal_meta` entry → the resolver treats it as a scalar and the
+                // whole-array actual is loud there (correct-or-loud).
+                let fixed_array_ok = self.is_fixed_unpacked_array_formal(p);
+                scalar_ok || fixed_array_ok
+            })
+        {
+            let key = self.mint_key_of_rtn(name, &Decl::of(&task.name));
+            self.hier_tasks.insert_new(key, fid);
+            self.hier_task_port_dirs
+                .insert(fid, task.ports.iter().map(|p| p.dir).collect());
+        }
     }
 }

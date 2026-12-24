@@ -196,6 +196,41 @@ endmodule
     );
 }
 
+/// §21.2.3: a `$monitor` prints when an argument changes, except for `$time`, `$stime` and `$realtime`.
+/// In a routine that counts in another unit than its caller they are the same three calls: a step
+/// of the clock alone prints no line.
+#[test]
+fn a_monitor_in_a_routine_does_not_print_for_the_time_alone() {
+    let src = r#"
+`timescale 1ns/1ps
+package p;
+  int v = 1;
+  task watch(input int a); $monitor("> m %0d %0t %0.1f %0d %0d", $time, $time, $realtime, $stime, v); endtask
+endpackage
+`timescale 100ns/1ns
+module top;
+  import p::*;
+  logic clk = 0;
+  always #1 clk = ~clk;
+  initial begin
+    #2 watch(1);
+    #5 v = 2;
+    #4 v = 3;
+    #3 $finish;
+  end
+endmodule
+"#;
+    check(
+        "monitor",
+        src,
+        &[
+            "m 200 200000 200.0 200 1",
+            "m 700 700000 700.0 700 2",
+            "m 1100 1100000 1100.0 1100 3",
+        ],
+    );
+}
+
 /// Three units: a function imported into a second package keeps the unit of the package
 /// that declares it, under the importer's body and the module's call.
 #[test]

@@ -40,11 +40,6 @@ impl<V> NameStack<V> {
         self.0.truncate(depth.0);
     }
 
-    /// Drops the `n` innermost bindings.
-    pub(crate) fn fr_drop_last(&mut self, n: usize) {
-        self.0.truncate(self.0.len() - n);
-    }
-
     /// Binds `name` innermost.
     pub(crate) fn fr_bind(&mut self, name: String, v: V) {
         self.0.push((name, v));
@@ -52,7 +47,11 @@ impl<V> NameStack<V> {
 
     /// Binds each of `binds` in order, the last innermost.
     pub(crate) fn fr_bind_all(&mut self, binds: Vec<(String, V)>) {
-        self.0.extend(binds);
+        if self.0.is_empty() {
+            self.0 = binds;
+        } else {
+            self.0.extend(binds);
+        }
     }
 
     /// The value of the innermost binding of `name`.

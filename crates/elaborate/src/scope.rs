@@ -407,7 +407,10 @@ impl Elaborator<'_> {
                     );
                     return POISON_NET;
                 }
-                self.check_decl_precedes_use(name, path.segments[0].span.lo);
+                // A formal is declared in the routine's header, whatever the module declares later.
+                if !self.body_formals.as_ref().is_some_and(|b| b.has(id)) {
+                    self.check_decl_precedes_use(name, path.segments[0].span.lo);
+                }
                 id
             }
             None => {
@@ -466,11 +469,13 @@ impl Elaborator<'_> {
     /// Innermost-wins lookup in the input-formal substitution stack. Empty in
     /// steady state.
     pub(crate) fn subst_lookup(&self, name: &str) -> Option<u32> {
-        self.subst.fr_innermost(name).copied()
+        let e = self.subst.fr_innermost(name).copied()?;
+        (!self.formal_is_hidden(name)).then_some(e)
     }
     /// Innermost-wins lookup in the output/inout-formal → caller-net stack.
     pub(crate) fn out_subst_lookup(&self, name: &str) -> Option<u32> {
-        self.out_subst.fr_innermost(name).copied()
+        let net = self.out_subst.fr_innermost(name).copied()?;
+        (!self.formal_is_hidden(name)).then_some(net)
     }
     /// Resolve the net targeted by an introspection query: a (parenthesized)
     /// single-segment net ident. Indexed/typed/expression args return `None`

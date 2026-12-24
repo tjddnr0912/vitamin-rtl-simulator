@@ -15,6 +15,7 @@ fn entry(born: RtnOrigin, id: u32) -> RtnEntry<u8> {
         at: super::super::ScopeId(3),
         pkg: None,
         id,
+        unit: None,
     }
 }
 

@@ -198,6 +198,9 @@ impl Elaborator<'_> {
     /// module code observes their values at t0. Root instances take `RANK_MOD_INSTANCE`,
     /// so a slot below it puts packages ahead of the whole hierarchy.
     pub(crate) const RANK_PACKAGE: u32 = 0;
+    /// Inside [`Self::RANK_PACKAGE`]: the static locals of the packages' and `$unit`'s routines,
+    /// after every package's own variables (a package draws a small number).
+    pub(crate) const RANK_PKG_ROUTINES: u32 = 1 << 31;
     /// A module's array parameters (IEEE 1800-2017 6.20: constants, so no initializer of
     /// the module's body may see one before its value is set): below every other slot.
     pub(crate) const RANK_MOD_PARAM: u32 = 0;

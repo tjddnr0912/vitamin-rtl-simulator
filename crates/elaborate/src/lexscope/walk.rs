@@ -241,6 +241,12 @@ impl Elaborator<'_> {
     ) -> Option<DeclKey> {
         let mut prefix = self.lex.names[start.0 as usize].as_str();
         loop {
+            // The text of an inlined task's body: its formals are declared here.
+            if let Some(k) = self.body_formals.as_ref().and_then(|b| b.key(prefix, name)) {
+                key.0.clear();
+                key.0.push_str(k);
+                return hit(&key).then_some(DeclKey(key.0));
+            }
             key.0.clear();
             if prefix.is_empty() {
                 key.0.push_str(name);

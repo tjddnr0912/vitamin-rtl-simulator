@@ -412,76 +412,32 @@ impl Elaborator<'_> {
         // SINGLE copy-out at exit resizes the final value (sign/zero-extended per the
         // formal's signedness) onto the caller net. INPUTs keep the caller-scope
         // substitution. No output/inout formals ⇒ byte-identical to before.
-        let subst_base = self.subst.fr_depth();
-        let out_base = self.out_subst.fr_depth();
-        // §13.4.1: a non-automatic task's formals are a SINGLE static instance. The
-        // inline path only ever handles static tasks (automatic/recursive diverted to
-        // the frame path above), so allocate ONE formal-local net per formal at the
-        // FIRST call site and reuse it at every later site (keyed by task name) — the
-        // value then persists across calls (e.g. an unwritten output retains its prior
-        // value, an inout accumulates). The net `init` (X for 4-state, 0 for 2-state)
-        // is the first-call default. 2-state locals are registered for X/Z→0 coercion.
-        let locals: Vec<u32> = match self.task_arg_locals.get(&tname) {
-            Some(c) => c.clone(),
-            None => {
-                let mut v = Vec::with_capacity(task.ports.len());
-                // §4.5.589: the formals' ranges are the task's own text.
-                let hdr_win = self.decl_win(
-                    self.rtn_key_pkg(&tname).as_deref(),
-                    &task.name.name,
-                    decl_scope::RtnKind::Task,
-                );
-                for p in &task.ports {
-                    let kind = self.shape_kind(
-                        p.dtype.port().unwrap_or(ast::NetVarKind::Reg),
-                        &p.shape_param,
-                    );
-                    let armed = self.decl_enter(&hdr_win, true);
-                    let (w, msb, lsb, signed) = self.range_to_dims(
-                        self.shape_kind(kind, &p.shape_param),
-                        p.dtype.range.as_ref(),
-                        self.shape_signed(p.dtype.signed, &p.shape_param),
-                    );
-                    self.decl_exit(armed);
-                    let local = self.nets.len() as u32;
-                    let lname = lexscope::taskarg_net_name(&tname, &p.name.name, local);
-                    self.add_net_decl(
-                        &lname,
-                        &Decl::with(p.name.id, &lname, MintClass::Decl),
-                        ir::NetVar {
-                            // `frame_local_net_kind`, not `map_net_kind_or_wire`: a
-                            // `string` formal needs a real heap-backed `NetKind::String`
-                            // slot here. The FRAME path can leave it a 1-bit Wire because
-                            // it has a `FuncMeta` and the engine reads the `str_params`
-                            // mask to know the slot holds a handle — an inlined task has
-                            // no `FuncMeta`, so nothing would carry that fact and the
-                            // copy-in truncated the actual to one bit. Which is why this
-                            // used to loud-reject and tell the reader to write
-                            // `automatic`. Every non-string kind maps identically.
-                            kind: frame_local_net_kind(kind),
-                            width: w,
-                            msb,
-                            lsb,
-                            signed,
-                            array_len: 1,
-                            dir: ir::PortDir::Internal,
-                            init: default_init(kind, w),
-                        },
-                    );
-                    if net_kind_is_two_state(kind) {
-                        self.intro_kind.insert(local, kind);
-                    }
-                    v.push(local);
-                }
-                self.task_arg_locals.insert(tname.clone(), v.clone());
-                v
-            }
+        // The formals are the static task's own variables: one net per formal in the instance (or
+        // package, or unit) that declares the task, whatever call is lowered (`rtn_store.rs`). The
+        // value persists across calls: an unwritten output retains its prior value.
+        let Some(home) = self.task_home(&tname) else {
+            return;
         };
+        let mut formals = self.static_task_formals(&home, &tname, &task);
+        let locals: Vec<u32> = formals.iter().map(|f| f.0).collect();
         // (caller lvalue, local_net), in arg order — copied out at task exit.
         let mut copy_out: Vec<(ir::Lvalue, u32, ast::TfDirSpelling)> = Vec::new();
         // V2A: (formal name → caller DynArray NetId) read-only aliases, pushed onto
         // `dyn_subst` around the body lowering below (mirrors the function inline path).
+        // ENG-2 (`read_set.rs`): a task body adds nothing to an implicit read set; a void
+        // function's body adds its reads to `always_comb`'s, not to an `@*`'s. A read of a formal
+        // belongs to the body, wherever its expression is made: the formals are one set for the
+        // instance, and a block that calls the task must not wake on another block's call.
+        let body_mark = if task.is_void_fn {
+            read_set::MARK_VOID_INLINE
+        } else {
+            read_set::MARK_TASK
+        };
         let mut dyn_binds: Vec<(String, u32)> = Vec::new();
+        // The names of the inputs and of the outputs. They are bound for the body only: an actual
+        // is the caller's text, so a name in it is the caller's, not an earlier formal's.
+        let mut in_binds: Vec<(String, u32)> = Vec::new();
+        let mut out_binds: Vec<(String, u32)> = Vec::new();
         for (i, (p, a)) in task.ports.iter().zip(eff_args.iter().copied()).enumerate() {
             let local = locals[i];
             match p.dir {
@@ -507,6 +463,7 @@ impl Elaborator<'_> {
                                 self.handle_copy_stmts.insert(sid, (snap, caller_net));
                                 b.push_stmt_id(sid);
                                 dyn_binds.push((p.name.name.clone(), snap));
+                                formals[i] = (snap, self.dyn_snapshot_var(snap));
                             }
                             None => self.error(
                                 MsgCode::ElabUnsupported,
@@ -541,11 +498,13 @@ impl Elaborator<'_> {
                         rhs: actual_eid,
                     });
                     b.push_stmt_id(cin);
-                    let rd = self.push_expr(ir::Expr::Signal {
-                        net: local,
-                        word: None,
+                    let rd = self.with_read_mark(body_mark, |s| {
+                        s.push_expr(ir::Expr::Signal {
+                            net: local,
+                            word: None,
+                        })
                     });
-                    self.subst.fr_bind(p.name.name.clone(), rd);
+                    in_binds.push((p.name.name.clone(), rd));
                 }
                 ast::PortDir::Output | ast::PortDir::Inout => {
                     // Resolve the copy-OUT target lvalue in CALLER scope, BEFORE the
@@ -597,7 +556,7 @@ impl Elaborator<'_> {
                                 // formal raises a second, misleading E3010 "undeclared
                                 // net" (measured — the packed-formal/string-actual cell
                                 // printed exactly that cascade before this slice).
-                                self.out_subst.fr_bind(p.name.name.clone(), local);
+                                out_binds.push((p.name.name.clone(), local));
                                 continue;
                             }
                             // A whole unpacked array can't bind to a scalar formal —
@@ -623,7 +582,7 @@ impl Elaborator<'_> {
                                         tname = scope_out(lexscope::rtn_show(&tname))
                                     ),
                                 );
-                                self.out_subst.fr_bind(p.name.name.clone(), local);
+                                out_binds.push((p.name.name.clone(), local));
                                 continue;
                             }
                             // A2a: the copy-out WRITES the actual.
@@ -680,7 +639,7 @@ impl Elaborator<'_> {
                                         tname = scope_out(lexscope::rtn_show(&tname))
                                     ),
                                 );
-                                self.out_subst.fr_bind(p.name.name.clone(), local);
+                                out_binds.push((p.name.name.clone(), local));
                                 continue;
                             }
                             // A select of a FRAME-LOCAL (automatic local) cannot be a
@@ -730,11 +689,11 @@ impl Elaborator<'_> {
                             );
                             // R6: bind the formal so the body's own mentions of it do not
                             // raise a second, misleading E3010 on top of this one.
-                            self.out_subst.fr_bind(p.name.name.clone(), local);
+                            out_binds.push((p.name.name.clone(), local));
                             continue;
                         }
                     };
-                    self.out_subst.fr_bind(p.name.name.clone(), local);
+                    out_binds.push((p.name.name.clone(), local));
                     copy_out.push((out_lval, local, p.dir_spelling));
                 }
             }
@@ -745,20 +704,24 @@ impl Elaborator<'_> {
         // (cur_return saved/restored so a nested return never escapes to the caller's
         // function exit). Gated on `body_has_return` for byte-identical IR when absent.
         //
-        // §13.4.1: a static (non-automatic) task's BODY-LOCAL declarations
-        // (top-level `body_decls` and any `begin … end` block-locals) have STATIC
-        // storage — ONE instance per task, RETAINED across calls. They are hoisted
-        // into nets under a scope keyed by the TASK NAME (`$itask$<name>$L`),
-        // SHARED by every call site, and their declaration initializers run ONCE
-        // (at the first call), NOT on every entry — so `task t; int c=0; c=c+1;`
-        // called 3× prints 1,2,3, not 1,1,1 (an inline task is always static;
-        // automatic/recursive tasks divert to the per-call frame path). A task with
-        // NO body-locals takes the exact prior path (no scope, byte-identical IR).
+        // 13.3.2: the task's BODY-LOCAL declarations (top-level `body_decls` and any `begin … end`
+        // block-locals) are static: ONE net each for the scope that declares the task, kept
+        // between calls and shared by every call site (`rtn_store.rs`). Their initializers run
+        // ONCE, before any process starts (6.21), so `task t; static int c = 0; c = c + 1;` called
+        // 3x prints 1,2,3. A local declared `automatic` and a loop variable stay with the scope of
+        // the call (an automatic or recursive TASK takes the per-call frame path). A task with NO
+        // body-locals takes the exact prior path (no scope).
         // V2A: activate the input dyn-array aliases for the body's read paths
         // (`b[i]`/`b.size()` resolve `b` to the caller net via `dyn_subst_lookup`),
         // popped after the body below. Empty for a task with no dyn-array formal
         // (byte-identical).
-        let n_dyn = dyn_binds.len();
+        // The body sees its own formals only: those of a routine this call stands in are another
+        // scope's names (23.9), and are bound again after it.
+        let outer_in = std::mem::replace(&mut self.subst, lexscope::NameStack::fr_new());
+        let outer_out = std::mem::replace(&mut self.out_subst, lexscope::NameStack::fr_new());
+        let outer_dyn = std::mem::replace(&mut self.dyn_subst, lexscope::NameStack::fr_new());
+        self.subst.fr_bind_all(in_binds);
+        self.out_subst.fr_bind_all(out_binds);
         self.dyn_subst.fr_bind_all(dyn_binds);
         // §2 Scoping (subroutine block-locals): each local carries the CHAIN of blocks
         // that declare it (empty for a body-top local), so the reserver can reproduce
@@ -773,6 +736,23 @@ impl Elaborator<'_> {
             &mut Vec::new(),
             &mut tlocals,
         );
+        // A block that declares a formal's name again is a scope of its own (23.9), like one that
+        // declares a module variable's name again. Without a scope its variable would stand at the
+        // body's level, where the name is the formal's. All its declarations go there with it: the
+        // initial value or the range of the next one can name the first.
+        let blocks: BTreeSet<u32> = (tlocals.iter())
+            .filter(|(_, d)| {
+                (d.names.iter()).any(|n| task.ports.iter().any(|p| p.name.name == n.name.name))
+            })
+            .filter_map(|(chain, _)| Some(chain.last()?.lo))
+            .collect();
+        let hidden = !blocks.is_empty();
+        for (chain, d) in &tlocals {
+            if let Some(block) = chain.last().filter(|b| blocks.contains(&b.lo)) {
+                let names = d.names.iter().map(|n| n.name.name.clone()).collect();
+                self.scoped_block_locals.fr_feed(block.lo, names);
+            }
+        }
         self.inline_stack.push(InlineEntry::Key(tname.clone()));
         // Gap B: body-local enum labels → constants under the CALLER prefix, bounded
         // to this inlining. The `$itask$<name>$L` locals scope (when present) is
@@ -781,9 +761,8 @@ impl Elaborator<'_> {
         let (saved_labels, saved_meta) = self.push_body_enum_labels(&task.body_enums, &task.body);
         // §4.5.426: `%m` inside a task body is `module.task` (IEEE §21.2.1), not the
         // caller's block chain — the inlined body lowers under `[task]`.
-        let saved_scope = self.lex.disp_chain_swap_rtn(&tname);
         // §4.5.435: rooted at the DECLARING instance, not the caller's generate scope.
-        let saved_root = self.disp_root_swap_decl_inst();
+        let (saved_scope, saved_root) = self.disp_swap_inlined(&tname);
         // A package task's body resolves in its own package (`pkg_body_scope.rs`) —
         // the fourth lane to push this scope; without it `import pk::ts;` left a
         // STATIC task's read of its package's constant `C` as `undeclared
@@ -800,25 +779,26 @@ impl Elaborator<'_> {
             );
             self.push_rtn_pkg_scope(pk, &task.name.name, decl_scope::RtnKind::Task, declared);
         }
-        // ENG-2 (`read_set.rs`): a task body adds nothing to an implicit read set; a void
-        // function's body adds its reads to `always_comb`'s, not to an `@*`'s.
-        let body_mark = if task.is_void_fn {
-            read_set::MARK_VOID_INLINE
-        } else {
-            read_set::MARK_TASK
-        };
         self.respell.lowered(&task.name, None);
+        // Every use of a formal's name that is no plain read goes through the names of the body's
+        // scope: a write of any form, an output argument of a further call.
+        let names: Vec<(String, lexscope::FormalVar)> = (task.ports.iter().zip(formals))
+            .map(|(p, (_, v))| (p.name.name.clone(), v))
+            .collect();
         self.with_read_mark(body_mark, |s| {
             if tlocals.is_empty() {
-                s.inline_task_body(b, &task.body);
+                s.with_body_formals(names, hidden, |s| s.inline_task_body(b, &task.body));
             } else {
                 s.with_itask_scope(&tname, |s| {
-                    let view = crate::block_local::RoutineView {
-                        name: &task.name.name,
-                        body: &task.body,
-                    };
-                    s.hoist_inline_task_locals(b, &tlocals, &view);
-                    s.inline_task_body(b, &task.body);
+                    s.with_body_formals(names, hidden, |s| {
+                        s.hoist_inline_task_locals(b, &home, &tname, &task, &tlocals);
+                        // Inside a frame a block's initializers run at the block's entry: not a
+                        // static local's, which ran before any process started.
+                        let done = Self::static_decl_offsets(&tlocals);
+                        let outer = std::mem::replace(&mut s.frame_hoisted_decls, done);
+                        s.inline_task_body(b, &task.body);
+                        s.frame_hoisted_decls = outer;
+                    });
                 });
             }
         });
@@ -840,9 +820,11 @@ impl Elaborator<'_> {
         // one writes what the body writes of the formal — decided in the settle from the
         // statement's record (`read_set.rs`), never here.
         for (caller_lval, local, sp) in &copy_out {
-            let rd = self.push_expr(ir::Expr::Signal {
-                net: *local,
-                word: None,
+            let rd = self.with_read_mark(body_mark, |s| {
+                s.push_expr(ir::Expr::Signal {
+                    net: *local,
+                    word: None,
+                })
             });
             let cout = self.push_stmt(ir::Stmt::BlockingAssign {
                 lhs: caller_lval.clone(),
@@ -866,10 +848,10 @@ impl Elaborator<'_> {
                 .extend(first_net as u32..self.nets.len() as u32);
         }
 
-        // pop our frames so sibling/outer code is unaffected.
-        self.subst.fr_unwind(subst_base);
-        self.out_subst.fr_unwind(out_base);
-        self.dyn_subst.fr_drop_last(n_dyn); // V2A: pop dyn-array aliases
+        // the caller's names again, so sibling/outer code is unaffected.
+        self.subst = outer_in;
+        self.out_subst = outer_out;
+        self.dyn_subst = outer_dyn;
     }
 
     /// Lower an inline-task body with the `return`-exit-block gating (a `return;`

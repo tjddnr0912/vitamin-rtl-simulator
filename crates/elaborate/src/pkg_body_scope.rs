@@ -178,7 +178,7 @@ impl Elaborator<'_> {
         let owned = self.pkg_owns(&pkg, rtn, kind);
         let home = match kind {
             decl_scope::RtnKind::Func if !owned => {
-                self.pkg_func_home.get(&(pkg.clone(), rtn.to_string()))
+                self.pkg_fn_from.get(&(pkg.clone(), rtn.to_string()))
             }
             _ => None,
         };
@@ -209,6 +209,26 @@ impl Elaborator<'_> {
     fn pkg_body_scope_for(&self, name: &str) -> Option<&str> {
         let sc = self.cur_rtn_pkg.last()?;
         (!sc.declared.contains(name)).then_some(sc.pkg.as_str())
+    }
+
+    /// Has package `pkg` a constant or a variable named `name` ?
+    pub(crate) fn pkg_declares_value(&self, pkg: &str, name: &str) -> bool {
+        self.pkg_consts
+            .get(pkg)
+            .is_some_and(|m| m.contains_key(name))
+            || self.pkg_vars.get(pkg).is_some_and(|m| m.contains_key(name))
+            || self
+                .pkg_real_val
+                .get(pkg)
+                .is_some_and(|m| m.contains_key(name))
+            || self
+                .pkg_str_raw
+                .get(pkg)
+                .is_some_and(|m| m.contains_key(name))
+            || self
+                .pkg_wide_bits
+                .get(pkg)
+                .is_some_and(|m| m.contains_key(name))
     }
 
     /// A bare `name` read or written inside a package routine's body that names one

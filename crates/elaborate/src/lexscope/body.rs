@@ -2,7 +2,8 @@
 //! a process or subroutine body (a carrier, with its parent carrier) and every `NetVarDecl` it
 //! declares, borrowed from the parsed tree, in visit order.
 //!
-//! The record is read in a debug build only, from two places. The certifies of
+//! One reader is in every build: `free_names`, for the routines that several scopes share
+//! (`rtn_store.rs`). The record is read otherwise in a debug build only, from two places. The certifies of
 //! `block_local/certify.rs`: each of the four lexical collectors (`collect_block_local_decls_spanned`,
 //! `gather_nested_block_locals`, `gather_auto_block_locals`, `decl_scopes`) is a view of it
 //! (`agrees_*`), and a derive-serde traversal of the same body counts the same declarations and
@@ -10,7 +11,7 @@
 //! whose release build evaluates neither closure): its answers `guard_pre`, `guard_root`,
 //! `guard_stmts` and `flat_exact_*` read the name index the record holds (`index: NameIndex`,
 //! filled by `index_names` at the end of each root constructor), `declares_stmts_k01` its rows
-//! (`names`). It holds no lowering decision.
+//! (`names`). Those two hold no lowering decision.
 //!
 //! THE DESCENT is its own: one `match` over every `ast::Stmt` variant with every field named and
 //! no rest pattern, entering every statement-typed field in field order — the assertion action
@@ -1510,6 +1511,46 @@ fn is_rand_with_name(pos: IdentPos) -> bool {
     }
 }
 
+/// Does the position name a type, or a parameter that gives a declaration its type ?
+fn names_a_type(pos: IdentPos) -> bool {
+    match pos {
+        IdentPos::CastTargetNamed
+        | IdentPos::CastTargetSigningParamShapeParam
+        | IdentPos::NetVarDeclClassType
+        | IdentPos::NetVarDeclShapeParam
+        | IdentPos::TfPortShapeParam => true,
+        IdentPos::ArrayMethodWithExprIterVar
+        | IdentPos::ArrayMethodWithExprMethod
+        | IdentPos::ArrayMethodWithExprRecv
+        | IdentPos::DeclNameName
+        | IdentPos::EnumLabelName
+        | IdentPos::ExprKindCallName
+        | IdentPos::ExprKindIdent
+        | IdentPos::ExprKindMethodCallMethod
+        | IdentPos::ExprKindNamedArgFormal
+        | IdentPos::ExprKindPkgScopedName
+        | IdentPos::ExprKindPkgScopedPkg
+        | IdentPos::ExprKindSysCallName
+        | IdentPos::FunctionDefName
+        | IdentPos::LvalueIdent
+        | IdentPos::RandomizeWithExprName
+        | IdentPos::SequenceInstanceName
+        | IdentPos::SequenceMatchItemAssigns
+        | IdentPos::StmtBlockLabel
+        | IdentPos::StmtDisableTarget
+        | IdentPos::StmtEventTriggerName
+        | IdentPos::StmtForkLabel
+        | IdentPos::StmtRandomizeWithName
+        | IdentPos::StmtSysTaskCallName
+        | IdentPos::StmtUserTaskCallName
+        | IdentPos::StructMemberName
+        | IdentPos::SvaLocalDeclName
+        | IdentPos::TaskDefName
+        | IdentPos::TfPortName
+        | IdentPos::TypedefDeclName => false,
+    }
+}
+
 fn pos_class(pos: IdentPos, seg: Option<(u32, u32)>) -> PosClass {
     let head = seg.is_none_or(|(k, _)| k == 0);
     let dotted = seg.is_some_and(|(_, n)| n >= 2);
@@ -1735,6 +1776,51 @@ impl<'a> BodyDecls<'a> {
             });
         }
         out
+    }
+
+    /// The names the body uses and does not declare, each once ; `true` when one of its uses is the
+    /// head of a dotted path. A use the record does not rule counts as free. The names of a package's
+    /// item (`p::x`), a member, a method, a named formal and a system routine are no free names. The
+    /// head of a dotted call is one ([`Self::called_through`]).
+    pub(super) fn free_names(&self) -> BTreeMap<String, bool> {
+        let mut out: BTreeMap<String, bool> = BTreeMap::new();
+        for u in self.bind_rows() {
+            let free = match u.bind {
+                BodyBind::Outside(_) | BodyBind::NotRuled(_) => true,
+                BodyBind::Other(pos) => names_a_type(pos),
+                BodyBind::Decl(_, _) | BodyBind::Tail | BodyBind::DeclName => false,
+            };
+            if free {
+                *out.entry(u.leaf.name.clone()).or_default() |= u.dotted;
+            }
+        }
+        out
+    }
+
+    /// The routines that the body calls through the free name `head` (`p::f(..)`, `u.t(..)`) ; `None`
+    /// when it uses `head` in another way too.
+    pub(super) fn called_through(&self, head: &str) -> Option<BTreeSet<String>> {
+        let mut out = BTreeSet::new();
+        for (k, u) in (0u32..).zip(&self.uses) {
+            let tail = u.seg.is_some_and(|(at, _)| at > 0);
+            let own = match self.bind(&UseIx(k)) {
+                Binds::Decl(_) => true,
+                Binds::Outside | Binds::Unruled(_) => false,
+            };
+            if tail || own || u.leaf.name != head {
+                continue;
+            }
+            let call = match pos_class(u.pos, None) {
+                PosClass::CallHead => true,
+                PosClass::Var | PosClass::Tail | PosClass::Other | PosClass::DeclName => false,
+            };
+            let name = self
+                .uses
+                .get(k as usize + 1)
+                .filter(|v| call && v.pos == u.pos);
+            out.insert(name.filter(|v| v.seg == Some((1, 2)))?.leaf.name.clone());
+        }
+        Some(out)
     }
 
     /// Q-NAMERES S5.4: every declared name that has a leaf, in visit order.

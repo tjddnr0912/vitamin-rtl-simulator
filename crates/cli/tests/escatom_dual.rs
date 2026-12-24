@@ -129,6 +129,10 @@ fn per_q(d: &DualOut) -> BTreeMap<String, (u32, u32, u32)> {
 // record's step (`walk_next`) ; two rows moved, as this test printed them: c08 (2, 0) -> (4, 4), p09 (10, 0) -> (13, 2)
 // §5.2 Q-NETBIND U2 (IEEE 1800-2017 5.6.1: `\w ` IS `w`), as this test printed it: 53 rows of 38
 //  cells moved (28 changed, 25 new: every one a collision of `\a ` with `\a.b ` / `\a[0] ` gone)
+// A formal of an inlined task is a name of the body's own scope, found at the walk's first step ; the
+//  walk that went out past it, to a miss, is no longer made: j1 (9, 1) -> (8, 0), its one row that
+//  walk's step out of the label `\g.h ` ; k8t 3 -> 1 ; n07b 2 -> gone. A package's static function is
+//  one frame for its imported and its scoped call: b1c_pk2imp's RtnPkg 13 -> 9 (and one object less).
 const DUAL_PIN: &[(&str, &str, u32, u32)] = &[
     ("av8_bb1", "GenCur", 1, 0),
     ("av8_bb1", "RtnPkg", 4, 4),
@@ -167,7 +171,7 @@ const DUAL_PIN: &[(&str, &str, u32, u32)] = &[
     ("b1c_pk2gg", "RtnIsPkg", 2, 0),
     ("b1c_pk2gg", "RtnIsGen", 2, 0),
     ("b1c_pk2imp", "WalkStep", 34, 0),
-    ("b1c_pk2imp", "RtnPkg", 13, 0),
+    ("b1c_pk2imp", "RtnPkg", 9, 0),
     ("b1c_pk2imp", "RtnIsPkg", 5, 0),
     ("b1c_pk2imp", "RtnIsGen", 3, 0),
     ("b1c_r1pk2", "WalkStep", 55, 0),
@@ -239,7 +243,7 @@ const DUAL_PIN: &[(&str, &str, u32, u32)] = &[
     ("h2", "WalkStep", 7, 0),
     ("h5", "WalkStep", 5, 0),
     ("h6", "WalkStep", 5, 0),
-    ("j1", "WalkStep", 9, 1),
+    ("j1", "WalkStep", 8, 0),
     ("j1", "GenCur", 2, 2),
     ("j1", "GenWalk", 7, 7),
     ("j1", "RtnPkg", 6, 0),
@@ -263,7 +267,7 @@ const DUAL_PIN: &[(&str, &str, u32, u32)] = &[
     ("k6", "RtnPkg", 4, 0),
     ("k6", "RtnIsPkg", 2, 0),
     ("k6", "RtnIsGen", 1, 0),
-    ("k8t", "WalkStep", 3, 0),
+    ("k8t", "WalkStep", 1, 0),
     ("k8t", "RtnPkg", 2, 2),
     ("k8t", "RtnIsPkg", 1, 1),
     ("lnt1", "WalkStep", 1, 0),
@@ -271,7 +275,6 @@ const DUAL_PIN: &[(&str, &str, u32, u32)] = &[
     ("mcut_hp", "RtnPkg", 3, 0),
     ("mcut_hp", "RtnIsPkg", 2, 0),
     ("mcut_hp", "RtnIsGen", 1, 0),
-    ("n07b", "WalkStep", 2, 0),
     ("n07b", "RtnPkg", 3, 3),
     ("n07b", "RtnIsPkg", 1, 1),
     ("n07f", "RtnIsGen", 1, 0),
@@ -656,7 +659,7 @@ const OBJN: &[(&str, u32)] = &[
     ("b1c_escleaf", 3),
     ("b1c_glx", 9),
     ("b1c_pk2gg", 7),
-    ("b1c_pk2imp", 7),
+    ("b1c_pk2imp", 6),
     ("b1c_r1pk2", 6),
     ("b1c_r1pk2g", 6),
     ("b1c_root", 5),

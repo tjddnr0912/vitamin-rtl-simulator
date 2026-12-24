@@ -557,10 +557,12 @@ fn every_row_carries_its_declaration_site_and_joins_the_runtime_rows() {
     assert_eq!(rt_decl(&o, "top.u2.aut"), decl(&s, "leaf", "aut"), "{o}");
     // Same shape through an `import p::trp` spelling and through a task.
     assert_eq!(decl(&s, "leaf", "trp"), Some((file.clone(), 3, 26)), "{s}");
-    assert_eq!(rt_decl(&o, "top.u1.trp"), decl(&s, "leaf", "trp"), "{o}");
-    assert_eq!(rt_decl(&o, "top.u2.trp"), decl(&s, "leaf", "trp"), "{o}");
+    assert_eq!(rt_decl(&o, "p::trp"), decl(&s, "leaf", "trp"), "{o}");
+    // A package's routine has the package's name in every frame (IEEE 1800-2017 37.39): an automatic
+    // one has a frame, and a row, for each module instance that imports it.
+    assert_eq!(o.matches("\"name\": \"p::trp\"").count(), 2, "{o}");
     assert_eq!(decl(&s, "leaf", "ptk"), Some((file.clone(), 4, 18)), "{s}");
-    assert_eq!(rt_decl(&o, "top.u1.ptk"), decl(&s, "leaf", "ptk"), "{o}");
+    assert_eq!(rt_decl(&o, "p::ptk"), decl(&s, "leaf", "ptk"), "{o}");
     assert_eq!(decl(&s, "leaf", "tk"), Some((file.clone(), 11, 18)), "{s}");
     assert_eq!(rt_decl(&o, "top.u1.tk"), decl(&s, "leaf", "tk"), "{o}");
     // A same-named function in ANOTHER module is a DIFFERENT declaration — the
@@ -584,14 +586,13 @@ fn every_row_carries_its_declaration_site_and_joins_the_runtime_rows() {
     assert_eq!(rt_decl(&o, "top.gb[1].gf"), gf, "{o}");
 
     // A PACKAGE routine is filed under the CALLING module and its declaration is
-    // in the package — which is the case "read it by name" could never solve
-    // (`p::dbl` against `top.dbl`).
+    // in the package. Its runtime row has the package's name for it.
     assert_eq!(
         decl(&s, "top", "p::dbl"),
         Some((file.clone(), 2, 26)),
         "{s}"
     );
-    assert_eq!(rt_decl(&o, "top.dbl"), decl(&s, "top", "p::dbl"), "{o}");
+    assert_eq!(rt_decl(&o, "p::dbl"), decl(&s, "top", "p::dbl"), "{o}");
 
     // Declared and never called: a row with `sites: 0` still carries its site.
     assert_eq!(
@@ -747,9 +748,10 @@ fn the_join_is_many_to_many_and_the_triple_names_a_source_not_a_row() {
         Some(("function".into(), "frame".into(), 1))
     );
     // The one runtime row (the framed call) joins BOTH static rows.
-    assert_eq!(rt_decl(&o, "top.u2.mix"), Some(mix.clone()), "{o}");
-    assert!(
-        rt_decl(&o, "top.u1.mix").is_none(),
+    assert_eq!(rt_decl(&o, "p::mix"), Some(mix.clone()), "{o}");
+    assert_eq!(
+        o.matches("\"name\": \"p::mix\"").count(),
+        1,
         "an inlined call has no runtime row: {o}"
     );
 

@@ -514,8 +514,9 @@ impl Elaborator<'_> {
 
         // (2) Reduce the straight-line body → an ExprId, formals bound to actuals. The
         //     R2 dyn aliases are pushed for the body's read paths and popped after.
-        let n_dyn = dyn_binds.len();
+        let has_dyn = !dyn_binds.is_empty();
         let dyn_nets: Vec<u32> = dyn_binds.iter().map(|&(_, n)| n).collect();
+        let outer_dyn = std::mem::replace(&mut self.dyn_subst, lexscope::NameStack::fr_new());
         self.dyn_subst.fr_bind_all(dyn_binds);
         self.inline_stack.push(InlineEntry::Text(fname));
         let in_pkg = pkg.is_some();
@@ -554,7 +555,7 @@ impl Elaborator<'_> {
             self.pop_rtn_pkg_scope();
         }
         self.inline_stack.pop();
-        self.dyn_subst.fr_drop_last(n_dyn);
+        self.dyn_subst = outer_dyn;
         // R2 / §6.11.3: a 2-state return (`int`/`byte`/`bit`/…) must coerce X/Z→0. The
         // frame RETURN SLOT does this, but the R2 carve-out forced this (`ret_two_state`)
         // function onto the INLINE path, which has no slot — so a 4-state-element read
@@ -568,7 +569,7 @@ impl Elaborator<'_> {
         // range, which is X, which `=== 1'b1` turns into 0 — i.e. the declared return
         // width here zero-extends, and narrowing it to the folded body's own width
         // would change the VALUE, not just the cost.
-        if n_dyn > 0 && func.ret_two_state {
+        if has_dyn && func.ret_two_state {
             let rw = ast_func_return_width(func).unwrap_or(32).max(1);
             self.coerce_two_state(result, rw)
         } else {
@@ -692,9 +693,19 @@ impl Elaborator<'_> {
         let key = lexscope::rtn_key_scoped(pkg, name);
         let fid = match self.frame_idx.get(&key) {
             Some(&fid) => fid,
-            None => self.frame_scoped_pkg_routines(pkg, &key, &func),
+            // Made in the middle of a call: the caller's formals are not the routine's names.
+            None => self.without_formals(|s| s.frame_scoped_pkg_routines(pkg, &key, &func)),
         };
         self.emit_frame_call(fid, &func, args)
+    }
+
+    /// After an inlined function's body: the caller's inputs are bound again. `idle`: the caller had
+    /// none, and the body used its stack.
+    fn leave_inputs(&mut self, outer: lexscope::NameStack<u32>, idle: Option<lexscope::FrDepth>) {
+        match idle {
+            Some(empty) => self.subst.fr_unwind(empty),
+            None => self.subst = outer,
+        }
     }
 
     pub(crate) fn reduce_function_body(
@@ -752,8 +763,15 @@ impl Elaborator<'_> {
             actual_ids.len(),
             "inline bind: AST actuals must be index-parallel with lowered actuals"
         );
-        let frame_base = self.subst.fr_depth();
-        let fs_base = self.formal_str.fr_depth();
+        // Bound for the body only. A call that stands in no routine finds an idle stack: its room is
+        // used again, so such a call allocates none.
+        let mut binds = lexscope::NameStack::fr_new();
+        let idle = self.subst.fr_is_idle().then(|| self.subst.fr_depth());
+        if idle.is_some() {
+            std::mem::swap(&mut binds, &mut self.subst);
+        }
+        // The `string` formals only: with no outer name in sight, a name that is not there is none.
+        let mut str_binds: Vec<(String, bool)> = Vec::new();
         // (a) bind each input formal NAME → actual ExprId, as the ASSIGNMENT it is
         // (§13.5.3/§11.6.2) — see `bind_formal_actual`.
         for (i, (p, &eid)) in inputs.iter().zip(actual_ids).enumerate() {
@@ -776,10 +794,18 @@ impl Elaborator<'_> {
             self.decl_exit(armed);
             let bound =
                 self.bind_formal_actual(eid, ast_actuals.get(i).copied(), kind, w, formal_signed);
-            self.subst.fr_bind(p.name.name.clone(), bound);
-            self.formal_str
-                .fr_bind(p.name.name.clone(), matches!(kind, ast::NetVarKind::String));
+            binds.fr_bind(p.name.name.clone(), bound);
+            if matches!(kind, ast::NetVarKind::String) {
+                str_binds.push((p.name.name.clone(), true));
+            }
         }
+        // The body sees its own formals only: those of a routine this call stands in are another
+        // scope's names (23.9), and are bound again after it.
+        let outer_in = std::mem::replace(&mut self.subst, binds);
+        let outer_out = std::mem::replace(&mut self.out_subst, lexscope::NameStack::fr_new());
+        let outer_str = std::mem::replace(&mut self.formal_str, lexscope::NameStack::fr_new());
+        let outer_body = self.body_formals.take();
+        self.formal_str.fr_bind_all(str_binds);
         // §11.6 + §10.7: width/sign context for each body assignment — the return
         // var (return-type width/sign) and each declared body/block local. Used to
         // size fill literals AND to resize the assigned value to the LHS-declared
@@ -841,6 +867,10 @@ impl Elaborator<'_> {
                                     n.name.name, func.name.name
                                 ),
                             );
+                            self.leave_inputs(outer_in, idle);
+                            self.out_subst = outer_out;
+                            self.formal_str = outer_str;
+                            self.body_formals = outer_body;
                             return self.placeholder_expr();
                         }
                         _ => {
@@ -971,9 +1001,10 @@ impl Elaborator<'_> {
         };
         self.restore_params(saved_labels);
         self.restore_param_meta(saved_meta);
-        // restore the substitution stack to its pre-call depth.
-        self.subst.fr_unwind(frame_base);
-        self.formal_str.fr_unwind(fs_base);
+        self.leave_inputs(outer_in, idle);
+        self.out_subst = outer_out;
+        self.formal_str = outer_str;
+        self.body_formals = outer_body;
 
         if !ok {
             if !scope.named_a_reason.get() {

@@ -569,25 +569,22 @@ fn iface_declared_function_runs() {
 
 // ------------------------------------------------------ the instance scope is the interface's
 
-/// Review round 1 (soundness S-1): `%m` inside an imported routine called from an
-/// interface instance names THAT instance, exactly as the module lane names its own
-/// (`top.u.g` beside `top.w.g`). Before the fix the interface cell printed `top.g` —
-/// the parent's `inst_prefix` was still live inside the window, so the instance
-/// segment was dropped from `%m` and from the OBS `subroutine_calls[].name`. This is
-/// a PARITY pin between the two lanes, not an oracle pin: what `%m` prints inside a
-/// package routine is a recorded oracle split (ROADMAP §2 — iverilog `pk::g`,
-/// verilator `pk.g`, vita the calling instance).
+/// `%m` in both lanes. An imported routine is the package's, whoever calls it, so it prints the
+/// package's name (IEEE 1800-2017 21.2.1.6, 37.39), as iverilog does (verilator `pk.g`). A
+/// routine of the calling scope itself names THAT instance, exactly as the module lane names
+/// its own (`top.u.h` beside `top.w.h`): review round 1 (soundness S-1) found `top.g`, because
+/// the parent's `inst_prefix` was still live inside the window.
 #[test]
-fn iface_imported_routine_percent_m_names_the_instance() {
+fn iface_imported_routine_percent_m_names_the_package() {
     lines(
         "package pk;\n\
          function automatic int g(input int a); int s; s = 0; for (int i = 0; i < a; i++) s += i; $display(\"SCOPE=%m\"); return s; endfunction\n\
          endpackage\n\
-         interface ifc; int r; import pk::g; initial begin r = g(3); end endinterface\n\
-         module mm; import pk::g; int q; initial begin q = g(3); end endmodule\n\
-         module top; ifc u(); mm w(); initial begin #1 $finish; end endmodule\n",
-        &["SCOPE=top.u.g", "SCOPE=top.w.g"],
-        &["SCOPE=top.g\n"],
+         interface ifc; int r, o; import pk::g; function automatic int h(input int a); int s; s = 0; for (int i = 0; i < a; i++) s += i; $display(\"OWN=%m\"); return s; endfunction initial begin r = g(3); #1 o = h(3); end endinterface\n\
+         module mm; int q, o; import pk::g; function automatic int h(input int a); int s; s = 0; for (int i = 0; i < a; i++) s += i; $display(\"OWN=%m\"); return s; endfunction initial begin q = g(3); #2 o = h(3); end endmodule\n\
+         module top; ifc u(); mm w(); initial begin #3 $finish; end endmodule\n",
+        &["SCOPE=pk::g", "OWN=top.u.h", "OWN=top.w.h"],
+        &["SCOPE=top", "OWN=top.h\n"],
     );
 }
 
@@ -633,19 +630,17 @@ fn iface_instances_accumulate_in_one_static_scoped_local() {
     );
 }
 
-/// The BOUNDARY of that sharing: the parent module's own scoped `pk::stat(10)` gets
-/// its own frame, so `M` reads 10 rather than continuing the interfaces' `x` at 13.
+/// That sharing has no boundary at the parent module: a package's static routine has one set
+/// of variables for the design (IEEE 1800-2017 13.4.2, 26.2), so the parent's own scoped
+/// `pk::stat(10)` goes on with the interfaces' `x`: `M=13`, as both oracles print.
 ///
-/// `M` is not asserted: vita prints `M=10` where both oracles print `M=13`, the recorded
-/// ROADMAP §2 row "a PACKAGE routine's static local is ONE variable", which the module
-/// lane owns and this row does not close. `L1`/`L2` are pinned because the pre-slice
-/// build printed exactly `L1=1 L2=3 M=10`: the carry between interface instances must
-/// not reach the parent's own tables. Depositing it there was measured twice — it left
-/// a static root's AUTOMATIC callee behind (`E3010 call to undeclared function h` on a
-/// design both oracles run), and it handed a parent's scoped call a frame an interface
-/// had lowered, turning an `E3010` into a silent `V=2` where both oracles say `V=3`.
+/// The parent's call takes the routine's one frame, and nothing an interface instance
+/// lowered: carrying an instance's tables to the parent was measured twice. It left a
+/// static root's AUTOMATIC callee behind (`E3010 call to undeclared function h` on a design
+/// both oracles run), and it handed a parent's scoped call a frame an interface had
+/// lowered, turning an `E3010` into a silent `V=2` where both oracles say `V=3`.
 #[test]
-fn parent_scoped_call_keeps_its_own_static_scoped_frame() {
+fn parent_scoped_call_shares_the_static_frame() {
     lines(
         &format!(
             "{PK_STAT}\n\
@@ -658,8 +653,8 @@ fn parent_scoped_call_keeps_its_own_static_scoped_frame() {
                initial #6 $finish;\n\
              endmodule\n"
         ),
-        &["L1=1", "L2=3"],
-        &["L2=2"],
+        &["L1=1", "L2=3", "M=13"],
+        &["L2=2", "M=10"],
     );
 }
 
@@ -688,12 +683,10 @@ fn iface_instances_do_not_share_an_automatic_frame() {
 /// direct call walked the carried frame (`M2=201 M3=301`) while `g` kept the
 /// instance's own. The adopt now leaves a key the window already defines alone.
 ///
-/// The values are vita's per-scope line (the round-1 build printed the same); both
-/// oracles print `A2=103 M2=203 A3=206 M3=306` — ONE design-wide static local, the
-/// recorded ROADMAP §2 row this slice does not close. Pinned for the two-copies
-/// shape only: `M<n>` must equal `A<n> + 100` in every instance.
+/// The package's `h` has one static local for the design (IEEE 1800-2017 13.4.2, 26.2), so
+/// every call of every instance goes on with it, as both oracles print.
 #[test]
-fn iface_import_lane_static_callee_is_one_copy_per_instance() {
+fn iface_import_lane_static_callee_is_one_copy() {
     lines(
         "package px;\n\
          function int h(input int a); int x; x = x + a; return x; endfunction\n\
@@ -705,7 +698,7 @@ fn iface_import_lane_static_callee_is_one_copy_per_instance() {
          initial begin #D l = g(D); m = px::h(100); $display(\"A%0d=%0d M%0d=%0d\", D, l, D, m); end\n\
          endinterface\n\
          module top; ifc #(1) u1(); ifc #(2) u2(); ifc #(3) u3(); initial #9 $finish; endmodule\n",
-        &["A1=1 M1=101", "A2=2 M2=102", "A3=3 M3=103"],
-        &["M2=201", "M3=301"],
+        &["A1=1 M1=101", "A2=103 M2=203", "A3=206 M3=306"],
+        &["M2=102", "M2=201", "M3=301"],
     );
 }

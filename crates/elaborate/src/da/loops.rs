@@ -78,3 +78,48 @@ pub(crate) fn stmt_cannot_escape(st: &ast::Stmt) -> bool {
         | Error(_) => true,
     }
 }
+
+/// The jumps of a body that is being walked and have not come to their block's end yet: the block a
+/// `disable` names, and the assigned-state it leaves with. (`break` and `continue` are such jumps: the
+/// parser wraps the loop, and its body, in a block of its own name.)
+///
+/// IEEE 1800-2017 9.6.2: "Execution shall resume at the statement following the block", so the state
+/// after a block is that of its last statement AND of every jump to its end.
+#[derive(Default)]
+pub(crate) struct Leaves(std::cell::RefCell<Vec<(Option<String>, bool)>>);
+
+impl Leaves {
+    /// A jump to the end of `block`. `None`: to no block around the statement that the walk knows (a
+    /// `disable` with a dotted name, a `return` without a value).
+    pub(crate) fn leave(&self, block: Option<&str>, assigned: bool) {
+        self.0
+            .borrow_mut()
+            .push((block.map(String::from), assigned));
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.0.borrow().len()
+    }
+
+    /// The end of the block `label`, entered when there were `since` jumps, whose last statement ends
+    /// as `out`: the jumps to it come together here.
+    pub(crate) fn land(&self, label: &str, since: usize, out: DaOut) -> DaOut {
+        let mut all = self.0.borrow_mut();
+        let inside = all.split_off(since);
+        let mut out = out;
+        for (block, assigned) in inside {
+            if block.as_deref() == Some(label) {
+                out = out.merge(DaOut::Falls(assigned));
+            } else {
+                all.push((block, assigned));
+            }
+        }
+        out
+    }
+
+    /// Is the name assigned on every jump that did not come to the end of a walked block ? Such a jump
+    /// leaves the body, or stops another block: only what held before it is known.
+    pub(crate) fn rest_assigned(&self) -> bool {
+        self.0.borrow().iter().all(|(_, assigned)| *assigned)
+    }
+}

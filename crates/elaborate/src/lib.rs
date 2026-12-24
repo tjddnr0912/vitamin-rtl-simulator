@@ -174,6 +174,7 @@ mod proc_builder;
 mod proc_ident;
 use proc_ident::ProcIdentRow;
 mod rtn_decl;
+mod rtn_store;
 mod scope;
 mod single_mention;
 mod static_array_method;
@@ -609,9 +610,9 @@ struct Elaborator<'s> {
     // `pkg_owns`, naming the kind.
     pkg_own_funcs: BTreeMap<String, BTreeSet<String>>,
     pkg_own_tasks: BTreeMap<String, BTreeSet<String>>,
-    // (importing package, function) → the package that DECLARES a function an import
-    // merged into `pkg_funcs`: its body counts time in that one's unit (`time_unit.rs`).
-    pkg_func_home: BTreeMap<(String, String), String>,
+    // (importing package, function) -> the package that declares the function an import merged into
+    // the importing package's `pkg_funcs`: its body counts time in that one's unit (`time_unit.rs`).
+    pkg_fn_from: BTreeMap<(String, String), String>,
     // The bare name of the function the constant interpreter is running, beside
     // `const_call_pkg` — see `pkg_fn_own`.
     const_call_fn: std::cell::RefCell<Option<String>>,
@@ -758,12 +759,14 @@ struct Elaborator<'s> {
     // SYS-INTRO잔여: the declared base type-kind per net, for `$typename`'s
     // canonical string (reg/logic/wire ⇒ "logic", integer ⇒ "integer", …).
     intro_kind: BTreeMap<u32, ast::NetVarKind>,
-    // §13.4.1: a STATIC (non-automatic) task's formals are a SINGLE instance,
-    // retained across calls. Inline-path tasks (all static — automatic/recursive
-    // divert to the frame path) therefore share ONE formal-local net per formal,
-    // allocated at the first call site and reused at every later site (keyed by
-    // task name → per-formal net ids, in port order). elaborate-LOCAL only.
-    task_arg_locals: std::collections::HashMap<RtnKey, Vec<u32>>,
+    /// The storage of the static routines lowered into their callers, one record per home
+    /// (`rtn_store.rs`).
+    rtn_stores: BTreeMap<lexscope::RtnHome, rtn_store::RtnStore>,
+    /// Static locals of such routines whose initializers are not lowered yet (`rtn_store.rs`).
+    static_inits: Vec<rtn_store::StaticInits>,
+    /// What the routines of packages and of `$unit` depend on, by the instance (its scope's number)
+    /// that lowers them.
+    rtn_reach: BTreeMap<(u32, RtnKey), lexscope::Reach>,
     // Heap-handle nets (dyn array/queue/assoc) whose ELEMENT type is 2-state
     // (int/bit/byte/shortint/longint). These skip the regular `record_dim_desc`
     // path (and thus `intro_kind`), so the `two_state_nets` sidecar would miss
@@ -870,6 +873,10 @@ struct Elaborator<'s> {
     /// (`edge_gate.rs`): an imported typedef's or a `$unit` routine's text is folded at
     /// the user's prefix, where its names may bind to another declaration.
     cur_module_span: Option<ast::Span>,
+    /// The compilation unit of each module, when the design was merged from several.
+    mod_cu: std::collections::BTreeMap<String, u32>,
+    /// The compilation unit of the module (or interface) being elaborated.
+    cur_cu: u32,
     /// Per-module static facts for resolving a HIERARCHICAL leaf's declared sign
     /// and width before the child instance exists (`expr_size_hier`). Built once
     /// from the AST in `run`, never mutated afterwards.
@@ -1369,8 +1376,9 @@ struct Elaborator<'s> {
     /// NEITHER and its initializer was silently never lowered. With a set, whatever the
     /// prologue did not emit the per-activation emitter emits, by construction.
     ///
-    /// Empty outside a frame body, and empty on the INLINE task route (whose declarators the
-    /// prologue never walks), so that route keeps its own `first_call` gate.
+    /// Empty outside a frame body. While an INLINED static task's body is lowered it holds that
+    /// task's static declarators, whose initializers ran before any process started
+    /// (`rtn_store.rs`) ; the task's other declarators keep their own `first_call` gate.
     frame_hoisted_decls: BTreeSet<u32>,
     /// Resolved symbol keys, inside the frame being lowered, that a STATIC initializer
     /// may NOT read if it is to be hoisted to the once-only prologue: every FORMAL
@@ -1689,6 +1697,8 @@ struct Elaborator<'s> {
     // (read) and `collect_lval_chunks` (write) so a formal resolves to the caller's
     // net in either position. Symmetric Vec stack with `subst`.
     out_subst: lexscope::NameStack<u32>,
+    /// The formals of the inlined body that is being lowered, as names of its scope.
+    body_formals: Option<lexscope::BodyFormals>,
     // R2: a READ-ONLY `input` dynamic-array formal NAME → the caller's DynArray NetId
     // (an alias). Consulted ONLY on read paths (`.size()`/`b[i]`) so `b.size()` reads
     // the caller's `dyn_heap[a]` directly. WRITE paths (`b[i]=`/`b=new[]`/`push_back`)

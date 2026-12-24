@@ -542,6 +542,7 @@ impl Elaborator<'_> {
                     // caller read its own leftover 999 at exit 0.
                     loop_once: &|_| false,
                     sole: true,
+                    leaves: None,
                 },
             ) {
                 Ok(crate::da::DaOut::Falls(a)) => {

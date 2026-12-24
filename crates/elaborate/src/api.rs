@@ -149,8 +149,38 @@ pub fn elaborate_located_params(
     resolver: Option<&dyn diag::SpanResolver>,
     top_params: &[(String, String)],
 ) -> (Option<ir::SimIr>, Sidecars) {
+    elaborate_located_units(
+        unit,
+        sink,
+        mod_unit_exp,
+        mod_prec_exp,
+        global_prec_exp,
+        roots,
+        resolver,
+        top_params,
+        &std::collections::BTreeMap::new(),
+    )
+}
+
+/// [`elaborate_located_params`] for a design merged from several compilation units (`velab -L`).
+/// `mod_cu` maps a module's name to the number of the unit it came from: the spans of two units
+/// overlap, so a declaration is told by its unit and its span. A module without an entry is of
+/// unit 0.
+#[allow(clippy::too_many_arguments)]
+pub fn elaborate_located_units(
+    unit: &mut ast::SourceUnit,
+    sink: &dyn LogSink,
+    mod_unit_exp: &std::collections::BTreeMap<String, i8>,
+    mod_prec_exp: &std::collections::BTreeMap<String, i8>,
+    global_prec_exp: i8,
+    roots: Option<&[String]>,
+    resolver: Option<&dyn diag::SpanResolver>,
+    top_params: &[(String, String)],
+    mod_cu: &std::collections::BTreeMap<String, u32>,
+) -> (Option<ir::SimIr>, Sidecars) {
     respell::elaborate_respelled(unit, sink, |unit, sink, uses| {
         let mut el = Elaborator::new(sink);
+        el.mod_cu = mod_cu.clone();
         el.span_resolver = resolver;
         el.mod_unit_exp = mod_unit_exp.clone();
         el.mod_prec_exp = mod_prec_exp.clone();
@@ -162,6 +192,7 @@ pub fn elaborate_located_params(
         el.respell = uses;
         el.run(unit);
         el.assert_block_local_inits_drained();
+        el.assert_static_inits_drained();
         el.finish_assert_item_gate();
         el.edge_backstop();
         // The check of the call edges, when it comes, goes here: it asks each elaboration of its own design.

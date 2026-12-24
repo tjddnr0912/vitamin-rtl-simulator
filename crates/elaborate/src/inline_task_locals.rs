@@ -16,17 +16,25 @@ impl Elaborator<'_> {
     pub(crate) fn hoist_inline_task_locals(
         &mut self,
         b: &mut ProcessBuilder,
+        home: &lexscope::RtnHome,
+        tname: &RtnKey,
+        task: &ast::TaskDef,
         decls: &[(Vec<ast::Span>, ast::NetVarDecl)],
-        view: &crate::block_local::RoutineView,
     ) {
+        let view = &crate::block_local::RoutineView {
+            name: &task.name.name,
+            body: &task.body,
+        };
         // §5.2 row 72: a declaration under a timing control is refused
         // (`block_local/timed_task.rs`); it is still hoisted, so its uses resolve and the
         // refusal is the one diagnostic.
         let timed = crate::block_local::timing_nested_decls(view.body);
-        // The scope is shared per-task (static retention), so a SECOND call finds every
-        // local already bound: it allocates nothing and re-runs no initializer;
-        // `first_call` is true only for the FIRST inline, gating the one-time init.
+        // A static local belongs to the task's home (`rtn_store.rs`): its net is made there, once,
+        // and its initializer runs once, before any process starts. The others (declared
+        // `automatic`, a loop variable) stay the calling scope's: a second call from that scope
+        // finds them bound, and `first_call` gates their initializers.
         let mut first_call = false;
+        let mut statics: Vec<(Vec<String>, &ast::NetVarDecl)> = Vec::new();
         // §3.13: the names THIS inlining hoisted, keyed by the SV SCOPE that declared them
         // — the `chain` of enclosing `begin…end`/`fork` spans, empty for a body-top
         // declarator. The skip below makes a static task's local ONE net across N call sites
@@ -77,33 +85,41 @@ impl Elaborator<'_> {
                 }
                 continue;
             }
-            let allocated = match seg {
-                Some(sg) => self.with_scope_chain(&sg, |s| {
+            let segs = seg.unwrap_or_default();
+            if rtn_store::is_static_item(d) {
+                let bound = self.with_scope_chain(&segs, |s| {
                     s.refuse_timing_block_local_hazard(view, &timed, d);
-                    s.hoist_one_inline_local(d)
-                }),
-                None => {
-                    self.refuse_timing_block_local_hazard(view, &timed, d);
-                    self.hoist_one_inline_local(d)
+                    s.home_locals_are_bound(d)
+                });
+                if !bound {
+                    statics.push((segs, d));
                 }
-            };
-            first_call |= allocated;
+                continue;
+            }
+            first_call |= self.with_scope_chain(&segs, |s| {
+                s.refuse_timing_block_local_hazard(view, &timed, d);
+                s.hoist_one_inline_local(d)
+            });
         }
-        // §13.4.1/§6.21: a static local's initializer runs ONCE (before time 0),
-        // not on each call — so emit the inits only at the first call site.
+        if !statics.is_empty() {
+            self.make_home_locals(home, tname, task, &statics);
+        }
+        for (segs, d) in &statics {
+            self.bind_home_locals(home, segs, d);
+        }
         if first_call {
-            // The inline route owns its own once-gating (`first_call`) and needs no
+            // The inline route owns its own once-gating (`first_call`) for these and needs no
             // guard against the frame prologue's skip: that skip is membership in
-            // `frame_hoisted_decls`, keyed by the DECLARATOR's own source offset, and
-            // an inlined task's declarators are never in a frame's set.
+            // `frame_hoisted_decls`, keyed by the DECLARATOR's own source offset, and an
+            // inlined task's only declarators there are its static ones.
             self.emit_inline_local_inits(b, decls);
         }
     }
 
     /// One inline-task local DECLARATION, reserved under the CURRENT prefix.
-    /// `true` when it allocated at least one net (i.e. this is the first inline of
-    /// the task) — the caller gates the once-only initializer emission on it.
-    fn hoist_one_inline_local(&mut self, d: &ast::NetVarDecl) -> bool {
+    /// `true` when it allocated at least one net — the caller gates the once-only
+    /// initializer emission on it.
+    pub(crate) fn hoist_one_inline_local(&mut self, d: &ast::NetVarDecl) -> bool {
         let mut allocated = false;
         for decl in &d.names {
             let key = self.lex.at_cur(&decl.name.name);
@@ -220,7 +236,7 @@ impl Elaborator<'_> {
         allocated
     }
 
-    /// The declaration initializers of an inline task's locals, each emitted under the
+    /// The declaration initializers of an inline task's locals that are not static, each emitted under the
     /// `$blk$…` prefix its own declaring block was reserved in. Without the wrap the
     /// initializer would resolve the bare name in the TASK prefix while the net lives
     /// in the block one — the write on the new slot, the read on the old.
@@ -230,6 +246,9 @@ impl Elaborator<'_> {
         decls: &[(Vec<ast::Span>, ast::NetVarDecl)],
     ) {
         for (chain, d) in decls {
+            if rtn_store::is_static_item(d) {
+                continue;
+            }
             match self.block_local_scope_prefix(chain, d) {
                 Some(seg) => self.with_scope_chain(&seg, |s| {
                     s.emit_frame_local_inits(b, std::slice::from_ref(d))

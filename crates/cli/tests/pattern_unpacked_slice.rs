@@ -748,10 +748,10 @@ endmodule
     );
 }
 
-/// A task `output` formal named like a module array of multi-dimensional packed elements: PRE refused its writes; declining the packed lane wrote the module's `v[0]` at exit 0 (`r xx v0 ab`, all three oracles `r ab v0 00`). PRE's refusal stands (review round 2). Cell `D28_of5`.
+/// A task `output` formal named like a module array of multi-dimensional packed elements: the name is the formal's in the whole body (IEEE 1800-2017 23.9), so the writes go to its elements and the module's `v` stays (all three oracles). Cell `D28_of5`.
 #[test]
-fn r08_output_formal_named_like_a_module_array_stays_loud() {
-    loud(
+fn r08_output_formal_named_like_a_module_array_is_the_formal() {
+    pin(
         r#"module top;
   logic [1:0][3:0] v [3:0];
   logic [7:0] r;  logic [3:0] x;
@@ -765,7 +765,7 @@ fn r08_output_formal_named_like_a_module_array_stays_loud() {
   end
 endmodule
 "#,
-        "part-select range exceeds the declared bounds",
+        &["r ab v0 00 v1 00 x 0"],
     );
 }
 

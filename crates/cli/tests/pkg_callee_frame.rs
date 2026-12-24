@@ -100,14 +100,12 @@ endmodule
     );
 }
 
-/// c14: a STATIC callee whose local is read before it is written. It is NOT widened onto
-/// the frame path — the frame lane would give this scope its own copy of a variable IEEE
-/// §6.21 keeps for the whole design — so it keeps the pre-slice inline fold and that
-/// fold's own `VITA-E3010`. The IMPORT twin of the same body (pinned below) keeps its
-/// pre-slice `V=21 W=22`; that lane is the ROADMAP §2 row and is untouched here.
+/// c14: a STATIC callee whose local is read before it is written. The routine has one frame for the
+/// design, so the local is one variable (IEEE 1800-2017 6.21, 13.4.2) and the scoped call takes the
+/// frame. Both oracles print `V=21 W=22`, as the IMPORT twin of the same body does (below).
 #[test]
 fn scoped_callee_static_local_read_before_write() {
-    loud(
+    lines(
         r#"package pk;
   function int h(input int a); int x; x = x + a; return x; endfunction
   function int g(input int m); return h(m); endfunction
@@ -117,8 +115,8 @@ module top;
   initial begin #1 $finish; end
 endmodule
 "#,
-        "VITA-E3010",
-        &[],
+        &["V=21 W=22"],
+        &["VITA-E"],
     );
 }
 
@@ -390,18 +388,14 @@ endmodule
     );
 }
 
-// ------------------------------- the one shape this arm REFUSES rather than frames
+// ------------------------------- one static callee, several scopes
 
-/// s2: the same static, read-before-write callee reached from THREE scopes (two child
-/// instances and the parent). A frame is reserved per scope, but IEEE §6.21 keeps ONE
-/// such variable for the whole design — both oracles print `S1=1 S2=3 V=13`, where the
-/// carried-over value crosses the instance boundary. The import twin and the
-/// single-root twin of this body print `S1=1 S2=2 V=10` on every build (the ROADMAP §2
-/// row "A PACKAGE task's static local is ONE variable"), so framing the second scope
-/// would route this cell onto that known silent. It is refused instead.
+/// s2: the same static, read-before-write callee reached from THREE scopes (two child instances and
+/// the parent). IEEE 1800-2017 6.21, 26.2 keep ONE such variable for the whole design: both oracles
+/// print `S1=1 S2=3 V=13`, where the carried-over value crosses the instance boundary.
 #[test]
-fn static_callee_reached_from_two_scopes_keeps_the_inline_loud() {
-    loud(
+fn static_callee_reached_from_two_scopes_is_one() {
+    lines(
         r#"package pk;
   function int h(input int a); int x; x = x + a; return x; endfunction
   function int g(input int m); return h(m); endfunction
@@ -415,8 +409,8 @@ module top;
   initial begin #5 $finish; end
 endmodule
 "#,
-        "VITA-E3010",
-        &[],
+        &["S1=1", "S2=3", "V=13"],
+        &["VITA-E"],
     );
 }
 
@@ -561,13 +555,11 @@ endmodule
 
 // ---------------------- round-1 lens findings: the guard covers both lanes and the root
 
-/// A design with BOTH lanes: `import pk::g;` in one module, `pk::g()` in another. The
-/// scoped call is not widened (its callee is the static persistent one), so it keeps the
-/// pre-slice `VITA-E3010`; the import lane is left exactly as it was. Both oracles print
-/// `S=1 V=3`, and vita printed `S=1 V=2` when the scoped call was framed.
+/// A design with BOTH lanes: `import pk::g;` in one module, `pk::g()` in another. They take one frame.
+/// Both oracles print `S=1 V=3` ; a frame for each scope printed `S=1 V=2`.
 #[test]
-fn static_callee_reached_through_both_lanes_keeps_the_inline_loud() {
-    loud(
+fn static_callee_reached_through_both_lanes_is_one() {
+    lines(
         r#"package pk;
   function int h(input int a); int x; x = x + a; return x; endfunction
   function int g(input int m); return h(m); endfunction
@@ -582,16 +574,16 @@ module top;
   initial begin #4 $finish; end
 endmodule
 "#,
-        "VITA-E3010",
-        &[],
+        &["S=1", "V=3"],
+        &["VITA-E"],
     );
 }
 
-/// The scoped ROOT's own static local is a per-scope frame net exactly like a callee's;
-/// the guard covers it too (`S=4 V=6` where both oracles print `S=4 V=10`).
+/// The scoped ROOT's own static local is the frame's one variable exactly like a callee's: both oracles
+/// print `S=4 V=10` ; a frame for each scope printed `S=4 V=6`.
 #[test]
-fn static_scoped_root_keeps_the_inline_loud() {
-    loud(
+fn static_scoped_root_is_one() {
+    lines(
         r#"package pk;
   function automatic int h(input int a); int x = a * 2; return x + 2; endfunction
   function int g(input int m); int s; s = s + h(m); return s; endfunction
@@ -605,8 +597,8 @@ module top;
   initial begin #4 $finish; end
 endmodule
 "#,
-        "VITA-E3010",
-        &[],
+        &["S=4", "V=10"],
+        &["VITA-E"],
     );
 }
 
@@ -652,14 +644,13 @@ endmodule
     );
 }
 
-/// A refused root must not pollute the next root's candidate list. `pk::g2` has no
-/// callee and nothing to do with `pk::h`, but `late` was selected by key PREFIX over a
-/// `func_table` that accumulates, so the refused root's callees were attributed to it
-/// and its innocent call site carried a second copy of the other root's message.
-/// Exactly ONE diagnostic, and it names the refused call.
+/// Two roots of one package from two scopes: `pk::g2` has no callee and nothing to do with `pk::h`.
+/// Both oracles print `A=1 B=3 C=4`. (`late` was once selected by key PREFIX over a `func_table` that
+/// accumulates, and the first root's refusal reached the second.)
 #[test]
-fn a_refused_root_does_not_refuse_the_next_one() {
-    let (o, code) = run(r#"package pk;
+fn two_scoped_roots_of_one_package() {
+    lines(
+        r#"package pk;
   function int h(input int a); int x; x = x + a; return x; endfunction
   function int g1(input int m); return h(m); endfunction
   function int g2(input int m); int y; y = m + 1; return y; endfunction
@@ -673,27 +664,18 @@ module top;
   initial begin #1 $display("A=%0d", pk::g1(1)); end
   initial #10 $finish;
 endmodule
-"#);
-    assert_ne!(code, Some(0), "expected a loud refusal:\n{o}");
-    // One diagnostic per refused CALL SITE of `pk::g1` (`top` and `top.ub`), and none
-    // naming `pk::g2`, which has no callee and nothing to do with `pk::h`.
-    assert_eq!(
-        o.matches("VITA-E3010").count(),
-        2,
-        "expected the pre-slice E3010 per call site:\n{o}"
-    );
-    assert!(
-        !o.contains("`pk::g2`"),
-        "no diagnostic may name the unrelated root `pk::g2`:\n{o}"
+"#,
+        &["A=1", "B=3", "C=4"],
+        &["VITA-E"],
     );
 }
 
-/// The control the cell above is measured against: the same design with only ONE
-/// `pk::g1` call site carries exactly ONE diagnostic, and it still does not name
-/// `pk::g2`. (Both oracles print `A=1 C=4`; the `pk::g1` half is the §6.21 refusal.)
+/// The control the cell above is measured against: the same design with only ONE `pk::g1` call site.
+/// Both oracles print `A=1 C=4`.
 #[test]
-fn control_unrelated_scoped_root_is_refused_once() {
-    let (o, code) = run(r#"package pk;
+fn control_unrelated_scoped_root() {
+    lines(
+        r#"package pk;
   function int h(input int a); int x; x = x + a; return x; endfunction
   function int g1(input int m); return h(m); endfunction
   function int g2(input int m); int y; y = m + 1; return y; endfunction
@@ -706,16 +688,9 @@ module top;
   initial begin #1 $display("A=%0d", pk::g1(1)); end
   initial #10 $finish;
 endmodule
-"#);
-    assert_ne!(code, Some(0), "expected a loud refusal:\n{o}");
-    assert_eq!(
-        o.matches("VITA-E3010").count(),
-        1,
-        "expected the pre-slice E3010, once:\n{o}"
-    );
-    assert!(
-        !o.contains("`pk::g2`"),
-        "no diagnostic may name the unrelated root `pk::g2`:\n{o}"
+"#,
+        &["A=1", "C=4"],
+        &["VITA-E"],
     );
 }
 

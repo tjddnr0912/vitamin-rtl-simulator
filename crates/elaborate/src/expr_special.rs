@@ -829,6 +829,7 @@ impl Elaborator<'_> {
             // formal/param shadows a same-named decl.
             if me.subst_lookup(root).is_some()
                 || me.out_subst_lookup(root).is_some()
+                || me.names_body_formal(root)
                 || me
                     .lookup_scoped(&crate::lexscope::Use::spelt(root))
                     .is_some()

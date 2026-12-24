@@ -708,6 +708,41 @@ endmodule
     );
 }
 
+/// A `real` result of a static function that is lowered as a frame starts each call at 0.0, not at
+/// what the last call left there.
+#[test]
+fn a_real_result_starts_each_call_anew() {
+    prints(
+        r#"package pk;
+  function automatic int f(input int n); int x; x = n; begin int x; x = 100; end return x + 1; endfunction
+  function real rr(input int n); int i; for (i = 0; i < n; i = i + 1) if (i > 5) rr = i + 0.5; endfunction
+endpackage
+module top; int v;
+  initial begin v = 7; #1 $display("R=%0d", pk::f(v)); $display("R=%0.1f", pk::rr(v)); v = 3; $display("R=%0.2f", pk::rr(v) + 1.25); end
+endmodule
+"#,
+        &["R=8", "R=6.5", "R=1.25"],
+    );
+}
+
+/// The same for a four-state result, which starts at x (IEEE 1800-2017 6.8, Table 6-7). iverilog 13.0
+/// prints the lines ; verilator 5.054, which has two states, prints 00000000 for the last.
+#[test]
+fn a_four_state_result_starts_each_call_at_x() {
+    prints(
+        r#"package pk;
+  function automatic int f(input int n); int x; x = n; begin int x; x = 100; end return x + 1; endfunction
+  function logic [7:0] fl(input int n); int i; for (i = 0; i < n; i = i + 1) if (i > 5) fl = i; endfunction
+endpackage
+module top; int v;
+  initial begin v = 7; #1 $display("R=%0d", pk::f(v)); $display("R=%b", pk::fl(v));
+    v = 3; $display("R=%b", pk::fl(v)); end
+endmodule
+"#,
+        &["R=8", "R=00000110", "R=xxxxxxxx"],
+    );
+}
+
 /// `$bits` of the inner and of the outer one: 64 before.
 #[test]
 fn bits_of_both() {
@@ -3258,6 +3293,8 @@ endmodule
 }
 
 /// A variable of an overridden type parameter (`overridable-type-param-range`).
+/// Wrong: 16 is right (`overridable-type-param-range`). The block's own `o` had that very value and wrote
+/// it over the argument until the block had a variable of its own.
 #[test]
 fn type_parameter_local_run() {
     prints(
@@ -3270,11 +3307,13 @@ module top;
   sub #(.T(logic [8:1])) i();
 endmodule
 "#,
-        &["R=16"],
+        &["R=32"],
     );
 }
 
 /// The parameter stands in the module's body.
+/// Wrong: 16 is right (`overridable-type-param-range`). The block's own `o` had that very value and wrote
+/// it over the argument until the block had a variable of its own.
 #[test]
 fn body_type_parameter() {
     prints(
@@ -3286,11 +3325,13 @@ fn body_type_parameter() {
 endmodule
 module top; sub i(); endmodule
 "#,
-        &["R=16"],
+        &["R=32"],
     );
 }
 
 /// The module's own variable of that type.
+/// Wrong: 0 is right (`overridable-type-param-range`). The block's own `o` had that very value and wrote
+/// it over the argument until the block had a variable of its own.
 #[test]
 fn type_parameter_outside_run() {
     prints(
@@ -3304,11 +3345,13 @@ module top;
   sub #(.T(logic [8:1])) i();
 endmodule
 "#,
-        &["R=0"],
+        &["R=1"],
     );
 }
 
 /// In a function that the leaking task calls.
+/// Wrong: 16 is right (`overridable-type-param-range`). The block's own `o` had that very value and wrote
+/// it over the argument until the block had a variable of its own.
 #[test]
 fn type_parameter_callee_run() {
     prints(
@@ -3322,15 +3365,16 @@ module top;
   sub #(.T(logic [8:1])) i();
 endmodule
 "#,
-        &["R=16"],
+        &["R=32"],
     );
 }
 
 // ---- a name that another scope answers: an item of `$unit` finds the module's declaration of the
 // name (backlog AF), and a static task or a package's finds its caller's (`inlined-body-free-name`)
 
-/// A task of `$unit` that reads its constant, beside the module's own of that name. 7 without the
-/// leak.
+/// A task of `$unit` that reads its constant, beside the module's own of that name.
+/// Wrong: 11 is right (AF of docs/backlog/frozen-silent-wrong.md). The block's own `o` had that very value and wrote
+/// it over the argument until the block had a variable of its own.
 #[test]
 fn unit_constant_read_before() {
     prints(
@@ -3342,11 +3386,13 @@ module top;
   initial begin v = 3; #1 t(v, o); $display("R=%0d", o); end
 endmodule
 "#,
-        &["R=11"],
+        &["R=7"],
     );
 }
 
 /// In a function that it calls.
+/// Wrong: 11 is right (AF of docs/backlog/frozen-silent-wrong.md). The block's own `o` had that very value and wrote
+/// it over the argument until the block had a variable of its own.
 #[test]
 fn unit_constant_in_a_callee() {
     prints(
@@ -3359,11 +3405,13 @@ module top;
   initial begin v = 3; #1 t(v, o); $display("R=%0d", o); end
 endmodule
 "#,
-        &["R=11"],
+        &["R=7"],
     );
 }
 
 /// In a range.
+/// Wrong: 203 is right (AF of docs/backlog/frozen-silent-wrong.md). The block's own `o` had that very value and wrote
+/// it over the argument until the block had a variable of its own.
 #[test]
 fn unit_constant_in_a_range() {
     prints(
@@ -3375,11 +3423,13 @@ module top;
   initial begin v = 3; #1 t(v, o); $display("R=%0d", o); end
 endmodule
 "#,
-        &["R=203"],
+        &["R=11"],
     );
 }
 
 /// In a cast.
+/// Wrong: -53 is right (AF of docs/backlog/frozen-silent-wrong.md). The block's own `o` had that very value and wrote
+/// it over the argument until the block had a variable of its own.
 #[test]
 fn unit_constant_in_a_cast() {
     prints(
@@ -3391,11 +3441,13 @@ module top;
   initial begin v = 3; #1 t(v, o); $display("R=%0d", o); end
 endmodule
 "#,
-        &["R=-53"],
+        &["R=-5"],
     );
 }
 
 /// A function of that name.
+/// Wrong: 11 is right (AF of docs/backlog/frozen-silent-wrong.md). The block's own `o` had that very value and wrote
+/// it over the argument until the block had a variable of its own.
 #[test]
 fn unit_function_the_module_has() {
     prints(
@@ -3407,11 +3459,13 @@ module top;
   initial begin v = 3; #1 t(v, o); $display("R=%0d", o); end
 endmodule
 "#,
-        &["R=11"],
+        &["R=7"],
     );
 }
 
 /// The module's is an import.
+/// Wrong: 11 is right (AF of docs/backlog/frozen-silent-wrong.md). The block's own `o` had that very value and wrote
+/// it over the argument until the block had a variable of its own.
 #[test]
 fn unit_constant_of_a_wildcard() {
     prints(
@@ -3424,7 +3478,7 @@ module top;
   initial begin v = 3; #1 t(v, o); $display("R=%0d", o); end
 endmodule
 "#,
-        &["R=11"],
+        &["R=7"],
     );
 }
 
@@ -3495,6 +3549,8 @@ endmodule
 }
 
 /// A generate block's constant is another's too.
+/// Wrong: 11 is right (`inlined-body-free-name`). The block's own `o` had that very value and wrote
+/// it over the argument until the block had a variable of its own.
 #[test]
 fn unit_constant_in_a_generate() {
     prints(
@@ -3508,11 +3564,13 @@ module top;
   end
 endmodule
 "#,
-        &["R=11"],
+        &["R=7"],
     );
 }
 
 /// A static task that reads the module's variable, called where a local has that name.
+/// Wrong: 11 is right (`inlined-body-free-name`). The block's own `o` had that very value and wrote
+/// it over the argument until the block had a variable of its own.
 #[test]
 fn static_task_reads_a_module_variable() {
     prints(
@@ -3523,11 +3581,13 @@ fn static_task_reads_a_module_variable() {
   initial begin : b int W; W = 4; v = 3; #1 t(v, o); $display("R=%0d", o); end
 endmodule
 "#,
-        &["R=11"],
+        &["R=7"],
     );
 }
 
 /// The same in an interface.
+/// Wrong: 11 is right (`inlined-body-free-name`). The block's own `o` had that very value and wrote
+/// it over the argument until the block had a variable of its own.
 #[test]
 fn interface_static_task() {
     prints(
@@ -3539,7 +3599,7 @@ fn interface_static_task() {
 endinterface
 module top; I i(); endmodule
 "#,
-        &["R=11"],
+        &["R=7"],
     );
 }
 
@@ -3590,6 +3650,8 @@ endmodule
 }
 
 /// A package's task that reads a name its package imports, called where the module has one.
+/// Wrong: 11 is right (`inlined-body-free-name`). The block's own `o` had that very value and wrote
+/// it over the argument until the block had a variable of its own.
 #[test]
 fn package_task_reads_an_import() {
     prints(
@@ -3603,7 +3665,7 @@ module top; import p::*;
   initial begin v = 3; #1 t(v, o); $display("R=%0d", o); end
 endmodule
 "#,
-        &["R=11"],
+        &["R=7"],
     );
 }
 

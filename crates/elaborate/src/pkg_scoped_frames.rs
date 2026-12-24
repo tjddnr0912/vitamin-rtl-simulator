@@ -20,20 +20,17 @@
 //!
 //! This arm WIDENS a route; it never narrows one and emits no diagnostic of its own.
 //! Two shapes are left exactly where they were, on the inline fold and with whatever
-//! that fold already said about them: a STATIC routine with a local the per-block
-//! definite-assignment walk cannot prove is written before it is read, and a body that
-//! reads its own RETURN VARIABLE before assigning it. The frame lane answers both of
-//! them differently from the standard — one copy of the local per SCOPE where IEEE §6.21
-//! keeps one for the whole design, and a return slot that starts at 0 where the standard
-//! starts at the value the call left — so moving them here would trade one wrong answer
-//! for another. Excluding the ROOT excludes the whole call: its callees keep the inline
-//! fold too, because framing them changes how the root's own body is lowered around
-//! them. That per-scope copy is the ROADMAP §2 row "A PACKAGE task's static local is ONE
-//! variable", and it is the same row on the IMPORT lane, which frames the same bodies at
-//! step 6.5 and is untouched here; closing it needs a design-wide frame for a static
-//! package routine, not a decision at a call site. No guard lives in this module: three
-//! shapes of one were built and each turned a design that worked on a pre-slice build
-//! loud.
+//! that fold already said about them: a body that reads its own RETURN VARIABLE before
+//! assigning it, and a STATIC routine that has a frame of its own in every scope
+//! (`one_frame` says no) with a local the per-block definite-assignment walk cannot
+//! prove is written before it is read. The frame lane answers both of them differently
+//! from the standard — a return slot that starts at 0 where the standard starts at the
+//! value the call left, and one copy of the local per SCOPE where IEEE §6.21 keeps one
+//! for the whole design — so moving them here would trade one wrong answer for another.
+//! Excluding the ROOT excludes the whole call: its callees keep the inline fold too,
+//! because framing them changes how the root's own body is lowered around them. No guard
+//! lives in this module: three shapes of one were built and each turned a design that
+//! worked on a pre-slice build loud.
 //!
 //! TASKS are deliberately NOT mirrored (`build_task_frame_set` is not called here). A
 //! scoped task enable `pk::t();` is a PARSE error (`VITA-E2002`), so a package task can
@@ -80,6 +77,13 @@ impl Elaborator<'_> {
                 Some(pkg),
             );
         }
+        // The root's one frame, made by an earlier scope (`rtn_store.rs`).
+        if self.adopt_home_func(key, func) {
+            if self.func_body_writes_outside_name(func) {
+                self.body_write_func_names.insert(key.clone());
+            }
+            return self.frame_idx[key];
+        }
         // The SAME predicate step 6.5 uses, run now that the callees are in the table.
         // A callee it does not qualify (a static, straight-line, non-2-state-return
         // sibling) keeps the inline fold it has always taken — this widens no route.
@@ -93,20 +97,17 @@ impl Elaborator<'_> {
         // callee at all).
         let reachable = self.scoped_reachable_callees(pkg, key, func);
         // ⚠️ A routine this arm must not widen is EXCLUDED from `late`, never refused.
-        // See the module header: a static routine carrying a value across calls, and a
-        // body reading its own return variable, are both shapes the frame lane answers
-        // differently from the standard, and both are the pre-existing ROADMAP §2 row on
-        // the import lane too. Leaving them out means the callee keeps the INLINE fold it
-        // took before this slice — with whatever that fold said, loud or not — so this
-        // arm can only ever move a cell from that pre-slice line to the oracles' value.
+        // See the module header: a static routine that carries a value across calls in a
+        // frame of each scope's own, and a body reading its own return variable, are both
+        // shapes the frame lane answers differently from the standard. Leaving them out
+        // means the callee keeps the INLINE fold it took before this slice — with whatever
+        // that fold said, loud or not — so this arm can only ever move a cell from that
+        // pre-slice line to the oracles' value.
         //
         // The ROOT decides first and decides for the whole call: if the root is excluded,
         // NOTHING is framed here (`late` empty), so the root is reserved and lowered
-        // exactly as it was before. A root that carries a value is right today for the
-        // scope that calls it — `pk::g` whose body is `int x; x = x + m; return x;`
-        // prints `V=21 W=22` on a pre-slice build and on both oracles — and framing its
-        // callees changes how its own body is lowered around it.
-        let root_excluded = self.frame_widening_excluded(func);
+        // exactly as it was before.
+        let root_excluded = self.frame_widening_excluded(key, func);
         let late: Vec<(RtnKey, ast::FunctionDef)> = if root_excluded {
             Vec::new()
         } else {
@@ -123,9 +124,22 @@ impl Elaborator<'_> {
                 .collect();
             cands
                 .into_iter()
-                .filter(|(_, f)| !self.frame_widening_excluded(f))
+                .filter(|(n, f)| !self.frame_widening_excluded(n, f))
                 .collect()
         };
+        // A callee whose one frame an earlier scope made is taken as it is (`rtn_store.rs`).
+        let mut adopted: Vec<RtnKey> = Vec::new();
+        let late: Vec<(RtnKey, ast::FunctionDef)> = late
+            .into_iter()
+            .filter(|(n, f)| {
+                let taken = self.adopt_home_func(n, f);
+                if taken {
+                    self.note_frame_func_flags(n, f);
+                    adopted.push(n.clone());
+                }
+                !taken
+            })
+            .collect();
         // RESERVE the callees (sorted key order = deterministic net/FuncId allocation).
         for (n, f) in &late {
             self.feed_scoped_block_locals(&f.body);
@@ -164,7 +178,7 @@ impl Elaborator<'_> {
         // the same position step 6.5 puts it in. Keyed on
         // `func_body_needs_stmt_executor`, not on the suspendable set — the two differ
         // and over-marking is not free for anything that changes a call's SHAPE.
-        for (n, _) in &late {
+        for n in late.iter().map(|(n, _)| n).chain(&adopted) {
             let Some(&fid) = self.frame_idx.get(n) else {
                 continue;
             };
@@ -240,16 +254,17 @@ impl Elaborator<'_> {
     /// leaving the routine where it was, with no diagnostic:
     ///
     /// - a STATIC routine with a local the per-block definite-assignment walk cannot
-    ///   prove is written before it is read. The frame lane gives such a local one copy
-    ///   per scope where IEEE §6.21 keeps one for the whole design.
+    ///   prove is written before it is read, when the routine has a frame in every scope
+    ///   (`one_frame`): such a local has one copy per scope there, where IEEE §6.21 keeps
+    ///   one for the whole design.
     /// - a body that reads its own RETURN VARIABLE before assigning it, whatever the
     ///   lifetime. The frame return slot answers 0 there where the standard answers the
     ///   value the call started from.
-    fn frame_widening_excluded(&self, f: &ast::FunctionDef) -> bool {
+    fn frame_widening_excluded(&mut self, key: &RtnKey, f: &ast::FunctionDef) -> bool {
         if self.return_var_read_before_write(f).is_some() {
             return true;
         }
-        !f.automatic && self.static_local_read_before_write(f).is_some()
+        !f.automatic && !self.one_frame(key) && self.static_local_read_before_write(f).is_some()
     }
 
     /// The name of the first body-local of `f` whose value can CARRY from one call to

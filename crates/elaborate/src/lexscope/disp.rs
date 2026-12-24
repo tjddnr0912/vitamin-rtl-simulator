@@ -8,7 +8,7 @@
 //! id as display text, for the three diagnostics that print it).
 
 use super::RtnKey;
-use super::{wrap_ctx, wrap_root, wrap_shown, Mark, SavedRoot, Shown, ShownCtx};
+use super::{wrap_ctx, wrap_root, wrap_shown, Mark, SavedChain, SavedRoot, Shown, ShownCtx};
 use crate::Elaborator;
 
 impl Elaborator<'_> {
@@ -173,11 +173,13 @@ impl Elaborator<'_> {
     }
 
     /// `%m` of a frame subroutine, given BOTH its table key and its own declared
-    /// name. The two differ for a package-scoped key (`p::f`, whose `%m` is the bare
-    /// `f`) and for a §27.3 generate-scoped key (`g[0]$f`, whose `%m` is the scope the
-    /// key names). Only the key can answer the second, and only the bare name can
-    /// answer the first, so both are passed.
+    /// name. The two differ for a §27.3 generate-scoped key (`g[0]$f`, whose `%m` is
+    /// the scope the key names). A routine that a package or `$unit` declares is under
+    /// no instance: its `%m` is its own name, `p::f` (IEEE 1800-2017 21.2.1.6, 37.39).
     fn frame_path_of(&self, key: &RtnKey, bare: &str) -> String {
+        if let Some(n) = self.outside_name(key) {
+            return format!(".{n}");
+        }
         if self.rtn_decl_scope.contains_key(key) {
             self.frame_path(key)
         } else {
@@ -193,7 +195,10 @@ impl Elaborator<'_> {
     /// §4.5.435: a frame body's `%m` chain is rooted at the frame's own declaring
     /// path `<inst>.<name>` (`frame_path`) — the same string `func_names` carries.
     fn enter_frame_scope_root(&mut self, name: &RtnKey) -> Option<String> {
-        let fp = self.frame_path(name);
+        let fp = match self.outside_name(name) {
+            Some(n) => format!(".{n}"),
+            None => self.frame_path(name),
+        };
         let root = fp.strip_prefix('.').unwrap_or(&fp).to_string();
         self.lex.disp_root.replace(root)
     }
@@ -268,6 +273,13 @@ impl Elaborator<'_> {
                 }
             }
         }
+        // A static task's local is one net for every scope that calls the task. Its name is the one
+        // under the scope that declares the task, not the smallest.
+        for (net, key) in self.home_local_keys() {
+            if let Some(slot) = names.get_mut(net as usize) {
+                *slot = self.display_of_key_text(&key.0);
+            }
+        }
         for (i, n) in names.iter_mut().enumerate() {
             if n.is_empty() {
                 *n = format!("n{i}");
@@ -278,9 +290,26 @@ impl Elaborator<'_> {
 
     /// An inlined task body's display root: the DECLARING instance (display spelling) ; the
     /// root that was in effect is saved (§4.5.435).
-    pub(crate) fn disp_root_swap_decl_inst(&mut self) -> SavedRoot {
+    fn disp_root_swap_decl_inst(&mut self) -> SavedRoot {
         let decl_root = self.display_of(self.lex.mark_text(Mark::Inst));
         SavedRoot(self.lex.disp_root.replace(decl_root))
+    }
+
+    /// The display name of an inlined routine's body, for `%m`: the declaring instance and the
+    /// routine's key, or the name of a routine that a package or `$unit` declares.
+    pub(crate) fn disp_swap_inlined(&mut self, key: &RtnKey) -> (SavedChain, SavedRoot) {
+        match self.outside_name(key) {
+            // Absolute as it stands, with no instance in front. It is a label of the chain, not the
+            // root: a statement carries its own name only where the chain has one.
+            Some(n) => (
+                self.lex.disp_chain_swap_single(&format!(".{n}")),
+                self.lex.disp_root_swap_empty(),
+            ),
+            None => (
+                self.lex.disp_chain_swap_rtn(key),
+                self.disp_root_swap_decl_inst(),
+            ),
+        }
     }
 
     /// The KEY of net `net_id` as display text (§5.2 Q-DECLKEY DK3-a (i)): the first key in `symbols`' order whose value is

@@ -1005,6 +1005,7 @@ impl Elaborator<'_> {
                 }
                 ast::ModuleItem::Func(f) => {
                     funcs.insert(f.name.name.clone(), f.clone());
+                    self.pkg_fn_from.remove(&(pkg.clone(), f.name.name.clone()));
                     self.pkg_own_funcs
                         .entry(pkg.clone())
                         .or_default()
@@ -1044,17 +1045,15 @@ impl Elaborator<'_> {
                     // wherever it is declared (an earlier one is kept; a later `Func` arm
                     // overwrites).
                     if let Some(q) = self.pkg_funcs.get(imp.pkg.name.as_str()).cloned() {
-                        for (n, f) in q
-                            .into_iter()
-                            .filter(|(n, _)| imp.item.as_ref().is_none_or(|it| it.name == *n))
-                        {
-                            if let std::collections::btree_map::Entry::Vacant(e) = funcs.entry(n) {
-                                let from = (imp.pkg.name.clone(), e.key().clone());
-                                let home = self.pkg_func_home.get(&from).cloned();
-                                self.pkg_func_home
-                                    .insert((pkg.clone(), from.1), home.unwrap_or(from.0));
-                                e.insert(f);
+                        let named = imp.item.as_ref().map(|it| it.name.as_str());
+                        for (n, f) in q {
+                            if named.is_some_and(|w| w != n) || funcs.contains_key(&n) {
+                                continue;
                             }
+                            let from = (imp.pkg.name.clone(), n.clone());
+                            let from = self.pkg_fn_from.get(&from).unwrap_or(&from.0).clone();
+                            self.pkg_fn_from.insert((pkg.clone(), n.clone()), from);
+                            funcs.insert(n, f);
                         }
                     }
                 }

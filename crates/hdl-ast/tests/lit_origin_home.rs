@@ -16,7 +16,7 @@
 //! - H2 the path rule: every production `LitOrigin :: <V>` per (file, fn, variant) is the
 //!   table `ORIGIN_TABLE`, and each row's variant is the path's: `crates/hdl-parser/src` ->
 //!   `Parser` (but H1's one `Source`), `crates/hdl-ast/src/range_rules.rs` `dec_lit` ->
-//!   `Parser`, `crates/elaborate/src` -> `Elab` ; any other file fails. Totals 1 / 18 / 18.
+//!   `Parser`, `crates/elaborate/src` -> `Elab` ; any other file fails. Totals 1 / 18 / 19.
 //!   The funnel (premise judge 3 L5): the part-5 builders of `range_rules.rs` (every `pub
 //!   fn` after its `5. the parser's respell builders` header, read from the file) are
 //!   reached by PATH only from `crates/hdl-parser/src` (`FUNNEL_TABLE`, per (file, name)) ;
@@ -156,6 +156,12 @@ const ORIGIN_TABLE: &[(&str, &str, &str, usize)] = &[
     (
         "crates/elaborate/src/packed_pattern.rs",
         "packed_default_rhs",
+        "Elab",
+        1,
+    ),
+    (
+        "crates/elaborate/src/rtn_store.rs",
+        "static_init_pairs",
         "Elab",
         1,
     ),
@@ -863,9 +869,9 @@ fn h2(files: &[FileA]) -> Vec<String> {
         .iter()
         .map(|v| tot.get(v).copied().unwrap_or(0))
         .collect();
-    if tot != [1, 18, 18] {
+    if tot != [1, 18, 19] {
         bad.push(format!(
-            "H2 totals Source / Parser / Elab = {tot:?}, want [1, 18, 18]"
+            "H2 totals Source / Parser / Elab = {tot:?}, want [1, 18, 19]"
         ));
     }
     bad

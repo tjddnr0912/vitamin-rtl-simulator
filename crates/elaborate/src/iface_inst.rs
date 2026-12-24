@@ -160,6 +160,8 @@ impl Elaborator<'_> {
                 let saved_prefix = self.lex.scope_swap(&path);
                 let outer_unit = self.swap_unit(&decl.name.name);
                 let saved_module_span = self.cur_module_span.replace(decl.span);
+                let cu = self.mod_cu.get(&decl.name.name).copied().unwrap_or(0);
+                let saved_cu = std::mem::replace(&mut self.cur_cu, cu);
                 // params (header `#(...)` then body localparams) BEFORE nets
                 // so `[W-1:0]` folds — mirroring module passes (3)/(3b).
                 // §3 ⑤ ⓕ: the interface's imports. Two passes around `bind_params`,
@@ -621,6 +623,7 @@ impl Elaborator<'_> {
                 let parent_inst = saved_rtn.inst_prefix.clone();
                 let slot = self.rank_slot_for_instance();
                 let rkey = (self.rank_band, item.name.span.lo, 0);
+                let static_inits_from = self.static_inits.len();
                 self.with_rank_scope_keyed(slot, rkey, |sc| {
                     for it in &decl.body {
                         if let ast::ModuleItem::NetVar(d) = it {
@@ -806,6 +809,10 @@ impl Elaborator<'_> {
                         }
                     }
                 }
+                // The static routines' locals this interface made get their initial values.
+                self.with_rank_scope_keyed(slot, rkey, |sc| {
+                    sc.flush_static_inits(static_inits_from);
+                });
                 self.iface_insts
                     .insert_new(path_key.clone(), iface_name.clone());
                 // Below the Logic loop, not between the two passes: the maps have to
@@ -836,6 +843,7 @@ impl Elaborator<'_> {
                 self.lex.scope_restore(saved_prefix);
                 self.restore_unit(outer_unit);
                 self.cur_module_span = saved_module_span;
+                self.cur_cu = saved_cu;
             }
             // v6 ②: header-port connections wire LATE (all parent nets exist
             // by pass 8); the early 4c call leaves them for this pass.

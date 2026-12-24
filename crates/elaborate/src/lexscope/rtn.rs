@@ -35,7 +35,8 @@ pub(crate) enum BirthMode {
 
 /// EA1: a routine-table entry: the definition PRE files under the key and its record beside it —
 /// the origin (`born`), the scope node current at the birth (`at`), the package of a Pkg / Import birth,
-/// and the door's birth serial (`id`, round c: what a read set names).
+/// the door's birth serial (`id`, round c: what a read set names) and, for a copy of a `$unit`
+/// routine, the compilation unit it is declared in (`unit`).
 /// Private fields, Clone only: an entry is born only in the door [`Elaborator::rtn_birth_func`] /
 /// [`Elaborator::rtn_birth_task`], and a reader asks for the definition by name (`filed`).
 #[derive(Clone)]
@@ -45,12 +46,158 @@ pub(crate) struct RtnEntry<D> {
     at: super::ScopeId,
     pkg: Option<Atom>,
     id: u32,
+    unit: Option<u32>,
 }
 
 impl<D> RtnEntry<D> {
     /// The definition PRE filed under the key.
     pub(crate) fn filed(&self) -> &D {
         &self.def
+    }
+
+    /// The scope that declares this routine, for a definition named `name` that is lowered where it is
+    /// `seen` so.
+    fn home(&self, name: &ast::Ident, seen: Seen) -> RtnHome {
+        let decl = name.name.clone();
+        RtnHome(match (&self.pkg, self.unit) {
+            (Some(p), _) => HomeOf::Pkg(p.0.clone(), decl, seen),
+            (None, Some(cu)) => HomeOf::Unit(cu, name.span.lo, decl, seen),
+            (None, None) => HomeOf::Inst(self.at.0, decl),
+        })
+    }
+
+    /// Is this routine declared outside every instance: in a package or in `$unit` ?
+    fn outside(&self) -> bool {
+        self.pkg.is_some() || self.unit.is_some()
+    }
+}
+
+/// The scope that declares a static routine, and the routine's name there: the owner of the
+/// routine's one storage (IEEE 1800-2017 13.3.1, 13.3.2, 13.4.2). Every call of the routine reaches
+/// one home, wherever the call stands ; two instances of one module are two homes.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct RtnHome(HomeOf);
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum HomeOf {
+    /// The scope of an instance or of a generate block in one.
+    Inst(u32, String),
+    /// A package: one home for every scope that imports the routine.
+    Pkg(String, String, Seen),
+    /// A compilation unit and the place of the declaration in it: the parser puts a copy of a
+    /// `$unit` routine into every module of the unit, and the copies are one routine (3.12.1).
+    Unit(u32, u32, String, Seen),
+}
+
+impl RtnHome {
+    /// The home of the routine's formals: one for every caller, whatever the routine's names mean to
+    /// it and whatever its time unit is. They are the variables of one declaration, and their ranges
+    /// are its text ; a caller that declares a name of a range itself must not give the routine a
+    /// second set.
+    pub(crate) fn of_formals(&self) -> RtnHome {
+        RtnHome(match &self.0 {
+            HomeOf::Inst(at, n) => HomeOf::Inst(*at, n.clone()),
+            HomeOf::Pkg(p, n, _) => HomeOf::Pkg(p.clone(), n.clone(), Seen::default()),
+            HomeOf::Unit(cu, lo, n, _) => HomeOf::Unit(*cu, *lo, n.clone(), Seen::default()),
+        })
+    }
+
+    /// The time unit and precision the routine counts in there, where they are its caller's.
+    fn callers_unit(&self) -> Option<(u64, u64)> {
+        match &self.0 {
+            HomeOf::Pkg(_, _, seen) | HomeOf::Unit(_, _, _, seen) => seen.unit,
+            HomeOf::Inst(..) => None,
+        }
+    }
+
+    /// Is the home a package or a compilation unit: its routines' storage is one for the design ?
+    pub(crate) fn outside_instances(&self) -> bool {
+        matches!(self.0, HomeOf::Pkg(..) | HomeOf::Unit(..))
+    }
+}
+
+/// What the free names of a package's or a `$unit`'s routine mean in the scope that lowers it, for
+/// those that mean something there.
+///
+/// Such a routine is lowered where it is used. A name that its package does not declare is looked up
+/// in the using scope, and a compilation unit's item is there as a copy, unless the module declares
+/// the name itself. So one routine can come out as two: two scopes share its storage only when its
+/// names, and those of the routines it calls, mean the same in both.
+#[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+struct Meaning(Vec<(String, Means)>);
+
+/// What a package's or a `$unit`'s routine takes from the place that lowers it. Two places share its
+/// variables, and its frame, only when they give it the same.
+#[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+struct Seen {
+    means: Meaning,
+    /// The time unit and precision, where the body, or one it calls, counts time in its caller's: a
+    /// `$unit` routine, one of a package with no unit of its own (`time_unit.rs`). A time literal in
+    /// an initial value or a delay is another number in each.
+    unit: Option<(u64, u64)>,
+}
+
+/// What a routine that a package or `$unit` declares depends on, seen from one instance.
+#[derive(Clone)]
+pub(crate) struct Reach {
+    /// What the names it does not declare mean there, those of the routines it calls included.
+    means: Meaning,
+    /// Can every static routine it calls answer every scope from one frame ?
+    one: bool,
+    /// Does it, or a routine it calls, count time in its caller's unit (`time_unit.rs`) ?
+    callers_unit: bool,
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Means {
+    /// A constant, by its value and type.
+    Const(String),
+    /// A net or a variable.
+    Net(u32),
+    /// A routine declared outside every instance: its package or its unit, and the place of its name.
+    Rtn(Option<String>, Option<u32>, u32),
+    /// Something of the using scope itself.
+    Here(u32),
+}
+
+/// A routine's definition of either kind.
+#[derive(Clone, Copy)]
+enum Def<'a> {
+    Func(&'a ast::FunctionDef),
+    Task(&'a ast::TaskDef),
+}
+
+impl Def<'_> {
+    fn kind(&self) -> crate::decl_scope::RtnKind {
+        match self {
+            Def::Func(_) => crate::decl_scope::RtnKind::Func,
+            Def::Task(_) => crate::decl_scope::RtnKind::Task,
+        }
+    }
+
+    fn name(&self) -> &ast::Ident {
+        match self {
+            Def::Func(f) => &f.name,
+            Def::Task(t) => &t.name,
+        }
+    }
+
+    fn automatic(&self) -> bool {
+        match self {
+            Def::Func(f) => f.automatic,
+            Def::Task(t) => t.automatic,
+        }
+    }
+
+    fn body(&self) -> super::body::BodyDecls<'_> {
+        match self {
+            Def::Func(f) => super::body::BodyDecls::of_function(f),
+            Def::Task(t) => super::body::BodyDecls::of_task(t),
+        }
+    }
+
+    fn free_names(&self) -> std::collections::BTreeMap<String, bool> {
+        self.body().free_names()
     }
 }
 
@@ -204,6 +351,88 @@ pub(crate) fn rtn_bare_name(k: &RtnKey) -> &str {
     Elaborator::rtn_key_bare(bare)
 }
 
+/// The variable of one formal of a static task or void function, and the key it stands under in the
+/// scope that declares the routine.
+#[derive(Clone)]
+pub(crate) struct FormalVar {
+    net: u32,
+    key: String,
+}
+
+/// The formals of the routine whose body is being lowered at a call: names of the body's own scope
+/// (IEEE 1800-2017 23.9). A block of the body that declares one again is an inner scope and goes
+/// first ; a routine that the body calls does not see them.
+pub(crate) struct BodyFormals {
+    /// The text of the scope the body is lowered in.
+    at: String,
+    vars: Vec<(String, FormalVar)>,
+    /// Can a block of the body declare one of them again ?
+    hidden: bool,
+}
+
+impl BodyFormals {
+    /// The key of the formal `name`, for a walk that has come to the scope text `scope`.
+    pub(super) fn key(&self, scope: &str, name: &str) -> Option<&str> {
+        if scope != self.at {
+            return None;
+        }
+        let v = self.vars.iter().find(|(n, _)| n == name)?;
+        Some(&v.1.key)
+    }
+
+    /// Is `net` the variable of one of them ?
+    pub(crate) fn has(&self, net: u32) -> bool {
+        self.vars.iter().any(|(_, v)| v.net == net)
+    }
+}
+
+impl Elaborator<'_> {
+    /// Count time as the routine of `home` does, where it counts in its caller's unit.
+    pub(crate) fn count_as_home(&mut self, home: &RtnHome) {
+        if let Some(unit) = home.callers_unit() {
+            self.restore_unit(unit);
+        }
+    }
+
+    /// The variable `net` of a formal, just declared in the current scope as `lname`.
+    pub(crate) fn formal_var(&self, net: u32, lname: &str) -> FormalVar {
+        let key = self.lex.at_cur(lname).0;
+        FormalVar { net, key }
+    }
+
+    /// Does a block of the inlined body, around the text that is being lowered, declare the name of the
+    /// formal `name` again ? The name means that declaration there (IEEE 1800-2017 23.9).
+    pub(crate) fn formal_is_hidden(&self, name: &str) -> bool {
+        let body = self.body_formals.as_ref().filter(|b| b.hidden);
+        let formal = body.and_then(|b| b.key(&b.at, name));
+        formal.is_some_and(|k| {
+            let found = self.walk_key_net_or_value(&super::Use::spelt(name));
+            found.is_some_and(|f| f.0 != k)
+        })
+    }
+
+    /// Is `name` a formal's name in the inlined body that is being lowered ? Then no use of it there
+    /// means the module's declaration of the name, whether a block of the body hides the formal or not.
+    pub(crate) fn names_body_formal(&self, name: &str) -> bool {
+        (self.body_formals.as_ref()).is_some_and(|b| b.vars.iter().any(|(n, _)| n == name))
+    }
+
+    /// Run `f`, the lowering of a body in the current scope, with `vars` as the names of its formals.
+    /// `hidden`: a block of the body may declare one of them again.
+    pub(crate) fn with_body_formals<R>(
+        &mut self,
+        vars: Vec<(String, FormalVar)>,
+        hidden: bool,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let at = self.lex.names[self.lex.cur.0 as usize].to_string();
+        let outer = self.body_formals.replace(BodyFormals { at, vars, hidden });
+        let r = f(self);
+        self.body_formals = outer;
+        r
+    }
+}
+
 /// D4: the IR net name of a static task's argument local (`__taskarg_{key}_{port}_{local}`).
 pub(crate) fn taskarg_net_name(k: &RtnKey, port: &str, local: u32) -> String {
     format!("__taskarg_{}_{}_{}", k.0, port, local)
@@ -249,12 +478,14 @@ impl Elaborator<'_> {
         pkg: Option<&str>,
     ) -> bool {
         let r2 = self.birth_r2(&key, &origin);
+        let unit = self.unit_of_rtn(&def.name);
         let entry = RtnEntry {
             def,
             born: origin,
             at: self.lex.cur.clone(),
             pkg: pkg.map(|p| Atom(p.to_string())),
             id: self.lex.rtn_births,
+            unit,
         };
         self.lex.rtn_births += 1;
         birth_in(
@@ -279,12 +510,14 @@ impl Elaborator<'_> {
         pkg: Option<&str>,
     ) -> bool {
         let r2 = self.birth_r2(&key, &origin);
+        let unit = self.unit_of_rtn(&def.name);
         let entry = RtnEntry {
             def,
             born: origin,
             at: self.lex.cur.clone(),
             pkg: pkg.map(|p| Atom(p.to_string())),
             id: self.lex.rtn_births,
+            unit,
         };
         self.lex.rtn_births += 1;
         birth_in(
@@ -417,6 +650,254 @@ impl Elaborator<'_> {
             Some(i) => &key[i + 1..],
             None => key,
         }
+    }
+
+    /// The home of the static task (or void function) filed under `key` in the current tables.
+    pub(crate) fn task_home(&mut self, key: &RtnKey) -> Option<RtnHome> {
+        let seen = if self.task_table.get(key)?.outside() {
+            self.seen(key)
+        } else {
+            Seen::default()
+        };
+        let e = self.task_table.get(key)?;
+        Some(e.home(&e.def.name, seen))
+    }
+
+    /// [`Self::task_home`] of a task that is lowered as a frame. `None` for one of a package or of
+    /// `$unit` that keeps a frame in every scope ([`Self::one_frame`]).
+    pub(crate) fn task_frame_home(&mut self, key: &RtnKey) -> Option<RtnHome> {
+        let outside = self.task_table.get(key)?.outside();
+        if outside && !self.one_frame(key) {
+            return None;
+        }
+        self.task_home(key)
+    }
+
+    /// [`Self::task_frame_home`] of the static function filed under `key`.
+    pub(crate) fn func_home(&mut self, key: &RtnKey) -> Option<RtnHome> {
+        let outside = self.func_table.get(key)?.outside();
+        if outside && !self.one_frame(key) {
+            return None;
+        }
+        let seen = if outside {
+            self.seen(key)
+        } else {
+            Seen::default()
+        };
+        let e = self.func_table.get(key)?;
+        let mut home = e.home(&e.def.name, seen);
+        if let HomeOf::Pkg(p, ..) = &mut home.0 {
+            *p = self.declaring_pkg(p, &Def::Func(&e.def))?;
+        }
+        Some(home)
+    }
+
+    /// Has the static routine filed under `key`, declared in a package or in `$unit`, one frame for
+    /// every scope that uses it ? A frame's body calls one frame of each routine it names, so every
+    /// static routine it reaches must have one frame too ([`Self::keeps_one_frame`]).
+    pub(crate) fn one_frame(&mut self, key: &RtnKey) -> bool {
+        let fixed = self
+            .def_of(key)
+            .is_some_and(|(pkg, unit, def)| (pkg.is_some() || unit.is_some()) && !def.automatic());
+        fixed && self.reach(key).one
+    }
+
+    /// What the routine filed under `key`, declared outside every instance, takes from the place that is
+    /// being lowered.
+    fn seen(&mut self, key: &RtnKey) -> Seen {
+        let r = self.reach(key);
+        let unit = (r.callers_unit).then_some((self.cur_time_mult, self.cur_prec_mult));
+        Seen {
+            means: r.means,
+            unit,
+        }
+    }
+
+    /// Can the static routine `def`, filed under package `pkg` or a `$unit` copy, answer every scope
+    /// from one frame ? Not a function with a way out that gives no result, where that is what the call
+    /// before left in the return variable: no other scope's call may set it. Nor an imported one
+    /// whose body does not mean the same in every scope ([`Self::declaring_pkg`]).
+    fn keeps_one_frame(&self, pkg: Option<&str>, def: &Def<'_>) -> bool {
+        let result = match def {
+            Def::Func(f) => crate::frames_body::result_restarts(f) || self.result_on_every_path(f),
+            Def::Task(_) => true,
+        };
+        result && pkg.is_none_or(|p| self.declaring_pkg(p, def).is_some())
+    }
+
+    /// The package that declares the routine `def` filed under package `pkg`: `pkg`, or the one `pkg`
+    /// imports it from. `None` for an imported one that names something outside itself: the body of
+    /// such a copy is lowered in the scope that uses `pkg`, where the name can mean another thing. A
+    /// package of which it calls a routine by its full name is no such thing.
+    fn declaring_pkg(&self, pkg: &str, def: &Def<'_>) -> Option<String> {
+        let scoped = |n: &str| !self.scoped_callees(n, def).is_empty();
+        let closed = || {
+            def.free_names()
+                .iter()
+                .all(|(n, dotted)| *dotted && scoped(n))
+        };
+        (self.pkg_owns(pkg, &def.name().name, def.kind()) || closed())
+            .then(|| self.pkg_of(pkg, def))
+    }
+
+    /// The [`Reach`] of the routine filed under `key`, taken once per instance: every call in one
+    /// instance finds one answer, whatever its place and time.
+    fn reach(&mut self, key: &RtnKey) -> Reach {
+        let at = (self.lex.mark_id(super::Mark::Inst), key.clone());
+        if let Some(r) = self.rtn_reach.get(&at) {
+            return r.clone();
+        }
+        let saved = self.lex.swap_to_mark(super::Mark::Inst);
+        let r = self.without_formals(|s| s.reach_here(key));
+        self.lex.scope_restore(saved);
+        self.rtn_reach.insert(at, r.clone());
+        r
+    }
+
+    fn reach_here(&self, key: &RtnKey) -> Reach {
+        let mut out: std::collections::BTreeMap<String, Means> = std::collections::BTreeMap::new();
+        let mut one = true;
+        let mut callers_unit = false;
+        let mut seen: BTreeSet<(Option<String>, u32)> = BTreeSet::new();
+        let mut todo: Vec<(Option<String>, Def<'_>)> = Vec::new();
+        todo.extend(self.def_of(key).map(|(p, _, d)| (p, d)));
+        while let Some((pkg, def)) = todo.pop() {
+            if !seen.insert((pkg.clone(), def.name().span.lo)) {
+                continue;
+            }
+            one &= def.automatic() || self.keeps_one_frame(pkg.as_deref(), &def);
+            callers_unit |= !(pkg.as_ref())
+                .is_some_and(|p| self.mod_unit_exp.contains_key(&self.pkg_of(p, &def)));
+            let own = (pkg.as_ref()).filter(|p| self.pkg_owns(p, &def.name().name, def.kind()));
+            for (n, dotted) in def.free_names() {
+                // A routine of the package, or one it imports: a call in this body finds it in every
+                // scope ([`Self::resolve_rtn_key`]). It is followed.
+                let of_pkg = pkg
+                    .as_ref()
+                    .map(|p| self.pkg_defs(p, &n))
+                    .unwrap_or_default();
+                if !of_pkg.is_empty() {
+                    todo.extend(of_pkg.into_iter().map(|d| (pkg.clone(), d)));
+                    continue;
+                }
+                // The package's own value: the same in every scope. The body of a function that the
+                // package only imports is lowered with the names of the using scope.
+                if own.is_some_and(|p| self.pkg_declares_value(p, &n)) {
+                    continue;
+                }
+                let means = if let Some((p, unit, d)) = self.def_of(&rtn_key_bound(&n)) {
+                    if p.is_none() && unit.is_none() {
+                        Some(Means::Here(self.lex.cur.0))
+                    } else {
+                        let lo = d.name().span.lo;
+                        let from = p.as_ref().map(|p| self.pkg_of(p, &d));
+                        todo.push((p, d));
+                        Some(Means::Rtn(from, unit, lo))
+                    }
+                } else {
+                    // An object goes before a package of the name, as in the lowering of the call.
+                    let m = self.value_means(&n, def.name().span);
+                    let called = match (&m, dotted) {
+                        (None, true) => self.scoped_callees(&n, &def),
+                        _ => Vec::new(),
+                    };
+                    let here = m.is_none() && dotted && called.is_empty();
+                    todo.extend(called.into_iter().map(|d| (Some(n.clone()), d)));
+                    m.or(here.then_some(Means::Here(self.lex.cur.0)))
+                };
+                if let Some(m) = means {
+                    out.insert(n, m);
+                }
+            }
+        }
+        Reach {
+            means: Meaning(out.into_iter().collect()),
+            one,
+            callers_unit,
+        }
+    }
+
+    /// What the name `n` of no routine means in the current scope.
+    fn value_means(&self, n: &str, at: ast::Span) -> Option<Means> {
+        use crate::ident_route::BareIdentRoute as R;
+        let u = super::Use::spelt(n);
+        match self.bare_ident_route(&u, at) {
+            R::Str(s) => return Some(Means::Const(format!("s{s}"))),
+            R::Wide(v) => return Some(Means::Const(format!("w{v:?}"))),
+            R::Real(r) => {
+                let bits = r.v.to_bits();
+                return Some(Means::Const(format!("r{bits:x} {}", r.converts)));
+            }
+            R::Param { v, meta, guessed } => {
+                return Some(Means::Const(format!("p{v} {meta:?} {guessed}")))
+            }
+            R::ArrayItem { .. } | R::Subst(_) | R::OutSubst(_) | R::Other => {}
+        }
+        self.lookup_net_scoped(&u).map(Means::Net)
+    }
+
+    /// The routines of package `pkg` that `def` calls by their full names (`pkg::f(..)`). None when the
+    /// name is no such package, or when one of its uses is something else: it is then the head of a
+    /// hierarchical name, found from the using scope.
+    fn scoped_callees(&self, pkg: &str, def: &Def<'_>) -> Vec<Def<'_>> {
+        let names = def.body().called_through(pkg).unwrap_or_default();
+        let defs = names.iter().map(|f| self.pkg_defs(pkg, f));
+        let defs: Vec<_> = defs.collect();
+        if defs.iter().any(Vec::is_empty) {
+            return Vec::new();
+        }
+        defs.into_iter().flatten().collect()
+    }
+
+    /// The definition filed under `key`, with its package and its unit.
+    fn def_of(&self, key: &RtnKey) -> Option<(Option<String>, Option<u32>, Def<'_>)> {
+        let pkg = |p: &Option<Atom>| p.as_ref().map(|p| p.0.clone());
+        if let Some(e) = self.func_table.get(key) {
+            return Some((pkg(&e.pkg), e.unit, Def::Func(&e.def)));
+        }
+        let e = self.task_table.get(key)?;
+        Some((pkg(&e.pkg), e.unit, Def::Task(&e.def)))
+    }
+
+    /// The name of the routine filed under `key` when a package or `$unit` declares it: `pkg::name` or
+    /// `$unit::name` (IEEE 1800-2017 37.39). No instance is part of it. `None` for every other routine.
+    pub(super) fn outside_name(&self, key: &RtnKey) -> Option<String> {
+        let (pkg, unit, def) = self.def_of(key)?;
+        let name = &def.name().name;
+        let scope = match (pkg, unit) {
+            (Some(p), _) => self.pkg_of(&p, &def),
+            (None, Some(_)) => "$unit".to_string(),
+            (None, None) => return None,
+        };
+        Some(format!("{scope}::{name}"))
+    }
+
+    /// The package that declares the routine `def` filed under package `pkg`: `pkg`, or the one an
+    /// import takes the function from.
+    fn pkg_of(&self, pkg: &str, def: &Def<'_>) -> String {
+        let from = match def {
+            Def::Func(f) => (self.pkg_fn_from).get(&(pkg.to_string(), f.name.name.clone())),
+            Def::Task(_) => None,
+        };
+        from.map_or(pkg, String::as_str).to_string()
+    }
+
+    /// The routines a body of package `pkg` finds under the name `n` in the package: its own, or a
+    /// function it imports.
+    fn pkg_defs(&self, pkg: &str, n: &str) -> Vec<Def<'_>> {
+        let f = self.pkg_funcs.get(pkg).and_then(|m| m.get(n));
+        let t = self.pkg_tasks.get(pkg).and_then(|m| m.get(n));
+        f.map(Def::Func)
+            .into_iter()
+            .chain(t.map(Def::Task))
+            .collect()
+    }
+
+    /// The compilation unit of a routine declared as `name` outside the module (or interface)
+    /// whose tables it enters: a copy of a `$unit` routine. `None` for the scope's own.
+    fn unit_of_rtn(&self, name: &ast::Ident) -> Option<u32> {
+        let m = self.cur_module_span?;
+        (name.span.lo < m.lo || name.span.hi > m.hi).then_some(self.cur_cu)
     }
 
     /// D1: run `f` inside the `$func${key}` scope segment of a frame body.

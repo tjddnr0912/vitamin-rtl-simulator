@@ -236,7 +236,7 @@ const E4: &[(&str, &str, usize)] = &[
 /// E5: (file, fn, tokens, what it is).
 #[rustfmt::skip]
 const E5: &[(&str, &str, usize, &str)] = &[
-    ("crates/elaborate/src/api.rs", "elaborate_located_params", 1, "read: any error so far"),
+    ("crates/elaborate/src/api.rs", "elaborate_located_units", 1, "read: any error so far"),
     ("crates/elaborate/src/driver.rs", "count_error_capped", 1, "write: an error was reported"),
     ("crates/elaborate/src/driver.rs", "new", 1, "write: false at construction"),
     ("crates/elaborate/src/edge_gate.rs", "edge_backstop", 1, "read: any error so far"),

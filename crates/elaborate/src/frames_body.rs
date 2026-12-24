@@ -2,6 +2,17 @@
 
 use super::*;
 
+/// Is the result of this static function put back to its type's default at every call: a 2-state
+/// integral or a real one ? Every other result keeps what the call before left in it. (The reset
+/// itself is left out where no call could see it: [`result_written_first`].)
+pub(crate) fn result_restarts(func: &ast::FunctionDef) -> bool {
+    func.ret_two_state
+        || matches!(
+            func.ret_type,
+            ast::ParamType::Real | ast::ParamType::Realtime
+        )
+}
+
 impl Elaborator<'_> {
     /// Emit a statement that evaluates `call` (for its side effects) and discards
     /// the result. Inside a METHOD body the target is the frame-local `$discard`
@@ -227,7 +238,9 @@ impl Elaborator<'_> {
         if frame_set.is_empty() && task_set.is_empty() {
             return;
         }
-        // RESERVE (sorted name order = deterministic net/FuncId allocation).
+        // RESERVE (sorted name order = deterministic net/FuncId allocation). A static routine of a
+        // package or of `$unit` that already has its frame is not lowered again (`rtn_store.rs`).
+        let mut adopted: BTreeSet<RtnKey> = BTreeSet::new();
         for name in &frame_set {
             let func = self
                 .func_table
@@ -235,9 +248,14 @@ impl Elaborator<'_> {
                 .map(crate::lexscope::RtnEntry::filed)
                 .expect("frame func in table")
                 .clone();
+            if self.adopt_home_func(name, &func) {
+                adopted.insert(name.clone());
+                continue;
+            }
             self.with_rtn_decl_scope(name, |s| s.reserve_frame_func(name, &func));
         }
         // B2: reserve frame TASKS (after functions; sorted within tasks).
+        let mut adopted_tasks: BTreeSet<RtnKey> = BTreeSet::new();
         for name in &task_set {
             let task = self
                 .task_table
@@ -245,10 +263,14 @@ impl Elaborator<'_> {
                 .map(crate::lexscope::RtnEntry::filed)
                 .expect("frame task in table")
                 .clone();
+            if self.adopt_home_task(name, &task) {
+                adopted_tasks.insert(name.clone());
+                continue;
+            }
             self.with_rtn_decl_scope(name, |s| s.reserve_frame_task(name, &task));
         }
         // LOWER each function body (sorted) — every frame_idx is now reserved.
-        for name in &frame_set {
+        for name in frame_set.iter().filter(|n| !adopted.contains(*n)) {
             let func = self
                 .func_table
                 .get(name)
@@ -304,7 +326,7 @@ impl Elaborator<'_> {
         }
         // B2: lower each frame TASK body (sorted) — task_frame_idx all reserved,
         // so self + mutual task recursion resolves.
-        for name in &task_set {
+        for name in task_set.iter().filter(|n| !adopted_tasks.contains(*n)) {
             let task = self
                 .task_table
                 .get(name)
@@ -450,12 +472,8 @@ impl Elaborator<'_> {
             // slot as it was. Left out where it could not be seen: the first statement
             // that runs writes the whole result without reading it.
             if !s.func_metas[fid as usize].is_automatic
+                && result_restarts(func)
                 && !result_written_first(func)
-                && (func.ret_two_state
-                    || matches!(
-                        func.ret_type,
-                        ast::ParamType::Real | ast::ParamType::Realtime
-                    ))
             {
                 let w = s.func_metas[fid as usize].ret_width.max(1);
                 let zero = s.const_u32_expr(0, w);

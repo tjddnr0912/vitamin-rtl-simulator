@@ -176,8 +176,10 @@ pub(crate) fn run_velab_lib_gated(
     let mut emitted: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     let mut merged_exp: std::collections::BTreeMap<String, i8> = std::collections::BTreeMap::new();
     let mut merged_prec: std::collections::BTreeMap<String, i8> = std::collections::BTreeMap::new();
+    // The unit each module came from: the units' spans overlap in the merged design.
+    let mut merged_cu: std::collections::BTreeMap<String, u32> = std::collections::BTreeMap::new();
     let mut prec = i8::MAX;
-    for cu in &loaded {
+    for (n_cu, cu) in loaded.iter().enumerate() {
         prec = prec.min(cu.prec);
         for (k, v) in &cu.unit_exp {
             merged_exp.entry(k.clone()).or_insert(*v);
@@ -205,9 +207,10 @@ pub(crate) fn run_velab_lib_gated(
                     // Winner (or unmapped — a manifest that under-reports its
                     // units): first emission wins as a deterministic fallback.
                     _ => {
-                        if !emitted.insert(n) {
+                        if !emitted.insert(n.clone()) {
                             continue;
                         }
+                        merged_cu.insert(n, n_cu as u32);
                     }
                 }
             }
@@ -222,7 +225,7 @@ pub(crate) fn run_velab_lib_gated(
     // doc-14 RULE B: `-G` is an elaborate-stage input, and the `-L` compose path is
     // still `velab`. Twin of the plain `velab` call in `pipeline.rs` — dropping it
     // silently elaborated the declared defaults at `errors=0`.
-    let (ir, sc) = elaborate::elaborate_located_params(
+    let (ir, sc) = elaborate::elaborate_located_units(
         &mut merged,
         sink,
         &merged_exp,
@@ -231,6 +234,7 @@ pub(crate) fn run_velab_lib_gated(
         Some(tops),
         None,
         top_params,
+        &merged_cu,
     );
     let Some(ir) = ir else {
         return EXIT_USER_ERROR;

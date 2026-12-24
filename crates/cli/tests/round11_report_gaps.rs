@@ -864,14 +864,14 @@ fn v2a_automatic_task_dyn_array_supported() {
 }
 
 #[test]
-fn v2a_task_dyn_write_loud() {
-    // Writing the read-only input alias (`b[0]=x`) stays loud (E3010) — never a silent
-    // corruption of the caller's array. Mirrors the function R2 write asymmetry.
+fn v2a_task_dyn_write_stays_in_the_task() {
+    // An input formal is the task's own variable (IEEE 1800-2017 13.5.1: the copy is passed), so
+    // `b[0]=9` changes the copy and never the caller's array. iverilog and verilator print the same.
     let src = "module t;\n\
         byte arr[];\n\
-        task consume(input byte b[]); b[0]=9; endtask\n\
-        initial begin arr=new[2]; consume(arr); $finish; end endmodule";
-    assert!(loud(src), "write to input dyn-array formal must stay loud");
+        task consume(input byte b[]); b[0]=9; if (b[0]!=9) arr[0]=0; endtask\n\
+        initial begin arr=new[2]; arr[0]=5; consume(arr); $display(\"o=%0d\", arr[0]); $finish; end endmodule";
+    assert_eq!(run(src), ("o=5".to_string(), true));
 }
 
 #[test]

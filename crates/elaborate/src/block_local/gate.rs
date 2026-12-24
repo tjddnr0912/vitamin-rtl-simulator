@@ -252,10 +252,29 @@ impl Elaborator<'_> {
                 suspends: &|cn| self.call_may_suspend(cn, Self::CALL_INERT_DEPTH),
                 loop_once: &|st| self.loop_runs_once(st),
                 sole: sole_writer,
+                leaves: None,
             },
             elem_bounds,
             bit_width,
         )
+    }
+
+    /// Does every way out of the function `f` give it a result: a `return` with a value, or a write
+    /// of its return variable that nothing reads before ? A jump past the write (`disable`, `break`)
+    /// is a way without one.
+    pub(crate) fn result_on_every_path(&self, f: &ast::FunctionDef) -> bool {
+        let leaves = crate::da::Leaves::default();
+        let ctx = crate::da::DaCtx {
+            out_writes: &|cn, args, nm| self.call_effect(cn, args, nm),
+            suspends: &|cn| self.call_may_suspend(cn, Self::CALL_INERT_DEPTH),
+            loop_once: &|st| self.loop_runs_once(st),
+            sole: false,
+            leaves: Some(&leaves),
+        };
+        matches!(
+            crate::da::da_stmt(&f.body, false, &f.name.name, &ctx),
+            Ok(crate::da::DaOut::Jumps | crate::da::DaOut::Falls(true))
+        ) && leaves.rest_assigned()
     }
 
     /// R17 §3.3 / §4.2: the follow-on `note:` naming WHERE the definite-assignment

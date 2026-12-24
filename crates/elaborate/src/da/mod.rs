@@ -62,6 +62,10 @@ pub(crate) struct DaCtx<'a> {
     /// Is this block the ONLY writer of the flattened net? `false` when a same-named
     /// block-local in another block shares it, which is what makes a suspend dangerous.
     pub(crate) sole: bool,
+    /// The jumps of the body, for a walk that asks what holds at its END on every way there: a
+    /// `disable` then leaves for the end of the block it names. `None`: a `disable` of a named block
+    /// is taken as running on.
+    pub(crate) leaves: Option<&'a Leaves>,
 }
 
 /// R16 §3.2: what a CALL does to the local `name`.
@@ -322,6 +326,14 @@ pub(crate) fn da_stmt(st: &ast::Stmt, assigned: bool, name: &str, ctx: &DaCtx) -
     // through (sound whether or not it actually transfers control — see
     // [`is_loop_jump`]).
     if let S::Disable { target, .. } = st {
+        if let Some(leaves) = ctx.leaves {
+            let block = match target.segments.as_slice() {
+                [s] => Some(s.name.as_str()),
+                _ => None,
+            };
+            leaves.leave(block, assigned);
+            return Ok(DaOut::Jumps);
+        }
         return Ok(if is_loop_jump(target) {
             DaOut::Jumps
         } else {
@@ -441,7 +453,12 @@ pub(crate) fn da_stmt(st: &ast::Stmt, assigned: bool, name: &str, ctx: &DaCtx) -
             };
             Ok(a_then.merge(a_else))
         }
-        S::Block { stmts, decls, .. } => {
+        S::Block {
+            label,
+            stmts,
+            decls,
+            ..
+        } => {
             // A nested block-local decl whose initializer reads `name` observes
             // the entry value too (mirror the sibling-init gate at the top level).
             for dd in decls {
@@ -453,18 +470,22 @@ pub(crate) fn da_stmt(st: &ast::Stmt, assigned: bool, name: &str, ctx: &DaCtx) -
                     }
                 }
             }
-            let mut a = assigned;
+            let since = ctx.leaves.map_or(0, Leaves::count);
+            let mut out = DaOut::Falls(assigned);
             for s in stmts {
-                match da_stmt(s, a, name, ctx)? {
-                    DaOut::Falls(next) => a = next,
+                match out {
+                    DaOut::Falls(a) => out = da_stmt(s, a, name, ctx)?,
                     // R16 §3.1: the rest of this block is UNREACHABLE — a jump has
                     // already left it. Stop rather than keep walking statements that
                     // cannot execute (walking them is what turned a `continue`-first
                     // loop body loud).
-                    DaOut::Jumps => return Ok(DaOut::Jumps),
+                    DaOut::Jumps => break,
                 }
             }
-            Ok(DaOut::Falls(a))
+            Ok(match (ctx.leaves, label) {
+                (Some(leaves), Some(l)) => leaves.land(&l.name, since, out),
+                _ => out,
+            })
         }
         S::Fork { .. } => {
             // Fork branches run CONCURRENTLY — a write in one branch does not
@@ -605,6 +626,8 @@ pub(crate) fn da_stmt(st: &ast::Stmt, assigned: bool, name: &str, ctx: &DaCtx) -
                 if !assigned && expr_reads(v, name, ctx.out_writes) {
                     return Err(read(v));
                 }
+            } else if let Some(leaves) = ctx.leaves {
+                leaves.leave(None, assigned);
             }
             // R16 §3.1: a `return` leaves the subroutine — nothing after it in this
             // block executes, so it drops out of any enclosing join.
@@ -959,21 +982,20 @@ pub(crate) fn automatic_local_definitely_assigned(
     Ok(())
 }
 
-/// The walk's questions, for a variable nobody else writes.
-const LONE: DaCtx<'static> = DaCtx {
-    out_writes: &|_, args, nm| {
-        if args.iter().all(|a| expr_no_ref(a, nm)) {
-            CallEffect::Inert
-        } else {
-            CallEffect::Unknown
-        }
-    },
-    suspends: &|_| false,
-    loop_once: &|_| false,
-    sole: true,
-};
-
-/// Can `stmts` read `name` before they have written it whole?
+/// Can `stmts` read `name`, a variable nobody else writes, before they have written it whole?
 pub(crate) fn may_read_unwritten(stmts: &[ast::Stmt], name: &str) -> bool {
-    automatic_local_definitely_assigned(stmts, name, &LONE, None, None).is_err()
+    let lone = DaCtx {
+        out_writes: &|_, args, nm| {
+            if args.iter().all(|a| expr_no_ref(a, nm)) {
+                CallEffect::Inert
+            } else {
+                CallEffect::Unknown
+            }
+        },
+        suspends: &|_| false,
+        loop_once: &|_| false,
+        sole: true,
+        leaves: None,
+    };
+    automatic_local_definitely_assigned(stmts, name, &lone, None, None).is_err()
 }

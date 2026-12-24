@@ -699,7 +699,10 @@ N n22:t.pp.v Logic w=4 alen=1 dims=n decl=Module/Logic/Internal/tparam
 /// assertion's action is `defer`, also when the action calls a task ; the caller's own
 /// statements around them are `direct` ; a void function called as a statement is inlined
 /// as a task ; a hierarchical task enable is its frame body (`direct`) ; a continuous
-/// writer has no `via` (`-`).
+/// writer has no `via` (`-`). A static local of an inlined task gets its initial value once,
+/// before any process starts (IEEE 1800-2017 6.21): `cnt` is written by a `var_init` process
+/// (`direct`), not at the calls. A formal stands in the scope that declares its task, wherever
+/// the call is.
 #[test]
 fn w14_via_intervals() {
     pin(
@@ -726,22 +729,22 @@ WEXT writes=19 bits=19 geo=0 word=0 undecided=0 poison=0
 W C0:assign cont - c0 n2:t.a bits[3:0] via=- at=333
 W P0:initial blk s0 c0 n0:t.v bits[3:0] via=direct at=363
 W P0:initial blk s1 c0 n5:t.__taskarg_outer_x_5 bits[3:0] via=task at=377
-W P0:initial blk s2 c0 n6:t.$itask$outer$L.cnt bits[31:0] via=task at=377
-W P0:initial blk s3 c0 n7:t.$itask$outer$L.__taskarg_inner_x_7 bits[3:0] via=task at=228
-W P0:initial blk s4 c0 n1:t.w bits[3:0] via=task at=165
-W P0:initial blk s5 c0 n0:t.v bits[3:0] via=task at=238
-W P0:initial blk s6 c0 n4:t.n bits[31:0] via=task at=245
-W P0:initial blk s7 c0 n1:t.w bits[3:0] via=direct at=394
-W P0:initial blk s9 c0 n5:t.__taskarg_outer_x_5 bits[3:0] via=defer at=435
-W P0:initial blk s10 c0 n7:t.$itask$outer$L.__taskarg_inner_x_7 bits[3:0] via=defer at=228
-W P0:initial blk s11 c0 n1:t.w bits[3:0] via=defer at=165
-W P0:initial blk s12 c0 n0:t.v bits[3:0] via=defer at=238
-W P0:initial blk s13 c0 n4:t.n bits[31:0] via=defer at=245
-W P0:initial blk s15 c0 n3:t.z bits[3:0] via=defer at=479
-W P0:initial blk s16 c0 n8:t.__taskarg_setz_x_8 bits[3:0] via=task at=493
-W P0:initial blk s17 c0 n3:t.z bits[3:0] via=task at=305
-W P0:initial blk s18 c0 n4:t.n bits[31:0] via=direct at=525
-W F0:task:.t.u.ht blk s19 c0 n9:t.u.cv bits[3:0] via=direct at=56
+W P0:initial blk s2 c0 n7:t.__taskarg_inner_x_7 bits[3:0] via=task at=228
+W P0:initial blk s3 c0 n1:t.w bits[3:0] via=task at=165
+W P0:initial blk s4 c0 n0:t.v bits[3:0] via=task at=238
+W P0:initial blk s5 c0 n4:t.n bits[31:0] via=task at=245
+W P0:initial blk s6 c0 n1:t.w bits[3:0] via=direct at=394
+W P0:initial blk s8 c0 n5:t.__taskarg_outer_x_5 bits[3:0] via=defer at=435
+W P0:initial blk s9 c0 n7:t.__taskarg_inner_x_7 bits[3:0] via=defer at=228
+W P0:initial blk s10 c0 n1:t.w bits[3:0] via=defer at=165
+W P0:initial blk s11 c0 n0:t.v bits[3:0] via=defer at=238
+W P0:initial blk s12 c0 n4:t.n bits[31:0] via=defer at=245
+W P0:initial blk s14 c0 n3:t.z bits[3:0] via=defer at=479
+W P0:initial blk s15 c0 n8:t.__taskarg_setz_x_8 bits[3:0] via=task at=493
+W P0:initial blk s16 c0 n3:t.z bits[3:0] via=task at=305
+W P0:initial blk s17 c0 n4:t.n bits[31:0] via=direct at=525
+W P1:var_init blk s19 c0 n6:t.$itask$outer$L.cnt bits[31:0] via=direct at=-
+W F0:task:.t.u.ht blk s18 c0 n9:t.u.cv bits[3:0] via=direct at=56
 N n0:t.v Logic w=4 alen=1 dims=n decl=Module/Logic/Internal
 N n1:t.w Logic w=4 alen=1 dims=n decl=Module/Logic/Internal
 N n2:t.a Logic w=4 alen=1 dims=n decl=Module/Logic/Internal
@@ -749,7 +752,7 @@ N n3:t.z Logic w=4 alen=1 dims=n decl=Module/Logic/Internal
 N n4:t.n Reg w=32 alen=1 dims=n decl=Module/Int/Internal
 N n5:t.__taskarg_outer_x_5 Logic w=4 alen=1 dims=n decl=-
 N n6:t.$itask$outer$L.cnt Reg w=32 alen=1 dims=n decl=-
-N n7:t.$itask$outer$L.__taskarg_inner_x_7 Logic w=4 alen=1 dims=n decl=-
+N n7:t.__taskarg_inner_x_7 Logic w=4 alen=1 dims=n decl=-
 N n8:t.__taskarg_setz_x_8 Logic w=4 alen=1 dims=n decl=-
 N n9:t.u.cv Logic w=4 alen=1 dims=n decl=Module/Logic/Internal
 ",
@@ -802,8 +805,8 @@ endmodule
 WEXT writes=4 bits=4 geo=0 word=0 undecided=0 poison=0
 W P0:initial blk s0 c0 n0:t.a bits[3:0] via=direct at=176
 W P0:initial blk s4 c0 n1:t.v bits[3:0] via=defer at=221
-W F0:func:.t.pf blk s2 c0 n4:t.$func$p::pf.y bits[3:0] via=direct at=84
-W F0:func:.t.pf blk s3 c0 n3:t.$func$p::pf.pf bits[3:0] via=direct at=95
+W F0:func:.p::pf blk s2 c0 n4:t.$func$p::pf.y bits[3:0] via=direct at=84
+W F0:func:.p::pf blk s3 c0 n3:t.$func$p::pf.pf bits[3:0] via=direct at=95
 N n0:t.a Logic w=4 alen=1 dims=n decl=Module/Logic/Internal
 N n1:t.v Logic w=4 alen=1 dims=n decl=Module/Logic/Internal
 N n3:t.$func$p::pf.pf Reg w=4 alen=1 dims=n decl=-
@@ -1798,7 +1801,7 @@ WEXT writes=4 bits=4 geo=0 word=0 undecided=0 poison=0
 W C0:assign cont - c0 n0:top.v bits[2:2] via=- at=121
 W P0:initial blk s1 c0 n0:top.v bits[1:1] via=direct at=150
 W P0:initial blk s2 c0 n0:top.v bits[2:2] via=direct at=166
-W F0:func:.top.f blk s0 c0 n2:top.$func$p::f.f bits[31:0] via=direct at=46
+W F0:func:.p::f blk s0 c0 n2:top.$func$p::f.f bits[31:0] via=direct at=46
 N n0:top.v Logic w=4 alen=1 dims=n decl=Module/Logic/Internal
 N n2:top.$func$p::f.f Integer w=32 alen=1 dims=n decl=-
 ",
@@ -1832,9 +1835,9 @@ WEXT writes=6 bits=6 geo=0 word=0 undecided=0 poison=0
 W C0:assign cont - c0 n0:top.v bits[2:2] via=- at=139
 W P0:initial blk s3 c0 n0:top.v bits[1:1] via=direct at=168
 W P0:initial blk s4 c0 n0:top.v bits[2:2] via=direct at=184
-W F0:func:.top.f blk s0 c0 n3:top.$func$p::f.t bits[31:0] via=direct at=-
-W F0:func:.top.f blk s1 c0 n3:top.$func$p::f.t bits[31:0] via=direct at=57
-W F0:func:.top.f blk s2 c0 n2:top.$func$p::f.f bits[31:0] via=direct at=68
+W F0:func:.p::f blk s0 c0 n3:top.$func$p::f.t bits[31:0] via=direct at=-
+W F0:func:.p::f blk s1 c0 n3:top.$func$p::f.t bits[31:0] via=direct at=57
+W F0:func:.p::f blk s2 c0 n2:top.$func$p::f.f bits[31:0] via=direct at=68
 N n0:top.v Logic w=4 alen=1 dims=n decl=Module/Logic/Internal
 N n2:top.$func$p::f.f Integer w=32 alen=1 dims=n decl=-
 N n3:top.$func$p::f.t Reg w=32 alen=1 dims=n decl=-

@@ -1853,8 +1853,8 @@ fn h15f_the_statement_fields() {
     let n = |c: &str| H15F.iter().filter(|r| r.4 == c).map(|r| r.3).sum::<usize>();
     assert_eq!(
         (n("OWNED"), n("REF")),
-        (17, 13),
-        "L3: 17 owned, 13 references (§5.2 Q-SCOPEBIND B1-0: + RoutineRef's two ; Q-NAMERES S1: the ModuleMap alias is a struct of two fields, + 1 ; S5.4b: the binder's Branch, + 1)"
+        (17, 15),
+        "L3: 17 owned, 15 references (§5.2 Q-SCOPEBIND B1-0: + RoutineRef's two ; Q-NAMERES S1: the ModuleMap alias is a struct of two fields, + 1 ; S5.4b: the binder's Branch, + 1 ; Q-TASKARGINST: Def, a borrowed definition of either kind, + 2)"
     );
 }
 
@@ -3200,6 +3200,8 @@ const H15F: &[(&str, &str, &str, usize, &str, &str)] = &[
     ("H15f:Carrier.stmts:Stmt", "lexscope/body.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader): §5.2 Q-LEXWALK's record borrows the parsed body (debug certifies only)"),
     ("H15f:Branch.items:GenItem", "lexscope/names.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader): §5.2 Q-NAMERES S5.4b's binder reads a conditional generate's branches in the parsed unit (debug only), nothing is lowered from it"),
     ("H15f:HierBodyWriteCallee.def:FunctionDef", "expr_size_hier.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
+    ("H15f:Def::Func.0:FunctionDef", "lexscope/rtn.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader): the walk of what a package's or `$unit`'s routine reaches borrows the filed definitions"),
+    ("H15f:Def::Task.0:TaskDef", "lexscope/rtn.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader): the walk of what a package's or `$unit`'s routine reaches borrows the filed definitions"),
     ("H15f:LoopRunsOnce:Stmt", "da/mod.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
     ("H15f:ModuleFacts.body_write_funcs:FunctionDef", "expr_size_hier.rs", "-", 1, "OWNED", "a module's body-writing functions: parsed definitions"),
     // Q-NAMERES S1: ModuleMap is a struct (by_name = the old alias's map ; order = the declaration order a record answer picks from)
@@ -3264,7 +3266,7 @@ const H1: &[(&str, &str, &str, usize, &str)] = &[
 /// H1b: the in-place writers, each before the view or not an IR array.
 #[rustfmt::skip]
 const H1B: &[(&str, &str, &str, usize, &str)] = &[
-    ("H1b:ca_idents:&mut", "api.rs", "elaborate_located_params", 1, "after the view: moves the identity table into Sidecars (mem::take), no edit"),
+    ("H1b:ca_idents:&mut", "api.rs", "elaborate_located_units", 1, "after the view: moves the identity table into Sidecars (mem::take), no edit"),
     ("H1b:cont_assigns:&mut", "edge_gate.rs", "materialize", 1, "decide_late_edges, before the view: re-points a decided edge to a fresh Const"),
     ("H1b:cont_assigns:&mut", "hier_defer/write.rs", "resolve_deferred_hier_sel_write", 1, "before the view: patches a deferred hierarchical element write chunk"),
     ("H1b:cont_assigns:&mut", "hier_defer/write.rs", "resolve_deferred_hier_write", 1, "before the view: patches a deferred hierarchical write chunk"),
@@ -3275,7 +3277,7 @@ const H1B: &[(&str, &str, &str, usize, &str)] = &[
     ("H1b:funcs:index=", "frames_body.rs", "lower_frame_body_inner_lower_frame_func_body", 1, "lowering: a frame's entry / sizes"),
     ("H1b:funcs:index=", "frames_body.rs", "lower_frame_body_inner_lower_frame_task_body", 1, "lowering: a frame's entry / sizes"),
     ("H1b:funcs:insert", "expr_size_hier.rs", "module_facts", 1, "another struct's `funcs` map (ModuleFacts), not the IR"),
-    ("H1b:proc_idents:&mut", "api.rs", "elaborate_located_params", 1, "after the view: moves the identity table into Sidecars (mem::take), no edit"),
+    ("H1b:proc_idents:&mut", "api.rs", "elaborate_located_units", 1, "after the view: moves the identity table into Sidecars (mem::take), no edit"),
     ("H1b:processes:get_mut", "hier_defer/func_call.rs", "install_deferred_hier_call", 2, "resolve_deferred_hier_call, before the view: a call terminator"),
     ("H1b:processes:index=", "hier.rs", "recompute_comb_sensitivity_after_hier", 1, "before the view: a process's sensitivity"),
     ("H1b:stmts:&mut", "edge_gate.rs", "materialize", 1, "decide_late_edges, before the view: re-points a decided edge to a fresh Const"),
@@ -3300,16 +3302,16 @@ const H2: &[(&str, &str, &str, usize, &str)] = &[
 const H3: &[(&str, &str, &str, usize, &str)] = &[
     ("H3:build_view", "wext.rs", "build_write_view", 1, "the one build"),
     ("H3:build_write_view", "driver.rs", "run", 1, "the end phase, before check_whole_net_multidriver"),
-    ("H3:wext", "api.rs", "elaborate_located_params", 1, "the hand-off to Sidecars::write_view"),
+    ("H3:wext", "api.rs", "elaborate_located_units", 1, "the hand-off to Sidecars::write_view"),
     ("H3:wext", "wext.rs", "build_write_view", 1, "the one build"),
-    ("H3:write_view", "api.rs", "elaborate_located_params", 1, "the hand-off to Sidecars::write_view"),
+    ("H3:write_view", "api.rs", "elaborate_located_units", 1, "the hand-off to Sidecars::write_view"),
     ("H3:write_view", "tables.rs", "-", 1, "the Sidecars field"),
 ];
 
 /// H4: the identity tables' readers.
 #[rustfmt::skip]
 const H4: &[(&str, &str, &str, usize, &str)] = &[
-    ("H4:ca_idents", "api.rs", "elaborate_located_params", 2, "the hand-off to Sidecars"),
+    ("H4:ca_idents", "api.rs", "elaborate_located_units", 2, "the hand-off to Sidecars"),
     ("H4:ca_idents", "cont_array.rs", "other_writers", 1, "reads a row kind (bypass: decides writers without the view, re-point filed)"),
     ("H4:ca_idents", "driver.rs", "new", 1, "initialised empty"),
     ("H4:ca_idents", "lib.rs", "-", 1, "the Elaborator field"),
@@ -3319,7 +3321,7 @@ const H4: &[(&str, &str, &str, usize, &str)] = &[
     ("H4:ca_idents", "wext.rs", "build_view", 1, "the view's writer kind"),
     ("H4:ca_idents", "wext.rs", "build_write_view", 2, "handed to build_view"),
     ("H4:ca_idents", "wext.rs", "render", 1, "the dump's location"),
-    ("H4:proc_idents", "api.rs", "elaborate_located_params", 2, "the hand-off to Sidecars"),
+    ("H4:proc_idents", "api.rs", "elaborate_located_units", 2, "the hand-off to Sidecars"),
     ("H4:proc_idents", "driver.rs", "new", 1, "initialised empty"),
     ("H4:proc_idents", "hier_defer/func_call.rs", "resolve_deferred_hier_func_call_one", 1, "compares a caller kind to \"always_comb\" (deferred hierarchical call)"),
     ("H4:proc_idents", "lib.rs", "-", 1, "the Elaborator field"),

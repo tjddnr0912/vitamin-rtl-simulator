@@ -20,6 +20,11 @@ pub(crate) fn dyn_pattern_elems(init: &ast::Expr) -> Option<&[ast::Expr]> {
     }
 }
 
+/// The net name of the copy that an `input` dynamic-array formal of an inlined task holds.
+fn dyn_snapshot_name(snap: u32) -> String {
+    format!("__dynsnap_{snap}")
+}
+
 impl Elaborator<'_> {
     /// Expand a queue / dynamic-array `'{e0,…,eN}` decl-init into runtime statements
     /// (called from the var-init flush, in declaration order). A QUEUE pushes each
@@ -217,7 +222,8 @@ impl Elaborator<'_> {
 
     /// R2: a read-only `input` dyn-array formal aliased to a caller DynArray net.
     pub(crate) fn dyn_subst_lookup(&self, name: &str) -> Option<u32> {
-        self.dyn_subst.fr_innermost(name).copied()
+        let net = self.dyn_subst.fr_innermost(name).copied()?;
+        (!self.formal_is_hidden(name)).then_some(net)
     }
     // ── v5 ⑥: dynamic-storage front-end (decl/index/method lowering) ─────────
 
@@ -331,8 +337,8 @@ impl Elaborator<'_> {
     /// membership — so the whole-handle deep-copy (`handle_copy_stmts`) accepts it (its
     /// guard louds on any element-type mismatch) and `b[i]` reads coerce X/Z→0 for a
     /// 2-state element. Holds the pass-by-value copy of an `input` dyn-array TASK formal;
-    /// the synthetic name (`__dynsnap_<id>`) is never looked up (the body reads the
-    /// formal, aliased to this net id via `dyn_subst`).
+    /// no source text has the synthetic name (the body reads the formal, aliased to this net id
+    /// via `dyn_subst`, and writes it by [`Self::dyn_snapshot_var`]).
     pub(crate) fn alloc_dyn_snapshot(&mut self, caller_net: u32) -> u32 {
         let (width, msb, lsb, signed) = {
             let nv = &self.nets[caller_net as usize];
@@ -341,7 +347,7 @@ impl Elaborator<'_> {
         let two_state = self.two_state_heap_handles.contains(&caller_net);
         let snap = self.nets.len() as u32;
         self.add_net(
-            &format!("__dynsnap_{snap}"),
+            &dyn_snapshot_name(snap),
             ir::NetVar {
                 kind: ir::NetKind::DynArray,
                 width,
@@ -357,6 +363,11 @@ impl Elaborator<'_> {
             self.two_state_heap_handles.insert(snap);
         }
         snap
+    }
+
+    /// The snapshot `snap`, made in the current scope, as the variable of its formal.
+    pub(crate) fn dyn_snapshot_var(&self, snap: u32) -> lexscope::FormalVar {
+        self.formal_var(snap, &dyn_snapshot_name(snap))
     }
 
     /// R2: the caller's DynArray NetId for a dyn-array actual — a BARE single-seg

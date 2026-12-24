@@ -135,6 +135,10 @@ DeclInfo	struct
 DKind	enum
 DType	enum
 DeferTo	enum
+BodyFormals	struct
+FormalVar	struct
+Reach	struct
+RtnHome	struct
 == SURF_KEY_DERIVES
 # KEY-DERIVE (§5.2 Q-RTNSCOPE RS1, R-M9): the comparison derives of RtnKey (lexscope/rtn.rs) ; ALLOWED_DERIVES is not widened
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind Copy (the stub's derive, P1 3.1: a payload-free kind passed by value into each Node)
@@ -215,6 +219,28 @@ UseKey	Eq
 UseKey	Ord
 UseKey	PartialEq
 UseKey	PartialOrd
+# §5.2 Q-TASKARGINST (2026-12-24): RtnHome keys the BTreeMap of rtn_store.rs, with HomeOf, Seen, Meaning and Means inside it (all private: their order says nothing outside) ; Def is a borrowed definition of either kind, passed by value
+HomeOf	Eq
+HomeOf	Ord
+HomeOf	PartialEq
+HomeOf	PartialOrd
+Meaning	Eq
+Meaning	Ord
+Meaning	PartialEq
+Meaning	PartialOrd
+Means	Eq
+Means	Ord
+Means	PartialEq
+Means	PartialOrd
+RtnHome	Eq
+RtnHome	Ord
+RtnHome	PartialEq
+RtnHome	PartialOrd
+Seen	Eq
+Seen	Ord
+Seen	PartialEq
+Seen	PartialOrd
+Def	Copy
 == SURF_TRAITS
 # the crate-visible traits allowed (plan10/g/surface.tsv: 1, the boundary trait)
 name
@@ -249,7 +275,7 @@ present
 # §5.2 Q-NAMERES S5.5 (2026-12-23) was [present=present files=15 rows=542 out_types=68 e_fns=92 text_flows=83]
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [present=present files=15 rows=553 out_types=70 e_fns=92 text_flows=83] ; BlockLeaks
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [present=present files=15 rows=562 out_types=71 e_fns=92 text_flows=83] ; BodyDecls::uses_outer (IN names, RET)
-present=present files=15 rows=564 out_types=71 e_fns=92 text_flows=83
+present=present files=15 rows=590 out_types=75 e_fns=114 text_flows=83
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -290,11 +316,11 @@ lexscope/disp.rs	E	FN	Elaborator::disp_frame_path_of	IN:bare	&str	ENTER:lookup	-
 lexscope/disp.rs	E	FN	Elaborator::disp_frame_path_of	RET	Shown	PASS	-
 lexscope/disp.rs	E	FN	Elaborator::disp_here	RET	Shown	PASS	-
 lexscope/disp.rs	E	FN	Elaborator::disp_inst_top	RET	Shown	PASS	-
-lexscope/disp.rs	E	FN	Elaborator::disp_root_swap_decl_inst	RET	SavedRoot	PASS	-
 lexscope/disp.rs	E	FN	Elaborator::net_key_shown	IN:net_id	u32	ENTER:lookup	-
 lexscope/disp.rs	E	FN	Elaborator::net_key_shown	RET	Option<Shown>	CARD:hit:the first key in symbols' order that holds the net	-
 lexscope/disp.rs	E	FN	Elaborator::net_name_table	RET	Vec<Shown>	CARD:list:one display name per NetId, in NetId order	-
 lexscope/disp.rs	E	FN	Elaborator::stmt_loc_instance	RET	Shown	PASS	-
+lexscope/disp.rs	E	FN	Elaborator::disp_swap_inlined	RET	(SavedChain, SavedRoot)	PASS	-
 lexscope/elab.rs	E	FN	Elaborator::alias_iface_port	IN:input_of	Option<&BTreeMap<String, bool>>	ENTER:lookup	-
 lexscope/elab.rs	E	FN	Elaborator::alias_iface_port	IN:pname	&str	ENTER:lookup	-
 lexscope/elab.rs	E	FN	Elaborator::alias_iface_port	RET	()	PASS	-
@@ -612,7 +638,6 @@ lexscope/frames.rs	K	FN	NameSet::fr_is_idle	RET	bool	PASS	-
 lexscope/frames.rs	K	FN	NameSet::fr_leave_block	RET	()	PASS	-
 lexscope/frames.rs	K	FN	NameStack::fr_bind	RET	()	PASS	-
 lexscope/frames.rs	K	FN	NameStack::fr_bind_all	RET	()	PASS	-
-lexscope/frames.rs	K	FN	NameStack::fr_drop_last	RET	()	PASS	-
 lexscope/frames.rs	K	FN	NameStack::fr_is_idle	RET	bool	PASS	-
 lexscope/frames.rs	K	FN	NameStack::fr_unwind	RET	()	PASS	-
 lexscope/mod.rs	-	USE	frames::BlockNames	-	-	PASS	-
@@ -656,7 +681,6 @@ lexscope/frames.rs	K	FN	NameSet::fr_of	RET	NameSet	PASS	-
 lexscope/frames.rs	K	FN	NameStack::fr_bind	IN:name	String	ENTER:carried	-
 lexscope/frames.rs	K	FN	NameStack::fr_bind_all	IN:binds	Vec<(String, V)>	ENTER:carried	-
 lexscope/frames.rs	K	FN	NameStack::fr_depth	RET	FrDepth	PASS	-
-lexscope/frames.rs	K	FN	NameStack::fr_drop_last	IN:n	usize	ENTER:index	-
 lexscope/frames.rs	K	FN	NameStack::fr_innermost	IN:name	&str	ENTER:lookup	-
 lexscope/frames.rs	K	FN	NameStack::fr_innermost	RET	Option<&V>	CARD:hit:the innermost value bound to the name	REF
 lexscope/frames.rs	K	FN	NameStack::fr_new	RET	NameStack<V>	PASS	-
@@ -710,10 +734,8 @@ lexscope/rtn.rs	-	ENUM	BirthMode	-	-	PASS	-
 lexscope/rtn.rs	-	ENUM	RtnOrigin	-	-	PASS	-
 lexscope/rtn.rs	-	TYPE	RtnEntry	-	-	PASS	-
 lexscope/rtn.rs	E	FN	Elaborator::ambig_counts	RET	AmbigCounts	PASS	-
-lexscope/rtn.rs	E	FN	Elaborator::rtn_birth_func	IN:def	ast::FunctionDef	ENTER:carried	-
 lexscope/rtn.rs	E	FN	Elaborator::rtn_birth_func	IN:pkg	Option<&str>	ENTER:lookup	-
 lexscope/rtn.rs	E	FN	Elaborator::rtn_birth_func	RET	bool	PASS	-
-lexscope/rtn.rs	E	FN	Elaborator::rtn_birth_task	IN:def	ast::TaskDef	ENTER:carried	-
 lexscope/rtn.rs	E	FN	Elaborator::rtn_birth_task	IN:pkg	Option<&str>	ENTER:lookup	-
 lexscope/rtn.rs	E	FN	Elaborator::rtn_birth_task	RET	bool	PASS	-
 lexscope/rtn.rs	E	FN	Elaborator::rtn_name_rec	ARG:reads	ReadSet	PASS	-
@@ -725,6 +747,32 @@ lexscope/rtn.rs	E	FN	Elaborator::rtn_rec_is_gen	RET	Option<bool>	CARD:hit:the re
 lexscope/rtn.rs	E	FN	Elaborator::rtn_rec_is_pkg	ARG:reads	ReadSet	PASS	-
 lexscope/rtn.rs	E	FN	Elaborator::rtn_rec_is_pkg	RET	Option<bool>	CARD:hit:the record's answer (none: no unambiguous record answers)	-
 lexscope/rtn.rs	K	FN	RtnEntry::filed	RET	&D	PASS	REF
+lexscope/rtn.rs	E	FN	Elaborator::formal_is_hidden	RET	bool	PASS	-
+lexscope/rtn.rs	E	FN	Elaborator::names_body_formal	RET	bool	PASS	-
+lexscope/rtn.rs	E	FN	Elaborator::one_frame	RET	bool	PASS	-
+lexscope/rtn.rs	E	FN	Elaborator::with_body_formals	RET	R	PASS	-
+lexscope/rtn.rs	K	FN	BodyFormals::has	RET	bool	PASS	-
+lexscope/rtn.rs	K	FN	RtnHome::outside_instances	RET	bool	PASS	-
+lexscope/rtn.rs	-	TYPE	BodyFormals	-	-	PASS	-
+lexscope/rtn.rs	-	TYPE	FormalVar	-	-	PASS	-
+lexscope/rtn.rs	-	TYPE	Reach	-	-	PASS	-
+lexscope/rtn.rs	-	TYPE	RtnHome	-	-	PASS	-
+lexscope/rtn.rs	E	FN	Elaborator::formal_is_hidden	IN:name	&str	ENTER:lookup	-
+lexscope/rtn.rs	E	FN	Elaborator::formal_var	IN:lname	&str	ENTER:lookup	-
+lexscope/rtn.rs	E	FN	Elaborator::formal_var	IN:net	u32	ENTER:carried	-
+lexscope/rtn.rs	E	FN	Elaborator::formal_var	RET	FormalVar	PASS	-
+lexscope/rtn.rs	E	FN	Elaborator::func_home	RET	Option<RtnHome>	CARD:hit:the home of the static function under the key (none: no such function, or one that keeps a frame in every scope)	-
+lexscope/rtn.rs	E	FN	Elaborator::names_body_formal	IN:name	&str	ENTER:lookup	-
+lexscope/rtn.rs	E	FN	Elaborator::rtn_birth_func	IN:def	ast::FunctionDef	ENTER:lookup	-
+lexscope/rtn.rs	E	FN	Elaborator::rtn_birth_task	IN:def	ast::TaskDef	ENTER:lookup	-
+lexscope/rtn.rs	E	FN	Elaborator::task_frame_home	RET	Option<RtnHome>	CARD:hit:the home of the static task under the key whose frame is one for all its callers (none: no such task, or one that keeps a frame in every scope)	-
+lexscope/rtn.rs	E	FN	Elaborator::task_home	RET	Option<RtnHome>	CARD:hit:the home of the static task under the key (none: no such task)	-
+lexscope/rtn.rs	E	FN	Elaborator::with_body_formals	CB:f	impl FnOnce(&mut Self) -> R	CB:once	-
+lexscope/rtn.rs	E	FN	Elaborator::with_body_formals	IN:f	impl FnOnce(&mut Self) -> R	INTERIOR:the receiver lent to its callback	-
+lexscope/rtn.rs	E	FN	Elaborator::with_body_formals	IN:vars	Vec<(String, FormalVar)>	ENTER:carried	-
+lexscope/rtn.rs	K	FN	BodyFormals::has	IN:net	u32	ENTER:lookup	-
+lexscope/rtn.rs	K	FN	RtnHome::of_formals	RET	RtnHome	PASS	-
+lexscope/rtn.rs	E	FN	Elaborator::count_as_home	RET	()	PASS	-
 # §5.2 Q-SCOPEBIND B1a (plan pass 2 probe, 2026-12-05): 18 rows: the B1a record queries (declares_in, declares_stmts, guard_pre, guard_stmts, flat_exact_rtn, flat_exact_bodies)
 lexscope/body.rs	K	FN	BodyDecls::declares_in	IN:s	&str	ENTER:lookup	-
 lexscope/body.rs	K	FN	BodyDecls::declares_in	RET	Option<bool>	CARD:hit:the record's DECL answer, root included (none: a non-data name of the space spells it, or an escaped spelling)	-
@@ -842,6 +890,10 @@ lexscope/body.rs	K	FN	BodyDecls::block_leaks	RET	bool	PASS	-
 lexscope/body.rs	K	FN	BodyDecls::uses_outer	IN:names	&BTreeSet<String>	ENTER:lookup	-
 lexscope/body.rs	K	FN	BodyDecls::uses_outer	RET	bool	PASS	-
 lexscope/mod.rs	-	USE	body::BlockLeaks	-	-	PASS	-
+lexscope/mod.rs	-	USE	rtn::BodyFormals	-	-	PASS	-
+lexscope/mod.rs	-	USE	rtn::FormalVar	-	-	PASS	-
+lexscope/mod.rs	-	USE	rtn::Reach	-	-	PASS	-
+lexscope/mod.rs	-	USE	rtn::RtnHome	-	-	PASS	-
 == SURF_OUT_TYPES
 # SURF_OUT_TYPES, the closed list J1 asked for: the distinct normalised OUT types
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameStack<V> and FrDepth
@@ -928,6 +980,10 @@ MintClass
 super::ScopeKind
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24)
 BlockLeaks
+(SavedChain, SavedRoot)
+FormalVar
+Option<RtnHome>
+RtnHome
 == SURF_LEAVE
 # LEAVE: text out, counted, each with its closing unit (DELTA10 L1: L0 BOUNDARY, L1-L5 ; DELTA13 D2: L6) — empty
 # until the module exists ; a row matching no failing position fails STALE
@@ -1040,7 +1096,6 @@ NameSet::fr_has	name	lookup	TEXT str
 NameSet::fr_of	names	carried	TEXT String
 NameStack::fr_bind	name	carried	TEXT String
 NameStack::fr_bind_all	binds	carried	TEXT String
-NameStack::fr_drop_last	n	index	NUMBER usize
 NameStack::fr_innermost	name	lookup	TEXT str
 BodyDecls::of	body	lookup	TEXT hdl_ast::Stmt::Block.label -> hdl_ast::Ident.name -> String
 BodyDecls::agrees_spanned	out	lookup	TEXT hdl_ast::NetVarDecl.class_type -> hdl_ast::Ident.name -> String
@@ -1061,9 +1116,9 @@ BodyDecls::of_function	d	lookup	TEXT hdl_ast::FunctionDef.name -> hdl_ast::Ident
 BodyDecls::of_proc	p	lookup	TEXT hdl_ast::ProceduralBlock.body -> hdl_ast::Stmt::Block.label -> hdl_ast::Ident.name -> String
 BodyDecls::of_task	d	lookup	TEXT hdl_ast::TaskDef.name -> hdl_ast::Ident.name -> String
 # §5.2 Q-ESCATOM EA1 (probe P1'): 16 row(s) the test asked for
-Elaborator::rtn_birth_func	def	carried	TEXT hdl_ast::FunctionDef.name -> hdl_ast::Ident.name -> String
+Elaborator::rtn_birth_func	def	lookup	TEXT hdl_ast::FunctionDef.name -> hdl_ast::Ident.name -> String
 Elaborator::rtn_birth_func	pkg	lookup	TEXT str
-Elaborator::rtn_birth_task	def	carried	TEXT hdl_ast::TaskDef.name -> hdl_ast::Ident.name -> String
+Elaborator::rtn_birth_task	def	lookup	TEXT hdl_ast::TaskDef.name -> hdl_ast::Ident.name -> String
 Elaborator::rtn_birth_task	pkg	lookup	TEXT str
 Elaborator::with_gen_loop_scope	idx	to-scope	NUMBER i64
 Elaborator::with_gen_loop_scope	label	to-scope	TEXT str
@@ -1138,6 +1193,12 @@ bind_names	unit	lookup	TEXT hdl_ast::SourceUnit.items -> hdl_ast::TopItem::Modul
 BlockLeaks::holds	i	index	NUMBER hdl_ast::UseId.0 -> u32
 BlockLeaks::meant	i	index	NUMBER hdl_ast::UseId.0 -> u32
 BlockLeaks::meant	own	index	NUMBER hdl_ast::UseId.0 -> u32
+BodyFormals::has	net	lookup	NUMBER u32
+Elaborator::formal_is_hidden	name	lookup	TEXT str
+Elaborator::formal_var	lname	lookup	TEXT str
+Elaborator::formal_var	net	carried	NUMBER u32
+Elaborator::names_body_formal	name	lookup	TEXT str
+Elaborator::with_body_formals	vars	carried	TEXT String
 == SURF_ENUMS
 # crate-visible enums allowed (payload-free): the mark selector at LS3
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind, the kind of a producer's entry (13 variants, payload-free)
@@ -1306,6 +1367,7 @@ Elaborator::enter_frame_scope_root	OUT-C	.replace	1	text:SavedRoot
 Elaborator::enter_frame_scope_root	OUT-C	.strip_prefix	1	text:SavedRoot
 Elaborator::enter_frame_scope_root	OUT-C	.to_string	1	text:SavedRoot
 Elaborator::enter_frame_scope_root	OUT-C	.unwrap_or	1	text:SavedRoot
+Elaborator::enter_frame_scope_root	OUT-M	format	1	in
 Elaborator::flush_block_local_inits	FN	-	-	-
 Elaborator::flush_block_local_inits	OUT-C	.all	1	in
 Elaborator::flush_block_local_inits	OUT-C	.clone	3	in
@@ -1353,6 +1415,7 @@ Elaborator::frame_path_bare	FN	-	-	-
 Elaborator::frame_path_of	FN	-	-	-
 Elaborator::frame_path_of	OUT-C	.contains_key	1	in
 Elaborator::frame_path_of	OUT-F	rtn_decl_scope	1	in
+Elaborator::frame_path_of	OUT-M	format	1	in
 Elaborator::hier_key_within	FN	-	-	-
 Elaborator::hier_key_within	OUT-C	.contains_text	3	in
 Elaborator::hier_key_within	OUT-C	.enumerate	1	in
@@ -1424,7 +1487,7 @@ Elaborator::net_key_shown	OUT-F	symbols	1	in
 Elaborator::net_name_table	FN	-	-	-
 Elaborator::net_name_table	OUT-C	.collect	1	text:Shown
 Elaborator::net_name_table	OUT-C	.enumerate	1	text:Shown
-Elaborator::net_name_table	OUT-C	.get_mut	1	in
+Elaborator::net_name_table	OUT-C	.get_mut	2	in
 Elaborator::net_name_table	OUT-C	.into_iter	1	text:Shown
 Elaborator::net_name_table	OUT-C	.is_empty	2	in
 Elaborator::net_name_table	OUT-C	.iter_mut	1	text:Shown
@@ -1435,6 +1498,7 @@ Elaborator::net_name_table	OUT-F	nets	1	in
 Elaborator::net_name_table	OUT-F	symbols	1	in
 Elaborator::net_name_table	OUT-M	format	1	text:Shown
 Elaborator::net_name_table	OUT-M	vec	1	text:Shown
+Elaborator::net_name_table	OUT-C	.home_local_keys	1	in
 Elaborator::push_block_local_init	FN	-	-	-
 Elaborator::push_block_local_init	OUT-C	.clone	1	in
 Elaborator::push_block_local_init	OUT-C	.entry	1	in
@@ -1578,18 +1642,18 @@ Elaborator::walk_key_wide_value_or_net	FN	-	-	-
 Elaborator::walk_key_wide_value_or_net	OUT-C	.name_seen	1	in
 Elaborator::walk_out_from	FN	-	-	-
 Elaborator::walk_out_from	OUT-C	.as_str	1	in
-Elaborator::walk_out_from	OUT-C	.clear	1	in
+Elaborator::walk_out_from	OUT-C	.clear	2	in
 Elaborator::walk_out_from	OUT-C	.contains_at	1	in
 Elaborator::walk_out_from	OUT-C	.is_empty	2	in
 Elaborator::walk_out_from	OUT-C	.len	2	in
 Elaborator::walk_out_from	OUT-C	.push	1	text:DeclKey
-Elaborator::walk_out_from	OUT-C	.push_str	3	text:DeclKey
+Elaborator::walk_out_from	OUT-C	.push_str	4	text:DeclKey
 Elaborator::walk_out_from	OUT-C	.reserve	1	in
 Elaborator::walk_out_from	OUT-C	.rfind	2	in
 Elaborator::walk_out_from	OUT-C	.starts_with	3	in
-Elaborator::walk_out_from	OUT-C	DeclKey	1	text:DeclKey
+Elaborator::walk_out_from	OUT-C	DeclKey	2	text:DeclKey
 Elaborator::walk_out_from	OUT-C	Some	1	text:DeclKey
-Elaborator::walk_out_from	OUT-C	hit	1	in
+Elaborator::walk_out_from	OUT-C	hit	2	in
 Elaborator::walk_out_from	OUT-F	symbols	1	in
 Elaborator::walk_rtn_scopes	FN	-	-	-
 Elaborator::walk_scopes_key	FN	-	-	-
@@ -1691,10 +1755,13 @@ Elaborator::rtn_rec_is_pkg	OUT-C	.then_some	1	in
 Elaborator::scoped_key_at_or_above	OUT-C	.dual_seen	1	in
 Elaborator::scoped_key_at_or_above	OUT-C	.pre_node_of	1	in
 Elaborator::scoped_key_at_or_above	OUT-C	.rec_parent_of_text	1	in
-Elaborator::walk_out_from	OUT-C	.and_then	1	in
+Elaborator::walk_out_from	OUT-C	.and_then	2	in
 Elaborator::walk_out_from	OUT-C	.dual_seen	1	in
 Elaborator::walk_out_from	OUT-C	.pre_node_of	1	in
 Elaborator::walk_out_from	OUT-C	.rec_walk_continues	1	in
+Elaborator::walk_out_from	OUT-C	.as_ref	1	in
+Elaborator::walk_out_from	OUT-C	.key	1	in
+Elaborator::walk_out_from	OUT-C	.then_some	1	in
 Elaborator::walk_rtn_scopes	OUT-C	.as_ref	1	in
 Elaborator::walk_rtn_scopes	OUT-C	.dual_seen	1	in
 Elaborator::walk_rtn_scopes	OUT-C	.rec_gen_walk	1	in
@@ -1737,6 +1804,173 @@ Elaborator::hier_resolve	OUT-C	Vec::new	1	in
 Elaborator::hier_resolve	OUT-F	pkg_var_aliases	2	in
 Elaborator::hier_resolve	OUT-F	symbols	1	in
 Elaborator::hier_resolve	OUT-M	format	2	in
+Elaborator::declaring_pkg	FN	-	-	-
+Elaborator::declaring_pkg	OUT-C	.all	1	in
+Elaborator::declaring_pkg	OUT-C	.free_names	1	in
+Elaborator::declaring_pkg	OUT-C	.is_empty	1	in
+Elaborator::declaring_pkg	OUT-C	.iter	1	in
+Elaborator::declaring_pkg	OUT-C	.kind	1	in
+Elaborator::declaring_pkg	OUT-C	.name	1	in
+Elaborator::declaring_pkg	OUT-C	.pkg_owns	1	in
+Elaborator::declaring_pkg	OUT-C	.then	1	in
+Elaborator::declaring_pkg	OUT-C	closed	1	in
+Elaborator::declaring_pkg	OUT-C	scoped	1	in
+Elaborator::def_of	FN	-	-	-
+Elaborator::def_of	OUT-C	.as_ref	1	in
+Elaborator::def_of	OUT-C	.clone	1	in
+Elaborator::def_of	OUT-C	.get	2	in
+Elaborator::def_of	OUT-C	.map	1	in
+Elaborator::def_of	OUT-C	Def::Func	1	in
+Elaborator::def_of	OUT-C	Def::Task	1	in
+Elaborator::def_of	OUT-C	Some	2	in
+Elaborator::def_of	OUT-C	pkg	2	in
+Elaborator::def_of	OUT-F	func_table	1	in
+Elaborator::def_of	OUT-F	task_table	1	in
+Elaborator::disp_swap_inlined	FN	-	-	-
+Elaborator::disp_swap_inlined	OUT-C	.disp_chain_swap_rtn	1	in
+Elaborator::disp_swap_inlined	OUT-C	.disp_chain_swap_single	1	in
+Elaborator::disp_swap_inlined	OUT-C	.disp_root_swap_empty	1	in
+Elaborator::disp_swap_inlined	OUT-M	format	1	in
+Elaborator::formal_is_hidden	FN	-	-	-
+Elaborator::formal_is_hidden	OUT-C	.and_then	1	in
+Elaborator::formal_is_hidden	OUT-C	.as_ref	1	in
+Elaborator::formal_is_hidden	OUT-C	.filter	1	in
+Elaborator::formal_is_hidden	OUT-C	.is_some_and	2	in
+Elaborator::formal_is_hidden	OUT-C	.key	1	in
+Elaborator::formal_is_hidden	OUT-C	super::Use::spelt	1	in
+Elaborator::formal_var	FN	-	-	-
+Elaborator::formal_var	OUT-C	.at_cur	1	in
+Elaborator::func_home	FN	-	-	-
+Elaborator::func_home	OUT-C	.get	2	in
+Elaborator::func_home	OUT-C	.home	1	in
+Elaborator::func_home	OUT-C	.outside	1	in
+Elaborator::func_home	OUT-C	Def::Func	1	in
+Elaborator::func_home	OUT-C	Seen::default	1	in
+Elaborator::func_home	OUT-C	Some	1	in
+Elaborator::func_home	OUT-F	func_table	2	in
+Elaborator::keeps_one_frame	FN	-	-	-
+Elaborator::keeps_one_frame	OUT-C	.is_none_or	1	in
+Elaborator::keeps_one_frame	OUT-C	.is_some	1	in
+Elaborator::keeps_one_frame	OUT-C	.result_on_every_path	1	in
+Elaborator::keeps_one_frame	OUT-C	crate::frames_body::result_restarts	1	in
+Elaborator::names_body_formal	FN	-	-	-
+Elaborator::names_body_formal	OUT-C	.any	1	in
+Elaborator::names_body_formal	OUT-C	.as_ref	1	in
+Elaborator::names_body_formal	OUT-C	.is_some_and	1	in
+Elaborator::names_body_formal	OUT-C	.iter	1	in
+Elaborator::one_frame	FN	-	-	-
+Elaborator::one_frame	OUT-C	.automatic	1	in
+Elaborator::one_frame	OUT-C	.is_some	2	in
+Elaborator::one_frame	OUT-C	.is_some_and	1	in
+Elaborator::outside_name	FN	-	-	-
+Elaborator::outside_name	OUT-C	.name	1	in
+Elaborator::outside_name	OUT-C	.to_string	1	in
+Elaborator::outside_name	OUT-C	Some	1	in
+Elaborator::outside_name	OUT-M	format	1	in
+Elaborator::pkg_defs	FN	-	-	-
+Elaborator::pkg_defs	OUT-C	.and_then	2	in
+Elaborator::pkg_defs	OUT-C	.chain	1	in
+Elaborator::pkg_defs	OUT-C	.collect	1	in
+Elaborator::pkg_defs	OUT-C	.get	4	in
+Elaborator::pkg_defs	OUT-C	.into_iter	1	in
+Elaborator::pkg_defs	OUT-C	.map	2	in
+Elaborator::pkg_defs	OUT-F	pkg_funcs	1	in
+Elaborator::pkg_defs	OUT-F	pkg_tasks	1	in
+Elaborator::pkg_of	FN	-	-	-
+Elaborator::pkg_of	OUT-C	.clone	1	in
+Elaborator::pkg_of	OUT-C	.get	1	in
+Elaborator::pkg_of	OUT-C	.map_or	1	in
+Elaborator::pkg_of	OUT-C	.to_string	2	in
+Elaborator::pkg_of	OUT-F	pkg_fn_from	1	in
+Elaborator::reach	FN	-	-	-
+Elaborator::reach	OUT-C	.clone	3	in
+Elaborator::reach	OUT-C	.get	1	in
+Elaborator::reach	OUT-C	.insert	1	in
+Elaborator::reach	OUT-C	.mark_id	1	in
+Elaborator::reach	OUT-C	.reach_here	1	in
+Elaborator::reach	OUT-C	.scope_restore	1	in
+Elaborator::reach	OUT-C	.swap_to_mark	1	in
+Elaborator::reach	OUT-C	.without_formals	1	in
+Elaborator::reach	OUT-F	rtn_reach	2	in
+Elaborator::reach_here	FN	-	-	-
+Elaborator::reach_here	OUT-C	.as_deref	1	in
+Elaborator::reach_here	OUT-C	.as_ref	4	in
+Elaborator::reach_here	OUT-C	.automatic	1	in
+Elaborator::reach_here	OUT-C	.clone	3	in
+Elaborator::reach_here	OUT-C	.collect	1	in
+Elaborator::reach_here	OUT-C	.contains_key	1	in
+Elaborator::reach_here	OUT-C	.extend	3	in
+Elaborator::reach_here	OUT-C	.filter	1	in
+Elaborator::reach_here	OUT-C	.free_names	1	in
+Elaborator::reach_here	OUT-C	.insert	2	in
+Elaborator::reach_here	OUT-C	.into_iter	3	in
+Elaborator::reach_here	OUT-C	.is_empty	2	in
+Elaborator::reach_here	OUT-C	.is_none	3	in
+Elaborator::reach_here	OUT-C	.is_some_and	2	in
+Elaborator::reach_here	OUT-C	.kind	1	in
+Elaborator::reach_here	OUT-C	.map	5	in
+Elaborator::reach_here	OUT-C	.name	4	in
+Elaborator::reach_here	OUT-C	.or	1	in
+Elaborator::reach_here	OUT-C	.pkg_declares_value	1	in
+Elaborator::reach_here	OUT-C	.pkg_owns	1	in
+Elaborator::reach_here	OUT-C	.pop	1	in
+Elaborator::reach_here	OUT-C	.push	1	in
+Elaborator::reach_here	OUT-C	.then_some	1	in
+Elaborator::reach_here	OUT-C	.unwrap_or_default	1	in
+Elaborator::reach_here	OUT-C	BTreeSet::new	1	in
+Elaborator::reach_here	OUT-C	Meaning	1	in
+Elaborator::reach_here	OUT-C	Means::Here	2	in
+Elaborator::reach_here	OUT-C	Means::Rtn	1	in
+Elaborator::reach_here	OUT-C	Some	3	in
+Elaborator::reach_here	OUT-C	Vec::new	2	in
+Elaborator::reach_here	OUT-C	std::collections::BTreeMap::new	1	in
+Elaborator::reach_here	OUT-F	mod_unit_exp	1	in
+Elaborator::scoped_callees	FN	-	-	-
+Elaborator::scoped_callees	OUT-C	.any	1	in
+Elaborator::scoped_callees	OUT-C	.body	1	in
+Elaborator::scoped_callees	OUT-C	.called_through	1	in
+Elaborator::scoped_callees	OUT-C	.collect	2	in
+Elaborator::scoped_callees	OUT-C	.flatten	1	in
+Elaborator::scoped_callees	OUT-C	.into_iter	1	in
+Elaborator::scoped_callees	OUT-C	.iter	2	in
+Elaborator::scoped_callees	OUT-C	.map	1	in
+Elaborator::scoped_callees	OUT-C	.unwrap_or_default	1	in
+Elaborator::scoped_callees	OUT-C	Vec::new	1	in
+Elaborator::seen	FN	-	-	-
+Elaborator::seen	OUT-C	.then_some	1	in
+Elaborator::seen	OUT-F	cur_prec_mult	1	in
+Elaborator::seen	OUT-F	cur_time_mult	1	in
+Elaborator::task_frame_home	FN	-	-	-
+Elaborator::task_frame_home	OUT-C	.get	1	in
+Elaborator::task_frame_home	OUT-C	.outside	1	in
+Elaborator::task_frame_home	OUT-F	task_table	1	in
+Elaborator::task_home	FN	-	-	-
+Elaborator::task_home	OUT-C	.get	2	in
+Elaborator::task_home	OUT-C	.home	1	in
+Elaborator::task_home	OUT-C	.outside	1	in
+Elaborator::task_home	OUT-C	Seen::default	1	in
+Elaborator::task_home	OUT-C	Some	1	in
+Elaborator::task_home	OUT-F	task_table	2	in
+Elaborator::unit_of_rtn	FN	-	-	-
+Elaborator::unit_of_rtn	OUT-C	.then_some	1	in
+Elaborator::unit_of_rtn	OUT-F	cur_cu	1	in
+Elaborator::unit_of_rtn	OUT-F	cur_module_span	1	in
+Elaborator::value_means	FN	-	-	-
+Elaborator::value_means	OUT-C	.bare_ident_route	1	in
+Elaborator::value_means	OUT-C	.lookup_net_scoped	1	in
+Elaborator::value_means	OUT-C	.map	1	in
+Elaborator::value_means	OUT-C	.to_bits	1	in
+Elaborator::value_means	OUT-C	Means::Const	4	in
+Elaborator::value_means	OUT-C	Some	4	in
+Elaborator::value_means	OUT-C	super::Use::spelt	1	in
+Elaborator::value_means	OUT-M	format	4	in
+Elaborator::with_body_formals	FN	-	-	-
+Elaborator::with_body_formals	OUT-C	.replace	1	in
+Elaborator::with_body_formals	OUT-C	.to_string	1	in
+Elaborator::with_body_formals	OUT-C	f	1	in
+Elaborator::count_as_home	FN	-	-	-
+Elaborator::count_as_home	OUT-C	.callers_unit	1	in
+Elaborator::count_as_home	OUT-C	.restore_unit	1	in
 == SURF_OUTCALL
 # OUTCALL (§5.2 Q-DECLKEY DK1-6, 2026-11-25 ; DELTA18 G2.4 E1-E3, R-J3, as corrected by R-J7 (a)): every call from a fn of the module's
 # file set to a fn of the crate defined OUTSIDE it, by (item, callee) with a count ; a call with no row or a moved count FAILS OUTCALL,
@@ -1844,6 +2078,24 @@ block_labels	for_each_nested_stmt	1	none	-
 net_positions	collect_bare_idents	1	in	-
 # §5.2 Q-NAMERES S5.5 (2026-12-23): frame_chain names an object by its number, as frame_key does (obj.rs ObjId::raw ; the name is also proc_builder.rs BlockId's)
 Scopes::frame_chain	.raw	1	none	-
+BodyFormals::has	net	1	none	-
+Elaborator::declaring_pkg	Elaborator::pkg_owns	1	in	-
+Elaborator::formal_var	net	1	none	-
+Elaborator::func_home	outside	2	none	-
+Elaborator::keeps_one_frame	Elaborator::result_on_every_path	1	none	-
+Elaborator::keeps_one_frame	result_restarts	1	none	-
+Elaborator::net_name_table	Elaborator::home_local_keys	1	none	-
+Elaborator::net_name_table	net	1	none	-
+Elaborator::reach	Elaborator::without_formals	1	none	-
+Elaborator::reach_here	Elaborator::pkg_declares_value	1	in	-
+Elaborator::reach_here	Elaborator::pkg_owns	1	in	-
+Elaborator::task_frame_home	outside	1	none	-
+Elaborator::value_means	Elaborator::bare_ident_route	1	none	-
+Elaborator::value_means	Elaborator::lookup_net_scoped	1	none	-
+Scopes::reads_nodes_ambiguous	.count	1	none	-
+Scopes::reads_rtns_marked	.count	1	none	-
+BodyDecls::called_through	call	1	in	-
+Elaborator::count_as_home	Elaborator::restore_unit	1	none	-
 == SURF_OUTCALL_BLIND
 # OUTCALL's blind list (§5.2 Q-DECLKEY DK1-6): a method name both a std type and a fn defined outside the file set carry — a call
 # `<expr>.<name>(..)` on a receiver other than the Elaborator's `self` is NOT resolved (syntax does not know the receiver's type) ;
@@ -1879,7 +2131,7 @@ Elaborator::error_at
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [self=49 recv=2 free=2 rows=51 blind_names=1 blind_calls=51]
 # §5.2 Q-NAMERES S5.5 (2026-12-23) was [self=49 recv=2 free=4 rows=53 blind_names=1 blind_calls=54]
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [self=49 recv=3 free=4 rows=54 blind_names=1 blind_calls=54] ; the closure in BodyDecls::block_leaks
-self=49 recv=3 free=4 rows=54 blind_names=1 blind_calls=55
+self=58 recv=5 free=12 rows=72 blind_names=1 blind_calls=59
 == SURF_CARD
 # CARD (DELTA11 R2): an OUT position holding Option / Vec / a slice / an array / two or more
 # `bool`, with MEANS (hand): caller | hit:<question> | list:<what> ; a missing row FAILS CARD,
@@ -1961,6 +2213,9 @@ UseBinds::value_uses	RET	Vec<UseKey>	list:the occurrences looked up as an object
 Scopes::frame_chain	RET	Vec<FrameKey>	list:the active frame chain, the innermost first: the current object and its parents, then the current scope text and the texts around it
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): BlockLeaks::meant RET Option<&V> (the caller's own table entry, as Bindings::pkg_get)
 BlockLeaks::meant	RET	Option<&V>	hit:the caller's entry at the occurrence that declares what the occurrence means (none: it means no leaking block-local, or one the caller has not listed)
+Elaborator::func_home	RET	Option<RtnHome>	hit:the home of the static function under the key (none: no such function, or one that keeps a frame in every scope)
+Elaborator::task_frame_home	RET	Option<RtnHome>	hit:the home of the static task under the key whose frame is one for all its callers (none: no such task, or one that keeps a frame in every scope)
+Elaborator::task_home	RET	Option<RtnHome>	hit:the home of the static task under the key (none: no such task)
 == SURF_CB
 # CB (DELTA11 R2): a callback parameter of a surface item, kind Fn | FnMut | FnOnce | fn, its
 # argument types, CALLS (hand): once (FnOnce) | per:<what> | probe:<what>. First rows at LS2a.
@@ -1976,6 +2231,7 @@ Elaborator::with_itask_scope	f	FnOnce	&mut Self	once
 # §5.2 Q-ESCATOM EA1 (probe P1'): 2 row(s) the test asked for
 Elaborator::with_gen_loop_scope	f	FnOnce	&mut Self	once
 Elaborator::with_gen_singleton_scope	f	FnOnce	&mut Self	once
+Elaborator::with_body_formals	f	FnOnce	&mut Self	once
 == SURF_BODY
 # BODY-ALL (DELTA11 R2, R4 N-5): the sha256 of the body tokens of every fn of the file set.
 # First rows at LS2a ; each unit's verify prints the rows that changed.
@@ -2026,14 +2282,15 @@ lexscope/disp.rs	Elaborator::disp_root_swap_decl_inst	9dd2851342ce8a8990d3ecef6a
 lexscope/disp.rs	Elaborator::display_of	ee9935d33e213aafafc0eb2c8bd582cc863776ce93c2fe7c208dbd51660ddd6f
 lexscope/disp.rs	Elaborator::display_of_key_text	433111e369e73d8544a55faa18429c94dff41a87877114f4f063d88ce93fb22c
 lexscope/disp.rs	Elaborator::display_prefix	b8f0d3020e9b4c149da08ca57d00c95e420da3a7c67288a88a649ee241eb1393
-lexscope/disp.rs	Elaborator::enter_frame_scope_root	0c3429c08abc678bd1233a3c442c45dad19994c59d1cfe484b012f126542eeac
+lexscope/disp.rs	Elaborator::enter_frame_scope_root	ecdbb16aa01d746f31b040a3a252fe633cd56c61545197091e4bd94a6c6b642e
 lexscope/disp.rs	Elaborator::frame_path	52d8440a484b07d7734c4fa63f53076d42097f0ddde6e11edb65fcba49630932
 lexscope/disp.rs	Elaborator::frame_path_bare	9d1ea1c4c8e74ea6d9ecd50ed7191cd94f9a4d160abeab0c7bd8a94b927d6892
-lexscope/disp.rs	Elaborator::frame_path_of	ea1cdc1c66df8ab06e775635b0e63a59881c46daa18cf3d84df64c0808b797e8
+lexscope/disp.rs	Elaborator::frame_path_of	3f327cbf443bdc889b06a806ded56411c54850f0e553b674265062f611efc1bc
 lexscope/disp.rs	Elaborator::net_key_shown	b5fe8fbec64632235a788753bc4c679494c357519378da17dab262acb548d91b
-lexscope/disp.rs	Elaborator::net_name_table	c5def04c74b82343e0b26659bb34d0f98bf3cb6a9d52581f2cee28873bca9969
+lexscope/disp.rs	Elaborator::net_name_table	76dc0c5cac2a94ebfececc3e2a92c6c6674126f2cde4189044c44f06b5f083c0
 lexscope/disp.rs	Elaborator::scope_chain_abs	08982b08354d4fb83357eabf54dbc92cddca5f06e42670a29e43f9780fc2ee90
 lexscope/disp.rs	Elaborator::stmt_loc_instance	f5718abbc8b5d0b5e42c9ea74827a1b2eb61a9a44cb49e060b86a1e0d1546614
+lexscope/disp.rs	Elaborator::disp_swap_inlined	7e843e6c7bdd353981235ada631a5af9f7fd706b20de9d9fc10d2412868b7ce0
 lexscope/elab.rs	Elaborator::alias_iface_port	79d8fd9f433b2bd7c198e15665d4fcb2b34f0d21b6e1543212ca2636bac7266c
 lexscope/elab.rs	Elaborator::assert_block_local_inits_drained	e16e5a4ed7f2cbdc6a5709fc2ed990679578f16652d7f73bfbdd4803892bf162
 lexscope/elab.rs	Elaborator::bare_name_of_net	588237c9679739cca4b2d127180fd719b5788b848ca09bc767a0fbfd84e93ad2
@@ -2323,7 +2580,7 @@ lexscope/walk.rs	Elaborator::walk_key_value_or_net	e8fce9eb041acae65599ca182b7f9
 lexscope/walk.rs	Elaborator::walk_key_value_or_other_kind	77ad5bcf79c471e7dc09a6b5f2b91d3e738eea2e8fc8a55a9c37f7784d9f12fa
 lexscope/walk.rs	Elaborator::walk_key_wide	7ddc420f910043afb74e36690d87916309315062a1d137ea63af2449c9855d59
 lexscope/walk.rs	Elaborator::walk_key_wide_value_or_net	a18b984b4c38586fa071d264ba1f73346540c8839d36700ba9f59b9773f73481
-lexscope/walk.rs	Elaborator::walk_out_from	129a3e0345e6a8b001b89355b241a12e4b910a2aa7afa94df3a6c0bc27e1875a
+lexscope/walk.rs	Elaborator::walk_out_from	a3ff142967b2b93dbc874f04ffc0a763795f423822d1bab17da5c25f7ae0f940
 lexscope/walk.rs	Elaborator::walk_scopes_key	1a07594158e568fc20bccbdc57f2274e40bd43030b8b46b433eb7188b2c1174c
 lexscope/walk.rs	Elaborator::walk_scopes_key_from	05e4bbb729062b007ce4b35098f0005a3a4f0430cc5df12af9408714223b2abe
 lexscope/walk.rs	Elaborator::walk_scopes_key_inner	a6fb4d71da247e3fc265703223e7e7b5bf25ddf930413f166a1d85d6d87eba3a
@@ -2358,9 +2615,8 @@ lexscope/frames.rs	NameSet::fr_leave_block	fd4c98c9c353bcb2ff1a3e39e7073ab3fb296
 lexscope/frames.rs	NameSet::fr_new	3901dc3d107944930aa73b818ab7ea992071448d3c19708c4a2919de9bc18787
 lexscope/frames.rs	NameSet::fr_of	b3221c8ab674698170514a7dd15a2002b52d1963bfd5441a80f4f851e5e91ced
 lexscope/frames.rs	NameStack::fr_bind	94f227ad8b748f4e93b32fb33d196e8dccaccc5eac25f4b31d66a1b6bc99eef8
-lexscope/frames.rs	NameStack::fr_bind_all	dcdb1845a9f50026e545b9f4407a1330ec13578b4170138f55e439ca04ad3635
+lexscope/frames.rs	NameStack::fr_bind_all	1ae15875ef221c567687cc95635f756bc0cb060177e2f674acfebd9e390a9a89
 lexscope/frames.rs	NameStack::fr_depth	8a1a58180338c949a6cc85c965839b375ddf554aab927d963b8d492c21f92fcb
-lexscope/frames.rs	NameStack::fr_drop_last	05b92041caf4988ee2676f8f4a2fffabaef9e87a5d2a21aaf53509299fdda8d6
 lexscope/frames.rs	NameStack::fr_innermost	ae61c1209ee5b11ccf34a8b7f241098508b8cc831848989edfea8efc224b54eb
 lexscope/frames.rs	NameStack::fr_is_idle	c139e0be1697573c74b08d62e46df924d0dda7b0249e27de8895f8d6f79e34eb
 lexscope/frames.rs	NameStack::fr_new	1d72e92e440c2f3f0d86787fff5e6f7b9c63ba7f4057f912ada768847a234230
@@ -2417,8 +2673,8 @@ lexscope/elab.rs	Elaborator::cur_gen_rtn_key_text	145f90e1aed58635660a165acea001
 lexscope/rtn.rs	Elaborator::reads_now_ambiguous	45acf1287976f558ba384b45c5e3f4a55b78cfbb72c84f59c382a057069063c2
 lexscope/rtn.rs	Elaborator::rec_entry	ccd7be53f0a550435eec33896854a3c6e12e33b768f2c9d11e696e40f5ccda2d
 lexscope/elab.rs	Elaborator::rec_has_func_segment_found	5e118c3a40b5c381e78c771ab512f991a95211ac26bc4acf9091aa382c936159
-lexscope/rtn.rs	Elaborator::rtn_birth_func	97882605f75ff4e5d6ca3864843f6cbad94d21160c0198cbf6dcf5d4c0a74516
-lexscope/rtn.rs	Elaborator::rtn_birth_task	d21a9380aea42c11d2b78d35a072789405021912605d74d661199b0df420ef83
+lexscope/rtn.rs	Elaborator::rtn_birth_func	b46234202f1576ade2d8ab7d61789712594b1726f432eb9dbdfd97b0d5f98d9e
+lexscope/rtn.rs	Elaborator::rtn_birth_task	304701845e6004cebc0733450e6abd3c38f7dbde2794221bba6a9938b08106fa
 lexscope/rtn.rs	Elaborator::rtn_name_rec	6bca6917695e64563edd6604f37a235133b07d7337291c35b8d1899a3cd6e2e4
 lexscope/rtn.rs	Elaborator::rtn_pkg_rec	2d5ada7b337b896a01ea10b89ec0aa9cf94fe96a20149103b9dbba7bdd7423d5
 lexscope/rtn.rs	Elaborator::rtn_rec_is_gen	bb33ae277f83cefaaf2c9f807fe65f4725b551b8ebd5b42d6d62f68b6eefab90
@@ -2449,12 +2705,45 @@ lexscope/mod.rs	SegIn::kind	30dc781ab150a158e147c7f5874fd9cb1cbd7c3037155b020267
 lexscope/mod.rs	SegRec::norec	b1d0c06edb788fda0941c4c3356ff6badd143006fe08f78c5da8f919558148c4
 lexscope/mod.rs	SegRec::of_in	2b1d3cbd6621b529da1da3730d3022c1686afcb4f16ea16d2ce9e7f58b1e42a5
 lexscope/rtn.rs	birth_in	d09aa5663ad7b77b1080559ba357a7e9fee459aee7c79ea9be7c3bc71ab83770
+lexscope/rtn.rs	BodyFormals::has	be95f2bf0ec81cfee057447db3e02a27ab8d4eb8ecd245c1b7638abd86546694
+lexscope/rtn.rs	BodyFormals::key	04686cbff8085d379432d81e448557c8373775cf6b1dc2b2aa5f36f48f3f9da7
+lexscope/rtn.rs	Def::automatic	16a322203e20d6c7d019d5e48ac55bf0664fec638284de45f121577758e5893a
+lexscope/rtn.rs	Def::body	1d8c699e710aef8670d98afbb351bc4d010c2555ff0978d9e9e4a98fee9d5687
+lexscope/rtn.rs	Def::free_names	0366daf9052c6379ee764807296e92e282b5019e88c0cf5398015cfdbd1e01ac
+lexscope/rtn.rs	Def::kind	49ee462ff94c5c556acf76ce4e3f314f5880a168f883824ec1104ba9a9a0eec9
+lexscope/rtn.rs	Def::name	1c4310a3162f0b741e086c34ed5f58489781878e159569184367ff47d3a83960
+lexscope/rtn.rs	Elaborator::declaring_pkg	87438b29c85655d0b933000830b94c894876e16f80b2121c40b66b3f4d835af7
+lexscope/rtn.rs	Elaborator::def_of	51ca0d38418d3ef0ce3583fd6b7fe4b5ab63b9313f21db519c1b8e7faa3c5914
+lexscope/rtn.rs	Elaborator::formal_is_hidden	50dc981c1812a852382a255e667414ca470332fec5a6cc874439bc7bb10e0b97
+lexscope/rtn.rs	Elaborator::formal_var	7dac318f18f9a53b2e013516181e0d03a22461c7882d994d12112a330f9feb7a
+lexscope/rtn.rs	Elaborator::func_home	7bc5bab33709a6df7b11c43c8cb23e61ec8de5d2ca3eccf55a1592db35dd78a1
+lexscope/rtn.rs	Elaborator::keeps_one_frame	0932306b33ce2e2d180417bcee0d34f81f72e61bb3572f416694796151e00ffb
+lexscope/rtn.rs	Elaborator::names_body_formal	2e6deb2193b8889fe610aed22bdcedd7279e341090eb221e9baa1167b6d3f069
+lexscope/rtn.rs	Elaborator::one_frame	0e39cea2cb357656f4c0ecdc564f2906f1ca4cb49f4e6f7f1765a48732031591
+lexscope/rtn.rs	Elaborator::outside_name	5e2d1d1999b94dc2ed282df7097f963a6b3313dc716026ff1ff9c13a384dd605
+lexscope/rtn.rs	Elaborator::pkg_defs	6408ec5484331cd280b838be69d2e758d343b21c7a4c32f4f4f7d8251ea1d5df
+lexscope/rtn.rs	Elaborator::pkg_of	1f40e5872fb8a2457dc91ee95f80be44372e08c6529df132b05b51f6a19fed54
+lexscope/rtn.rs	Elaborator::reach	5d83ec1371ba23082cc17ac373fec0e8a6874d16047fda51ad24e1f5a0974c4a
+lexscope/rtn.rs	Elaborator::reach_here	11b908af9f7d306ee733ef7533f0a6e346e09d89faa60b019bbd37e8b4b54166
+lexscope/rtn.rs	Elaborator::scoped_callees	9f562bfbe879aff3a38a2615f50c19b466bf2fd9ccd9f7fbbcb4829dd026f475
+lexscope/rtn.rs	Elaborator::seen	c9224c5fb08251074dedee20f581dd450abdb2404e7600aaee7603863db4e090
+lexscope/rtn.rs	Elaborator::task_frame_home	4631055318950973839babc2db931d02d257bc08742a32cea826eade7af25a31
+lexscope/rtn.rs	Elaborator::task_home	05f73af5f59262bf4cda7186e444f93b9311a4ab5516efe8f08fb120207abcb0
+lexscope/rtn.rs	Elaborator::unit_of_rtn	92a42afc6bfd9107ff2436a2198b199292f1f4df83bb25fd302f5efe431af18b
+lexscope/rtn.rs	Elaborator::value_means	3d4369c8472d9a2da723ffb0a709ae45426d492ec7d194513da47d60b8e638f7
+lexscope/rtn.rs	Elaborator::with_body_formals	a1980a2c3cfb9085e7f6f03876294587f155ef7e8bad47c63ed7644b067a7580
+lexscope/rtn.rs	RtnEntry::home	078354b8cba80a61da6a1a02750e4aef9ea8a7e1c549445055f7d7c34efcc46b
+lexscope/rtn.rs	RtnEntry::outside	ee4957f81c02f00032edfb313776be5d78a2ffaeb2cac20d4ec69ca24874cf66
+lexscope/rtn.rs	RtnHome::callers_unit	0e8b5226085d547ab99db3e14d6218a78e96e0c3095b27f9965fb0faa4acdbb1
+lexscope/rtn.rs	RtnHome::of_formals	d77a8cddb5de11d5dd585e53d34dc286501ae6a6178d7df5a0a062efc5a3073a
+lexscope/rtn.rs	RtnHome::outside_instances	c7fdd1b716cf469f8b1dc0554e0e718d0e996353ab2d44b343618b9bd9c122a4
+lexscope/rtn.rs	Elaborator::count_as_home	3254a160a3b6bb2d7030cffe84623d61a0156a6121e776956bb162435d749a5d
 lexscope/mod.rs	name_ans	505d7bae0335d46502115c63b5ec77fffaa8ef503f95f0b8c1ffb1b570f6436c
 lexscope/mod.rs	pkg_ans	44c96667f3bb285be7d8177df96354f73e6d80d717a0207409eabd27e8f5e2d3
 # §5.2 Q-ESCATOM EA1 (build): 1 row(s) the test asked for
 lexscope/mod.rs	Scopes::reads_rtns_marked	2fcd3d7466d25532f1b63e79d7d9c4a5059cf4ca2e404db04a57ede3f8c3cc8b
 # §5.2 Q-ESCATOM EA1 (build round d, agy gem_diff2 F2-3): 2 row(s) the test asked for — the R1' unit test's fns in lexscope/rtn/birth_tests.rs (a `#[cfg(test)] mod` file, read as lexscope/tests.rs is)
-lexscope/rtn/birth_tests.rs	entry	6fe6f4df7339372e4df4041bcfeae5ece8ce500d5abfc5e2001c36518be46723
+lexscope/rtn/birth_tests.rs	entry	70dbe437163f2b643b4530c3d0eed8b4dbd8798f54133d2aa75b984103aac2e9
 lexscope/rtn/birth_tests.rs	r1_prime_marks_the_replaced_entry	c8ab7dc67d86d306ddf7bd679c6a6363210d992d7a542a69d3a3ea5944e57324
 lexscope/body.rs	BodyDecls::bind	e6cb59aee822cbcaaaa7749f5ade3ff46d17848e57ba8379684d2fbbe50d2c8b
 lexscope/body.rs	BodyDecls::binds_in	2c4c9238e5447af4b0de330581ec2847ee7d01222f4b0032d0f92784d2756258
@@ -2504,6 +2793,7 @@ lexscope/mod.rs	Scopes::attach_cur	b8d759aca01a0bf3b263ce3c08d8d0a637bb2f67f876c
 lexscope/mod.rs	Scopes::attach_to	acec332b61482ec98c7df86ea4242802595c43701edb1a9bda851b2a5e4b1190
 lexscope/mod.rs	Scopes::label_open	f0800a9f1bd23fc7e7c986479363852184e183b330c544919cf39a6b9465f9f7
 lexscope/mod.rs	Scopes::obj_out	ace8a1014cba4d4a63225bc8a68f069daa40bc4da27b6687d1bc94e03d716cdd
+lexscope/mod.rs	Scopes::mark_id	e4989b4c2e9847e1bdd51507e92dde764f3f0a0051df177d3944f3e8a531df67
 lexscope/obj.rs	Objs::attach	887a6fa369f6568b222b07d3c4eae99b19082ef77d5785f22990f365829afdc8
 lexscope/obj.rs	Objs::label_obj_open	1db79dda3dc87a5b19aaeeddff4b669dd34e532a60c7cd2c73655491c2ab8e9b
 lexscope/obj.rs	Objs::new	33ff1e979f84991536823af687b8ae31aed75d873a60deab250eee9478da5221
@@ -2546,6 +2836,9 @@ lexscope/body.rs	BlockLeaks::holds	61b89650ec7e09dbc399d849307cae7471d8536dc35ba
 lexscope/body.rs	BlockLeaks::meant	7863e289d68bdc6ffdb813c20e46f09279615f81de7b5ffbdb7acada832cc460
 lexscope/body.rs	BodyDecls::block_leaks	533ca55eb0c185b3df694a86a2ab64216335196083faac5d97306fd6279f077a
 lexscope/body.rs	BodyDecls::uses_outer	db2d375187b73cc4dedf775396eeb3adf33210a81b585aa5b3e4447e7981f0f8
+lexscope/body.rs	BodyDecls::called_through	df3bbb085641e9c1ff5234308bbb433c2d24deb50b17ba16e2fe0eb047420471
+lexscope/body.rs	BodyDecls::free_names	b7f8ecf3ffaaecce0f0df3c1bf4da47f71689e8dbbe3b8c04b9c21718d087ac3
+lexscope/body.rs	names_a_type	e144b4304177616a7b3589f812df99affdaf1b38e9124320d9650fd5a0063b76
 == SURF_INTERIOR
 # INTERIOR (LS1 part 6): the exemptions, each a counted, named row (as LEAVE / ENTER are):
 # item, position, the path of names INTERIOR follows to the carrier, why (hand). A row whose
@@ -2558,6 +2851,7 @@ Elaborator::with_itask_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn 
 # §5.2 Q-ESCATOM EA1 (probe P1'): 2 row(s) the test asked for
 Elaborator::with_gen_loop_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn -> RefCell	the receiver lent to its callback
 Elaborator::with_gen_singleton_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn -> RefCell	the receiver lent to its callback
+Elaborator::with_body_formals	IN:f	Self = Elaborator -> Elaborator.const_call_fn -> RefCell	the receiver lent to its callback
 == SURF_PLAN
 # SURF-PLAN: the 30 fns of plan10/g/moved.tsv (DELTA10 L2), judged by I-SURF on today's signature
 # (vis, tier, the normalised signature, verdict, the failing positions, the text IN parameters) ;

@@ -512,14 +512,14 @@ fn w01_is_one_kind_disagreement_per_entry() {
     assert_eq!(odd(&o).len(), 2, "{o:?}");
 }
 
-/// w06 (F-TASKARGINST): the second instance's reads of a static task's formals are answered by the inliner, and the
-/// formal was minted in the first instance's frame only. Kills MD2 (the frame chain ignored).
+/// w06: each instance's reads of a static task's formals are answered by the inliner, and the formal stands in the
+/// instance's own frame (13.3.2: a static task's variables are one set for each instance), so no answer is off the chain.
 #[test]
-fn w06_formal_reads_are_substituted_off_the_chain() {
+fn w06_formal_reads_are_substituted_on_the_chain() {
     let o = names_of(W06);
     total("w06", &o);
-    assert_eq!(odd(&o), [("Bare", "SUBST(OFFCHAIN)", 2)], "{o:?}");
-    assert_eq!(calls(&o, "SUBST"), 2, "{o:?}");
+    assert_eq!(odd(&o), [], "{o:?}");
+    assert_eq!(calls(&o, "SUBST"), 4, "{o:?}");
 }
 
 /// The eight controls: each use the binder declares is found where the record holds it. Kills MB3 (a routine's free name
@@ -1691,13 +1691,13 @@ endmodule
     );
 }
 
-/// The maps of an inlined task answer by text (13.5): a block's local of a formal's spelling is answered by the formal,
-/// and a free name of a task the body calls by the caller's formal. Both programs run wrong (3 for 40, 6 for 12) ; the
-/// verdict is `DISAGREE(SUBST)`, and the formal's own uses stay `SUBST`. The block is in a loop and reads its `x`
-/// before it writes it: §5.2 Q-PKGBLKLEAK leaves such a design as it is, where it gives any other block's `x` a name of its own.
-/// Kills MD13 (such an answer counted as `SUBST`).
+/// The maps of an inlined task hold the formals of the body that is lowered, and of nothing else: a block's local of a
+/// formal's spelling is the block's (23.9), and a free name of a task the body calls is not the caller's formal. Both
+/// programs run right (40, 12), and no answer of a map is a disagreement.
+/// The first one's block is in a loop and reads its `x` before it writes it: such a design keeps its spelling, where any
+/// other block's `x` gets a name of its own (`respell.rs`) and no map could answer for it.
 #[test]
-fn a_map_that_answers_for_another_declaration_is_a_subst_disagreement() {
+fn a_map_answers_for_no_other_declaration() {
     let local = "module t;
   task k(input int x, output int y);
     repeat (1) begin : m int x; y = x; x = 40; y = x; end
@@ -1714,16 +1714,11 @@ endmodule
   initial begin #1 k(3, r); $display(\"%0d\", r); $finish; end
 endmodule
 ";
-    for (n, src, end) in [("local", local, ".x"), ("free", free, "t.x")] {
+    for (n, src) in [("local", local), ("free", free)] {
         let o = names_of(src);
         total(n, &o);
-        let rows: Vec<_> = o.judged.rows.iter().collect();
-        assert!(!rows.is_empty(), "{n}: {o:?}");
-        for r in rows {
-            assert_eq!(r.verdict, "DISAGREE(SUBST)", "{n}: {r:?}");
-            assert_eq!(r.found, "-", "{n}: {r:?}");
-            assert!(r.record.ends_with(end), "{n}: {r:?}");
-        }
+        assert!(o.judged.rows.is_empty(), "{n}: {o:?}");
+        assert!(calls(&o, "AGREE") > 0, "{n}: {o:?}");
     }
 }
 
@@ -1850,13 +1845,12 @@ endmodule
     }
 }
 
-/// What the record tells inexactly: a name that nothing declares, answered by the map of an inlined task (13.5). `g` reads
-/// an `x` that no scope around it declares (23.9), and the program is refused (iverilog and verilator) ; vita prints 42,
-/// because the caller `f`'s formal `x` answers by its text. The door's answer is told as left to no slice (`outside`: the
-/// binder names no declaration) ; `DISAGREE(UNDECLARED)` is the verdict of a key a walk found for such a name.
+/// A name that nothing declares, in a task that a task with a formal of that name calls. `g` reads an `x` that no scope
+/// around it declares (23.9), and the program is refused, as by iverilog and verilator: the body of `g` does not see the
+/// formals of its caller `f`, so no map answers the name, and no walk finds a key for it (`DISAGREE(UNDECLARED)`).
 #[test]
-fn a_map_that_answers_a_name_nothing_declares_is_told_as_outside() {
-    let o = names_of(
+fn a_callers_formal_does_not_answer_a_name_nothing_declares() {
+    let o = names_of_any(
         "module top;
   int v = 42;
   int r;
@@ -1867,14 +1861,8 @@ endmodule
 ",
     );
     total("undeclared", &o);
-    assert!(
-        o.judged
-            .verdicts
-            .iter()
-            .any(|(w, v, _)| w == "Bare" && v == "DEFERRED(outside)"),
-        "{o:?}"
-    );
-    assert_eq!(calls(&o, "DEFERRED(outside)"), 2, "{o:?}");
+    assert_eq!(calls(&o, "SUBST"), 0, "{o:?}");
+    assert!(o.judged.rows.is_empty(), "{o:?}");
     assert_eq!(calls(&o, "DISAGREE(UNDECLARED)"), 0, "{o:?}");
 }
 
@@ -1937,11 +1925,11 @@ endmodule
     assert!(by("KeyRealValueOrNet", "DISAGREE(NONE)"), "{o:?}");
 }
 
-/// The same for a dynamic array: a static task's formal `b` (13.5: an input formal is a variable of the task ; iverilog
-/// and verilator accept the program, vita refuses `b`) stands in the table of nets under the task's own key, and the net
-/// doors that find nothing for it say `DECLINE(TYPE)`: no call of the program is a `DISAGREE(NONE)`.
+/// The same for a dynamic array: a static task's formal `b` (13.5: an input formal is a variable of the task) stands in
+/// the table of nets under the task's own key, where the net doors find it ; the string doors that find nothing for it say
+/// `DECLINE(TYPE)`: no call of the program is a `DISAGREE(NONE)`.
 #[test]
-fn a_dynamic_array_formal_no_door_finds_is_told_by_type() {
+fn a_dynamic_array_formal_a_string_door_declines_is_told_by_type() {
     let o = names_of_any(
         "module t;
 byte arr[];
@@ -1954,7 +1942,7 @@ initial begin arr=new[2]; consume(arr); $finish; end endmodule
         o.judged
             .verdicts
             .iter()
-            .any(|(w, v, _)| w == "KeyNet" && v == "DECLINE(TYPE)"),
+            .any(|(w, v, _)| w == "ShadowedFixedStringDyn" && v == "DECLINE(TYPE)"),
         "{o:?}"
     );
     assert_eq!(calls(&o, "DISAGREE(NONE)"), 0, "{o:?}");

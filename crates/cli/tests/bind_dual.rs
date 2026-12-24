@@ -1096,7 +1096,7 @@ const ASKER_SRC: &[(&str, &str, &str, &str)] = &[
         "elaborate/src/block_local/gate.rs",
         "block_local_definitely_assigned",
         "B01RetVar B05Da",
-        "d1b7791f5ab1ec78",
+        "c1467e895f1f6a3d",
     ),
     (
         "elaborate/src/block_local/gate.rs",
@@ -1114,7 +1114,7 @@ const ASKER_SRC: &[(&str, &str, &str, &str)] = &[
         "elaborate/src/block_local/proofs.rs",
         "inout_copy_in_is_dead",
         "B02Inout B03Inout B04Redeclares B05Inout B06InoutCopy",
-        "6c365717b819cfa6",
+        "e009e74c45b081b8",
     ),
     (
         "elaborate/src/block_local/proofs.rs",

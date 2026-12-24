@@ -977,6 +977,15 @@ impl Scopes {
         &self.names[id.0 .0 as usize]
     }
 
+    /// The scope mark `m` holds, as a number for a record's key.
+    fn mark_id(&self, m: Mark) -> u32 {
+        match m {
+            Mark::Inst => self.mark_inst.0 .0,
+            Mark::TfDecl => self.mark_tf_decl.0 .0,
+            Mark::DeclPos => self.mark_decl_pos.0 .0,
+        }
+    }
+
     /// Mark `m` becomes the carried scope `at` ; the scope it held is returned.
     pub(crate) fn mark_swap(&mut self, m: Mark, at: &ScopeRef) -> ScopeRef {
         std::mem::replace(self.mark_slot(m), at.clone())
@@ -1563,11 +1572,14 @@ mod rtn;
 pub(crate) use rtn::{
     is_gen_scoped, is_pkg_scoped, rtn_bare_name, rtn_key_bound, rtn_key_scoped, rtn_key_unwalked,
     rtn_key_unwalked_owned, rtn_obs_name, rtn_scoped_pkg, rtn_show, rtn_spelled_in, rtn_spells,
-    taskarg_net_name, BirthMode, RtnEntry, RtnKey, RtnOrigin, RtnSpelledMap,
+    taskarg_net_name, BirthMode, BodyFormals, FormalVar, Reach, RtnEntry, RtnHome, RtnKey,
+    RtnOrigin, RtnSpelledMap,
 };
 zn!(RtnKey: Copy, Default, core::fmt::Display, core::fmt::Debug, core::ops::Deref<Target = str>, core::borrow::Borrow<str>,
     core::borrow::Borrow<String>, AsRef<str>, From<String>, Into<String>, PartialEq<str>, PartialEq<String>,
     From<&'static str>, PartialEq<&'static str>, AsRef<String>, core::str::FromStr);
+zn!(RtnHome: Copy, Default, core::fmt::Display, core::fmt::Debug, core::ops::Deref<Target = str>, core::hash::Hash,
+    AsRef<str>, Into<String>, From<String>, From<RtnKey>, serde::Serialize);
 zn!(RtnOrigin: Copy, Default, core::fmt::Display, core::fmt::Debug, core::ops::Deref<Target = str>, AsRef<str>,
     Into<String>, From<String>, serde::Serialize, PartialOrd, Ord, core::hash::Hash);
 zn!(BirthMode: Copy, Default, core::fmt::Display, core::fmt::Debug, core::ops::Deref<Target = str>, AsRef<str>,

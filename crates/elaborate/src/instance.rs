@@ -345,6 +345,9 @@ impl Elaborator<'_> {
             parent: parent_inst,
         });
 
+        // The initializers of static routines' locals recorded below belong to this instance.
+        let static_inits_from = self.static_inits.len();
+
         // Enter this instance's scope (restored before returning).
         let parent_prefix = self.lex.scope_carry();
         let saved_prefix = self.lex.scope_swap(inst_path);
@@ -353,6 +356,8 @@ impl Elaborator<'_> {
         // (`expr_size_hier`) — the module being lowered, not the instance path.
         let saved_module = std::mem::replace(&mut self.cur_module, module.name.name.clone());
         let saved_module_span = self.cur_module_span.replace(module.span);
+        let cu = self.mod_cu.get(&module.name.name).copied().unwrap_or(0);
+        let saved_cu = std::mem::replace(&mut self.cur_cu, cu);
         // AMBIENT source anchor for this subtree: the instantiation site. Port
         // wiring, parameter binding and every structural check happen before any
         // statement sets `cur_span`, so without this they report no location at
@@ -1502,6 +1507,10 @@ impl Elaborator<'_> {
             self.rank_band = saved_band;
         }
 
+        // (9) every call this instance makes is lowered: the static routines' locals it made
+        //     get their initial values.
+        self.flush_static_inits(static_inits_from);
+
         // restore scope/params so siblings + ancestors resolve correctly.
         self.restore_params(saved_params);
         self.scope_imports = saved_scope_imports;
@@ -1538,6 +1547,7 @@ impl Elaborator<'_> {
         self.lex.mark_put(Mark::Inst, saved_inst_prefix);
         self.cur_module = saved_module;
         self.cur_module_span = saved_module_span;
+        self.cur_cu = saved_cu;
         self.cur_span = saved_span;
         self.in_generate_body = saved_in_gen;
         self.rank_band = saved_band;
