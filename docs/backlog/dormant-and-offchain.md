@@ -298,7 +298,7 @@
 * fix: Table 11-21, the sign and the kind rules once beside `sim-ir` `self_width_of` (`selfwidth.rs`), each AST walker's PRE answer a named lane (`const_self_width`'s `SysCall => 32`, `size_ctx_self_width`'s arms, the `bits_of_*` passes)
 * fix: with it Q-VALRULES (a), the three `lval_chunk_width` spellings as one fn with PRE's three answers; Q-VALRULES (c) is its design
 * note: one home is right for the rule, separate from VAL: a width or a kind is asked with no value, also on IR; its census is row 74's "first" line, and it may be two rows (width and sign; kind) (U3)
-* note: row 74 keeps its value half behind its sinks (Q-DLYCAT → Q-CAPLIFE + Q-ALWINTRA → Q-ALWBUDGET; Q-STRREPEVAL, Q-HANDLERET, Q-STRCATSEL, Q-STRWAIT), and row 48's held V′ rows re-derive after 74
+* note: row 74 keeps its value half behind its sinks (Q-DLYCAT → Q-CAPLIFE + Q-ALWINTRA → Q-ALWBUDGET; Q-STRREPEVAL, Q-HANDLERET, Q-STRCATSEL), and row 48's held V′ rows re-derive after 74
 * note: why the split: 74 is the kind and self-width classifiers, not the constant evaluator, and its wait protects outputs that a move with every output unchanged does not touch
 * note: file-overlap exclusion: VAL × TYPE 20 shared files, TYPE × BIND 13, TYPE × SYS 9, Q-NETSHAPE × TYPE 11
 * note: the home rows' trip wires and their honest cost are written once, in §5.2 SYS-1
@@ -1055,7 +1055,7 @@
 ## K5 — Strings, reals, formatting & expression type (44)
 
 ### `Q-WITHREAL` — real-or-integral type of a `with` reduction and its `item` (`①` · state: `PARKED`)
-* slot: PARKED 2026-10-29 behind row 74 and Q-LOCSTALE
+* slot: PARKED 2026-10-29 behind row 74 (Q-LOCSTALE is closed)
 * slot: the slot is kept while parked, as Q-XNONINT's
 * slot: before Q-XNONINT's real half and Q-TPCARRIER
 * `sim_ir::realness` types an array reduction with a `with` clause by its receiver and has no arm for the iterator `item`, where IEEE 1800-2017 §7.12.3 (ieee1800-2017.txt:7199–7200) gives the with-expression's type and §7.12 (:7086–7090) `item` the element's: `realness.rs:111–112` keys `.sum` / `.product` on the receiver and `Expr::ArrayItem` falls to `_ => false` (:128), so an integral cast of a real `item` takes the bit route (`elaborate/src/expr_cast.rs:487`) — `longint'(item)` keeps the f64 (TwoState and `$signed` pass a real through, `sim-engine/src/eval/sysfunc.rs:363–389`), `int'` / `shortint'` / `byte'` / `bit'` / typedef casts slice its low bits, `real'(item)` rounds through `$itor`: over `real rd[] = '{1.5, 2.5}` `rd.sum with (int'(item))` 0, `rd.sum with (longint'(item))` 4.0, `rd.product with (int'(item))` 0, `rd.and with (int'(item))` 0, `rd.find_index with (int'(item) == 3)` `'{}` (verilator 5.052 = hand 5, 5, 6, 2, `'{1}`)
@@ -1077,7 +1077,7 @@
 * slot: PARKED behind Q-WITHREAL, 2026-10-28: r2 lens-diff F1 BLOCKING, PLAN2 stop rules S12 / S7'
 * slot: its r2 patch stays in W, `local run log`, and r3 keeps the `merge_ambiguous` hunks keyed on plain realness, dropping `WidthTable::trusted_real`
 * slot: its real half — the string half takes slot 13 after row 74
-* slot: Q-WITHREAL parked 2026-10-29 behind row 74 and Q-LOCSTALE, so the real half waits on Q-WITHREAL → row 74
+* slot: Q-WITHREAL parked 2026-10-29 behind row 74 (Q-LOCSTALE is closed), so the real half waits on Q-WITHREAL → row 74
 * a `?:` whose condition is x / z bit-merges a string or real result (`sim-engine/src/eval/eval_core.rs:708–713`, `Tri::Unknown` → `merge_x` whatever the type), where IEEE 1800-2017 §11.4.11 (ieee1800-2017.txt:11914–11917, 11964–11971) returns an arm when the arms are equivalent and Table 7-1's default otherwise (`""`, 0.0): real `c = 1'bx; rr = c ? ra: ra` (ra = 1.5) prints `4609434218613702656.000000` (1.5's bits read as an integer), iverilog 13.0 = sv2v → iverilog = verilator 5.052 `1.500000` (also `c ? 1.5: 1.5`, and z; the PROBE_CATALOG ENG-1c row)
 * string (no 4-state oracle: iverilog refuses the arm types or aborts in `eval_vec4.c:1360`, verilator is 2-state; hand IEEE) `v = "QQ"; r = c ? v: "PP"` `[PP] 2` (hand `[] 0`), `v = "PP"; r = c ? v: s2` `[] 0` (hand `[PP] 2`), `c ? v: s3.substr(0,1)` `[P] 1`
 * 87 of 126 x-lines with a string-valued arm wrong over 19 legal arm kinds, no `$sformatf` involved
@@ -1174,15 +1174,6 @@
 * Q-NESTCAT, parked into row 74, waits on it — its zero grant and nests reach this select: K01 `k = {a, {0{8'h41}}}[0]` PRE E3009, Q-NESTCAT r2b `1`, verilator `97`
 * CS10 `{{a}, "x"}[0]` PRE `0` (verilator `97`), CS11 `[1]` `0` (`120`), CS19 `{2{{a}}}[0]` `1` (`97`)
 
-### `Q-STRWAIT` — a `wait` on a string comparison never wakes (`①`)
-* slot: before row 74: Q-NESTCAT's prerequisite, local run log
-* a `wait` on a string comparison never wakes: `fork begin wait (t == "z"); $display("X woke %0t", $time); end begin #2 t = "z"; end join` prints nothing and ends Quiescent at 2, iverilog 13.0 = sv2v `X woke 2` (verilator does not build it)
-* no concatenation needed (p/wait_plain)
-* IEEE 1800-2017 §9.4.3
-* PRE 01cac4b3 = Q-NESTCAT r2
-* on PRE 3e541d67 the same
-* Q-NESTCAT, parked into row 74, waits on it — its zero grant and nests reach this `wait`: K05 `wait ({t, {0{8'h41}}} == "z")` PRE E3009, Q-NESTCAT r2b never wakes (`K05 end 5`; no oracle builds K05), CS8 `wait ({{t}, "x"} == "zx")` PRE `CS8 end 5`, iverilog 13.0 `CS8 woke 2` then `CS8 end 5` (verilator does not build it), CS9 `{{t}} == "z"`, CS20 `{2{{t}}} == "zz"` the same
-
 ### `74` — ET: the expression-type funnel (string, real or integral, and width) (`① F`)
 * slot: split (owner decision O1, 2026-11-09): its structure half is row 74-S, after Q-NETSHAPE, with Q-VALRULES (a); this row keeps the value half, which waits on its sinks below
 * ET, the expression-type funnel — elaborate decides an expression's kind (string, real or integral) and self width at sites that disagree and default where they cannot type an operand: an integral cast of a string operand is erased (`elaborate/src/expr_cast.rs:387` / `:406`, Q-XNONINT round 1 soundness F2), `string'(<literal>)` lowers to the bare literal `Const` (`expr_cast.rs:248–251`, Q-STRCASTLIT), and the string classifiers `expr_is_string_ast` / `ir_expr_is_string` have no `?:`, concatenation, replication, hierarchical, parameter, class-member or package-call arm (Q-STRTERN)
@@ -1199,7 +1190,7 @@
 * axis B, self width — `ctx_signed_impl` / `size_ctx_self_width` / `has_opaque_leaf` (`expr_size_ctx.rs:92`, `:503`, `:1022`) and `select_chain`'s dyn-handle arm have no array-method arm, where a reduction is typed by its with-expression under the iterator's element binding (IEEE 1800-2017 §7.12.3, ieee1800-2017.txt:7199–7200), else by the element, and a dyn / queue element by the element (§2 "Fabricated width"'s blocker)
 * Q-WITHREAL needs that arm, with `item` bound inside the `&self` AST walks (today it resolves only while the clause lowers)
 * §2 🆕 Y joins only if the census shows the same producer
-* after Q-DLYCAT (sinks first) and after Q-STRREPEVAL, Q-HANDLERET, Q-STRCATSEL and Q-STRWAIT, the sinks of the parked Q-NESTCAT
+* after Q-DLYCAT (sinks first) and after Q-STRREPEVAL, Q-HANDLERET and Q-STRCATSEL (Q-STRWAIT is closed), the sinks of the parked Q-NESTCAT
 
 ### `Q-STRTERN` — a `?:` with a string arm is not typed as a string (`②`)
 * slot: in row 74
@@ -1515,24 +1506,6 @@
 
 ## K6 — Engine and process semantics (43)
 
-### `Q-LOCSTALE` — an array locator whose `with` reads a variable returns every index (native) (`①`)
-* slot: engine, native lane
-* slot: shares slot 13 with Q-XNONINT's string half, the first lane-1 slot with no row after Q-DLYCAT
-* slot: no prerequisite, and its files (`sim-engine/src/builtins/`) are disjoint from row 74's, so it may start while 74 is under way
-* slot: before Q-WITHREAL resumes
-* a locator whose `with` expression reads a VARIABLE returns every index on the native lane: `int id[] = '{1, 2, 3}; iv = 1; qi = id.find_index with (item > iv)` native `'{0, 1, 2}`, vm = interp = hand `'{1, 2}`
-* also `find_first_index` (native 0, hand 1) and a real array with a real variable (`rd.find_index with (item > r)`, r = 2.0)
-* a literal compare (`item > 1`) is right on every lane
-* PRE 01cac4b3 (cells o6_int, g_m_loc_rd_gtr, lg_cmpint)
-* statement task `SysTaskId::ArrLocator` (`sim-ir/src/lib.rs:671–679`)
-* root (Q-WITHREAL re-plan Q3): `sim-engine/src/builtins/radix_arr.rs:288` `sched.truthy(pred)` evaluates the predicate over `sched.st`, and `builtins/dispatch.rs:436–438` calls `arr_locator(sched, args)` without the reader `dispatch_with` threads, so on native a variable in the predicate reads 0, declaration-initialized or not (native `kernel.rs` `systask_refusal` does not refuse it)
-* the reduction twin reads through the threaded reader (`eval/sysfunc.rs:200–216`) and is right
-* measured (`local run log`, cell q3_loc, PRE = Q-WITHREAL r2): 6 / 6 variable-reading locator lines wrong on native, vm = interp = hand — `item > iv` (iv assigned) `3 0` (hand `2 1`), `int jv = 1` (declaration init) `3 0` (`2 1`), both after `iv = 2` `3 0` (`1 2`), `item == kk - 3` `0 x` (`1 1`), `item > rr` `2 0` (`1 1`)
-* right on every lane: a literal compare, `id.sum with (item > iv ? item: 0)`
-* fix: thread `nets: Option<&N>` into `arr_locator` and evaluate the predicate and `swap_array_item` through it, as `eval_task_arg_ctx` (`builtins/queues_io.rs:889`) does
-* Q-WITHREAL's g3_lo_fx and h5_t11 then move wrong → right on every lane
-* source: re-plan Q3
-
 ### `Q-FORKARM-HIDDEN` — a fork arm reading a parent variable only through a hierarchical operand panics (`①`)
 * slot: after 75
 * symptom: a Case-A fork arm in a frame task that reads a parent variable only through a deferred hierarchical operand (`u.m[l]` in a `$display`, a branch, a delay, a system task) panics `frame_eval.rs:361` on every backend (S1br S1dl S1rd S1rd_none S1sys S1wr; iv = s2v = vl agree on S1rd S1wr S1br S1dl, the local twins run right)
@@ -1654,12 +1627,6 @@
 * status: silent wrong value, PRE = POST
 * IEEE 1800 §10.6.2
 * fix: refuse by name or re-seed the force from the heap change
-
-### `Q-WAITDYN` — a `wait` on a dynamic-array element is never re-checked (`①`)
-* symptom: `wait (d[i] …)` on a dynamic-array element that no continuous reader observes is never re-checked, even for a real value change (`-1.0`): vita `A end`, iverilog and verilator `WT t=5`
-* evidence: PRE = POST
-* IEEE 1800 §9.4.3
-* fix: a heap change re-checks every pending `wait` over that handle
 
 ### `Q-CAPLIFE` — overlapping automatic task activations share one delayed-assign capture (`①`)
 * symptom: overlapping activations of a `task automatic` share one static capture temp per `y = #d rhs` statement: the first activation lands the second's value (int `S 7 7`, iv = s2v = vl `S 5 7`; real `S 1.500000 1.500000`, vl `S 0.500000 1.500000`; string `S cd cd`, iv = vl `S ab cd`)
@@ -1822,9 +1789,6 @@
 * IEEE 1800-2017 §9.4.5.
 * **Q-STRLEN32**: `Value::from_str_bytes` (`sim-engine/src/value.rs:943`) `(bytes.len as u32) * 8` wraps at 512 MiB: rc 101 once, `index out of bounds: the len is 1 but the index is 1` at `value.rs:946`, on the parked Q-ALWINTRA build, `s = {s, s};` in a function, sim-engine untouched there
 * PRE witness UNVERIFIED (the 2 GB cap came first, 4 runs).
-* **Q-PKGDLYSCALE**: a package task's `#1` and an interface body's run at the lowering scope, against IEEE 1800-2017 §3.14: `crates/cli/src/frontend.rs:434` resolves a \`timescale for modules only.
-* A package task `#1` under `` `timescale 1us/1ns `` called from a module under `` `timescale 1ns/1ns ``, `initial begin t; $display("T %0d", $time); $finish; end` PRE `T 1`, sv2v `T 1`, iverilog 13.0 = verilator 5.052 `T 1000`
-* an interface body under `` `timescale 1us/1ns ``, `always begin #1 x = ~x; k = k + 1; end` (d4c/ifc_stmt) PRE = sv2v = verilator `END 1500 k=1499`, iverilog `END 1500 k=1`.
 * **Q-TASKNET**: a task body's net binds at the caller's generate scope: `task t; y = #3 ~y; endtask` at module level, `initial begin t; t; t; end` in a generate block that declares its own `y` PRE `END 23 y=0 g.y=1 n=0`, iverilog = sv2v = verilator `END 23 y=1 g.y=0 n=0`.
 * **Q-TIMEUNIT**: `timeunit` / `timeprecision` at compilation-unit and module scope are E2002, 16 of 16 cells U_*, `t.sv:1:1: error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected 'module', found identifier 'timeunit'`, the manual says Absent
 * `always begin y = #2 ~y; n = n + 1; end` under them: iverilog 13.0 = sv2v = verilator 5.052 `END 23 y=1 z=0 n=11` on 12 of 16

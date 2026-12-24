@@ -224,13 +224,6 @@
 * oracles: 3 oracles
 * status: BLOCKED (🆕 AI, itself BLOCKED on 🆕 AE since §4.5.594; ships as §5.2 row 6)
 
-#### `🆕 X` — a class method's `case` re-evaluates a call scrutinee per label · **OPEN**
-* a class method's `case` re-evaluates a call scrutinee per label (f2)
-* `class_lower.rs` / `frames_reserve.rs` reserve no case temp
-* reserve them, then let `lower_case_inside` take it (pin `case_inside_refused.rs` `l14_…`)
-* 2 oracles
-* OPEN
-
 #### `🆕 Y` — a string-returning call as a `case` scrutinee compares as packed bits · **OPEN**
 * a string-returning call scrutinee compares packed (s2 `m=0`, verilator 3)
 * `ir_expr_is_string` (`strings.rs`), `hoist_case_scrutinee`
@@ -392,14 +385,6 @@
 * status: OPEN (§5.2 row 8)
 * witness (2026-11-05, Q-DECLTYPE grounding g1/enum_bit_init): `typedef enum bit [1:0] {A = 2'd1, B = 2'd2} e_t;` `typedef enum logic [1:0] {C = 2'd1, D = 2'd2} f_t;` `e_t v; f_t w;` read before any write: PRE `R v=xx w=xx`, iverilog `R v=00 w=xx`, verilator `R v=00 w=00` (2-state: not an oracle for w), sv2v → iverilog `R v=zz w=zz`, hand-IEEE v=00 w=xx (Table 6-7, ieee1800-2017.txt:4237: an enum's default is its base type's)
 * note: Q-DECLTYPE's S12 records a parameter typed by an enum typedef as kind not recorded (the parser keeps `Logic` for `enum bit`), so no reader treats it as 2-state until this item records the base kind
-
-#### `baseless-enum-return` — a function returning a base-less enum reads its unset return as x · **OPEN**
-* A function returning a base-less enum reads its never-assigned return variable as x at run time (d07rt `repeat (fr(a2))`, `if (fr == 4'd0) fr = B;`: `n=0`, iverilog and verilator `n=2`; the constant fold e07 `n=2` is right; d11, the same return beside a never-assigned `logic [3:0]` local, folds `n=2` and runs `n=0`)
-* the parser records the return 2-state (`functask.rs:201` `ret_two_state`) and a base-less enum local is right (d09rt `n=1`)
-* the run-time site is not found
-* prerequisite of §2 🆕 AE's `repeat` cut
-* iverilog + hand-IEEE (§6.19: the base is `int`)
-* status: OPEN (§5.2 row 8)
 
 #### `Real × fill` — a cast over a real and a fill literal skips the sign funnel · **WALL**
 * `4'(RP ^ '0)` skips the funnel (`ast_ctx_signed`, `expr_is_real`)
@@ -1634,16 +1619,6 @@
 * 2 oracles
 * OPEN
 
-#### `static-fn-return-read` — a static function reading its own return variable first returns 0 · **OPEN**
-* A static function reading its own return variable first returns 0 (§13.4.1)
-* 2 oracles
-* OPEN
-
-#### `method-sibling-locals` — a class method's same-named sibling block-locals are E3010 · **OPEN**
-* A class method's same-named sibling block-locals are E3010 (`classes.rs`)
-* 2 oracles
-* OPEN
-
 #### `queue-elem-part-write` — a part-select write into a queue element vanishes · **OPEN**
 * A part-select write into a queue element vanishes (`q[0][15:8]`)
 * verilator
@@ -1948,26 +1923,6 @@
 * source: batch 10's S5b review (F13); the record row R20 of the S5b plan's addenda names the same function
 * status: OPEN
 
-#### `return-var-unwritten-x` — a 2-state function's return variable that is never written reads x · **OPEN**
-* symptom: a function returning `int` that leaves a path without `return` or an assignment to its name returns x, where a 2-state variable starts at 0
-* witness: `package pk; function automatic int f(input int n); if (n) return 27; endfunction endpackage`, `module top; int a; initial begin a = 0; #1 $display("R=%0d", pk::f(a)); #1 $display("R=%0d", pk::f(a)); end endmodule`: main = pre `R=x` twice
-* oracles: iverilog 13.0 = verilator 5.054 `R=0` twice
-* IEEE 1800-2017 §13.4.1 (ieee1800-2017.txt:14539-14541: the implicit variable "has the same type as the function return value"), §6.8 (a 2-state variable's initial value is 0)
-* cause (read at `3ac5fb47`): `elaborate/src/frames_reserve.rs:985` the return slot's kind is `ir::NetKind::Reg` and its `init` is `default_init(ast::NetVarKind::Reg, ret_width)` (:993-997) whatever the declared type
-* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
-* source: batch 10's BLKLEAK row measures (its F1; `q1/h10/ret_unset`)
-* status: OPEN
-
-#### `static-fn-return-kept` — a static function's return variable keeps the last call's value on a path that writes none · **OPEN**
-* symptom: a static function with a path that does not write its return value returns the previous call's value
-* witness: `package pk; function int f(input int n); if (n > 2) return n; endfunction endpackage`, called with `7, 1, 8, 0`: main = pre `R=7`, `R=7`, `R=8`, `R=8`
-* oracles: iverilog 13.0 = verilator 5.054 `R=7`, `R=0`, `R=8`, `R=0`
-* IEEE 1800-2017 §13.4.2 (ieee1800-2017.txt:14570-14572): items of a static function are statically allocated and shared; §13.4.1: the return variable is implicit. The text can be read both ways for the implicit variable, and two oracles agree against vita: recorded, not ruled
-* note: the other half of `static-fn-return-read`, which is about the first read
-* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
-* source: batch 10's BLKLEAK row measures (its F2; `q1/h14/st_unset`)
-* status: OPEN
-
 #### `auto-local-slot64-static` — an explicit `automatic` local at frame slot 64 or higher is static · **OPEN**
 * symptom: in a static function with many locals, `begin automatic int q; q = q + 1; … end` keeps `q` across calls once the local's slot number reaches 64
 * witness: n_static_61 and n_static_62 (a package `function int g(int n)` with 61 or 62 `int` locals, then `begin int x; end` and `begin automatic int q; q = q + 1; x = x + q; end`, called with `6, 6, 7`): main = pre `R=7`, `R=8`, `R=10`
@@ -2133,14 +2088,6 @@
 * iverilog
 * also `wait (r6.sum with (item > 3.0))` never wakes on `#2 r6[0] = 3.5` (PRE 01cac4b3 prints nothing, hand `WT 3`; iverilog / sv2v have no `with`: hand only)
 * OPEN
-
-#### `wait-heap-container` — a `wait` over a heap container's element or method never wakes · **OPEN**
-* A `wait` over a heap container's element or method never wakes when the container's elements are written — queues, dynamic arrays and associative arrays alike: w9_queue_size `wait (q.size == 2)` after two `push_back`, w9_dyn_elem `wait (d[1] == 5)` after `d[1] = 5`, w9_assoc_elem_typed `wait (mem[16] == 8'h5a)` on `[bit [31:0]]`, r4_wait_val_ew / r4_wait_num_ew / r4_wait_exists_ew over `bit [7:0] mem [int]` (`mem[16]`, `mem.num == 2`, `mem.exists(16)`) each print only `end`, no diagnostic, on PRE 77231d42 (verilator `woke t=5` for each, `woke t=5 n=2` / `woke t=5 v=5a` for the `$readmemh` twins r4_wait_num / r4_wait_exists, `t=5 n=2 5a` for sens_wake): the engine re-checks a `WaitCause::Expr` waiter after a net change (`sched/propagate.rs`), and an element write to heap storage is not one
-* `always_comb`, `always @*`, `assign` and `$monitor` over the same reads do wake.
-* Since §4.5.617 a `$readmem*` into an associative array that any `wait` condition reads (directly, through a method or an element, hierarchically, or inside a called function) is refused by name (E3009) rather than opened onto this
-* prerequisite candidate for that refusal and for every heap-container `wait`: a heap write wakes the expression waiters that read its handle
-* oracles: verilator
-* status: OPEN
 
 #### `task-local-assoc-word` — an associative array declared in a static task's body is one word · **OPEN**
 * An associative array declared in a static task's body is one word: `task t; bit [7:0] mem [int]; mem[16] = 8'h5a; mem[17] = 8'ha5; mem[3] = 8'h33;` reads `v=xx xx xx` with an E4002 warning per access (`array word index of top.$itask$t$L.mem … out of range`), and `$readmemh("p.hex", mem)` there warns W4023 `address 16 outside the load range` and reads `v=xx xx` (n2_task_local_ew, n2_task_local = lens e8_static_task_local2; verilator `v=5a a5 33`, `v=5a a5`; the same on PRE 77231d42)

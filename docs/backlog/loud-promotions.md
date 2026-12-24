@@ -428,7 +428,7 @@ _Section notes:_
 * status: OPEN
 
 #### `case-inside-residue` — `case … inside` shapes the case-inside lowering still refuses · **OPEN**
-* `case (e) inside` shapes refused by `case_inside.rs` `inside_refusal`: no-oracle (`$` bound, real, string, handle, call item), held (🆕 S (b), 🆕 X, 🆕 Y, PROBE_CATALOG P5), over-refusals N1 (`**` item), N2 (`$signed(u4) + 1`)
+* `case (e) inside` shapes refused by `case_inside.rs` `inside_refusal`: no-oracle (`$` bound, real, string, handle, call item), held (🆕 S (b), 🆕 Y, PROBE_CATALOG P5), over-refusals N1 (`**` item), N2 (`$signed(u4) + 1`)
 * oracles: sv2v + verilator
 * status: OPEN
 
@@ -2322,7 +2322,7 @@ _Section notes:_
 * witness: qsize_noparen (`n = q.size;` and `if (q.size == 2) $display("two");` over a queue of two): the same E3010 for `q.size`, both oracles `n=2 | two`; qsize_wait_noparen (`wait (q.size == 2)` and two pushes at time 5): E3010, both oracles `woke t=5 | end`; `m.num` of an associative array and `s.len` of a string are refused the same way (vita only, no oracle run)
 * IEEE 1800-2017 §7.5.2 (ieee1800-2017.txt:6483): the standard's own line `int j = addr.size;`; A.8.2 (:53457-53458) `method_call_body ::= method_identifier { attribute_instance } [ ( list_of_arguments ) ]`, the argument list is optional; §13.5.5 (:14925-14927) names the empty parentheses as optional for a void function and a class function method, which the 7.5.2 line goes beyond
 * cause: not traced; `a.size` is read as a hierarchical name and the method table is consulted for a call only
-* note: the usual spelling in a testbench; the witness of `wait-heap-container` (`wait (q.size == 2)`) is this spelling
+* note: the usual spelling in a testbench; the first witness of the closed `wait-heap-container` (batch 10's group 1) was this spelling
 * pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
 * source: found while checking the wait entries on the group-1 build (round 2 docs)
 * status: OPEN

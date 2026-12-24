@@ -413,7 +413,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 
 **7.11–7.12 Array querying and manipulation**
 - [ ] 7.11 Array querying functions — `$size` with a dimension argument; §2 size-dim-arg
-- [ ] 7.12.1 Array locator methods — queue-handle target only; the form without parentheses refused; §5.2 Q-LOCSTALE, §3.b array-method-without-parentheses-refused
+- [ ] 7.12.1 Array locator methods — queue-handle target only; the form without parentheses refused; §3.b array-method-without-parentheses-refused
 - [x] 7.12.2 Array ordering methods sort, rsort, reverse
 - [ ] 7.12.2 Shuffle() — status not recorded
 - [ ] 7.12.3 Array reduction methods — real `with` typing; §5.2 Q-WITHREAL, §5.2 Q-INLITEM
@@ -500,7 +500,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 9.4.2.3 Conditional event controls (`iff`) — a loop variable read E3010; §5.2 ENG-4, §3.b iff-loop-variable
 - [ ] 9.4.2.4 Sequence events — status not recorded
 - [x] 9.4.3 Level-sensitive `wait` on integral expressions
-- [ ] 9.4.3 `wait` on strings and heap containers — never wakes; §5.2 Q-STRWAIT, §5.2 Q-WAITDYN, §2 wait-heap-container
+- [x] 9.4.3 `wait` on strings and heap containers
 - [ ] 9.4.4 Level-sensitive sequence controls — status not recorded
 - [x] 9.4.5 Intra-assignment delay (`= #d`, `<= #d`) in module processes
 - [ ] 9.4.5 Intra-assignment delay in overlapping automatic task activations — §5.2 Q-CAPLIFE
@@ -640,7 +640,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 12.4.2.2 If violation reports and multiple processes — status not recorded
 
 **12.5 Case statement**
-- [ ] 12.5 Case statement — signed shift scrutinee, call scrutinee; §2 🆕 B, §2 🆕 X, §2 🆕 Y
+- [ ] 12.5 Case statement — signed shift scrutinee, call scrutinee; §2 🆕 B, §2 🆕 Y
 - [x] 12.5.1 Case statement with do-not-cares (`casez`, `casex`)
 - [x] 12.5.2 Constant expression in case statement
 - [x] 12.5.3 unique-case, unique0-case, priority-case: no-match report
@@ -681,7 +681,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 13.4 Function declaration and call
 - [ ] 13.4 Function body restrictions — timing control or task enable accepted; §5.2 Q-FNTIMING
 - [x] 13.4.1 Void functions
-- [ ] 13.4.1 Return values — a static function reading its return variable; §2 static-fn-return-read
+- [x] 13.4.1 Return values — a static function reading its return variable
 - [ ] 13.4.2 Static and automatic functions — §3.b §3.11, §3.b static-local
 - [ ] 13.4.3 Constant functions — every `case` refused, many folds decline; §5.2 5, §3.b const-fn-case
 - [ ] 13.4.4 Background processes spawned by function calls — status not recorded
