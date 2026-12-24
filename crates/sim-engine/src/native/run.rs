@@ -1624,12 +1624,18 @@ fn drain_heap_marks(k: &mut NativeKernel) {
 }
 
 /// The engine's `Scheduler::wait_went_false`, over this kernel's waiters and store.
-#[inline(never)]
+#[inline(always)]
 fn wait_went_false(k: &mut NativeKernel, r: NativeReady) -> bool {
+    let now = k.sched.st.change_seq.get();
+    match k.sched.woken_waits.take(r.proc, now) {
+        Some(expr) => wait_asks_again(k, r, expr),
+        None => false,
+    }
+}
+
+#[inline(never)]
+fn wait_asks_again(k: &mut NativeKernel, r: NativeReady, expr: u32) -> bool {
     use crate::exec::Kernel;
-    let Some(expr) = k.sched.woken_waits.remove(&r.proc) else {
-        return false;
-    };
     let gone = !k.k_truthy(expr);
     if gone {
         k.k_suspend_on(r.proc, r.block, &sim_ir::WaitCause::Expr { expr });
@@ -1703,9 +1709,8 @@ fn fire_waiters(k: &mut NativeKernel, changed: &[crate::native::dirty::ChangedNe
         idx += 1;
         if fired {
             if let sim_ir::WaitCause::Expr { expr } = &w.cause {
-                if k.sched.st.heap_waits.contains(expr) {
-                    k.sched.woken_waits.insert(w.proc, *expr);
-                }
+                let stamp = k.sched.st.wait_wake_stamp(*expr);
+                k.sched.woken_waits.note(w.proc, *expr, stamp);
             }
             woken.push(NativeReady {
                 seq: gseq,

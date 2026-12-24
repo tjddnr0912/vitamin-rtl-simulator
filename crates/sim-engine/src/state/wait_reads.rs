@@ -17,9 +17,12 @@
 //!   involves an object may run an override the walk does not name, and an override can
 //!   read `top.mem[i]`, so it watches every handle.
 //!
-//! `heap_waits` holds the conditions themselves. A process whose condition was true at the
-//! sweep runs later in the batch, and one that ran before it may have taken the element it
-//! waited for; both oracles then keep it waiting (`Scheduler::wait_went_false`).
+//! A process whose condition was true at the sweep runs later in the batch, and one that ran
+//! before it may have taken what it waited for (the element, the token, the bus); both
+//! oracles then keep it waiting (`Scheduler::wait_went_false`). That holds for every
+//! condition: a process woken from a `wait` asks its condition again at its turn when
+//! something was written since the sweep (the change sequence moved), and a condition of
+//! `heap_waits`, whose reads no net change stamps, is asked whatever ran.
 
 use super::*;
 use sim_ir::{Terminator, WaitCause};
@@ -58,6 +61,18 @@ impl SimState<'_> {
             for n in nets {
                 self.heap_wake_net[n as usize] = true;
             }
+        }
+    }
+
+    /// What a sweep that wakes the process waiting on `expr` records for its turn: the
+    /// change sequence of the moment, or `u64::MAX` when the condition reads what no net
+    /// change stamps (`heap_waits`), which is asked again whatever ran.
+    #[inline(always)]
+    pub(crate) fn wait_wake_stamp(&self, expr: u32) -> u64 {
+        if !self.heap_waits.is_empty() && self.heap_waits.contains(&expr) {
+            u64::MAX
+        } else {
+            self.change_seq.get()
         }
     }
 

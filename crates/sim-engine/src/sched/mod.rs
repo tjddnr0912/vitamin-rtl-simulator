@@ -56,6 +56,51 @@ pub(crate) struct Ready {
     pub block: u32,
 }
 
+/// The `wait (expr)` wakes that have not reached their turn, by activity: the condition,
+/// and what stood in `SimState::change_seq` when the sweep woke it (`u64::MAX` for a
+/// condition of `SimState::heap_waits`, whose reads no net change stamps). A slot per
+/// activity, no tree: a design that waits on nets pays a store at the wake and a load at
+/// the turn. An activity waits on one thing at a time and every wake reaches a dispatch,
+/// a killed activity's too, so a slot never outlives its wake.
+#[derive(Default)]
+pub(crate) struct WokenWaits {
+    /// `(expr, stamp)`; `expr == u32::MAX` is an empty slot.
+    slots: Vec<(u32, u64)>,
+    live: usize,
+}
+
+impl WokenWaits {
+    #[inline(always)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.live == 0
+    }
+
+    #[inline(always)]
+    pub(crate) fn note(&mut self, proc: u32, expr: u32, stamp: u64) {
+        let at = proc as usize;
+        if at >= self.slots.len() {
+            self.slots.resize(at + 1, (u32::MAX, 0));
+        }
+        let slot = &mut self.slots[at];
+        self.live += usize::from(slot.0 == u32::MAX);
+        *slot = (expr, stamp);
+    }
+
+    /// The condition `proc` was woken from, if something may have changed what it reads
+    /// since: `now` is the change sequence at its turn.
+    #[inline(always)]
+    pub(crate) fn take(&mut self, proc: u32, now: u64) -> Option<u32> {
+        let slot = self.slots.get_mut(proc as usize)?;
+        let (expr, stamp) = *slot;
+        if expr == u32::MAX {
+            return None;
+        }
+        slot.0 = u32::MAX;
+        self.live -= 1;
+        (stamp == u64::MAX || stamp != now).then_some(expr)
+    }
+}
+
 /// Per-activity private state. Top-level processes are pre-seeded 1:1 with
 /// `ir.processes`; fork children are appended (id ≥ `ir.processes.len()`). The
 /// arena only ever GROWS — ids are never reused or reindexed — so any `Ready`
@@ -423,11 +468,9 @@ pub(crate) struct Scheduler<'a, 'ir> {
     /// nothing for those scans. Byte-identical: the skipped buffer was unused.
     n_expr_waiters: usize,
     n_level_waiters: usize,
-    /// Activities a sweep woke from a condition of `SimState::heap_waits` and that have
-    /// not run since, with the condition ([`Scheduler::wait_went_false`]). Both kernels
-    /// use this one. An activity waits on one thing at a time, and every wake reaches a
-    /// dispatch, a killed activity's too, so an entry never outlives its wake.
-    pub(crate) woken_waits: BTreeMap<u32, u32>,
+    /// Activities a sweep woke from a `wait (expr)` and that have not run since
+    /// ([`Scheduler::wait_went_false`]). Both kernels use this one.
+    pub(crate) woken_waits: WokenWaits,
     /// Static level waiters retired by `take_t0_trigger` (a bumped
     /// `Activity::static_gen`) and not yet dropped by `propagate_changes`, which
     /// checks staleness only while this is non-zero.

@@ -708,7 +708,7 @@ impl<'a, 'ir> Scheduler<'a, 'ir> {
             waiters: Vec::new(),
             n_expr_waiters: 0,
             n_level_waiters: 0,
-            woken_waits: BTreeMap::new(),
+            woken_waits: Default::default(),
             n_stale_static: 0,
             cur_aid: 0,
             net_to_edge: vec![Vec::new(); nnets],

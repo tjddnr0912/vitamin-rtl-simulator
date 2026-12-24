@@ -239,9 +239,8 @@ impl Scheduler<'_, '_> {
                 match &w.cause {
                     WaitCause::Expr { expr } => {
                         removed_expr += 1;
-                        if self.st.heap_waits.contains(expr) {
-                            self.woken_waits.insert(w.ready.proc, *expr);
-                        }
+                        let stamp = self.st.wait_wake_stamp(*expr);
+                        self.woken_waits.note(w.ready.proc, *expr, stamp);
                     }
                     WaitCause::Level { .. } => {
                         removed_level += 1;
@@ -640,11 +639,16 @@ impl Scheduler<'_, '_> {
     /// again? Then `r` waits on, as in both oracles: of two processes at `wait (q.size() >
     /// 0) v = q.pop_front();` one push resumes one (IEEE 1800-2017 9.4.3: blocked "until
     /// that condition becomes true").
-    #[inline(never)]
+    #[inline(always)]
     pub(crate) fn wait_went_false(&mut self, r: Ready) -> bool {
-        let Some(expr) = self.woken_waits.remove(&r.proc) else {
-            return false;
-        };
+        match self.woken_waits.take(r.proc, self.st.change_seq.get()) {
+            Some(expr) => self.wait_asks_again(r, expr),
+            None => false,
+        }
+    }
+
+    #[inline(never)]
+    fn wait_asks_again(&mut self, r: Ready, expr: u32) -> bool {
         let gone = !self.truthy(expr);
         if gone {
             self.suspend_on(r.proc, r.block, WaitCause::Expr { expr });
