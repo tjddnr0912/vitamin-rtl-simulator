@@ -193,6 +193,7 @@ impl<'s> Elaborator<'s> {
             hier_param_range: Bound::new_empty(),
             str_param_raw: Bound::new_empty(),
             real_param_val: Bound::new_empty(),
+            any_converting: false,
             hoisted_block_local: Keyed::default(),
             frame_repeat_cnt: BTreeMap::new(),
             frame_case_tmp: BTreeMap::new(),

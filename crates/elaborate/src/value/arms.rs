@@ -9,7 +9,7 @@
 //! `const_pow_exponent_selfdet`, `eval_const_shift_count`.
 //! Ratchet blind spot: structure_ratchet.rs key b (`const_option_fns`) counts the Option fns of top-level
 //! `elaborate/src/const_*.rs` only, so the Option fns of value/ (here `selfdet_truth_arm`, `const_size_cast`,
-//! `const_eval_cast` ; chains.rs `param_decl_fold`, lanes.rs `fold_self_wide`) are outside its count, and a counted fn
+//! `const_eval_cast` ; chains.rs `param_decl_fold`, lanes.rs `fold_self_wide` ; every fn of convert.rs) are outside its count, and a counted fn
 //! moved from a const_*.rs file into value/ lowers b with no structural gain (b's re-aim is deferred with the move, P-d).
 //! Lanes that stay at their core (PRE differences, measured: docs/roadmap/5.2/VAL-1.md): REG's truth, unary, cast, ternary
 //! (both arms folded), `$clog2` and system-call set ; HIER's `$clog2` (a value, negative declines) and `+ -` only ; ENV's
@@ -58,6 +58,9 @@ impl Elaborator<'_> {
         fr: &ConstFrame,
         depth: u32,
     ) -> Option<bool> {
+        if let Some(t) = self.conv_truth(e, fr, depth) {
+            return Some(t);
+        }
         match self.eval_const_env_self(e, fr, depth) {
             Some(v) => Some(v != 0),
             None => {

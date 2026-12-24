@@ -12,7 +12,7 @@ pub(crate) type SideSnap = (
     Keyed<DeclRange>,
     Keyed<DeclRange>,
     Keyed<String>,
-    Keyed<f64>,
+    Keyed<RealConst>,
     Keyed<(u32, bool)>,
     Keyed<i64>,
     KeyedSet,
@@ -133,7 +133,7 @@ impl Elaborator<'_> {
     }
 
     /// `real_param_val` put back (U7).
-    pub(crate) fn put_back_real(&mut self, k: NewKey, prev: Option<f64>) {
+    pub(crate) fn put_back_real(&mut self, k: NewKey, prev: Option<RealConst>) {
         match prev {
             Some(v) => {
                 self.real_param_val.w().insert_new(k, v);

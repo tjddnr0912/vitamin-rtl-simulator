@@ -126,7 +126,7 @@ impl Elaborator<'_> {
         // and the node itself is integral by construction (§6.24.1 / §20.8.1 /
         // §20.10). Descending through it is what made `{int'(R){1'b1}}` loud on a
         // design BOTH oracles answer 7.
-        if self.real_conversion_is_folded(e) {
+        if self.real_conversion_is_folded(e) || self.conv_int_folds(e) {
             return false;
         }
         match &e.kind {
@@ -164,6 +164,9 @@ impl Elaborator<'_> {
     }
 
     pub(crate) fn count_reads_real_param(&self, e: &ast::Expr) -> bool {
+        if self.conv_int_folds(e) {
+            return false;
+        }
         match &e.kind {
             ast::ExprKind::Ident(p) if p.segments.len() == 1 => {
                 self.real_param_is_non_integral(&crate::lexscope::Use::of(&p.segments[0]))

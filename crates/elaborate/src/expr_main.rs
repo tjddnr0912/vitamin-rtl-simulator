@@ -190,7 +190,10 @@ impl Elaborator<'_> {
                     .pkg_get(&self.pkg_real_val, &pkg.name, &name.name)
                     .copied()
                 {
-                    let cid = self.intern_const(make_const_real(rv));
+                    if let Some(id) = self.lower_conv(e) {
+                        return id;
+                    }
+                    let cid = self.intern_const(make_const_real(rv.v));
                     return self.push_expr(ir::Expr::Const { val: cid });
                 }
                 if let Some(raw) = self
@@ -351,8 +354,11 @@ impl Elaborator<'_> {
                         }
                         // r19: a REAL param folds to the SAME const its raw literal
                         // would.
-                        BareIdentRoute::Real(v) => {
-                            let cid = self.intern_const(make_const_real(v));
+                        BareIdentRoute::Real(r) => {
+                            if let Some(id) = self.lower_conv(e) {
+                                return id;
+                            }
+                            let cid = self.intern_const(make_const_real(r.v));
                             return self.push_expr(ir::Expr::Const { val: cid });
                         }
                         // parameter / localparam / genvar: a constant in THIS scope
@@ -487,6 +493,12 @@ impl Elaborator<'_> {
                 self.push_expr(ir::Expr::Unary { op: irop, operand })
             }
             ast::ExprKind::Binary { op, lhs, rhs } => {
+                if let Some(id) = self.lower_conv(e) {
+                    return id;
+                }
+                if let Some(x) = self.conv_operands(e) {
+                    return self.lower_expr(&x);
+                }
                 // §11.4.6 wildcard equality intercept — BEFORE every map_binop
                 // route (the string-compare and generic arms below never see
                 // WildEq/WildNe). Comparison operands size each other, not the

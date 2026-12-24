@@ -25,17 +25,14 @@ use super::*;
 impl Elaborator<'_> {
     /// The override's value folded in the REAL domain, when its RESULT is real by
     /// construction — see [`ResolvedOverride::real`]. `None` when the result is not
-    /// provably real, when the real fold declines, or when the expression names a
-    /// constant an IMPORT bound: the import lane binds a package real as its i64 twin
-    /// alone (ROADMAP §3.a ⑨), so such a name reads as an integer to every walk here
-    /// and the answer would be half-real.
-    pub(crate) fn override_real(&self, e: &ast::Expr) -> Option<f64> {
-        if !self.expr_result_is_real(e)
-            || crate::param_query::ast_any(e, &|x| self.names_imported_real(x))
-        {
+    /// provably real or when the real fold declines.
+    pub(crate) fn override_real(&self, e: &ast::Expr) -> Option<RealConst> {
+        if !self.expr_result_is_real(e) {
             return None;
         }
-        self.const_eval_real_in_scope(e)
+        let v = self.const_eval_real_in_scope(e)?;
+        let converts = self.conv_real(e, &ConstFrame::new());
+        Some(RealConst { v, converts })
     }
 
     /// Is `e`'s RESULT real by construction (§11.8.1)? `+ - * / **` and unary `+`/`-`
@@ -45,11 +42,16 @@ impl Elaborator<'_> {
     /// evaluate one, so the claim could only ever name a value it does not have.
     /// `_ => false`: every arm answering `true` here is one `rhs_has_real_domain` also
     /// answers `true`, so a shape this walk cannot see is simply not claimed.
-    fn expr_result_is_real(&self, e: &ast::Expr) -> bool {
+    pub(crate) fn expr_result_is_real(&self, e: &ast::Expr) -> bool {
+        self.result_is_real_by(e, None)
+    }
+
+    /// The walk of [`Self::expr_result_is_real`]. With `conv`, only a constant of
+    /// `value/convert.rs` counts as a real leaf ([`Self::conv_real`]).
+    pub(crate) fn result_is_real_by(&self, e: &ast::Expr, conv: Option<&ConstFrame>) -> bool {
         use ast::ExprKind as K;
-        let r = |x: &ast::Expr| self.expr_result_is_real(x);
+        let r = |x: &ast::Expr| self.result_is_real_by(x, conv);
         match &e.kind {
-            K::RealLit { .. } => true,
             K::Paren { inner } => r(inner),
             K::MinTypMax { typ, .. } => r(typ),
             K::Unary {
@@ -67,6 +69,8 @@ impl Elaborator<'_> {
                 rhs,
             } => r(lhs) || r(rhs),
             K::Ternary { then_e, else_e, .. } => r(then_e) || r(else_e),
+            _ if conv.is_some() => conv.is_some_and(|fr| self.conv_leaf(e, fr).is_some()),
+            K::RealLit { .. } => true,
             K::Cast {
                 target: ast::CastTarget::Prim(ast::CastPrim::Real),
                 ..

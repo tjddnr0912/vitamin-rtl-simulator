@@ -36,6 +36,9 @@ impl Elaborator<'_> {
     /// `top_level` says the condition is a generate-if written at the module's top level,
     /// the one position [`Self::selfdet_truth_reading_str`] reads a string literal in.
     pub(crate) fn const_truth_in_scope(&self, e: &ast::Expr, top_level: bool) -> Option<bool> {
+        if let Some(t) = self.conv_truth(e, &ConstFrame::new(), 0) {
+            return Some(t);
+        }
         // A CONDITION is a self-determined position (§11.6.1 Table 11-21): nothing
         // around it supplies a width. `generate if (4'd15 + 4'd1)` therefore tests the
         // 4-bit 0 and takes the `else` — which is what iverilog AND verilator do, and
@@ -94,58 +97,6 @@ impl Elaborator<'_> {
         Some((0..w as usize).any(|i| bp_get(&b, i).0))
     }
 
-    /// The REAL value of a constant subtree with no real in it — the §11.8.1 crossing
-    /// of its self-determined integral value into the real domain, converted at its own
-    /// width and sign by the engine's conversion ([`sim_ir::mw::int_to_real`]: set bits
-    /// added LSB first, as iverilog does). Every elaborate-time int→real crossing of an
-    /// EXPRESSION reads this, through [`Self::const_eval_real_in_scope`]'s real-free arm: a
-    /// real-free operand of a real operator, a declared-real parameter's integral
-    /// initializer (`param_real_value`).
-    ///
-    /// The width and sign come from the wide bit domain, which keeps both; the i64 walk
-    /// keeps neither, and reading its value as a signed 64-bit number made every
-    /// unsigned 64-bit constant with the top bit set NEGATIVE: `localparam real R =
-    /// 64'hC000_0000_0000_0401;` was -4611686018427386880.0 where iverilog, verilator and
-    /// sv2v → iverilog bind 13835058055282163712.0 (so `generate if (… > 1.0e19)` took
-    /// the other branch), and `65'd5 - 65'd7` was the i64 wrap -2.0 for the oracles'
-    /// 36893488147419103232.0. An x/z bit declines here as everywhere else in this
-    /// domain (§6.12.2 reads it as 0 and the oracles agree, `4'bx011` is 3.0; the run-time
-    /// conversion does that), so such a constant stays loud.
-    ///
-    /// A shape the wide domain declines keeps the i64 walk's value, read signed — except
-    /// a top whose DECLARED type is unsigned, whose value the i64 holds as its
-    /// two's-complement image: a constant function call's return type (§13.4.1;
-    /// `function logic [63:0] f(…)` returning `64'hC000_0000_0000_0401` binds
-    /// 13835058055282163712.0 in all three oracles, not -4611686018427386880.0) and a
-    /// primitive cast's type (§6.24.1; `time'(-5) + 0.0` is 18446744073709551616.0 in
-    /// iverilog, not -5.0).
-    fn const_selfdet_real(&self, e: &ast::Expr) -> Option<f64> {
-        if let Some((b, w, sg)) = self.fold_self_wide(e) {
-            if bp_any_unknown(&b, w) {
-                return None;
-            }
-            return Some(sim_ir::mw::int_to_real(&b.val, &b.unk, w, sg));
-        }
-        let v = self.const_int_selfdet(e)?;
-        if v < 0 {
-            let declared = match &Self::peel_parens(e).kind {
-                ast::ExprKind::Call { name, .. } => self
-                    .const_fn_def(name)
-                    .and_then(|(f, p)| self.const_fn_ret_wsign_in(f, p.as_deref())),
-                ast::ExprKind::Cast {
-                    target: ast::CastTarget::Prim(p),
-                    ..
-                } => crate::expr_cast::cast_prim_wsign(*p).map(|(w, s, _)| (w, s)),
-                _ => None,
-            };
-            if let Some((w @ 1..=64, false)) = declared {
-                let mask = if w == 64 { u64::MAX } else { (1u64 << w) - 1 };
-                return Some(u64_to_real(v as u64 & mask));
-            }
-        }
-        Some(i64_to_real(v))
-    }
-
     /// Fold `e` in the REAL domain. `None` (⇒ the caller stays loud) for anything
     /// this domain cannot evaluate exactly: an unmodeled node, an unbound name, a
     /// division by zero, or a non-finite result.
@@ -155,8 +106,6 @@ impl Elaborator<'_> {
     /// `parameter real R = 3/2;` stays 1.0 (integer division), matching iverilog,
     /// rather than becoming 1.5.
     pub(crate) fn const_eval_real_in_scope(&self, e: &ast::Expr) -> Option<f64> {
-        use ast::ExprKind as K;
-        let fin = |v: f64| v.is_finite().then_some(v);
         // §11.8.1: a real operator CONVERTS its integral operand, and the
         // conversion reads the integral subtree's SELF-DETERMINED value — the real
         // side gives it no width context. Recursing into the subtree with f64
@@ -176,104 +125,11 @@ impl Elaborator<'_> {
         if !self.expr_mentions_real_opt(e, true) {
             return self.const_selfdet_real(e);
         }
-        match &e.kind {
-            K::RealLit { raw, .. } => Some(parse_real_f64(raw)),
-            // An integer literal inside a real expression promotes (§11.8.1).
-            // (Reached only for a literal the gate above declined to claim — kept
-            // for the day `expr_mentions_real` learns a form this arm models.)
-            K::IntLit { .. } => self.const_selfdet_real(e),
-            K::Paren { inner } => self.const_eval_real_in_scope(inner),
-            K::Unary { op, operand } => {
-                let v = self.const_eval_real_in_scope(operand)?;
-                match op {
-                    ast::UnOp::Plus => Some(v),
-                    ast::UnOp::Minus => Some(-v),
-                    // `!r` is defined (§11.4.7) but a real has no bit operators;
-                    // keep the rest loud rather than inventing a bit pattern.
-                    ast::UnOp::LogNot => Some((v == 0.0) as i64 as f64),
-                    _ => None,
-                }
-            }
-            // A single-segment name: its INNERMOST binding, real or integral — the
-            // binding the lowering reads (`bare_ident_route`) and the override's domain
-            // was classified by (`override_domain`). Walking the real map alone first
-            // read an outer `real N = 2.5` through an inner `localparam N = 3`: `N + X`
-            // with `real X = 5` folded 7.5 where both oracles give 8.0.
-            K::Ident(p) if p.segments.len() == 1 => {
-                let n = &p.segments[0].name;
-                if self.real_param_lowers_real(n) {
-                    self.name_real(&crate::lexscope::Use::of(&p.segments[0]))
-                } else {
-                    self.lookup_scoped(&crate::lexscope::Use::of(&p.segments[0]))
-                        .map(i64_to_real)
-                }
-            }
-            // The package twin, in the same precedence order (real map first, then the
-            // integer one promoted). Its absence is what made a MODULE-LOCAL
-            // `localparam real` fold and a byte-identical `pkg::` one go loud — the
-            // value was in `pkg_real_val` the whole time and this walk had no arm to
-            // read it with.
-            K::PkgScoped { pkg, name } => self
-                .nr
-                .pkg_get(&self.pkg_real_val, &pkg.name, &name.name)
-                .copied()
-                .or_else(|| {
-                    self.nr
-                        .pkg_get(&self.pkg_consts, &pkg.name, &name.name)
-                        .map(|&v| i64_to_real(v))
-                }),
-            K::Binary { op, lhs, rhs } => {
-                let a = self.const_eval_real_in_scope(lhs)?;
-                let b = self.const_eval_real_in_scope(rhs)?;
-                use ast::BinOp as B;
-                match op {
-                    B::Add => fin(a + b),
-                    B::Sub => fin(a - b),
-                    B::Mul => fin(a * b),
-                    // A real division by zero is ±inf / NaN in IEEE-754, which is
-                    // not a usable parameter value — stay loud.
-                    B::Div if b != 0.0 => fin(a / b),
-                    B::Pow => fin(a.powf(b)),
-                    // Relational / equality operators yield a 1-bit INTEGER result,
-                    // which the real domain carries as 0.0 / 1.0 so a ternary or a
-                    // generate condition built from reals still folds.
-                    B::Lt => Some((a < b) as i64 as f64),
-                    B::Le => Some((a <= b) as i64 as f64),
-                    B::Gt => Some((a > b) as i64 as f64),
-                    B::Ge => Some((a >= b) as i64 as f64),
-                    // An `inside` element on a real is §11.4.13's `==` (non-integral).
-                    B::Eq | B::CaseEq | B::InsideEq => Some((a == b) as i64 as f64),
-                    B::Ne | B::CaseNe => Some((a != b) as i64 as f64),
-                    B::LogAnd => Some(((a != 0.0) && (b != 0.0)) as i64 as f64),
-                    B::LogOr => Some(((a != 0.0) || (b != 0.0)) as i64 as f64),
-                    // Bit-wise / shift / modulus are not defined on a real operand
-                    // (§11.4) — loud, never a silently coerced bit pattern.
-                    _ => None,
-                }
-            }
-            K::Ternary {
-                cond,
-                then_e,
-                else_e,
-            } => {
-                // The condition is a truth value in a SELF-DETERMINED position
-                // (§11.4.11) — integer first (the common `P > 2 ? …` spelling),
-                // but at the condition's own width: the unlimited fold read
-                // `(4'd15 + 4'd1) ? 1.5 : 2.5` as 16 ⇒ 1.5 where the 4-bit sum
-                // wraps to 0 ⇒ 2.5 (iverilog agrees). A real-mentioning
-                // condition declines in the integer walk and folds here.
-                let c = match self.const_int_selfdet(cond) {
-                    Some(v) => v != 0,
-                    None => self.const_eval_real_in_scope(cond)? != 0.0,
-                };
-                if c {
-                    self.const_eval_real_in_scope(then_e)
-                } else {
-                    self.const_eval_real_in_scope(else_e)
-                }
-            }
-            _ => None,
+        let fr = ConstFrame::new();
+        if self.conv_real(e, &fr) {
+            return self.conv_value(e, &fr, 0);
         }
+        self.real_node(e, None)
     }
 }
 

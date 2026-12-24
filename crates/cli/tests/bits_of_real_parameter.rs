@@ -144,17 +144,14 @@ fn a_block_local_shadow_still_wins() {
     );
 }
 
-/// Recorded residue, pinned so it cannot move silently: the same parameter read
-/// through `import p::*` still answers 32 (verilator 64). That is the §2 🆕 L ⓕ
-/// name-lookup family — a wildcard-imported real does not bind at a module key
-/// this walk reaches — and not the width rule this slice fixed, which is why the
-/// SCOPED spelling above already answered 64.
+/// The same parameter read through `import p::*` is the same real: 64 in verilator, as
+/// for the scoped spelling above (iverilog answers 1 for every real).
 #[test]
-fn the_wildcard_imported_spelling_is_recorded_residue() {
+fn the_wildcard_imported_spelling_is_a_real_too() {
     shows(
         "package p; localparam real P = 3; endpackage\n\
          module top; import p::*;\n\
            initial begin $display(\"R=%0d\", $bits(P)); $finish; end endmodule\n",
-        "R=32",
+        "R=64",
     );
 }

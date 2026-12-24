@@ -47,8 +47,6 @@ const_eval.rs	nonconst_bound_reason	pkg_vars	1
 const_fn.rs	const_eval_in_scope	pkg_consts	1
 const_fn_width.rs	const_self_width	pkg_const_meta	1
 const_fn_width/fold_x.rs	names_real_binding	pkg_real_val	1
-const_real.rs	const_eval_real_in_scope	pkg_consts	1
-const_real.rs	const_eval_real_in_scope	pkg_real_val	1
 const_select.rs	pkg_const_select_base	pkg_array_const_vals	1
 const_select.rs	pkg_const_select_base	pkg_const_meta	1
 const_select.rs	pkg_const_select_base	pkg_const_range	1
@@ -86,7 +84,7 @@ ident_route.rs	pkg_scoped_binds_constant	pkg_consts	1
 ident_route.rs	pkg_scoped_binds_constant	pkg_real_val	1
 ident_route.rs	pkg_scoped_binds_constant	pkg_str_raw	1
 ident_route.rs	pkg_scoped_binds_constant	pkg_wide_bits	1
-override_type.rs	expr_result_is_real	pkg_real_val	1
+override_type.rs	result_is_real_by	pkg_real_val	1
 package.rs	pkg_scoped_var_net	pkg_consts	1
 package.rs	pkg_scoped_var_net	pkg_vars	1
 packed_pattern.rs	integral_operand	pkg_consts	1
@@ -98,6 +96,9 @@ param_query.rs	count_reads_real_param	pkg_real_val	1
 params.rs	param_decl_width_opt	pkg_const_meta	1
 params.rs	param_sel_range	pkg_const_range	1
 strings.rs	expr_mentions_real_opt	pkg_real_val	1
+value/convert.rs	conv_leaf	pkg_real_val	1
+value/convert.rs	real_node	pkg_consts	1
+value/convert.rs	real_node	pkg_real_val	1
 
 == PKG_DIRECT
 # moved from nameres_home.rs#PKG_DIRECT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)

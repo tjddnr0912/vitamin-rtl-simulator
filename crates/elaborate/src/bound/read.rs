@@ -105,7 +105,7 @@ impl Elaborator<'_> {
     #[inline]
     pub(crate) fn name_real(&self, u: &crate::lexscope::Use<'_>) -> Option<f64> {
         self.walk_key_real(u)
-            .and_then(|k| self.real_param_val.get_found(&k).copied())
+            .and_then(|k| self.real_param_val.get_found(&k).map(|r| r.v))
     }
 
     /// `params`.

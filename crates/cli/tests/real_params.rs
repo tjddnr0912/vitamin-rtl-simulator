@@ -249,29 +249,15 @@ fn a_package_real_parameter_keeps_its_domain_across_the_boundary() {
 }
 
 #[test]
-fn a_wildcard_imported_real_parameter_is_still_loud() {
-    // The one shape §3 ⑨ deliberately did NOT open, pinned so the next attempt starts
-    // from a measured statement. `pk::R` above resolves through the package's own maps;
-    // a WILDCARD import instead re-binds each package constant into the importing
-    // scope, and that machinery (`apply_import_consts`) binds `params` — i64 — with the
-    // §26.8 wildcard-origin and ambiguity bookkeeping threaded through two call sites.
-    // Giving the string and real side maps the same treatment is real plumbing, not a
-    // routing note, so it is its own item. It stays LOUD, never silent.
-    let (_, ok, err) = run_raw(
-        "package pk;\n\
+fn a_wildcard_imported_real_parameter_is_the_packages_real() {
+    let out = run("package pk;\n\
            localparam real R = 2.5;\n\
          endpackage\n\
          module t;\n\
            import pk::*;\n\
            initial $display(\"%0.1f\", R);\n\
-         endmodule\n",
-    );
-    assert!(!ok, "the wildcard-imported form must stay loud");
-    assert!(
-        err.contains("R") && !err.contains("not a foldable constant"),
-        "the old message named the FOLD, which now succeeds; the remaining gap is the \
-         import binding and the diagnostic should not claim otherwise:\n{err}"
-    );
+         endmodule\n");
+    assert_eq!(out, "2.5\n");
 }
 
 #[test]

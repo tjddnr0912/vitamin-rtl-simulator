@@ -203,7 +203,7 @@ impl Elaborator<'_> {
     /// LITERAL forms only (through parens and unary `+`/`-`). Real ARITHMETIC has no
     /// const-fold path, so it returns None and the caller stays loud — a wrong
     /// parameter value poisons everything downstream with no trace.
-    pub(crate) fn param_real_value(&self, p: &ast::ParamDecl) -> Option<(f64, Option<i64>)> {
+    pub(crate) fn param_real_value(&self, p: &ast::ParamDecl) -> Option<(RealConst, Option<i64>)> {
         let value = &p.value;
         let declared_real = matches!(p.ty, ast::ParamType::Real | ast::ParamType::Realtime);
         // A real LITERAL makes only an UNTYPED parameter real (§6.20.2). A declared
@@ -211,8 +211,17 @@ impl Elaborator<'_> {
         // `localparam int X = 2.6;` is 3 at 32 bits and `logic [7:0] X = 1e3` is 232 in
         // both oracles, where binding them real kept 2.6 and 1000 (`$bits` 64) for every
         // real-context read. `param_value_via_real` rounds them on the numeric route.
-        if !(declared_real || Self::param_is_untyped(p) && Self::mentions_real_literal(value)) {
+        // …as does an untyped one whose result is real through a constant of
+        // `value/convert.rs` (§6.20.2, §11.3.1), whatever other name the value reads.
+        let converts = self.conv_real(value, &ConstFrame::new());
+        let untyped = Self::param_is_untyped(p);
+        if !(declared_real || untyped && (converts || Self::mentions_real_literal(value))) {
             return None;
+        }
+        if converts {
+            let v = self.conv_value(value, &ConstFrame::new(), 0)?;
+            let twin = crate::const_real::real_round_to_i64(v).filter(|&i| i as f64 == v);
+            return Some((RealConst { v, converts }, twin));
         }
         // A real LITERAL (through parens / unary sign) folds here. Otherwise, when the
         // DECLARED type is real, fall back to the integer const-fold — that is what
@@ -237,7 +246,7 @@ impl Elaborator<'_> {
             // 2.0. Parity is not worth five silent-wrongs; the asymmetry is recorded
             // in ROADMAP §3 and closing it means routing those sites through the real
             // domain, which is its own slice.
-            return Some((f, None));
+            return Some((f.into(), None));
         }
         // §11.8.1: an operation with ANY real operand is evaluated in the REAL
         // domain. So the moment the initializer mentions a real — a literal or a
@@ -251,7 +260,7 @@ impl Elaborator<'_> {
             // above: a twin here would let the integer domain answer this same
             // expression elsewhere, truncating it.
             let f = self.const_eval_real_in_scope(value)?;
-            return Some((f, None));
+            return Some((f.into(), None));
         }
         // A wholly integral initializer of a DECLARED-real parameter converts to
         // real at its own self-determined size and sign (§11.8.1 — the real target
@@ -274,12 +283,12 @@ impl Elaborator<'_> {
                         let twin = self
                             .const_int_selfdet(value)
                             .filter(|&v| crate::const_real::i64_to_real(v) == f);
-                        (f, twin)
+                        (f.into(), twin)
                     })
                     .or_else(|| {
                         Self::param_str_literal(value)
                             .and_then(|raw| crate::const_wide::str_raw_real(&raw))
-                            .map(|f| (f, None))
+                            .map(|f| (f.into(), None))
                     })
             })
             .flatten()

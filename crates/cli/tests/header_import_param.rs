@@ -442,14 +442,14 @@ module tb; m u(); initial begin #1 $finish; end endmodule
 
 #[test]
 fn edge_f30() {
-    // f30_real: both oracles — PRE-EXISTING: a real package parameter is not on the import channel (loud; §2 🆕 L ⓕ family)
-    loud(
+    // f30_real: both oracles
+    digest(
         "f30_real",
         r#"package p; parameter real R = 2.5; endpackage
 module m import p::*; #(parameter real X = R) (); initial $display("DIGEST=%f", X); endmodule
 module tb; m u(); initial begin #1 $finish; end endmodule
 "#,
-        "parameter `X` value is not a constant: undefined name `R` is not a con",
+        "2.500000",
     );
 }
 

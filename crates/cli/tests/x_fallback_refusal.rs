@@ -1015,7 +1015,7 @@ endmodule
 "#,
     );
     let got: Vec<&str> = out.lines().filter(|l| l.starts_with("V ")).collect();
-    assert_eq!(got, ["V A1=0 A2=1 A3=2"], "value moved: {out} {err}");
+    assert_eq!(got, ["V A1=1 A2=1 A3=3"], "value moved: {out} {err}");
     assert!(!err.contains("E3009"), "refused: {err}");
 }
 

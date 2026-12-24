@@ -318,7 +318,7 @@ const_eval.rs	nonconst_bound_reason	D	OWN
 const_fn.rs	const_placement_wide	D	FRAME
 const_fn.rs	const_fn_def	D	RNS
 const_level_header.rs	task_enable_blocker	A/C	RNS
-const_real.rs	const_eval_real_in_scope	D	OWN
+value/convert.rs	real_node	D	OWN
 const_select.rs	const_select_base	D	OWN
 const_wide.rs	narrow_param_bits	D	OWN
 cover.rs	register_cover_instance	A/C	PLACE
@@ -1234,7 +1234,7 @@ Elaborator	lib.rs	pkg_const_meta	BTreeMap<String, BTreeMap<String, (u32, bool)>>
 Elaborator	lib.rs	pkg_const_range	BTreeMap<String, BTreeMap<String, DeclRange>>	BINDING	V	-
 Elaborator	lib.rs	pkg_str_raw	BTreeMap<String, BTreeMap<String, String>>	BINDING	V	-
 Elaborator	lib.rs	pkg_wide_bits	BTreeMap<String, BTreeMap<String, ir::ConstVal>>	BINDING	V	-
-Elaborator	lib.rs	pkg_real_val	BTreeMap<String, BTreeMap<String, f64>>	BINDING	V	-
+Elaborator	lib.rs	pkg_real_val	BTreeMap<String, BTreeMap<String, RealConst>>	BINDING	V	-
 Elaborator	lib.rs	pkg_funcs	BTreeMap<String, BTreeMap<String, ast::FunctionDef>>	BINDING	R	-
 Elaborator	lib.rs	pkg_own_funcs	BTreeMap<String, BTreeSet<String>>	BINDING	R	-
 Elaborator	lib.rs	pkg_own_tasks	BTreeMap<String, BTreeSet<String>>	BINDING	R	-
@@ -1277,7 +1277,7 @@ Elaborator	lib.rs	param_meta	Bound<Keyed<(u32, bool)>>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	param_range	Bound<Keyed<DeclRange>>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	hier_param_range	Bound<Keyed<DeclRange>>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	str_param_raw	Bound<Keyed<String>>	BINDING	V	KEYED-PLAN26
-Elaborator	lib.rs	real_param_val	Bound<Keyed<f64>>	BINDING	V	KEYED-PLAN26
+Elaborator	lib.rs	real_param_val	Bound<Keyed<RealConst>>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	hoisted_block_local	Keyed<Vec<(u32, u32)>>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	per_entry_in_scope	lexscope::NameSet	BINDING	V	-
 Elaborator	lib.rs	string_array_elems	Keyed<(i64, i64, Vec<u32>)>	BINDING	V	KEYED-PLAN26
@@ -3008,7 +3008,7 @@ attr	allow	46
 # §5.2 Q-NETBIND U1 (2026-12-16): attr · derive 150 -> 152: lexscope/obj.rs's private `ObjId` (Clone, Copy, PartialEq, Eq) and escatom.rs's `ObjOut` (Debug, Clone, Default, PartialEq, Eq: the drain's plain data, as DualOut)
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · derive 152 -> 155: lexscope/decl.rs's DeclId and MintClass (Clone, Copy, PartialEq, Eq, PartialOrd, Ord) and Decl (Clone, Copy)
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [attr	derive	182] ; respell.rs Leaks, Uses and lexscope/body.rs BlockLeaks (Default), md_return.rs RoutineRef (Clone, Copy)
-attr	derive	186
+attr	derive	187
 # §5.2 Q-NAMERES S4.3 (2026-12-18): attr · inline 35 -> 37: const_fn.rs's release twins of const_seed_read and const_seed (`#[cfg(not(debug_assertions))] #[inline(always)]` no-ops)
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · inline 37 -> 38: frame_dual.rs's frame_seen hook (`#[inline(always)]`, a no-op until S4.4b's record)
 attr	inline	43

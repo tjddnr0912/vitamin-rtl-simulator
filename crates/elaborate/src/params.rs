@@ -44,7 +44,7 @@ pub(crate) struct ParamOverrides {
     pub(crate) elem_select: std::collections::BTreeSet<String>,
     /// The real channel — see `ResolvedOverride::real`. Read by `bind_one_param`'s real
     /// route: it makes an UNTYPED target real, and it is the override's value there.
-    pub(crate) real: BTreeMap<String, f64>,
+    pub(crate) real: BTreeMap<String, RealConst>,
 }
 
 impl ParamOverrides {
@@ -1712,16 +1712,16 @@ impl Elaborator<'_> {
     fn bind_real_override(
         &mut self,
         key: NewKey,
-        rv: f64,
+        rv: RealConst,
         ov: i64,
         saved: &mut Vec<(NewKey, Option<i64>)>,
     ) -> i64 {
         self.set_real(key.clone(), rv);
-        let view = if rv == crate::const_real::i64_to_real(ov) {
+        let view = if rv.v == crate::const_real::i64_to_real(ov) {
             Some(ov)
         } else {
-            (rv.fract() == 0.0)
-                .then(|| crate::const_real::real_round_to_i64(rv))
+            (rv.v.fract() == 0.0)
+                .then(|| crate::const_real::real_round_to_i64(rv.v))
                 .flatten()
         };
         if let Some(i) = view {
@@ -2002,7 +2002,7 @@ impl Elaborator<'_> {
                                 })
                                 .unwrap_or_else(|| crate::const_real::i64_to_real(ov))
                         };
-                        let rv = ovr_real.unwrap_or_else(integral);
+                        let rv = ovr_real.unwrap_or_else(|| integral().into());
                         self.bind_real_override(key, rv, ov, saved);
                         return;
                     }

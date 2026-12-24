@@ -655,11 +655,11 @@ impl Elaborator<'_> {
         // (`parameter real R2 = R*2.0;`, `parameter SI = (S=="AUTO") ? "RED" : S;`), then
         // restored so a module-scope name of the same spelling is untouched; and
         // collected for the flush into the per-package maps the readers consult.
-        let mut saved_real: Vec<(NewKey, Option<f64>)> = Vec::new();
+        let mut saved_real: Vec<(NewKey, Option<RealConst>)> = Vec::new();
         let mut saved_str: Vec<(NewKey, Option<String>)> = Vec::new();
         let mut saved_wide: Vec<(NewKey, Option<ir::ConstVal>)> = Vec::new();
         let mut consts: BTreeMap<String, i64> = BTreeMap::new();
-        let mut real_vals: BTreeMap<String, f64> = BTreeMap::new();
+        let mut real_vals: BTreeMap<String, RealConst> = BTreeMap::new();
         let mut str_vals: BTreeMap<String, String> = BTreeMap::new();
         let mut wide_vals: BTreeMap<String, ir::ConstVal> = BTreeMap::new();
         // Every parameter name in this body, whatever domain it folded into — see
@@ -797,7 +797,7 @@ impl Elaborator<'_> {
                         // `parameter real R2 = R*2.0;` resolves; restored below with the
                         // integer and meta entries so nothing leaks into module scope.
                         saved_real.push((key.clone(), self.set_real(key.clone(), rv)));
-                        real_vals.insert(p.name.name.clone(), rv);
+                        real_vals.insert(p.name.name.clone(), rv.into());
                         if let Some(i) = exact {
                             saved.push((key.clone(), self.bind_param_value(key.clone(), i)));
                             consts.insert(p.name.name.clone(), i);
@@ -1168,6 +1168,7 @@ impl Elaborator<'_> {
             self.pkg_const_range.insert(pkg.clone(), const_range);
         }
         if !real_vals.is_empty() {
+            self.any_converting = true;
             self.pkg_real_val.insert(pkg.clone(), real_vals);
         }
         if !str_vals.is_empty() {
@@ -1362,6 +1363,12 @@ impl Elaborator<'_> {
         // `self` is borrowed mutably; empty for every package without a `typedef enum`.
         let pkg_labels: BTreeMap<String, String> =
             self.pkg_enum_labels.get(pkg).cloned().unwrap_or_default();
+        // A real parameter's value (§6.20.2: it stays real through an import). Every
+        // integral position reads it as an integer constant (`value/convert.rs`).
+        let mut reals = self.pkg_real_val.get(pkg).cloned().unwrap_or_default();
+        for r in reals.values_mut() {
+            r.converts = true;
+        }
         match &imp.item {
             None => {
                 // Carry each const's declared `(width, signed)` alongside its
@@ -1369,7 +1376,14 @@ impl Elaborator<'_> {
                 // (the pkg twin of a local param's `param_meta` entry).
                 let all = consts
                     .iter()
-                    .map(|(k, &v)| {
+                    .map(|(k, &v)| (k, Some(v)))
+                    .chain(
+                        reals
+                            .keys()
+                            .filter(|k| !consts.contains_key(*k))
+                            .map(|k| (k, None)),
+                    )
+                    .map(|(k, v)| {
                         let m = self
                             .pkg_const_meta
                             .get(pkg)
@@ -1414,6 +1428,7 @@ impl Elaborator<'_> {
                         // every oracle answers (`A=18446744073709551625`).
                         WildcardPrior::Other { adjacent } => {
                             let prev_val = self.unbind_param(&key);
+                            self.clear_real(&key);
                             saved_params.push((key.clone(), prev_val));
                             if self.pkg_var_aliases.remove_new(&key).is_some() {
                                 self.symbols.remove_new(&key);
@@ -1426,6 +1441,20 @@ impl Elaborator<'_> {
                         // Same package re-import: idempotent, keep the binding.
                         WildcardPrior::SamePackage => {}
                         WildcardPrior::Fresh => {
+                            // An enum label of the scope takes the key after the imports
+                            // and binds the integer view alone: no real under it.
+                            match reals.get(&name) {
+                                Some(&r) if !conflict_names.contains(&name) => {
+                                    self.set_real(key.clone(), r);
+                                }
+                                _ => {
+                                    self.clear_real(&key);
+                                }
+                            }
+                            let Some(v) = v else {
+                                wc_origin.insert_new(key, (pkg.to_string(), scope_seg));
+                                continue;
+                            };
                             saved_params.push((key.clone(), self.bind_param_value(key.clone(), v)));
                             if let Some(m) = meta {
                                 self.set_meta(key.clone(), m);
@@ -1474,6 +1503,7 @@ impl Elaborator<'_> {
                             self.clear_wide_raw(&key);
                             if adjacent {
                                 let prev_val = self.unbind_param(&key);
+                                self.clear_real(&key);
                                 saved_params.push((key.clone(), prev_val));
                                 if self.pkg_var_aliases.remove_new(&key).is_some() {
                                     self.symbols.remove_new(&key);
@@ -1519,6 +1549,7 @@ impl Elaborator<'_> {
                         // for ADJACENT imports only (see the constant loop above).
                         WildcardPrior::Other { adjacent } => {
                             let prev_val = self.unbind_param(&key);
+                            self.clear_real(&key);
                             saved_params.push((key.clone(), prev_val));
                             if self.pkg_var_aliases.remove_new(&key).is_some() {
                                 self.symbols.remove_new(&key);
@@ -1603,6 +1634,7 @@ impl Elaborator<'_> {
                     .get(pkg)
                     .is_some_and(|m| m.contains_key(&sym.name))
                     || consts.contains_key(&sym.name)
+                    || reals.contains_key(&sym.name)
                     || self
                         .pkg_vars
                         .get(pkg)
@@ -1656,6 +1688,9 @@ impl Elaborator<'_> {
                     if self.pkg_var_aliases.remove_new(&key).is_some() {
                         self.symbols.remove_new(&key);
                     }
+                    if import_bound {
+                        self.clear_real(&key);
+                    }
                     if import_bound && self.params.contains_new(&key) {
                         let prev = self.unbind_param(&key);
                         saved_params.push((key.clone(), prev));
@@ -1669,7 +1704,10 @@ impl Elaborator<'_> {
                         self.set_meta(key.clone(), m);
                     }
                     self.set_wide_raw(key, cv);
-                } else if let Some(&v) = consts.get(&sym.name) {
+                } else if let (v, true) = (
+                    consts.get(&sym.name).copied(),
+                    consts.contains_key(&sym.name) || reals.contains_key(&sym.name),
+                ) {
                     explicit_imports.insert_new(key.clone(), (pkg.to_string(), same_scope));
                     // A2b-prereq S4 (symmetric): an explicit CONST import wins
                     // over a prior wildcard VARIABLE binding (§26.8) — drop the
@@ -1694,6 +1732,16 @@ impl Elaborator<'_> {
                         .get(pkg)
                         .and_then(|mm| mm.get(&sym.name))
                         .copied();
+                    match reals.get(&sym.name) {
+                        Some(&r) => self.set_real(key.clone(), r),
+                        None => self.clear_real(&key),
+                    };
+                    let Some(v) = v else {
+                        // The integer a wildcard bound here belongs to another package.
+                        let prev = self.unbind_param(&key);
+                        saved_params.push((key, prev));
+                        return;
+                    };
                     let prev = self.bind_param_value(key.clone(), v);
                     self.bind_param_range(&key, rng);
                     if let Some(ty) = pkg_labels.get(&sym.name) {
@@ -1731,6 +1779,7 @@ impl Elaborator<'_> {
                             // variable — `W=18446744073709551625 b=8` where iverilog
                             // and sv2v print the variable's `W=5 b=8`).
                             let prev = self.unbind_param(&key);
+                            self.clear_real(&key);
                             saved_params.push((key.clone(), prev));
                             self.pkg_var_aliases.remove_new(&key);
                             self.clear_wide_raw(&key);

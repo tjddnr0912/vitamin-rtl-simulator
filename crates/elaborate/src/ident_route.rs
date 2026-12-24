@@ -34,7 +34,7 @@ pub(crate) enum BareIdentRoute {
     /// a parameter wider than the i64 constant domain
     Wide(ir::ConstVal),
     /// a `real` parameter (no bit width)
-    Real(f64),
+    Real(RealConst),
     /// a numeric parameter / localparam / genvar / enum label, with its declared
     /// meta — `const_param_expr_w(v, meta)` is how it materializes. `guessed`:
     /// that meta is not a fact (`param_type_guessed`) — the lowering still builds
@@ -115,7 +115,12 @@ impl Elaborator<'_> {
             if let Some(cv) = self.wide_param_bits.get_found(&key) {
                 return BareIdentRoute::Wide(cv.clone());
             }
-            if let Some(&v) = self.real_param_val.get_found(&key) {
+            // A block's own variable that the flatten put on the constant's key is what a
+            // reader in that block names (an imported real, `import p::*; … int R;`).
+            let real = self.real_param_val.get_found(&key);
+            if let Some(&v) = real.filter(|_| {
+                !(self.symbols.contains_found(&key) && self.block_local_declared_at(&key, at))
+            }) {
                 return BareIdentRoute::Real(v);
             }
             if self.symbols.contains_found(&key)

@@ -886,7 +886,7 @@ impl Elaborator<'_> {
                 //     1 — and where the twin `s < {"a",1'b1}` already said 1;
                 //   • `h == '1` printed a made-up 0 at exit 0, while the twin
                 //     `h == 1'b1` is E3009. That one is loud→silent.
-                if self.binary_stops_ctx(*op, lhs, rhs) {
+                if self.binary_stops_ctx(*op, lhs, rhs) || self.conv_operator(e) {
                     let id = self.lower_ungated_self_det(e);
                     return self.widen_self_det(id, ctx);
                 }

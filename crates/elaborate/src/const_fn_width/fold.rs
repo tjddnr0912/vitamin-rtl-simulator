@@ -173,6 +173,9 @@ impl Elaborator<'_> {
         ctx_signed: bool,
     ) -> CFold {
         use ast::ExprKind as K;
+        if let Some(v) = self.conv_int(e, fr, depth) {
+            return v.into();
+        }
         use CFold::{Four, No, Val};
         // At ≥64 bits the i64 domain IS the SV width, and with no known context
         // there is nothing to narrow to — so masking becomes the identity. The walk

@@ -114,12 +114,14 @@ impl Elaborator<'_> {
     }
 
     /// `real_param_val` set.
-    pub(crate) fn set_real(&mut self, key: NewKey, v: f64) -> Option<f64> {
+    pub(crate) fn set_real(&mut self, key: NewKey, v: impl Into<RealConst>) -> Option<RealConst> {
+        let v = v.into();
+        self.any_converting |= v.converts;
         self.real_param_val.w().insert_new(key, v)
     }
 
     /// `real_param_val` remove.
-    pub(crate) fn clear_real(&mut self, key: &NewKey) -> Option<f64> {
+    pub(crate) fn clear_real(&mut self, key: &NewKey) -> Option<RealConst> {
         self.real_param_val.w().remove_new(key)
     }
 

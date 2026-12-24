@@ -47,6 +47,7 @@ use sim_ir as ir;
 mod api;
 mod bound;
 use bound::{Bound, ConstFrame};
+
 mod array_formal;
 mod array_geom;
 mod arrays;
@@ -195,6 +196,7 @@ mod tables;
 mod time_unit;
 mod toplevel;
 mod value;
+use value::convert::RealConst;
 mod value_shape;
 mod var_init;
 pub mod wext;
@@ -284,7 +286,7 @@ pub(crate) type DefparamOverride = (
     // does.
     Option<String>,
     // The real channel (`ResolvedOverride::real`), likewise.
-    Option<f64>,
+    Option<RealConst>,
 );
 
 /// The range record and its rules live in `hdl_ast::range_rules` (ER §5.1).
@@ -593,7 +595,7 @@ struct Elaborator<'s> {
     /// declaration every crypto IP writes for a field polynomial — was `E3009` in the one
     /// scope that exists to share it.
     pkg_wide_bits: BTreeMap<String, BTreeMap<String, ir::ConstVal>>,
-    pkg_real_val: BTreeMap<String, BTreeMap<String, f64>>,
+    pkg_real_val: BTreeMap<String, BTreeMap<String, RealConst>>,
     /// v7 P2-D: package name → its function/task definitions (clones — the
     /// same inline-expansion tables modules use).
     pkg_funcs: BTreeMap<String, BTreeMap<String, ast::FunctionDef>>,
@@ -952,7 +954,10 @@ struct Elaborator<'s> {
     /// VALUE, not the raw text — building raw text by concatenation manufactured
     /// non-grammar strings (`-(-1.25)` became `"--1.25"`), which `parse_real_literal`
     /// silently turns into 0.0.
-    real_param_val: Bound<Keyed<f64>>,
+    real_param_val: Bound<Keyed<RealConst>>,
+    /// Did any `real_param_val` entry have [`RealConst::converts`]? The front gate of
+    /// `value/convert.rs`: a design with none pays no name walk there.
+    any_converting: bool,
     /// FQ keys of nets created by the v1 procedural block-local FLATTEN
     /// (`hoist_block_local_nets`) → the SOURCE SPAN of each declaring block.
     ///
