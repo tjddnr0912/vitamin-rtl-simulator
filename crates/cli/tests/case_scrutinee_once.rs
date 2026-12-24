@@ -48,9 +48,9 @@
 //! two `case` statements of 24 and 25 arms re-evaluating their scrutinee up to 25
 //! times per call. **7.06 s → 5.24 s, digest unchanged.**
 //!
-//! ⚠️ Real and string scrutinees are skipped too: the capture net would need
-//! `NetKind::Real` / `String`, and neither shows a measured difference (both
-//! oracles agree with vita on `case (r)`, and iverilog rejects `case (s)`).
+//! ⚠️ A real scrutinee is skipped: the capture net would need `NetKind::Real`, and
+//! it shows no measured difference (both oracles agree with vita on `case (r)`). A
+//! string is captured in a string net (`case_over_string.rs`).
 
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};

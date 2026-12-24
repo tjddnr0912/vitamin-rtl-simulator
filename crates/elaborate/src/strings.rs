@@ -690,6 +690,37 @@ impl Elaborator<'_> {
         }
     }
 
+    /// Does the lowered scrutinee of a `case` denote a string (§6.16)? Beyond
+    /// [`Self::ir_expr_is_string`], the shapes whose own node does not say so: an
+    /// input `string` formal of a frame (a one-bit wire slot, `FuncMeta.str_params`),
+    /// a call whose return variable is a string net (`e.name()` too), and a `?:`
+    /// with a string arm (§11.4.11).
+    pub(crate) fn case_scrutinee_is_string(&self, eid: u32) -> bool {
+        if self.ir_expr_is_string(eid) {
+            return true;
+        }
+        match self.exprs.get(eid as usize) {
+            Some(ir::Expr::Signal { net, word: None }) => {
+                // Windows are reserved in net order and do not overlap, so the last
+                // one that starts at or before `net` is the only one that can hold it.
+                let at = self.func_metas.partition_point(|m| m.base_net <= *net);
+                at.checked_sub(1).is_some_and(|i| {
+                    let m = &self.func_metas[i];
+                    let slot = net - m.base_net;
+                    slot < m.n_params.min(64) && (m.str_params >> slot) & 1 == 1
+                })
+            }
+            Some(ir::Expr::Call { func, .. }) => self
+                .func_metas
+                .get(*func as usize)
+                .is_some_and(|m| self.is_string_net(m.base_net + m.return_slot)),
+            Some(ir::Expr::Ternary { then_e, else_e, .. }) => {
+                self.case_scrutinee_is_string(*then_e) || self.case_scrutinee_is_string(*else_e)
+            }
+            _ => false,
+        }
+    }
+
     /// v7 P2-C: method-call EXPRESSION on a string (`s.len()`, `s.substr(i,j)`,
     /// `s.toupper()`, `s.getc(i)`, `s.compare(t)`). `putc` is the statement
     /// mutator (`lower_string_method_stmt`); unknown methods are loud.

@@ -989,7 +989,7 @@ impl Elaborator<'_> {
     /// Plain `case` ONLY: casez/casex wildcard masking is a packed-bit rule with no
     /// string meaning, and a PACKED scrutinee is untouched whatever its items are.
     pub(crate) fn case_cmp(&mut self, scrut_id: u32, lbl_id: u32, kind: ast::CaseKind) -> u32 {
-        if matches!(kind, ast::CaseKind::Case) && self.ir_expr_is_string(scrut_id) {
+        if matches!(kind, ast::CaseKind::Case) && self.case_scrutinee_is_string(scrut_id) {
             let cmp = self.push_expr(ir::Expr::SysFunc {
                 which: ir::SysFuncId::StrCmp,
                 args: vec![scrut_id, lbl_id],

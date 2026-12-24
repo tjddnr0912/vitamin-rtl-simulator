@@ -189,8 +189,8 @@ impl Elaborator<'_> {
         let arms: Vec<BlockId> = arm_bodies.iter().map(|_| b.new_block()).collect();
         let cap = self.hoist_case_scrutinee(b, eid, scrutinee.span, case_span);
         // Clause 6, second half: a case expression the capture could not take (a
-        // string, or a frame body whose reservation missed the `case`) is re-read
-        // by every test, so it must be repeatable.
+        // frame body whose reservation missed the `case`) is re-read by every
+        // test, so it must be repeatable.
         if cap == eid && !self.expr_is_repeatable(eid) {
             self.refuse_case_inside(Refusal {
                 span: scrutinee.span,
@@ -312,9 +312,9 @@ impl Elaborator<'_> {
                 }
             }
         } else {
-            // s2/s3 (P2): a string-returning call is string by its declaration but
-            // not by its lowered node, and plain `case (sf(1))` is wrong for it today
-            // (vita 0, verilator 3).
+            // s2/s3 (P2): a string-returning call or a frame's string formal is string
+            // by its declaration but not by its lowered node. Plain `case` takes both
+            // (`case_scrutinee_is_string`); this form still refuses them.
             for (e, id, _) in all.clone() {
                 if self.expr_is_string_ast(e) || self.ir_expr_is_string(id) {
                     return refuse(e.span, STRING_OUT);

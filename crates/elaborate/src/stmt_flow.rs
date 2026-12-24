@@ -246,10 +246,12 @@ impl Elaborator<'_> {
     /// `NetKind::Reg` (4-state) is likewise load-bearing: casez/casex match on
     /// the scrutinee's OWN x/z bits, and a 2-state capture would coerce them to 0
     /// before the first test ran.
-    pub(crate) fn fresh_case_tmp(&mut self, width: u32, signed: bool) -> u32 {
+    ///
+    /// A string is captured in a `NetKind::String` net, which holds the text.
+    pub(crate) fn fresh_case_tmp(&mut self, kind: ir::NetKind, width: u32, signed: bool) -> u32 {
         let name = format!("$ia_tmp${}", self.nets.len());
         let nv = ir::NetVar {
-            kind: ir::NetKind::Reg,
+            kind,
             width,
             msb: width.saturating_sub(1),
             lsb: 0,
@@ -541,7 +543,6 @@ impl Elaborator<'_> {
         case_span: ast::Span,
     ) -> u32 {
         if self.value_shape(scrut_id).real.pre(PreTag::Q075)
-            || self.ir_expr_is_string(scrut_id)
             || matches!(
                 self.exprs.get(scrut_id as usize),
                 Some(ir::Expr::Const { .. })
@@ -549,13 +550,34 @@ impl Elaborator<'_> {
         {
             return scrut_id;
         }
-        let Some(w) = self.value_shape(scrut_id).bits.pre(PreTag::Q076) else {
-            return scrut_id; // no width to give the capture net
-        };
-        if w == 0 {
+        // A string has no width of its own: a capture net sized from the formal's
+        // one-bit slot (or from a call's implicit one-bit return) keeps one bit of
+        // the text. A string variable or formal is read in place (reading it has no
+        // effect, and no label can write it: a call that does is refused there);
+        // any other string is captured in a string net.
+        let is_str = self.case_scrutinee_is_string(scrut_id);
+        if is_str
+            && matches!(
+                self.exprs.get(scrut_id as usize),
+                Some(ir::Expr::Signal { word: None, .. })
+            )
+        {
             return scrut_id;
         }
-        let signed = self.expr_self_signed(scrut_id);
+        let w = if is_str {
+            1
+        } else {
+            match self.value_shape(scrut_id).bits.pre(PreTag::Q076) {
+                Some(w) if w > 0 => w,
+                _ => return scrut_id, // no width to give the capture net
+            }
+        };
+        let signed = !is_str && self.expr_self_signed(scrut_id);
+        let kind = if is_str {
+            ir::NetKind::String
+        } else {
+            ir::NetKind::Reg
+        };
         // A frame body cannot write a MODULE net — `frame_write_lvalue` is `&self`
         // and reaches only the activation window — so its capture is one of the
         // frame's own slots, reserved by `reserve_frame_case_tmps` before the
@@ -584,6 +606,7 @@ impl Elaborator<'_> {
                 return scrut_id;
             };
             if let Some(nv) = self.nets.get_mut(net as usize) {
+                nv.kind = kind;
                 nv.width = w;
                 nv.msb = w.saturating_sub(1);
                 nv.signed = signed;
@@ -591,7 +614,7 @@ impl Elaborator<'_> {
             }
             net
         } else {
-            self.fresh_case_tmp(w, signed)
+            self.fresh_case_tmp(kind, w, signed)
         };
         // ⚠️ Anchor the capture at the SCRUTINEE, not at the `case` keyword.
         // `push_stmt` records a runtime location from `cur_span`, which here is
@@ -847,10 +870,10 @@ impl Elaborator<'_> {
         // (`frame_repeat_cnt`, above). Every measured defect cell is module-scope;
         // the frame half is the follow-on, and it carries the perf win with it.
         //
-        // ⚠️ Real and string scrutinees are skipped for the same why-not-yet
-        // reason: the capture net would need `NetKind::Real` / `String`, and
-        // neither shows a measured difference today (both oracles match vita on
-        // `case (r)` and iverilog rejects `case (s)` outright).
+        // ⚠️ A real scrutinee is skipped for the same why-not-yet reason: the
+        // capture net would need `NetKind::Real`, and it shows no measured
+        // difference today (both oracles match vita on `case (r)`). A string that
+        // is not a variable or formal is captured in a `NetKind::String` net.
         let scrut_id = self.hoist_case_scrutinee(b, scrut_id, scrutinee.span, case_span);
 
         // Test cascade: for each label, a wildcard-aware match → arm else next.
