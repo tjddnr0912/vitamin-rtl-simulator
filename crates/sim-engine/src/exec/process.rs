@@ -2,6 +2,29 @@
 
 use super::*;
 
+/// Time counts in the unit of the module of template `tmpl` (IEEE 1800-2017 20.3) until the
+/// next call.
+#[inline(always)]
+fn set_unit(st: &mut crate::state::SimState<'_>, tmpl: usize) {
+    st.cur_time_mult = st.proc_multipliers.get(tmpl).copied().unwrap_or(1).max(1);
+    st.cur_prec_mult = st.proc_prec_mults.get(tmpl).copied().unwrap_or(1).max(1);
+}
+
+/// [`set_unit`] around one question: gives what [`leave_unit`] puts back.
+///
+/// A body enters its unit in [`enter_body`]. The condition of a sleeping process is asked
+/// outside every body, when the unit left behind is that of the process that ran last: both
+/// kernels enter the sleeper's own around the question (`truthy_for`).
+pub(crate) fn enter_unit(st: &mut crate::state::SimState<'_>, tmpl: usize) -> (u64, u64) {
+    let left = (st.cur_time_mult, st.cur_prec_mult);
+    set_unit(st, tmpl);
+    left
+}
+
+pub(crate) fn leave_unit(st: &mut crate::state::SimState<'_>, left: (u64, u64)) {
+    (st.cur_time_mult, st.cur_prec_mult) = left;
+}
+
 /// Per-body PROLOGUE: the `SimState` fields that say WHICH process is running.
 ///
 /// Shared by both executors on purpose. It used to be inline here, and `vm_run_body`
@@ -15,8 +38,7 @@ use super::*;
 /// called from both, so the next field added here cannot reach only one of them.
 pub(crate) fn enter_body(st: &mut crate::state::SimState<'_>, tmpl: usize) {
     // $time/$realtime evaluated in this process scale by its module multiplier.
-    st.cur_time_mult = st.proc_multipliers.get(tmpl).copied().unwrap_or(1).max(1);
-    st.cur_prec_mult = st.proc_prec_mults.get(tmpl).copied().unwrap_or(1).max(1);
+    set_unit(st, tmpl);
     // `%m` scope of this process (P2-11); flat "top" when no sidecar. Skip the
     // String alloc when the scope is already current (the common case for a
     // process resumed many times) — `clone_from` reuses capacity otherwise.

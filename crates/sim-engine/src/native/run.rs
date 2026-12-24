@@ -1628,15 +1628,45 @@ fn drain_heap_marks(k: &mut NativeKernel) {
 fn wait_went_false(k: &mut NativeKernel, r: NativeReady) -> bool {
     let now = k.sched.st.change_seq.get();
     match k.sched.woken_waits.take(r.proc, now) {
-        Some(expr) => wait_asks_again(k, r, expr),
+        Some(expr) if k.sched.st.many_units => wait_asks_again::<true>(k, r, expr),
+        Some(expr) => wait_asks_again::<false>(k, r, expr),
         None => false,
     }
 }
 
+/// The engine's `Scheduler::ask_in_units`: each condition in its own process's time unit.
+#[cold]
 #[inline(never)]
-fn wait_asks_again(k: &mut NativeKernel, r: NativeReady, expr: u32) -> bool {
+fn ask_in_units(k: &mut NativeKernel, mut fires: Vec<bool>) -> Vec<bool> {
+    for (wi, fire) in fires.iter_mut().enumerate() {
+        let w = &k.waiters[wi];
+        if let sim_ir::WaitCause::Expr { expr } = w.cause {
+            *fire = truthy_for::<true>(k, w.proc, expr);
+        }
+    }
+    fires
+}
+
+/// The condition `expr` of the sleeping process `proc`, in that process's time unit (the
+/// engine's `Scheduler::truthy_for`). `UNITS` is `SimState::many_units`: the question is
+/// asked at every wake, and a design of one unit compiles to the question alone.
+#[inline(always)]
+fn truthy_for<const UNITS: bool>(k: &mut NativeKernel, proc: u32, expr: u32) -> bool {
     use crate::exec::Kernel;
-    let gone = !k.k_truthy(expr);
+    if !UNITS {
+        return k.k_truthy(expr);
+    }
+    let tmpl = k.act_template(proc);
+    let left = crate::exec::enter_unit(k.sched.st, tmpl as usize);
+    let now = k.k_truthy(expr);
+    crate::exec::leave_unit(k.sched.st, left);
+    now
+}
+
+#[inline(never)]
+fn wait_asks_again<const UNITS: bool>(k: &mut NativeKernel, r: NativeReady, expr: u32) -> bool {
+    use crate::exec::Kernel;
+    let gone = !truthy_for::<UNITS>(k, r.proc, expr);
     if gone {
         k.k_suspend_on(r.proc, r.block, &sim_ir::WaitCause::Expr { expr });
     }
@@ -1654,10 +1684,23 @@ fn wait_asks_again(k: &mut NativeKernel, r: NativeReady, expr: u32) -> bool {
 /// when the resumed body reaches the wait a second time; `Edge` is one-shot by
 /// nature. That is why there is no re-registration here — the engine has none
 /// either, and adding one would fire a waiter the body never re-armed.
+#[inline(always)]
 fn fire_waiters(k: &mut NativeKernel, changed: &[crate::native::dirty::ChangedNet], gseq: u64) {
     if k.waiters.is_empty() {
         return;
     }
+    if k.sched.st.many_units {
+        fire_waiters_in::<true>(k, changed, gseq);
+    } else {
+        fire_waiters_in::<false>(k, changed, gseq);
+    }
+}
+
+fn fire_waiters_in<const UNITS: bool>(
+    k: &mut NativeKernel,
+    changed: &[crate::native::dirty::ChangedNet],
+    gseq: u64,
+) {
     // Decide FIRST, mutate second: the fire test reads the arena (and, for
     // `Expr`, evaluates through it), which cannot happen while `waiters` is
     // being drained. Same shape as the engine, which pre-computes `expr_now`
@@ -1690,12 +1733,13 @@ fn fire_waiters(k: &mut NativeKernel, changed: &[crate::native::dirty::ChangedNe
             sim_ir::WaitCause::Edge { net, kind } => changed.iter().any(|&(n, mask, wr)| {
                 n == *net && crate::sched::edge_fires_slot(mask, *kind) && wr != w.proc
             }),
-            sim_ir::WaitCause::Expr { expr } => crate::exec::Kernel::k_truthy(k, *expr),
+            sim_ir::WaitCause::Expr { expr } if !UNITS => crate::exec::Kernel::k_truthy(k, *expr),
             // A static `Level` cannot be here — those live in the wake table —
             // and `Named`/`Fork` are refused by `body_is_walkable`.
             _ => false,
         })
         .collect();
+    let fires = if UNITS { ask_in_units(k, fires) } else { fires };
     // What the conditions themselves wrote is no reason to ask them again (the engine's
     // sweep, same line).
     k.sched.st.objects_moved.set(false);

@@ -622,6 +622,9 @@ pub(crate) struct SimState<'a> {
     /// activation, like `cur_time_mult`): one module-precision step in global
     /// ticks — the two-stage `#delay` grain.
     pub cur_prec_mult: u64,
+    /// Do two processes count time in different units? Without them the condition of a
+    /// sleeping process needs no switch of unit (`exec::enter_unit`).
+    pub(crate) many_units: bool,
 
     // ── stdout for $display/$write (boxed sink, deterministic) ──
     pub out: Box<dyn Write + 'a>,

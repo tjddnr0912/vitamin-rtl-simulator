@@ -182,6 +182,7 @@ impl<'a> SimState<'a> {
                 .collect(),
             cur_time_mult: 1,
             cur_prec_mult: 1,
+            many_units: false,
             out,
             finished: false,
             had_error: Cell::new(false),

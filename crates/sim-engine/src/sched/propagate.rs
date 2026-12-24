@@ -147,10 +147,14 @@ impl Scheduler<'_, '_> {
         let mut expr_now = std::mem::take(&mut self.scratch_expr_now); // WAITER-POOL
         expr_now.clear();
         if self.n_expr_waiters > 0 {
-            expr_now.extend(self.waiters.iter().map(|w| match &w.cause {
-                WaitCause::Expr { expr } => self.truthy(*expr),
-                _ => false,
-            }));
+            if self.st.many_units {
+                self.ask_in_units(&mut expr_now);
+            } else {
+                expr_now.extend(self.waiters.iter().map(|w| match &w.cause {
+                    WaitCause::Expr { expr } => self.truthy(*expr),
+                    _ => false,
+                }));
+            }
             // What the conditions themselves wrote (a method that counts its calls) is
             // no reason to ask them again.
             self.st.objects_moved.set(false);
@@ -647,9 +651,36 @@ impl Scheduler<'_, '_> {
         }
     }
 
+    /// Every waiter's condition, each in its own process's time unit.
+    #[inline(never)]
+    fn ask_in_units(&mut self, now: &mut Vec<bool>) {
+        for wi in 0..self.waiters.len() {
+            let w = &self.waiters[wi];
+            now.push(match w.cause {
+                WaitCause::Expr { expr } => self.truthy_for(w.ready.proc, expr),
+                _ => false,
+            });
+        }
+    }
+
+    /// The condition `expr` of the sleeping process `proc`, in that process's time unit.
+    /// Asked for in a design of more than one unit alone (`SimState::many_units`).
+    #[inline(never)]
+    fn truthy_for(&mut self, proc: u32, expr: u32) -> bool {
+        let tmpl = self.activities[proc as usize].template;
+        let left = crate::exec::enter_unit(self.st, tmpl as usize);
+        let now = self.truthy(expr);
+        crate::exec::leave_unit(self.st, left);
+        now
+    }
+
     #[inline(never)]
     fn wait_asks_again(&mut self, r: Ready, expr: u32) -> bool {
-        let gone = !self.truthy(expr);
+        let gone = !if self.st.many_units {
+            self.truthy_for(r.proc, expr)
+        } else {
+            self.truthy(expr)
+        };
         if gone {
             self.suspend_on(r.proc, r.block, WaitCause::Expr { expr });
         }

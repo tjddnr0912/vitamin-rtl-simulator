@@ -741,6 +741,8 @@ pub fn simulate(ir: &SimIr, sink: &dyn LogSink, opts: SimOpts) -> SimResult {
     }
     st.proc_multipliers = opts.proc_multipliers.clone();
     st.proc_prec_mults = opts.proc_prec_mults.clone();
+    let differ = |m: &[u64]| m.windows(2).any(|w| w[0] != w[1]);
+    st.many_units = differ(&st.proc_multipliers) || differ(&st.proc_prec_mults);
     // ③층: resolve the EFFECTIVE executor once. `Backend::Native` falls back to
     // the VM whenever the runtime gate refuses the design — and, today, always,
     // because no native executor exists yet (S1d). `SimResult.backend` carries
