@@ -224,13 +224,6 @@
 * oracles: 3 oracles
 * status: BLOCKED (🆕 AI, itself BLOCKED on 🆕 AE since §4.5.594; ships as §5.2 row 6)
 
-#### `🆕 Y` — a string-returning call as a `case` scrutinee compares as packed bits · **OPEN**
-* a string-returning call scrutinee compares packed (s2 `m=0`, verilator 3)
-* `ir_expr_is_string` (`strings.rs`), `hoist_case_scrutinee`
-* a string-kind capture (pin `case_inside_refused.rs` `l09_…`)
-* verilator + hand-IEEE
-* OPEN
-
 #### `🆕 AA` — a combinational block written before its feeder reads x at time 0 · **SPLIT**
 * a consumer `always_comb` / `always_latch` written before the block feeding it, in a chain no time-0 process write reaches (declaration initializers, a constant block, a settled CA), reads x in its time-0 pass and reports W4031 / E4003 at t0 where both oracles are silent (q_chaind_A_B, q_chain3_A_Bc_Bb, s583_a08, x13b, tg2, tg5, t3j; PRE the same; and aa1_chain, an `if` chain, §4.5.585: vita W4031 at t0 and t5, verilator silent, iverilog on the `unique case` twin s583_a08 `Time: 5` only)
 * the passes run one per batch in source order (§4.5.584: `sched/run_loop.rs`, `native/run.rs`)
@@ -863,17 +856,6 @@
 * Interface members the §4.5.510 fact table declines (block-local shadow, import range, generate instance)
 * 2 oracles
 * OPEN
-
-#### `inline-time-literal` — a time literal in an inline region folds at 64 bits · **OPEN**
-* A time literal in an inline region folds at 64 bits
-* 2 oracles
-* status: OPEN (§5.2 Q-TIMELITCONST)
-
-#### `runtime-time-literal` — a time literal in a run-time operation keeps the integral context · **OPEN**
-* A time literal in a run-time operation keeps the integral context: `a8 + b8 + 0ns` (a8 = b8 = 8'hff) 510, iverilog 13.0 = sv2v 254 (IEEE 1800-2017 §5.8, ieee1800-2017.txt:3126–3127: a time literal is `realtime`; §11.8.2,:12689–12691: the non-real operand is self-determined)
-* PRE 01cac4b3 (Q-WITHREAL r2 lens-diff N3, TL_add2)
-* 2 oracles
-* status: OPEN (§5.2 Q-TIMELITCONST, or row 74 if its census shows the run-time kind there)
 
 #### `inline-formal-width` — an inline body's written formal gets no width context · **OPEN**
 * An inline body's written formal gets no width context

@@ -160,7 +160,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 
 **5.8 Time literals**
 - [ ] 5.8 Time literals in delays — sub-precision rounding; §2 delay-rounding-leaf
-- [ ] 5.8 Time literals in other expressions — fold as integers; §5.2 Q-TIMELITCONST, §2 runtime-time-literal
+- [x] 5.8 Time literals in other expressions
 
 **5.9 String literals**
 - [ ] 5.9 String literal value and width — empty literal is 1 bit, NUL kept raw; §5.2 Q-STRWIDTH, §2 string-nul-byte
@@ -640,7 +640,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 12.4.2.2 If violation reports and multiple processes — status not recorded
 
 **12.5 Case statement**
-- [ ] 12.5 Case statement — signed shift scrutinee, call scrutinee; §2 🆕 B, §2 🆕 Y
+- [ ] 12.5 Case statement — signed shift scrutinee; §2 🆕 B
 - [x] 12.5.1 Case statement with do-not-cares (`casez`, `casex`)
 - [x] 12.5.2 Constant expression in case statement
 - [x] 12.5.3 unique-case, unique0-case, priority-case: no-match report

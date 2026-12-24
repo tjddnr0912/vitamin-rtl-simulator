@@ -660,24 +660,6 @@
 * the parameter twin is Q-PARAM2STATE's 2-state half
 * silent-wrong, pre-existing
 
-### `Q-TIMELITCONST` — a time literal in an integral constant folds as an integer (`①`)
-* slot: after Q-REALSPLIT, row 48's real hand-off, parked behind row 74
-* slot: the slot is kept while it waits
-* a time literal in an integral constant expression folds as an integer in the module's time unit (`elaborate/src/const_fn.rs:163`, `const_eval_in_scope`'s `TimeLit` arm), where IEEE 1800-2017 §5.8 (ieee1800-2017.txt:3126–3127) reads it as a realtime value scaled to the current time unit, which makes its operator real (§11.8.2,:12689–12691; a relational operator compares two reals, §11.4.4,:11660) and an x / z bit of the other operand 0 on the conversion (§6.12.2,:4398–4399): `logic [((1ns < 4'bx) + 1):0] d;` PRE `$bits(d)` = 1 (the integer fold reads x and the bound takes the one-bit default) where iverilog 13.0, sv2v → iverilog and verilator 5.052 give 2, with no timescale and under a 1ns/1ns timescale alike
-* a literal finer than the module unit declines: under a 1s/1s timescale `[(1ns + 1):0]` PRE 1, iverilog = sv2v → iverilog 2 (verilator: "Value too wide for 32-bits")
-* not a witness: with no timescale `[(1ns + 1):0]` PRE 3 against iverilog's 2 is the default unit, implementation-specific (§3.14.2.3, ieee1800-2017.txt:2339; vita 1 ns, iverilog 1 s): under a 1ns/1ns timescale iverilog gives 3
-* `[(2s * 4'bx):0]` all three n=1 = PRE (the default)
-* §2 "A time literal in an inline region folds at 64 bits" reads the same leaf
-* PRE 9d60771d (plan 3 tl01–tl06), 01cac4b3 (re-order probe tu03, tu04)
-* row 48 r3, under a 1ns/1ns timescale: `localparam int T1 = 2ns / 4;` PRE 0 and `(3ns / 2) > 1` PRE 0 where iverilog and verilator give 1 (sv2v → iverilog 0)
-* the fix must not hand the literal to today's real evaluator, which folds a region that mentions a real whole in f64 (`((1.0 < 2) + 2) / 2` is 2, all three 1), so `((1ns < 2) + 2) / 2`, 1 today on all four, would turn wrong
-* review r3 (R3-F6), other timescales: under 1ps/1ps `3ns / 2000`, `(3ns / 2000) > 1` and `2500ps / 1000` PRE 1, 0, 2 where iverilog and verilator give 2, 1, 3 (sv2v → iverilog 0, 0, 0: not an oracle for a time literal), under 1ns/1ps `2ns / 4` and `(2ns / 4) > 0` PRE 0, 0 (1, 1) and `1500ps * 2` E3009 (3)
-* row 48 r4: an untyped `parameter PT = 3ns / 2;` binds the integral 1 (`PT * 2` 2, a `localparam real` copy 1.000; iverilog and verilator 3, 1.500: §5.8 realtime, §6.20.2 real)
-* row 33 r1: a package parameter's time literal binds at the wrong unit, a plain program: `` `timescale 1ns/1ps `` with `package p; parameter time T = 3ns; endpackage` and `#T` (v_td) `R 3000000`, verilator 3000
-* `$display("%0d", T)` for 1ns (v_t) `R 1000`, verilator and iverilog `R 1`, sv2v `R 0`
-* the module form is right (v_tm)
-* local run log
-
 ### `Q-IDXVALUE` — a select offset's value is read four different ways (`①`)
 * slot: row 29's full form waits on it
 * slot: `packed.rs`: file-overlap check at start, lane 2's Q-TPCARRIER edits it
@@ -760,7 +742,7 @@
 * witness: and g1, a 65-bit region neither walk folds (`logic [((65'd1 % (65'h0FFFFFFFFFFFFFFFF + 65'd1)) + 1): 0] d;` PRE 1, iverilog, sv2v and verilator 3; pinned KNOWN-WRONG)
 * PARKED 2026-10-28 after three review rounds on the value-producer axis, nothing landed, PRE keeps the one-bit default: a bound claim trusts a value vita computes, and each arm rested on a producer with a known silent defect — r1 RC-A (a type parameter's stand-in invents a direction: false reversed claims)
 * record: r2 F1, the type-parameter stand-down missing generate-block, program, package and routine-local type parameters (`if (1) begin: g parameter type T = logic [0:7]; localparam T VT = 8'h01; logic [VT[0:3]:0] d; end` PRE n=1 = iverilog = sv2v = verilator, r2 E3009; Q-TPCARRIER), and F3, an md parameter element select read at the widened index (Q-MDPARAMIDXSELF)
-* record: plan 3 T1, a time literal folded as an integer (`[((1ns < 4'bx) + 1):0]` all three n=2, r2 E3009; Q-TIMELITCONST), and T2, an unsized x-led literal zero-padded (`[(('hx0 === 64'hxxxxxxxx_xxxxxxx0) ? 4'd1: 4'bx):0]` all three n=2, r2 E3009; Q-UNSZXPAD)
+* record: plan 3 T1, a time literal folded as an integer (`[((1ns < 4'bx) + 1):0]` all three n=2, r2 E3009; closed, batch 10), and T2, an unsized x-led literal zero-padded (`[(('hx0 === 64'hxxxxxxxx_xxxxxxx0) ? 4'd1: 4'bx):0]` all three n=2, r2 E3009; Q-UNSZXPAD)
 * re-entry: re-plan from a certified-producer positive set on the tree after those four
 * first slice N0' (every leaf a sized, unbased-decimal, fill or digit-led unsized literal; an x bit carried only through value-exact operators; no reversed claim: 188 claims where r2 made 437, FALSE 0 on 2,480 cells, no corpus or real-design move; it excludes all four producers by construction)
 
@@ -1189,7 +1171,7 @@
 * Q-WITHREAL needs every router to read the lowered node's kind or a resolved record, never this guard
 * axis B, self width — `ctx_signed_impl` / `size_ctx_self_width` / `has_opaque_leaf` (`expr_size_ctx.rs:92`, `:503`, `:1022`) and `select_chain`'s dyn-handle arm have no array-method arm, where a reduction is typed by its with-expression under the iterator's element binding (IEEE 1800-2017 §7.12.3, ieee1800-2017.txt:7199–7200), else by the element, and a dyn / queue element by the element (§2 "Fabricated width"'s blocker)
 * Q-WITHREAL needs that arm, with `item` bound inside the `&self` AST walks (today it resolves only while the clause lowers)
-* §2 🆕 Y joins only if the census shows the same producer
+* §2 🆕 Y is closed (batch 10): a `case` over a string asks `case_scrutinee_is_string`, not this guard
 * after Q-DLYCAT (sinks first) and after Q-STRREPEVAL, Q-HANDLERET and Q-STRCATSEL (Q-STRWAIT is closed), the sinks of the parked Q-NESTCAT
 
 ### `Q-STRTERN` — a `?:` with a string arm is not typed as a string (`②`)
