@@ -434,7 +434,7 @@ fn dispatch_body<N: crate::eval::NetReader + ?Sized>(
         // find*). args = [dst, src, kind_const, with_pred?]. Snapshot the source,
         // compute the result vector, write the dst handle as a fresh queue.
         SysTaskId::ArrLocator => {
-            arr_locator(sched, args);
+            arr_locator(sched, nets, args);
             Ctl::Continue
         }
         // N7-REST: `obj.randomize()` — draw the receiver's rand fields per the folded

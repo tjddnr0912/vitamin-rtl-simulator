@@ -210,8 +210,14 @@ pub(crate) fn apply_order(slice: &mut [Value], which: SysTaskId, signed: bool) {
 /// ⓑ-breadth (v17): execute a queue-returning locator method (IEEE §7.12.1).
 /// `args = [dst, src, kind_const, with_pred?]`. The source is snapshotted up
 /// front so `dst == src` aliasing (`q = q.unique();`) is safe. Result elements
-/// are cast to the dst element type before storage.
-pub(crate) fn arr_locator(sched: &mut Scheduler, args: &[u32]) {
+/// are cast to the dst element type before storage. The `with` condition reads
+/// through `nets` (the native back end's store), so a variable it names is
+/// read where the process wrote it; `None` is the engine's own store.
+pub(crate) fn arr_locator<N: crate::eval::NetReader + ?Sized>(
+    sched: &mut Scheduler,
+    nets: Option<&N>,
+    args: &[u32],
+) {
     let Some(dst_net) = dyn_handle_net(sched, args.first()) else {
         return;
     };
@@ -286,7 +292,7 @@ pub(crate) fn arr_locator(sched: &mut Scheduler, args: &[u32]) {
                 let mut matches: Vec<(usize, Value)> = Vec::new();
                 for (i, e) in elems.iter().enumerate() {
                     sched.st.swap_array_item(Some((e.clone(), i as u64)));
-                    if sched.truthy(pred) {
+                    if sched.st.truthy_with_opt(nets, pred) {
                         matches.push((i, e.clone()));
                     }
                 }
