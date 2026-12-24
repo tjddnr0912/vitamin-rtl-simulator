@@ -329,7 +329,7 @@ impl Elaborator<'_> {
     /// stop (`localparam int i` outside, `reg i` inside, `K[i]` reads the net).
     pub(crate) fn index_provably_constant(&self, e: &ast::Expr) -> bool {
         match &e.kind {
-            ast::ExprKind::IntLit { .. } => true,
+            ast::ExprKind::IntLit { .. } | ast::ExprKind::TimeLit { .. } => true,
             ast::ExprKind::Paren { inner } => self.index_provably_constant(inner),
             ast::ExprKind::Unary { operand, .. } => self.index_provably_constant(operand),
             ast::ExprKind::Binary { lhs, rhs, .. } => {

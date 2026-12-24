@@ -69,6 +69,7 @@ impl Elaborator<'_> {
                 rhs,
             } => r(lhs) || r(rhs),
             K::Ternary { then_e, else_e, .. } => r(then_e) || r(else_e),
+            K::TimeLit { .. } => true,
             _ if conv.is_some() => conv.is_some_and(|fr| self.conv_leaf(e, fr).is_some()),
             K::RealLit { .. } => true,
             K::Cast {

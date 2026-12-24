@@ -408,9 +408,15 @@ impl Elaborator<'_> {
         self.finalize_vtables();
         for cname in &order {
             let n = self.class_table[cname].methods.len();
-            // A class of a scope with no unit of its own counts in its caller's.
+            // A class of a scope with no unit of its own counts in its caller's: the one
+            // unit of the design, where it has one.
             let unit = self.class_table[cname].scope.clone();
-            let unit = unit.filter(|m| self.mod_unit_exp.contains_key(m));
+            let unit = unit
+                .filter(|m| self.mod_unit_exp.contains_key(m))
+                .or_else(|| {
+                    let one = (!self.units_differ).then(|| self.mod_unit_exp.keys().next());
+                    one.flatten().cloned()
+                });
             let outer_unit = unit.as_ref().map(|m| self.swap_unit(m));
             self.rtn_unit_depth += u32::from(unit.is_some());
             for mi in 0..n {

@@ -163,22 +163,6 @@ impl Elaborator<'_> {
             // the folded value is that / cur_time_mult (module units). `None` (loud at the
             // caller) for sub-precision (finer than the design precision / module unit),
             // a negative/real/non-constant value, or overflow.
-            ast::ExprKind::TimeLit { num, unit_exp } => {
-                let val = self.const_eval_in_scope(num)?;
-                if val < 0 {
-                    return None;
-                }
-                let e = *unit_exp as i32 - self.global_prec_exp as i32;
-                if e < 0 {
-                    return None;
-                }
-                let ticks = 10i128.checked_pow(e as u32)?.checked_mul(val as i128)?;
-                let mult = self.cur_time_mult as i128;
-                if mult == 0 || ticks % mult != 0 {
-                    return None;
-                }
-                i64::try_from(ticks / mult).ok()
-            }
             ast::ExprKind::Paren { inner } => self.const_eval_in_scope(inner),
             // `!e` yields ONE bit from a SELF-DETERMINED operand (Table 11-21) —
             // `!(4'd15 + 4'd1)` must see the 4-bit 0, not the unlimited 16. The three

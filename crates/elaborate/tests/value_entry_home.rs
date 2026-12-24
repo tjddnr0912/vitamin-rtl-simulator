@@ -190,6 +190,7 @@ const E2: &[(&str, &str, &str, usize)] = &[
     ("fold_self_wide", "crates/elaborate/src/const_bound.rs", "count_value_for_msg", 1),
     ("fold_self_wide", "crates/elaborate/src/const_bound.rs", "select_or_count_reason", 1),
     ("fold_self_wide", "crates/elaborate/src/value/convert.rs", "const_selfdet_real", 1),
+    ("fold_self_wide", "crates/elaborate/src/value/convert.rs", "conv_value", 1),
     ("fold_self_wide", "crates/elaborate/src/const_wide.rs", "selfdet_bits_i64", 1),
     ("fold_self_wide", "crates/elaborate/src/const_wide.rs", "selfdet_bits_unsigned", 1),
     ("fold_self_wide", "crates/elaborate/src/const_wide.rs", "selfdet_clog2_wide", 1),

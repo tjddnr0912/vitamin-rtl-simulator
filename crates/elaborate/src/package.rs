@@ -797,7 +797,7 @@ impl Elaborator<'_> {
                         // `parameter real R2 = R*2.0;` resolves; restored below with the
                         // integer and meta entries so nothing leaks into module scope.
                         saved_real.push((key.clone(), self.set_real(key.clone(), rv)));
-                        real_vals.insert(p.name.name.clone(), rv.into());
+                        real_vals.insert(p.name.name.clone(), rv);
                         if let Some(i) = exact {
                             saved.push((key.clone(), self.bind_param_value(key.clone(), i)));
                             consts.insert(p.name.name.clone(), i);

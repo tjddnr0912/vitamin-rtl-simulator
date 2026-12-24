@@ -993,6 +993,7 @@ all_clocking_names array_const_meta array_const_vals  array_param_overrides bind
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): the 9 in-module scans read through the stores' text entries (SCAN_METHODS + iter_text / keys_text / range_text, s10eng E2): method column renamed, KIND / ENTRY kept, scans 27
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): facts_have_body_write_funcs scans its parameter (build_module_facts' own map) ; module_facts is a NameMap: its `values` row left ; the frame stores stay (string_keyed reads FRAME_KEYED)
 file	fn	store	method	count	KIND	ENTRY
+class_lower.rs	lower_class_methods	mod_unit_exp	keys	1	KEY-BLIND	Z2-values
 classes.rs	register_classes	class_table	iter	1	KEY-BLIND	Z2-values
 driver.rs	run	bind_targets	values	1	KEY-BLIND	Z2-values
 frames_body.rs	seed_subroutine_routes	func_table	iter	1	KEY-BLIND	Z2-values
@@ -1018,7 +1019,7 @@ pkg_body_scope.rs	imported_routine_bodies	task_table	keys	1	TEXT-SCAN-ANSWERS	is
 # §5.2 Q-ESCATOM EA1 (probe P1'): 1 row(s) the test asked for ; gone: frames_classify.rs · build_frame_set · func_table · for ; gone: frames_classify.rs · build_task_frame_set · task_table · for ; changed: frames_classify.rs · build_frame_set · func_table · iter [1] -> [3]
 frames_classify.rs	build_task_frame_set	task_table	iter	2	KEY-BLIND	Z2-values
 == HS_COUNTS
-stores 81 scans 26 kinds {"KEY-BLIND": 12, "PRINT/DUMP": 2, "TEXT-SCAN-ANSWERS": 12}
+stores 81 scans 27 kinds {"KEY-BLIND": 13, "PRINT/DUMP": 2, "TEXT-SCAN-ANSWERS": 12}
 == HH
 # HH: the current-prefix reads (g3 k4_reads.tsv, 59) — a probe (get / contains_key / contains / range /
 # get_mut, or an index) of a field or a fn-local table whose key argument is an `fq` call or a `let` holding

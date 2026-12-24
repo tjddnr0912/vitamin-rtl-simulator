@@ -1,5 +1,5 @@
-//! A real constant that an integral position may read: a real parameter an import
-//! brings in.
+//! A real constant that an integral position may read: a time literal, a parameter that
+//! takes its value from one, and a real parameter an import brings in.
 //!
 //! IEEE 1800-2017 §11.3.1 makes an operator with a real operand real, so `R / 2` divides
 //! as reals wherever it is folded or lowered; §6.12.2 converts by rounding where the
@@ -81,14 +81,14 @@ impl Elaborator<'_> {
     /// result is real when an operand is, so the walk ends at the first other operator.
     /// `fr`: a name a constant function declares is its own, never the constant.
     pub(crate) fn conv_real(&self, e: &ast::Expr, fr: &ConstFrame) -> bool {
-        self.any_converting && self.result_is_real_by(e, Some(fr))
+        self.result_is_real_by(e, Some(fr))
     }
 
     /// The value of a leaf of this kind.
     pub(crate) fn conv_leaf(&self, e: &ast::Expr, fr: &ConstFrame) -> Option<f64> {
         use ast::ExprKind as K;
         let c = match &e.kind {
-            K::Ident(p) if p.segments.len() == 1 => {
+            K::Ident(p) if self.any_converting && p.segments.len() == 1 => {
                 let n = p.segments[0].name.as_str();
                 let pkg = self.const_call_pkg.borrow().clone();
                 match pkg {
@@ -104,12 +104,36 @@ impl Elaborator<'_> {
                     },
                 }
             }
-            K::PkgScoped { pkg, name } => {
+            K::PkgScoped { pkg, name } if self.any_converting => {
                 *self.nr.pkg_get(&self.pkg_real_val, &pkg.name, &name.name)?
             }
             _ => return None,
         };
         c.converts.then_some(c.v)
+    }
+
+    /// §5.8: "The time literal is interpreted as a realtime value scaled to the current
+    /// time unit and rounded to the current time precision." (A delay keeps the fraction
+    /// of a real literal to its own rounding: `delay_units_in_scope`.)
+    fn time_lit_units(&self, num: &ast::Expr, unit_exp: i8) -> Option<f64> {
+        let x = match self.const_unsigned_selfdet(num, &ConstFrame::new(), 0) {
+            Some(v) => crate::const_real::u64_to_real(v),
+            None => self.const_eval_real_in_scope(num)?,
+        };
+        let e = i32::from(unit_exp) - i32::from(self.global_prec_exp);
+        // A power of ten is exact as a factor, its reciprocal is not.
+        let p = 10f64.powi(e.abs());
+        let ticks = if e < 0 { x / p } else { x * p };
+        // The body of a package's function counts in the package's unit, folded from anywhere.
+        let (unit, grain) = match &*self.const_call_pkg.borrow() {
+            Some(p) if self.mod_unit_exp.contains_key(p) => {
+                (self.module_mult(p), self.module_prec_mult(p))
+            }
+            _ => (self.cur_time_mult, self.cur_prec_mult),
+        };
+        let (unit, grain) = (unit.max(1) as f64, grain.max(1) as f64);
+        let v = (ticks / grain).round() * grain / unit;
+        v.is_finite().then_some(v)
     }
 
     /// The real value of `e`, an operand of a tree [`Self::conv_real`] holds for. An
@@ -123,7 +147,12 @@ impl Elaborator<'_> {
                 CFold::Val(v) if !fr.is_empty() => v,
                 // §6.12.2: an x or z bit is zero upon conversion.
                 CFold::Four { v, x, .. } => v & !(x as i64),
-                _ if fr.is_empty() => return self.const_selfdet_real(e),
+                _ if fr.is_empty() => {
+                    return match self.fold_self_wide(e) {
+                        Some((b, w, sg)) => Some(sim_ir::mw::int_to_real(&b.val, &b.unk, w, sg)),
+                        None => self.const_selfdet_real(e),
+                    };
+                }
                 _ => return None,
             };
             return if v < 0 && !self.const_signed_env(e, fr.widths()) {
@@ -199,6 +228,7 @@ impl Elaborator<'_> {
         };
         match &e.kind {
             K::RealLit { raw, .. } => Some(parse_real_f64(raw)),
+            K::TimeLit { num, unit_exp } => self.time_lit_units(num, *unit_exp),
             // An integer literal inside a real expression promotes (§11.8.1).
             // (Reached only for a literal the gate above declined to claim — kept
             // for the day `expr_mentions_real` learns a form this arm models.)
@@ -332,7 +362,13 @@ impl Elaborator<'_> {
         }
         let v = self.conv_value(e, &fr, 0)?;
         Some(match crate::const_real::real_round_to_i64(v) {
-            Some(i) if i as f64 == v => self.const_param_expr_w(i, None),
+            Some(i) if i as f64 == v => {
+                if let ast::ExprKind::TimeLit { .. } = &e.kind {
+                    let cid = self.intern_const(make_const_i64(i, 64, false));
+                    return Some(self.push_expr(ir::Expr::Const { val: cid }));
+                }
+                self.const_param_expr_w(i, None)
+            }
             _ => {
                 let cid = self.intern_const(make_const_real(v));
                 self.push_expr(ir::Expr::Const { val: cid })
@@ -385,19 +421,24 @@ impl Elaborator<'_> {
         })
     }
 
-    /// The walk ends where the result is not real, so an index or an argument is kept.
+    /// `e` with every constant subtree of this kind written as the real it is. The walk ends
+    /// where the result is not real, so an index or an argument is kept.
     fn conv_leaves_real(&self, e: &ast::Expr) -> ast::Expr {
         let fr = ConstFrame::new();
-        rewrite_expr(e, &|x| match self.conv_leaf(x, &fr) {
+        rewrite_expr(e, &|x| {
+            if !self.conv_real(x, &fr) {
+                return Some(x.clone());
+            }
+            if !self.index_provably_constant(x) {
+                return None;
+            }
+            let v = self.conv_value(x, &fr, 0)?;
             // The shortest text that reads back as the same f64.
-            Some(v) => Some(ast::Expr {
-                kind: ast::ExprKind::RealLit {
-                    kind: ast::RealLitKind::Fixed,
-                    raw: format!("{v:?}"),
-                },
-                span: x.span,
-            }),
-            None => (!self.conv_real(x, &fr)).then(|| x.clone()),
+            let kind = ast::ExprKind::RealLit {
+                kind: ast::RealLitKind::Fixed,
+                raw: format!("{v:?}"),
+            };
+            Some(ast::Expr { kind, span: x.span })
         })
     }
 }

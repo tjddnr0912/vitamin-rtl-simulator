@@ -213,7 +213,10 @@ impl Elaborator<'_> {
         // real-context read. `param_value_via_real` rounds them on the numeric route.
         // …as does an untyped one whose result is real through a constant of
         // `value/convert.rs` (§6.20.2, §11.3.1), whatever other name the value reads.
-        let converts = self.conv_real(value, &ConstFrame::new());
+        // A sign keyword (`parameter signed P`) is left alone, as for an override: Icarus
+        // rounds the value to an integer there, Verilator keeps the real.
+        let converts = self.conv_real(value, &ConstFrame::new())
+            && (declared_real || p.dtype.signing() == Some(ast::Signing::Implicit));
         let untyped = Self::param_is_untyped(p);
         if !(declared_real || untyped && (converts || Self::mentions_real_literal(value))) {
             return None;
@@ -323,7 +326,7 @@ impl Elaborator<'_> {
         use ast::ExprKind as K;
         let r = |x| self.expr_mentions_real_opt(x, shadow_correct);
         match &e.kind {
-            K::RealLit { .. } => true,
+            K::RealLit { .. } | K::TimeLit { .. } => true,
             K::Ident(p) if p.segments.len() == 1 => {
                 let n = &p.segments[0].name;
                 if shadow_correct {

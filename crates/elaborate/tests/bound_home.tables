@@ -186,6 +186,7 @@ crates/elaborate/src/value/convert.rs	conv_leaves_real	1
 crates/elaborate/src/value/convert.rs	conv_operands	1
 crates/elaborate/src/value/convert.rs	conv_operator	1
 crates/elaborate/src/value/convert.rs	lower_conv	1
+crates/elaborate/src/value/convert.rs	time_lit_units	1
 
 == F3_MUT
 # moved from bound_home.rs#F3_MUT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)

@@ -70,19 +70,13 @@ impl Elaborator<'_> {
                 }
                 id
             }
-            // G11: a time literal folds to a Const in the current module's time unit
-            // (reuses the `const_eval_in_scope` fold). Loud on sub-precision / real /
-            // non-constant (correct-or-loud).
-            ast::ExprKind::TimeLit { .. } => match self.const_eval_in_scope(e) {
-                Some(d) => {
-                    let cid = self.intern_const(make_const_i64(d, 64, false));
-                    self.push_expr(ir::Expr::Const { val: cid })
-                }
+            // A time literal is a real constant (§5.8), in the unit of the scope.
+            ast::ExprKind::TimeLit { .. } => match self.lower_conv(e) {
+                Some(id) => id,
                 None => {
                     self.error(
                         MsgCode::ElabUnsupported,
-                        "a time literal that is non-constant, real, negative, or finer \
-                         than the module's time unit/precision is unsupported",
+                        "a time literal whose value cannot be folded is unsupported",
                     );
                     self.placeholder_expr()
                 }
@@ -481,6 +475,9 @@ impl Elaborator<'_> {
 
             // ── operators (1:1 name-map; children lowered first) ────
             ast::ExprKind::Unary { op, operand } => {
+                if let Some(id) = self.lower_conv(e) {
+                    return id;
+                }
                 let operand = self.lower_expr(operand);
                 let irop = map_unop(*op);
                 // §6.2: bitwise `~` / reductions on a real are illegal (`+`/`-`/`!`
