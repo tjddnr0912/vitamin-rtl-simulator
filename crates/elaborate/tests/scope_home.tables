@@ -1682,7 +1682,7 @@ lexscope/elab.rs	with_scope	1	scope_enter	saved	kind	body	s0	e1	-	yes	-	end=r1	d
 lexscope/elab.rs	with_scope_chain	1	scope_enter_chain	saved	segs	body	s0	e1	-	yes	-	end=r1	dyn:f	FIT	dyn:f is the caller's closure, as with_scope's: a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches
 held.rs	report_clk_refused	1	scope_swap	saved	prefix	body	s4	e0	-	yes	-	end=r1	-	FIT	-
 hier_defer/write.rs	resolve_pending_fill_widths	1	scope_swap	saved_prefix	&p.prefix	s2/for	s5	e1	-	yes	-	end=r1	-	FIT	-
-iface_inst.rs	elaborate_iface_instances	1	scope_swap	saved_prefix	&path	s6/for/s3/then	s0	e1	-	yes	continue(local)x1	end=r1	dyn:site_ofx2	FIT	dyn:site_of is this fn's local closure (`let site_of = |i, imp| ..`), which does not capture self: it cannot write cur
+iface_inst.rs	elaborate_iface_instances	1	scope_swap	saved_prefix	&path	s6/for/s3/then	s0	e2	-	yes	continue(local)x1	end=r1	dyn:site_ofx2	FIT	dyn:site_of is this fn's local closure (`let site_of = |i, imp| ..`), which does not capture self: it cannot write cur
 iface_inst.rs	elaborate_iface_instances	2	scope_swap	saved_prefix	&path	s6/for/s4/then/s3/then	s2	e0	-	yes	-	end=r1	wire_ports	FIT	-
 instance.rs	elaborate_instance	1	scope_swap	saved_prefix	inst_path	body	s8	e13	-	yes	continue(local)x7	end=r1	dyn:is_header_importx2,dyn:site_ofx2,elaborate_iface_instances,flush_block_local_inits,materialize_cover,materialize_sva_checkers,wire_ports	FIT	dyn:is_header_import and dyn:site_of are this fn's local closures, neither captures self (the first calls `Self::import_precedes_header` with no receiver): they cannot write cur
 package.rs	elaborate_package	1	scope_swap_pkg	saved_prefix	&pkg	body	s1	e13	-	yes	continue(local)x3	end=r1	-	FIT	-

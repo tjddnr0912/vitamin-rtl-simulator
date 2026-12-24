@@ -15,7 +15,7 @@
 //! A design in which every scope has the same unit and precision needs none of it, and
 //! gets none: its IR and its tables are what they would be without this module.
 //!
-//! A package with no unit of its own (no `` `timescale `` before it) and the
+//! A package or interface with no unit of its own (no `` `timescale `` before it) and the
 //! compilation-unit scope are NOT in the unit map: their routines are lowered in the
 //! importing scope's unit. The default unit is implementation-specific (§3.14.2.3).
 
@@ -30,8 +30,8 @@ pub(crate) fn scopes_differ(units: &BTreeMap<String, i8>, precs: &BTreeMap<Strin
 
 impl Elaborator<'_> {
     /// What no design element encloses, and a package with no unit, is lowered counting in
-    /// the finest precision of the MODULES: the global tick, unless a package is
-    /// finer still.
+    /// the finest precision of the MODULES: the global tick, unless a package or an
+    /// interface is finer still.
     pub(crate) fn enter_unit_scope(&mut self, unit: &ast::SourceUnit) {
         let finest = unit.items.iter().filter_map(|it| match it {
             ast::TopItem::Module(m) => self.mod_prec_exp.get(&m.name.name).copied(),

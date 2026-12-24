@@ -21,7 +21,7 @@ pub(crate) struct ClassInfo {
     pub(crate) randc_fields: Vec<String>,
     /// N7-REST: this class's OWN `constraint` blocks (base constraints apply too).
     pub(crate) constraints: Vec<ast::ConstraintDecl>,
-    /// The module that declares the class, whose time unit its methods count
+    /// The module or interface that declares the class, whose time unit its methods count
     /// in; `None` in the compilation-unit scope.
     pub(crate) scope: Option<String>,
 }

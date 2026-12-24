@@ -369,3 +369,31 @@ endmodule
 "#;
     check("unitless", src, &["3 3 1", "101"]);
 }
+
+/// §3.14.2.3 names the interface beside the module: its routine and its processes count in
+/// its own unit, and its precision is part of the design's. Icarus 13.0 prints this;
+/// Verilator 5.054 ignores the interface's directive and prints `rt 3.0000` in `top`.
+#[test]
+fn an_interface_has_a_unit_of_its_own() {
+    let src = r#"
+`timescale 1ns/1ps
+interface bus;
+  task a(input int k); #(k) $display("> in %0d %0t", $time, $time); endtask
+  initial #5.25 $display("> own %0.2f", $realtime);
+endinterface
+`timescale 100ns/1ns
+module top;
+  bus b();
+  initial begin
+    b.a(3);
+    $display("> rt %0.4f", $realtime);
+    #1 $display("> rt %0.4f", $realtime);
+  end
+endmodule
+"#;
+    check(
+        "interface",
+        src,
+        &["in 3 3000", "rt 0.0300", "own 5.25", "rt 1.0300"],
+    );
+}

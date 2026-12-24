@@ -69,7 +69,7 @@ pub fn resolve_module_timescales(
 }
 
 impl ResolvedTimescales {
-    /// The unit of every package with a governing `` `timescale ``, and its
+    /// The unit of every package and interface with a governing `` `timescale ``, and its
     /// precision in the global tick (IEEE 1800-2017 §3.14.2.3 b, §3.14.3). One with none
     /// is left out: elaborate counts it in the unit of the scope that uses it.
     pub fn add_scopes<'a>(

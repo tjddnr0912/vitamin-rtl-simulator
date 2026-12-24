@@ -46,15 +46,15 @@ Internally each side is a base-10 exponent of seconds: `s` is 0, `ms` −3, `us`
 
 ---
 
-## 2. Which timescale governs a module or a package
+## 2. Which timescale governs a module, a package or an interface
 
 A `` `timescale `` applies to **every module that follows it in the expanded text**,
 until the next one. The preprocessor records each directive's offset in expanded-text
 coordinates; a module is governed by the **last region whose offset is at or before the
-module's own span start**. A module that precedes every region uses the base. A package is
-governed the same way, and its precision counts in the global one (§3.14.3); a package that
-precedes every region has no unit, and its routines count in the unit of the scope that calls
-them, as the routines of the compilation-unit scope do.
+module's own span start**. A module that precedes every region uses the base. A package
+and an interface are governed the same way, and their precision counts in the global one
+(§3.14.3); one that precedes every region has no unit, and its code counts in the unit of the
+scope that uses it, as the routines of the compilation-unit scope do.
 
 | Situation | Result |
 |---|---|
@@ -341,7 +341,7 @@ how they treat the part below that unit.
 | | `$time` | `$realtime` | `$stime` |
 |---|---|---|---|
 | Return type | 64-bit integer | `real` (IEEE-754 double) | 32-bit unsigned |
-| Unit | the `time_unit` of the module or package the call is written in | same | same |
+| Unit | the `time_unit` of the module, package or interface the call is written in | same | same |
 | Sub-unit part | rounded to the nearest integer | kept as a fraction | rounded, then truncated to 32 bits |
 | Typical use | comparing event times, control flow | waveform annotation, human-readable logs | legacy 32-bit code |
 

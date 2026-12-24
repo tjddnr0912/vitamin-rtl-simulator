@@ -158,6 +158,7 @@ impl Elaborator<'_> {
             let path_key = self.mint_key(&Decl::of(&item.name));
             if !self.iface_insts.contains_new(&path_key) {
                 let saved_prefix = self.lex.scope_swap(&path);
+                let outer_unit = self.swap_unit(&decl.name.name);
                 let saved_module_span = self.cur_module_span.replace(decl.span);
                 // params (header `#(...)` then body localparams) BEFORE nets
                 // so `[W-1:0]` folds — mirroring module passes (3)/(3b).
@@ -833,6 +834,7 @@ impl Elaborator<'_> {
                 self.release_static_scoped_frames(&parent_inst);
                 self.restore_routine_scope(saved_rtn);
                 self.lex.scope_restore(saved_prefix);
+                self.restore_unit(outer_unit);
                 self.cur_module_span = saved_module_span;
             }
             // v6 ②: header-port connections wire LATE (all parent nets exist

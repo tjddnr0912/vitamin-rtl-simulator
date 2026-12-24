@@ -432,10 +432,12 @@ pub(crate) fn frontend_pp_to_unit_mapped(
         })
         .collect();
     let mut rt = hdl_preprocess::resolve_module_timescales(&modules, &pp.timescales);
-    // A package is a design element too (IEEE 1800-2017 §3.14.2.1).
+    // A package and an interface are design elements too (IEEE 1800-2017 §3.14.2.1).
     rt.add_scopes(
         unit.items.iter().filter_map(|it| match it {
-            hdl_ast::TopItem::Package(m) => Some((m.name.name.as_str(), m.span.lo as usize)),
+            hdl_ast::TopItem::Package(m) | hdl_ast::TopItem::Interface(m) => {
+                Some((m.name.name.as_str(), m.span.lo as usize))
+            }
             _ => None,
         }),
         &pp.timescales,
