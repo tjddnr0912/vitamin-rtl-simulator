@@ -263,3 +263,56 @@ endmodule
         &["1 2 3", "1 2 3", "1 2 3", "3 1", "a", "a"],
     );
 }
+
+/// A `\000` in a string literal is no character of the string (6.16), so the label "a\000b" is the text "ab".
+#[test]
+fn a_nul_character_of_a_label_does_not_count() {
+    pin(
+        r#"module top;
+  function automatic int f(input string s); case (s) "a\000b": return 1; "ab": return 2; default: return 0; endcase endfunction
+  string v = "ab";
+  initial begin #1 $display("%0d %0d", f("ab"), f("a")); case (v) "a\000b": $display("m"); default: $display("d"); endcase end
+endmodule
+"#,
+        &["1 0", "m"],
+    );
+}
+
+/// A conditional whose first arm is a literal: the other arm alone, a formal or a call, says that it is a string.
+#[test]
+fn a_conditional_with_a_literal_first_is_a_string() {
+    pin(
+        r#"module top;
+  function automatic int f(input string s, input bit b); case (b ? "zz" : s) "add": return 1; "zz": return 2; "longer": return 3; default: return 0; endcase endfunction
+  function automatic string sel(input int v); return v == 1 ? "add" : "longer"; endfunction
+  function automatic int h(input int v, input bit b); case (b ? "x" : sel(v)) "add": return 1; "x": return 2; "longer": return 3; default: return 0; endcase endfunction
+  bit o = 0;
+  initial begin
+    #1 $display("%0d %0d %0d %0d", f("longer", 0), f("add", 0), f("add", 1), f("dd", 0)); $display("%0d %0d %0d", h(1, 0), h(2, 0), h(2, 1));
+    case (o ? "zz" : sel(2)) "longer": $display("m"); default: $display("d"); endcase
+  end
+endmodule
+"#,
+        &["3 1 2 0", "1 3 2", "m"],
+    );
+}
+
+/// The 65th variable of a function whose first argument is a string is no string: 353 is not the 97 of its last byte.
+#[test]
+fn a_variable_past_the_sixty_fourth_is_no_string() {
+    let vars: Vec<String> = (0..70).map(|i| format!("int a{i};")).collect();
+    let vars = vars.join(" ");
+    let src = format!(
+        r#"module top;
+  function automatic int f(input string s, input int k);
+    {vars}
+    a62 = k; a63 = k;
+    case (a62) 97: return 1; 353: return 2; default: ; endcase
+    case (a63) 97: return 3; 98: return 4; 353: return 5; default: return 0; endcase
+  endfunction
+  initial #1 $display("%0d %0d %0d", f("a", 97), f("a", 353), f("a", 98));
+endmodule
+"#
+    );
+    pin(&src, &["1 2 4"]);
+}

@@ -187,3 +187,43 @@ endmodule
         &["10", "20 10"],
     );
 }
+
+/// a base whose width is a parameter of the module, 3 and 5 bits: the cast to the enum lowers in each instance. Icarus Verilog 13.0 = Verilator 5.054.
+#[test]
+fn a08_a_cast_to_a_base_whose_width_is_a_parameter() {
+    pin(
+        r#"module top;
+  sub #(.W(3)) u3(); sub #(.W(5)) u5();
+endmodule
+module sub #(parameter int W = 2);
+  typedef enum bit [W-1:0] {A, B, C} E;
+  E e; logic [W:0] raw;
+  initial begin
+    raw = 2; e = E'(raw); if (W == 5) #1;
+    $display("%0d %b %s", W, e, e.name());
+    e = E'(raw + 1'b1 + (1 << W)); $display("%0d %b", W, e);
+  end
+endmodule
+"#,
+        &["3 010 C", "3 011", "5 00010 C", "5 00011"],
+    );
+}
+
+/// a cast to a 2-state vector type that is no enum is refused: the size cast an enum takes would keep the x. Icarus Verilog 13.0 = Verilator 5.054 run it and print 101 (6.24.1, 6.11.2).
+#[test]
+fn a09_a_cast_to_a_two_state_vector_type_is_refused() {
+    for be in ["native", "vm", "interp"] {
+        let (lines, err, code) = run_on(
+            r#"module top;
+  typedef bit [2:0] b3_t;
+  logic [2:0] l;
+  initial begin l = b3_t'(3'b1x1); $display("%b", l); end
+endmodule
+"#,
+            be,
+        );
+        assert_ne!(code, 0, "{be}: {lines:?}");
+        assert!(lines.is_empty(), "{be}: {lines:?}");
+        assert!(err.contains("typedef/class cast"), "{be}: {err}");
+    }
+}

@@ -335,3 +335,39 @@ endmodule
     );
     assert_eq!(o, "fs=2 fs2=12");
 }
+
+/// An `inside` element with don't-care bits is a comparison of its own kind (`==?`, 11.4.13), and its one-bit result
+/// takes the return width too. verilator is the only oracle (iverilog refuses `inside`).
+#[test]
+fn an_inside_with_dont_care_bits_takes_the_return_width() {
+    let o = agrees_across_backends(
+        r#"module t;
+  logic [3:0] a = 4'd9; logic [1:0] n = 2'd1;
+  function logic [7:0] w1(input logic en); w1 = (a inside {4'b1?01}) + (a inside {4'b1?01}); endfunction
+  function logic [7:0] w2(input logic en); w2 = ~(a inside {4'b0??1}); endfunction
+  function logic [7:0] w3(input logic en); w3 = (a inside {4'b1??1, 4'd3}) + (a inside {4'd2, 4'b1???}) + (n inside {2'b?1}); endfunction
+  initial begin #1 $display("%0d %0d %0d", w1(1), w2(1), w3(1)); end
+endmodule
+"#,
+    );
+    assert_eq!(o, "2 255 3");
+}
+
+/// A cast narrower than its operand computes the operand at its own width (11.6.1), and one x bit of a wide addend makes
+/// the whole sum x (11.4.3), the low bits that the cast keeps too. The one-bit predicate beside it does not hide that
+/// width. iverilog is the only oracle (verilator is two-state).
+#[test]
+fn a_narrow_cast_of_a_wide_sum_with_a_predicate_sees_every_bit() {
+    let o = agrees_across_backends(
+        r#"module t;
+  logic [3:0] a = 4'd8; logic [7:0] x8 = 8'b1x000001; logic [3:0] y1, y2, y4;
+  function logic [3:0] k(input logic en); k = 2'(x8 + $onehot(a)); endfunction
+  initial begin #1
+    y1 = 2'(x8 + $onehot(a)); y2 = 2'(x8 - $onehot0(a)); y4 = 2'(x8 & $onehot(a));
+    $display("%b %b %b %b", y1, y2, y4, k(1));
+  end
+endmodule
+"#,
+    );
+    assert_eq!(o, "00xx 00xx 0001 00xx");
+}

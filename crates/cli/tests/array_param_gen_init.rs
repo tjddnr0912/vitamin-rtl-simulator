@@ -150,3 +150,19 @@ fn neighbours_that_were_right_stay() {
         &["R:8 20 21 5 6 7 8"],
     );
 }
+
+#[test]
+fn a_parameter_element_is_evaluated_once() {
+    // the function counts its calls in a static variable: a second evaluation of the
+    // elements would store 21 (13.4.3: a constant function call leaves no effect behind)
+    expect(
+        "module top;
+           function int f(input int k); int n; n = n + 1; return n * 10 + k; endfunction
+           localparam int A [2] = '{f(1), 7};
+           int c [2] = '{A[0], A[1]};
+           if (1) begin : g int d [2] = '{A[1], A[0]}; end
+           initial #1 $display(\"R:%0d %0d %0d %0d %0d\", A[0], A[1], c[0], g.d[1], g.d[0]);
+         endmodule",
+        &["R:11 7 11 11 7"],
+    );
+}

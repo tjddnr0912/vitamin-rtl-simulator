@@ -1470,3 +1470,43 @@ module top; a u1(1); a u2(2); endmodule"#,
         &["n 6 56", "n 7 63", "n 8 71", "n 9 80"],
     )]);
 }
+
+/// `f` belongs to `a` however many packages stand between: `c` takes `g` from `b`, which takes `f` from `a` (26.3).
+#[test]
+fn a_function_reached_through_two_imports_is_one() {
+    check(&[(
+        "a counter in the first package",
+        r#"package a; function int f(input int k); int n; n = n + k; return n; endfunction endpackage
+package b; import a::f; function int g(input int k); return f(k); endfunction endpackage
+package c; import b::*; function int h(input int k); return g(k); endfunction endpackage
+module m1; int r; initial begin #1 r = c::h(1); $display("m1 %0d", r); end endmodule
+module m2; int r; initial begin #2 r = a::f(10); $display("m2 %0d", r); end endmodule
+module m3; import b::g; int r; initial begin #3 r = g(100); $display("m3 %0d", r); end endmodule
+module top; m1 x1(); m2 x2(); m3 x3(); endmodule"#,
+        &["m1 1", "m2 11", "m3 111"],
+    )]);
+}
+
+/// `f` reads its package's `v`, and `b`, which imports `f` and calls it, has a `v` of its own. vita refuses the call ;
+/// iverilog and verilator print `m1 6`, `m2 16`, `m3 36`. One frame for the imported and the declared `f` would run
+/// with the `v` of `b` (`m1 8`).
+#[test]
+fn an_imported_function_that_reads_its_package_is_refused_not_misread() {
+    let d = dir();
+    let src = r#"package a; int v = 5; function int f(input int k); int n; n = n + k; return n + v; endfunction endpackage
+package b; import a::f; int v = 7; function int g(input int k); return f(k); endfunction endpackage
+module m1; int v = 100; int r; initial begin #1 r = b::g(1); $display("m1 %0d", r); end endmodule
+module m2; int v = 200; int r; initial begin #2 r = b::g(10); $display("m2 %0d", r); end endmodule
+module m3; int r; initial begin #3 r = a::f(20); $display("m3 %0d", r); end endmodule
+module top; m1 x1(); m2 x2(); m3 x3(); endmodule"#;
+    std::fs::write(d.join("t.sv"), src).unwrap();
+    for backend in ["native", "interp"] {
+        let got = vita(&d, &["--backend", backend, "t.sv"]);
+        assert!(!got.is_empty(), "{backend}");
+        assert!(
+            got.iter().all(|l| l.contains("error[VITA-E")),
+            "{backend}: {got:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
