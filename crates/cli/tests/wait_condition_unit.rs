@@ -90,6 +90,19 @@ fn every_later_question_counts_in_the_sleepers_unit() {
          wait (!tick); end $display(\"> end %0d\", $time);",
         &["2", "6", "end 8"],
     );
+    // Another body writes between the wake and the sleeper's turn, so the condition is
+    // asked once more when that body's unit is the one left behind.
+    check(
+        "again",
+        "`timescale 10ns/1ns\nmodule slp(input logic go, input logic [3:0] aux); \
+         initial begin wait (go && aux != 9 && $time <= 3); $display(\"> %0d\", $time); end \
+         endmodule\n\
+         module drv(output logic go); initial begin go = 0; #2 go = 1; end endmodule\n\
+         `timescale 1ns/1ps\nmodule top; logic go; logic [3:0] aux = 0; slp s(go, aux); \
+         drv d(go); always @(posedge go) aux = 2; \
+         initial #101 $display(\"> end %0d\", $time); endmodule\n",
+        &["2", "end 101"],
+    );
 }
 
 /// The other direction: the unit of the waker is the coarse one, so that the sleeper would
@@ -119,5 +132,15 @@ fn the_question_leaves_the_running_unit_alone() {
          initial begin #30 go = 1; $display(\"> %0d\", $time); #0 $display(\"> %0d\", $time); \
          #5 $display(\"> %0d\", $time); end endmodule\n",
         &["30", "go 30", "30", "35"],
+    );
+    // A continuous assignment has no body that enters a unit of its own.
+    check(
+        "assign",
+        "`timescale 10ns/1ns\nmodule slp(input logic go); \
+         initial begin wait (go && $time > 90); $display(\"> no\"); end endmodule\n\
+         `timescale 1ns/1ns\nmodule top; logic go = 0; slp u(.*); \
+         wire [31:0] t = go ? $time : 0; initial #30 go = 1; \
+         initial #31 $display(\"> %0d\", t); endmodule\n",
+        &["30"],
     );
 }
