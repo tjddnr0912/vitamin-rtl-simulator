@@ -111,6 +111,20 @@ impl ScopeKind {
             | ScopeKind::ClassMethod => false,
         }
     }
+
+    /// Whether a scope of this kind is a level of the design's hierarchy: an instance, or a
+    /// generate block (IEEE 1800-2017 23.6, 27.4, 27.5).
+    fn is_hier_level(self) -> bool {
+        matches!(
+            self,
+            ScopeKind::RootInstance
+                | ScopeKind::Instance
+                | ScopeKind::InstanceArrayElem
+                | ScopeKind::InterfaceInstance
+                | ScopeKind::GenLoopIter
+                | ScopeKind::GenSingleton
+        )
+    }
 }
 
 /// §5.2 Q-ESCATOM EA1: the identity a scope's own segment names, as its producer passed it (never cut
@@ -217,6 +231,9 @@ pub(crate) struct Scopes {
     ids: HashMap<String, ScopeId, BuildHasherDefault<DefaultHasher>>,
     /// One [`Node`] per interned id, indexed as `names` (C-INTERN).
     nodes: Vec<Node>,
+    /// Per interned id: has a producer opened an instance or a generate block of this text ? Not the
+    /// node's `kind`, the first producer's: a module's own checks and its root instance share a text.
+    hier_level: Vec<bool>,
     // §4.5.426: the named-block label chain in effect while lowering statements
     // (pushed by the `Stmt::Block`/`Stmt::Fork` arms for a user label; replaced by
     // `[task]` while an inline task body lowers; empty in a frame body), and the two
@@ -538,6 +555,7 @@ impl Scopes {
             mark_decl_pos: ScopeRef(ScopeId(0), Some(obj::ROOT)),
             gen_text: Vec::new(),
             nodes: Vec::new(),
+            hier_level: Vec::new(),
             ambig_marks: 0,
             rtn_ambig_marks: 0,
             rtn_births: 0,
@@ -1152,9 +1170,11 @@ impl Scopes {
     /// scope's kind, the parent, or a generate index) marks it ambiguous ; a
     /// `NoRec` on either side marks nothing (the first producer wins).
     fn intern(&mut self, text: &str, mut node: Node, seg: SegIn<'_>) -> ScopeId {
+        let hier = node.kind.is_hier_level();
         let id = match self.ids.get(text) {
             Some(id) => {
                 let id = id.clone();
+                self.hier_level[id.0 as usize] |= hier;
                 // What a record answer reads of a scope's kind: whether the record's step passes
                 // it, whether it is a singleton generate block, whether it is a frame routine (a
                 // Definition and the RootInstance of one module share a text and agree here).
@@ -1190,6 +1210,7 @@ impl Scopes {
                 self.ids.insert(text.to_string(), id.clone());
                 node.seg = SegRec::of_in(&seg);
                 self.nodes.push(node);
+                self.hier_level.push(hier);
                 id
             }
         };
@@ -1201,6 +1222,13 @@ impl Scopes {
         );
         debug_assert_eq!(self.names[id.0 as usize], text, "C-INTERN: text of the id");
         id
+    }
+
+    /// Is `text` the path of an instance or of a generate block opened so far ?
+    fn is_hier_level(&self, text: &str) -> bool {
+        self.ids
+            .get(text)
+            .is_some_and(|id| self.hier_level[id.0 as usize])
     }
 
     /// The record's step after `n` (§5.2 Q-SCOPEBIND B3k): the scope its producer entered it

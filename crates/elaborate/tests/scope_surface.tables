@@ -275,7 +275,8 @@ present
 # §5.2 Q-NAMERES S5.5 (2026-12-23) was [present=present files=15 rows=542 out_types=68 e_fns=92 text_flows=83]
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [present=present files=15 rows=553 out_types=70 e_fns=92 text_flows=83] ; BlockLeaks
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [present=present files=15 rows=562 out_types=71 e_fns=92 text_flows=83] ; BodyDecls::uses_outer (IN names, RET)
-present=present files=15 rows=590 out_types=75 e_fns=114 text_flows=83
+# batch 10 group 1, hierarchical scopes (2026-12-24, Elaborator::names_under, the table half of is_hier_scope): was [present=present files=15 rows=590 out_types=75 e_fns=114 text_flows=83]
+present=present files=15 rows=590 out_types=75 e_fns=115 text_flows=83
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -1441,16 +1442,7 @@ Elaborator::indexed_gen_singleton	OUT-C	Self::gen_seg_label	1	in
 Elaborator::indexed_gen_singleton	OUT-F	gen_singleton_labels	1	in
 Elaborator::indexed_gen_singleton	OUT-M	format	1	in
 Elaborator::is_hier_scope	FN	-	-	-
-Elaborator::is_hier_scope	OUT-C	.clone	3	in
-Elaborator::is_hier_scope	OUT-C	.is_some_and	3	in
-Elaborator::is_hier_scope	OUT-C	.next	3	in
-Elaborator::is_hier_scope	OUT-C	.range_text	3	in
-Elaborator::is_hier_scope	OUT-C	.starts_with	1	in
-Elaborator::is_hier_scope	OUT-C	hit	3	in
-Elaborator::is_hier_scope	OUT-F	hier_params	1	in
-Elaborator::is_hier_scope	OUT-F	symbols	1	in
-Elaborator::is_hier_scope	OUT-F	wide_param_bits	1	in
-Elaborator::is_hier_scope	OUT-M	format	1	in
+Elaborator::is_hier_scope	OUT-C	.is_hier_level	1	in
 Elaborator::key_spells_indexed_singleton	FN	-	-	-
 Elaborator::key_spells_indexed_singleton	OUT-C	.any	1	in
 Elaborator::key_spells_indexed_singleton	OUT-C	.collect	1	in
@@ -1796,6 +1788,7 @@ Elaborator::hier_resolve	OUT-C	.collect	1	in
 Elaborator::hier_resolve	OUT-C	.contains_text	3	in
 Elaborator::hier_resolve	OUT-C	.get_text	2	in
 Elaborator::hier_resolve	OUT-C	.is_empty	4	in
+Elaborator::hier_resolve	OUT-C	.is_some	1	in
 Elaborator::hier_resolve	OUT-C	.join	2	in
 Elaborator::hier_resolve	OUT-C	.pop	1	in
 Elaborator::hier_resolve	OUT-C	.scope_text	1	in
@@ -1971,6 +1964,17 @@ Elaborator::with_body_formals	OUT-C	f	1	in
 Elaborator::count_as_home	FN	-	-	-
 Elaborator::count_as_home	OUT-C	.callers_unit	1	in
 Elaborator::count_as_home	OUT-C	.restore_unit	1	in
+Elaborator::names_under	FN	-	-	-
+Elaborator::names_under	OUT-C	.clone	3	in
+Elaborator::names_under	OUT-C	.is_some_and	3	in
+Elaborator::names_under	OUT-C	.next	3	in
+Elaborator::names_under	OUT-C	.range_text	3	in
+Elaborator::names_under	OUT-C	.starts_with	1	in
+Elaborator::names_under	OUT-C	hit	3	in
+Elaborator::names_under	OUT-F	hier_params	1	in
+Elaborator::names_under	OUT-F	symbols	1	in
+Elaborator::names_under	OUT-F	wide_param_bits	1	in
+Elaborator::names_under	OUT-M	format	1	in
 == SURF_OUTCALL
 # OUTCALL (§5.2 Q-DECLKEY DK1-6, 2026-11-25 ; DELTA18 G2.4 E1-E3, R-J3, as corrected by R-J7 (a)): every call from a fn of the module's
 # file set to a fn of the crate defined OUTSIDE it, by (item, callee) with a count ; a call with no row or a moved count FAILS OUTCALL,
@@ -2309,10 +2313,11 @@ lexscope/elab.rs	Elaborator::walk_hits_decl_pos	43c13ab7f3f307eb2bd272733542e91d
 lexscope/elab.rs	Elaborator::walk_rtn_scopes	5a3e06dab74905f4ea2980f802a3c65db71d8e3e7d2da7f40999b3a76bb059b7
 lexscope/elab.rs	Elaborator::with_scope	e5667b314ccc8afe270b52908b8519dafdad6b13ac80cb6e8913686e9b09a03e
 lexscope/hier.rs	Elaborator::hier_key_within	40d381f9c6923c26b0c27e55f65a3eee4b1141ad96bcfce86095390de872c257
-lexscope/hier.rs	Elaborator::hier_resolve	8919da7a0caf2a03060337a6d8119d997a528ac21039e8df83ca2b10786f6e64
+lexscope/hier.rs	Elaborator::hier_resolve	abad90ed6bb524ae6e4bea01acebc63ccb0da24ea398c33ad69cd50ac2dfc4ec
 lexscope/hier.rs	Elaborator::indexed_gen_singleton	cd9852afd715d1da9335025b21e182476bbef6168c4d6711b7d3a8e4526cbb3a
-lexscope/hier.rs	Elaborator::is_hier_scope	ebb3a3e3f986e9b5899741e03e406d63de52d47cc0e3765730aeb0f1b8cbb911
+lexscope/hier.rs	Elaborator::is_hier_scope	d6e7193a61ab42cee89bf62a6761f10ca683930458a1f8494228de0e2a10cd36
 lexscope/hier.rs	Elaborator::key_spells_indexed_singleton	6d738a350fddbd3265114909dbaa3521ba2da85cc573471f582de57956c449f6
+lexscope/hier.rs	Elaborator::names_under	ebb3a3e3f986e9b5899741e03e406d63de52d47cc0e3765730aeb0f1b8cbb911
 lexscope/hier.rs	Elaborator::singleton_scope_key	55f65bf7eb0f4f121ee832b03764020247842859ee871fb9918aeaf0bdc9ccc8
 lexscope/key.rs	DeclKey::has_func_segment	b5421515a1b26fe30fc91b9dd1471c4e604506bea75d7e3b8d9ed3415c707108
 lexscope/key.rs	DeclKey::is_formed_as	b8fd2a78d1380e4aa44830dbfd44ac73190a8b543408be144f328b0d3f2d3165
@@ -2400,7 +2405,7 @@ lexscope/mod.rs	Scopes::gen_text_pop	c21babe48fc175ba3e9e912ebc24eaf0ea9c09f5300
 lexscope/mod.rs	Scopes::gen_text_push	bcce813d63962bb5c66e4ab3b9c79bee56e739a0e14fbec2e16a8d303ba1e416
 lexscope/mod.rs	Scopes::hier_path_is_self	d9512ef686e99da3c33aa573189bfc6a82ffb3453e69bdf7aaa76887cb9e7129
 lexscope/mod.rs	Scopes::in_block_local_scope	22e47f4616ff027d5b97b92cfd24cd7345fbe586bdeab37bfb458d04e65f3c00
-lexscope/mod.rs	Scopes::intern	63bb887751f07221344607fcbc05ed8eb7c1f14952f96ffa0c821914dd50bf21
+lexscope/mod.rs	Scopes::intern	245350276e075aaaaf4cbd0c3a4cca8071d387cd99d5667e885b7bb76eb4e335
 lexscope/mod.rs	Scopes::key_under	f18cbf0221f823350974ab894d250c9d73d13054d992cc1a9d006ad337fb71e4
 lexscope/mod.rs	Scopes::keys_under_cur	19192ba3c2cb36bb54d4b9144f23a8dee44226093c7521f513e4f8e1c39a4049
 lexscope/mod.rs	Scopes::mark_exchange	05a7a3d10110169bf7a8ecdc7aeb3d67f7d00465c45fab0daa8285cc1e1e40d3
@@ -2409,7 +2414,7 @@ lexscope/mod.rs	Scopes::mark_slot	683627baa3317595c969b42a170698e5cdc5d27d87cc2a
 lexscope/mod.rs	Scopes::mark_swap	5bc8716feaa3fba262db4b730254fe6d204481285e9214d23da7769dc157f7a4
 lexscope/mod.rs	Scopes::mark_swap_here	5981eeaddf63713e3fc800c1df27a12e1bd94dae7e3de1f786d4d96d2980302c
 lexscope/mod.rs	Scopes::mark_text	a06654b82b4831950b0b8e882d0d0bdb591c3f74bd52b51e0b9bdb7870478eac
-lexscope/mod.rs	Scopes::new	58c76fb9103586a8a479cba566dae2f41bc04ddb5ddb4a951c161418703846da
+lexscope/mod.rs	Scopes::new	21b83c1859a85762e49c14928719a55a64fd439749ab044b02e712b9f40e35fa
 lexscope/mod.rs	Scopes::scope_carry	37eeb2352b1321982961e4feb895776616ea604b053885912d17b4e327a0ae50
 lexscope/mod.rs	Scopes::scope_child	faeca44856af4d90e655214553e611a693691d6dbbda0794e7bfedd1eab908a0
 lexscope/mod.rs	Scopes::scope_enter	43cf700188939518fa73d96ca0f0f51b83a1b09e2af9e4a910fb08de6d5590a8
@@ -2651,6 +2656,7 @@ lexscope/body.rs	BodyDecls::use_ident	98d2916a9cc83c7363228c42f6c93ec59ff730512a
 lexscope/body.rs	BodyDecls::use_path	2850abcbfe1c4b02c6c2c05398075120406fc2b47df1d98945cb46d8d0705e9b
 lexscope/body.rs	Form::as_word	02e579bae0acd3a0edd7a2fb06389a589382d72569bdae57fcfe42386479a9b8
 lexscope/elab.rs	Elaborator::with_scope_chain	244a8e5e5422ee2a007607cc8a47409800bf4787f2ef3de70b9af9c1c0685594
+lexscope/mod.rs	ScopeKind::is_hier_level	0dea3f4d1995740841347bd848a6e738ae138cb0968d0ad9103286ec032cd8b0
 lexscope/mod.rs	ScopeKind::walk_continues	10b075222eff2d2358e6ccb3b76821a28b9b3b7c82b7f84a3d7f52772bdb605d
 lexscope/mod.rs	Scopes::dot_blocks	1830fde595d7dbcc38600ba4e282b5a8c80de497cf8b1c1054cb13030964a21e
 lexscope/mod.rs	Scopes::scope_enter_chain	3f4d446ab98ee0725a397c80d4af215407015d32ef8229cdb78859ae6dd44f04
@@ -2791,6 +2797,7 @@ lexscope/bind.rs	port_list	0db2ee5f4e47851ed2a02f371db924835e1545dce763f1e3afdfe
 lexscope/mod.rs	Outgoing for ObjDrain::plain	1e7c1e733228338213e5eb2c03ee8ada83462d7a0979e7a3ccef257bcf898634
 lexscope/mod.rs	Scopes::attach_cur	b8d759aca01a0bf3b263ce3c08d8d0a637bb2f67f876c6bb020ce989b9e04772
 lexscope/mod.rs	Scopes::attach_to	acec332b61482ec98c7df86ea4242802595c43701edb1a9bda851b2a5e4b1190
+lexscope/mod.rs	Scopes::is_hier_level	0ff2d8aae86a27b4f6a115e9de9670ca9562a653b1dfbbbeef2587dc94666f34
 lexscope/mod.rs	Scopes::label_open	f0800a9f1bd23fc7e7c986479363852184e183b330c544919cf39a6b9465f9f7
 lexscope/mod.rs	Scopes::obj_out	ace8a1014cba4d4a63225bc8a68f069daa40bc4da27b6687d1bc94e03d716cdd
 lexscope/mod.rs	Scopes::mark_id	e4989b4c2e9847e1bdd51507e92dde764f3f0a0051df177d3944f3e8a531df67

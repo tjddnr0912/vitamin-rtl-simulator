@@ -179,16 +179,18 @@ impl Elaborator<'_> {
             // (b) SINGLETON generate block: vita names a named `if`/`begin` block `g[0]`,
             // but the hierarchical name is the bare `g` (IEEE: the implicit [0] is not
             // part of the name).
-            let base0 = format!("{base}[0]");
-            if self.is_hier_scope(&base0) {
+            let own = self.singleton_scope_key(&level, first);
+            if own.is_some() || self.names_under(&format!("{base}[0]")) {
                 // §27.4: a generate-FOR label is an ARRAY of scopes at ANY trip count,
                 // so the bare spelling is not its name either — `singleton_scope_key`
                 // is the same test `hier_key_within` applies one dot further in, and
                 // this leading position was the one place that did not ask it
                 // (MEASURED: `gl.x` on a two-trip loop read iteration 0's `5` at exit 0
                 // where both oracles refuse). The label IS bound at this level, so a
-                // failure commits rather than walking outward.
-                let base0 = self.singleton_scope_key(&level, first)?;
+                // failure commits rather than walking outward. (Not the label of an array of
+                // scopes that declare nothing: its bare name is no scope's, and the walk goes on
+                // to an outer scope of the name, as Icarus reads it.)
+                let base0 = own?;
                 let full = if rest.is_empty() {
                     base0
                 } else {
@@ -277,19 +279,20 @@ impl Elaborator<'_> {
         Some(cur)
     }
 
-    /// True iff `base` is a hierarchical SCOPE — some net OR parameter is named
-    /// `base.<…>`. Used by `hier_resolve` to commit the leading path segment to a
-    /// scope (instance/genblock); the `hier_params` arm lets a param-only child
-    /// module (no nets) still register as a scope.
+    /// True iff `base` is a hierarchical SCOPE: an instance or a generate block, whether it declares
+    /// anything or not, or a path some net or parameter is named under (an interface port, whose
+    /// members are other names of the interface's nets). Used by `hier_resolve` to commit the leading
+    /// path segment to a scope.
     ///
-    /// ⚠️ A child that contributes NO key to either table — an empty module, or one
-    /// whose only declaration is a `string`, a >64-bit, or a non-integral `real`
-    /// parameter — is not a scope, so a path through it walks OUTWARD and can commit
-    /// to an unrelated same-named instance in an enclosing scope (measured: an inner
-    /// `u.P` answered the OUTER `u`'s `P`). Widening this by table is not the fix —
-    /// the honest predicate is "is `base` an instance path", which `instances_info`
-    /// already knows. Recorded in ROADMAP §2 with the measured cases.
+    /// An instance answers for itself, not through its declarations: a module that only imports, or
+    /// declares only a `string`, is a scope too, and a path through it must not walk OUTWARD to
+    /// another instance of the same name.
     fn is_hier_scope(&self, base: &str) -> bool {
+        self.lex.is_hier_level(base) || self.names_under(base)
+    }
+
+    /// Is some net or parameter named `base.<…>` ?
+    fn names_under(&self, base: &str) -> bool {
         let probe = format!("{base}.");
         let hit = |k: &String| k.starts_with(&probe);
         self.symbols

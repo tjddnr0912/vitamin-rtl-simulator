@@ -897,7 +897,7 @@ lexscope/hier.rs	hier_key_within	call	indexed_gen_singleton	1	key
 lexscope/hier.rs	hier_key_within	call	singleton_scope_key	2	key
 lexscope/hier.rs	hier_key_within	fmt	format	1	key
 lexscope/hier.rs	indexed_gen_singleton	fmt	format	1	key
-lexscope/hier.rs	is_hier_scope	fmt	format	1	scope
+lexscope/hier.rs	names_under	fmt	format	1	scope
 lexscope/hier.rs	key_spells_indexed_singleton	call	indexed_gen_singleton	1	key
 lexscope/hier.rs	key_spells_indexed_singleton	join	join	1	key
 lexscope/hier.rs	singleton_scope_key	fmt	format	1	key
@@ -1025,9 +1025,9 @@ lexscope/elab.rs	alias_iface_port	symbols	range_text	1	TEXT-SCAN-ANSWERS	X15
 lexscope/elab.rs	bare_name_of_net	symbols	iter_text	1	TEXT-SCAN-ANSWERS	X12
 lexscope/elab.rs	names_with_pkg_var_aliases	pkg_var_aliases	keys_text	1	TEXT-SCAN-ANSWERS	X18
 lexscope/elab.rs	net_is_compiler_internal	symbols	iter_text	1	TEXT-SCAN-ANSWERS	X13
-lexscope/hier.rs	is_hier_scope	hier_params	range_text	1	TEXT-SCAN-ANSWERS	w9:DK3-b
-lexscope/hier.rs	is_hier_scope	symbols	range_text	1	TEXT-SCAN-ANSWERS	w9:DK3-b
-lexscope/hier.rs	is_hier_scope	wide_param_bits	range_text	1	TEXT-SCAN-ANSWERS	w9:DK3-b
+lexscope/hier.rs	names_under	hier_params	range_text	1	TEXT-SCAN-ANSWERS	w9:DK3-b
+lexscope/hier.rs	names_under	symbols	range_text	1	TEXT-SCAN-ANSWERS	w9:DK3-b
+lexscope/hier.rs	names_under	wide_param_bits	range_text	1	TEXT-SCAN-ANSWERS	w9:DK3-b
 lexscope/mod.rs	keys_under_cur	keys	iter	1	HAND:TEXT-SCAN-ANSWERS	X19
 pkg_body_scope.rs	frame_key_of	frame_idx	iter	1	KEY-BLIND	Z2-values
 pkg_body_scope.rs	imported_routine_bodies	func_table	keys	1	TEXT-SCAN-ANSWERS	is_pkg_scoped
@@ -1145,7 +1145,7 @@ lexscope/elab.rs	gen_rtn_key	starts_with	'$'	1	scope	B3r
 lexscope/elab.rs	names_with_pkg_var_aliases	rsplit_once	'.'	1	key	DK1
 lexscope/elab.rs	net_is_compiler_internal	rsplit	'.'	1	key	DK3
 lexscope/elab.rs	net_is_compiler_internal	starts_with	'$'	1	key	DK3
-lexscope/hier.rs	is_hier_scope	starts_with	<probe>	1	key	DK3
+lexscope/hier.rs	names_under	starts_with	<probe>	1	key	DK3
 lexscope/hier.rs	key_spells_indexed_singleton	split	'.'	1	key	DK3
 lexscope/key.rs	has_func_segment	split	'.'	1	key	DK3
 lexscope/key.rs	has_func_segment	starts_with	"$func$"	1	key	DK3
