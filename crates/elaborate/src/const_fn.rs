@@ -1571,7 +1571,7 @@ impl Elaborator<'_> {
                 else_s,
                 ..
             } => {
-                if self.eval_const_env_self(cond, fr, depth)? != 0 {
+                if self.selfdet_truth_arm(ArmLane::Env, cond, fr, depth)? {
                     self.exec_const_stmt(then_s, fr, ret, depth, steps)
                 } else if let Some(e) = else_s {
                     self.exec_const_stmt(e, fr, ret, depth, steps)
@@ -1593,7 +1593,7 @@ impl Elaborator<'_> {
                 Some(ConstFlow::Return(v))
             }
             ast::Stmt::While { cond, body, .. } => {
-                while self.eval_const_env_self(cond, fr, depth)? != 0 {
+                while self.selfdet_truth_arm(ArmLane::Env, cond, fr, depth)? {
                     match self.exec_const_stmt(body, fr, ret, depth, steps)? {
                         ConstFlow::Normal => {}
                         other => return Some(other),
@@ -1609,7 +1609,7 @@ impl Elaborator<'_> {
                 ..
             } => {
                 self.exec_const_stmt(init, fr, ret, depth, steps)?;
-                while self.eval_const_env_self(cond, fr, depth)? != 0 {
+                while self.selfdet_truth_arm(ArmLane::Env, cond, fr, depth)? {
                     match self.exec_const_stmt(body, fr, ret, depth, steps)? {
                         ConstFlow::Normal => {}
                         other => return Some(other),

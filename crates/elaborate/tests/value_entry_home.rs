@@ -152,7 +152,7 @@ const E2: &[(&str, &str, &str, usize)] = &[
     ("eval_const_env_self", "crates/elaborate/src/const_fn.rs", "const_pow_exponent_selfdet", 1),
     ("eval_const_env_self", "crates/elaborate/src/const_fn.rs", "const_unsigned_selfdet", 1),
     ("eval_const_env_self", "crates/elaborate/src/const_fn.rs", "eval_const_env", 2),
-    ("eval_const_env_self", "crates/elaborate/src/const_fn.rs", "exec_const_stmt", 4),
+    ("eval_const_env_self", "crates/elaborate/src/const_fn.rs", "exec_const_stmt", 1),
     ("eval_const_env_self", "crates/elaborate/src/const_fn_width/fold.rs", "fold_ctx", 1),
     ("eval_const_env_self", "crates/elaborate/src/const_fn_width/fold.rs", "fold_shift_count", 1),
     ("eval_const_env_self", "crates/elaborate/src/const_select.rs", "select_span", 5),

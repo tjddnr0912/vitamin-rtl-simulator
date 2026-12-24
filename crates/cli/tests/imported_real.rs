@@ -165,3 +165,34 @@ fn an_integral_operand_converts_at_its_own_width() {
         &["2.5 1 6"],
     );
 }
+
+/// The function reads its package's real, with no import and no time literal in the design.
+#[test]
+fn a_package_function_called_by_its_scope_reads_the_real() {
+    let src = r#"package p; localparam real Q = 2.5; function automatic int f(int n); return n * Q; endfunction endpackage
+module top; localparam int A = p::f(3); initial $display("> %0d", A); endmodule
+"#;
+    check("scoped_fn", src, &["8"]);
+}
+
+/// An enum label of the scope hides the wildcard's real of the same name (§26.3).
+#[test]
+fn an_enum_label_hides_the_imported_real() {
+    let src = r#"package p; localparam real R = 2.5; endpackage
+module top; import p::*; typedef enum int {A, R = 3} e; localparam int N = R * 2; e v = R;
+  initial $display("> %0d %0d %0d", R, N, v); endmodule
+"#;
+    check("label", src, &["3 6 3"]);
+}
+
+/// An explicit import of an integer replaces the real a wildcard brought in (§26.3). Icarus
+/// prints this ; Verilator folds `R * 2` with the other package's 2.5.
+#[test]
+fn an_explicit_integer_replaces_the_wildcards_real() {
+    let src = r#"package pa; localparam real R = 2.5; endpackage
+package pb; localparam int R = 3; endpackage
+module top; import pa::*; import pb::R; localparam int N = R * 2;
+  initial $display("> %0d %0d %0d", R, N, R / 2); endmodule
+"#;
+    check("explicit", src, &["3 6 1"]);
+}

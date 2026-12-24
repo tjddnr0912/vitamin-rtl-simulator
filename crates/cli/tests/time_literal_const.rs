@@ -289,3 +289,52 @@ fn a_whole_delay_value_does_not_ask_for_the_conversion() {
     assert!(found("initial begin #5ns; k = 5ns; end"));
     assert!(found("localparam P = 5ns;"));
 }
+
+/// A condition does not round (§12.4: a nonzero value is true), so 0.4 is true in every
+/// statement of a constant function, as it is in the same call at run time. Verilator prints
+/// each line ; Icarus the `if` ones (it cannot call the loops in a constant).
+#[test]
+fn a_fraction_is_true_in_a_constant_functions_condition() {
+    let src = r#"`timescale 1ns/1ps
+module top; int k = 1;
+  function automatic int fi(int n); if (n * 400ps) return 1; return 2; endfunction
+  function automatic int fn(int n); if (-(n * 400ps)) return 1; return 2; endfunction
+  function automatic int fw(int n); int i; i = 0; while (n * 400ps * (i < 1)) i++; return i; endfunction
+  function automatic int fd(int n); int i; i = 0; do i++; while (n * 400ps * (i < 2)); return i; endfunction
+  function automatic int ff(int n); int i, c; c = 0; for (i = 0; n * 400ps * (i < 3); i++) c++; return c; endfunction
+  localparam int I = fi(1), N = fn(1), W = fw(1), D = fd(1), F = ff(1), Z = fi(0);
+  initial begin $display("> %0d %0d %0d %0d %0d %0d", I, N, W, D, F, Z);
+    $display("> %0d %0d %0d %0d %0d", fi(k), fn(k), fw(k), fd(k), ff(k)); end endmodule
+"#;
+    check("fncond", src, &["1 1 1 2 3 2", "1 1 1 2 3"]);
+}
+
+/// The same outside a function. Verilator prints it ; Icarus refuses a real condition of a
+/// generate.
+#[test]
+fn a_fraction_is_true_in_a_constant_condition() {
+    let src = r#"`timescale 1ns/1ps
+module top; localparam P = 400ps; localparam int A = P ? 1 : 2;
+  if (P) initial $display("> yes %0d", A); else initial $display("> no %0d", A); endmodule
+"#;
+    check("cond", src, &["yes 1"]);
+}
+
+/// `%` takes integers alone: an operand read at run time gives its rounded value.
+#[test]
+fn an_integral_operator_reads_a_run_time_operand() {
+    let src = r#"`timescale 1ns/1ps
+module top; localparam P = 5ns; int k = 3; initial $display("> %0d", (k + P) % 5); endmodule
+"#;
+    check("mod", src, &["3"]);
+}
+
+/// §11.8.1: an unsigned 64-bit operand with its top bit set is a large value, not a negative one.
+#[test]
+fn an_unsigned_operand_of_a_function_stays_unsigned() {
+    let src = r#"`timescale 1ns/1ps
+module top; function automatic int f(logic [63:0] x); if (x * 1ns > 0) return 1; return 2; endfunction
+  localparam int A = f(64'hC000_0000_0000_0401); initial $display("> %0d", A); endmodule
+"#;
+    check("uns", src, &["1"]);
+}

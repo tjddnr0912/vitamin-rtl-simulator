@@ -1377,25 +1377,25 @@ impl Elaborator<'_> {
                 // Carry each const's declared `(width, signed)` alongside its
                 // value so a bare-imported read materializes at the right width
                 // (the pkg twin of a local param's `param_meta` entry).
-                let real_alone = reals.keys().filter(|k| !consts.contains_key(*k));
-                let all = consts
-                    .iter()
-                    .map(|(k, &v)| (k, Some(v)))
-                    .chain(real_alone.map(|k| (k, None)))
-                    .map(|(k, v)| {
-                        let m = self
-                            .pkg_const_meta
-                            .get(pkg)
-                            .and_then(|mm| mm.get(k))
-                            .copied();
-                        let r = self
-                            .pkg_const_range
-                            .get(pkg)
-                            .and_then(|mm| mm.get(k))
-                            .copied();
-                        (k.clone(), v, m, r)
-                    })
-                    .collect::<Vec<_>>();
+                let row = |k: &String, v: Option<i64>| {
+                    let m = self
+                        .pkg_const_meta
+                        .get(pkg)
+                        .and_then(|mm| mm.get(k))
+                        .copied();
+                    let r = self
+                        .pkg_const_range
+                        .get(pkg)
+                        .and_then(|mm| mm.get(k))
+                        .copied();
+                    (k.clone(), v, m, r)
+                };
+                let mut all: Vec<_> = consts.iter().map(|(k, &v)| row(k, Some(v))).collect();
+                let has_real = !reals.is_empty();
+                if has_real {
+                    let real_alone = reals.keys().filter(|k| !consts.contains_key(*k));
+                    all.extend(real_alone.map(|k| row(k, None)));
+                }
                 for (name, v, meta, rng) in all {
                     // A local declaration shadows the wildcard (see the doc above).
                     if local_names.contains(&name) {
@@ -1442,14 +1442,10 @@ impl Elaborator<'_> {
                         WildcardPrior::Fresh => {
                             // An enum label of the scope takes the key after the imports
                             // and binds the integer view alone: no real under it.
-                            match reals.get(&name) {
-                                _ if !self.conv_name(&name) => {}
-                                Some(&r) if !conflict_names.contains(&name) => {
+                            if has_real && self.conv_name(&name) && !conflict_names.contains(&name)
+                            {
+                                if let Some(&r) = reals.get(&name) {
                                     self.set_real(key.clone(), &name, r);
-                                }
-                                // Another package's real, from an earlier import.
-                                _ => {
-                                    self.clear_real(&key);
                                 }
                             }
                             let Some(v) = v else {

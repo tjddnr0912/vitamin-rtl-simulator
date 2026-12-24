@@ -1,7 +1,8 @@
 //! value/arms -- the constant-fold arms that two or more of elaborate's cores spelled (ROADMAP §5.2 VAL-1, owner 2026-11-09).
 //! Cores: IN `const_eval_in_scope`, ENV `eval_const_env`, CTX `fold_ctx`, REG `fold_region`, HIER `env_fold`. STRUCTURE ONLY:
 //! each body is the text it replaced ; a core's difference is a lane ([`ArmLane`]) or stays at the core, named below.
-//! Members: `selfdet_truth_arm` (`!` and the `?:` condition: IN, ENV, CTX), [`unary_i64`] (`+ - ~` on a folded operand: IN,
+//! Members: `selfdet_truth_arm` (`!` and the `?:` condition: IN, ENV, CTX ; the `if` / `while` / `for` condition of
+//! `exec_const_stmt`: ENV), [`unary_i64`] (`+ - ~` on a folded operand: IN,
 //! ENV, CTX), the size / prim / signing cast (`const_eval_cast`, `const_size_cast`: IN, ENV ; the signing-over-size-cast
 //! body, spelled twice in `const_eval_cast` before, is one `signing_over_size_cast`).
 //! Members by reference (already one fn each, in const_fn.rs / const_wide.rs ; VAL-2 P-a did not move them, the move is
@@ -26,7 +27,7 @@
 //! strings.rs `real_literal_value`'s unary minus, const_eval.rs `delay_units_in_scope`, block_local/proofs.rs `fold_i32`,
 //! `const_eval_u32`, dead_arm.rs `lowered_truth`, hdl-parser const_fold.rs's unary minus in `try_const_index`, `const_lit`,
 //! `const_lit_enum`, `plain_int`, `cw_shape`, `cw_eval`, read_set.rs `exact_const`'s `go`, an IR u64 fold whose `?:` reads
-//! its condition `go(..)? != 0`) ; exec_const_stmt's three loop / branch conditions ; the IN / ENV
+//! its condition `go(..)? != 0`) ; the IN / ENV
 //! Binary and Call twins ; every REG and HIER arm.
 
 use crate::*;
