@@ -3,6 +3,54 @@
 use super::*;
 
 impl SimState<'_> {
+    /// The `%m` chain and the `%t` unit of the system task `sid` hold until
+    /// [`Self::leave_render`] gets the returned pair back.
+    pub(crate) fn enter_stmt_render(&self, sid: u32) -> (String, u64) {
+        self.enter_render(
+            self.stmt_scopes.get(&sid).cloned(),
+            self.stmt_units.get(&sid).copied(),
+        )
+    }
+
+    /// The `$sformatf` twin, keyed by its ExprId.
+    pub(crate) fn enter_expr_render(&self, eid: u32) -> (String, u64) {
+        self.enter_render(
+            self.expr_scopes.get(&eid).cloned(),
+            self.expr_units.get(&eid).map(|u| u.0),
+        )
+    }
+
+    fn enter_render(&self, scope: Option<String>, unit: Option<u64>) -> (String, u64) {
+        (
+            self.cur_block_scope.replace(scope.unwrap_or_default()),
+            self.fmt_unit.replace(unit.unwrap_or(0)),
+        )
+    }
+
+    pub(crate) fn leave_render(&self, saved: (String, u64)) {
+        self.cur_block_scope.replace(saved.0);
+        self.fmt_unit.set(saved.1);
+    }
+
+    /// The multiplier `%t` counts its argument in.
+    pub(crate) fn fmt_mult(&self) -> u64 {
+        match self.fmt_unit.get() {
+            0 => self.cur_time_mult,
+            m => m,
+        }
+    }
+
+    /// The delay `v`, the value of the amount `eid`, in global ticks: in the unit the
+    /// amount carries, else in the running process's.
+    pub(crate) fn scaled_delay(&self, eid: u32, v: &Value) -> u64 {
+        let (mult, prec) = self
+            .expr_units
+            .get(&eid)
+            .copied()
+            .unwrap_or((self.cur_time_mult, self.cur_prec_mult));
+        crate::eval::delay_ticks_of(v, mult, prec)
+    }
+
     /// B2 frame-call: execute TASK `callee` against a fresh frame. `in_vals` are
     /// `(callee input-formal slot, value)` pairs already evaluated in the CALLER
     /// context; `out_slots` are the callee output-formal slots to read back at

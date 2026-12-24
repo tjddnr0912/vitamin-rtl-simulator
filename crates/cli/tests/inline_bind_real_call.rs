@@ -212,11 +212,11 @@ endmodule
 /// format_version 34: `RealToInt` and `TwoState` are frozen-IR nodes, so they must
 /// survive `vcmp → velab → vrun`. iverilog 13 passes every guard and prints
 /// `OK 002d 0000 0007`; PRE fails the first guard (F-RUN-FATAL). The version pin
-/// below is the CURRENT one (39 since Q-NETBIND U2, whose simple-body escaped names are
-/// stored without their `\`, IEEE 1800-2017 5.6.1), re-pinned with every bump like `obs.rs`'s.
+/// below is the CURRENT one (40 since a routine's body carries its own time unit, IEEE
+/// 1800-2017 3.14.2), re-pinned with every bump like `obs.rs`'s.
 #[test]
 fn staged_vcmp_velab_vrun_carries_both_conversions() {
-    assert_eq!(vita_artifact::CURRENT_FORMAT_VERSION, 39);
+    assert_eq!(vita_artifact::CURRENT_FORMAT_VERSION, 40);
     assert_eq!(run_ok(STAGED), "OK 002d 0000 0007");
     let dir = dir_for("staged");
     let s = |p: &std::path::Path| p.to_str().unwrap().to_string();

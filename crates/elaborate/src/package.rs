@@ -1043,16 +1043,16 @@ impl Elaborator<'_> {
                     // wherever it is declared (an earlier one is kept; a later `Func` arm
                     // overwrites).
                     if let Some(q) = self.pkg_funcs.get(imp.pkg.name.as_str()).cloned() {
-                        match &imp.item {
-                            None => {
-                                for (n, f) in q {
-                                    funcs.entry(n).or_insert(f);
-                                }
-                            }
-                            Some(it) => {
-                                if let Some(f) = q.get(&it.name) {
-                                    funcs.entry(it.name.clone()).or_insert(f.clone());
-                                }
+                        for (n, f) in q
+                            .into_iter()
+                            .filter(|(n, _)| imp.item.as_ref().is_none_or(|it| it.name == *n))
+                        {
+                            if let std::collections::btree_map::Entry::Vacant(e) = funcs.entry(n) {
+                                let from = (imp.pkg.name.clone(), e.key().clone());
+                                let home = self.pkg_func_home.get(&from).cloned();
+                                self.pkg_func_home
+                                    .insert((pkg.clone(), from.1), home.unwrap_or(from.0));
+                                e.insert(f);
                             }
                         }
                     }

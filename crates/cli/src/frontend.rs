@@ -431,7 +431,15 @@ pub(crate) fn frontend_pp_to_unit_mapped(
             _ => None,
         })
         .collect();
-    let rt = hdl_preprocess::resolve_module_timescales(&modules, &pp.timescales);
+    let mut rt = hdl_preprocess::resolve_module_timescales(&modules, &pp.timescales);
+    // A package is a design element too (IEEE 1800-2017 §3.14.2.1).
+    rt.add_scopes(
+        unit.items.iter().filter_map(|it| match it {
+            hdl_ast::TopItem::Package(m) => Some((m.name.name.as_str(), m.span.lo as usize)),
+            _ => None,
+        }),
+        &pp.timescales,
+    );
     // R28 §3.5: the same offset resolution answers `` `default_nettype ``. The parser
     // wrote the IEEE default (`wire`) into every `ModuleDecl`; stamp the real policy on
     // now, while the region offsets and the module spans still share one coordinate
@@ -746,6 +754,8 @@ pub(crate) fn run_vita_str_gated(
         stmt_locs: sc.stmt_locs,
         stmt_scopes: sc.stmt_scopes,
         expr_scopes: sc.expr_scopes,
+        stmt_units: sc.stmt_units,
+        expr_units: sc.expr_units,
         // §21.3.2 %t/$timeformat: the call-site table + the precision exponent
         // %t scales against (one-shot path; empty/−9 ⇒ byte-identical).
         timeformat_stmts: sc.timeformat_stmts,

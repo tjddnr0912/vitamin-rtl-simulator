@@ -132,12 +132,9 @@ pub(crate) fn dispatch_with<N: crate::eval::NetReader + ?Sized>(
     // Saved and RESTORED, not cleared: a system task inside a call argument of another
     // (`$display("%m %0d %m", f())` with a `$display` in `f`) must hand the outer
     // statement its chain back (review B F2).
-    let saved = sched
-        .st
-        .cur_block_scope
-        .replace(sched.st.stmt_scopes.get(&sid).cloned().unwrap_or_default());
+    let saved = sched.st.enter_stmt_render(sid);
     let r = dispatch_with_scoped(sched, nets, out, which, fmt, args, sid);
-    sched.st.cur_block_scope.replace(saved);
+    sched.st.leave_render(saved);
     r
 }
 
@@ -754,7 +751,7 @@ fn dispatch_body<N: crate::eval::NetReader + ?Sized>(
         // then cleared (one-shot per call). Multiple strobes in one step print
         // in call order (FIFO push).
         SysTaskId::Strobe => {
-            let time_mult = sched.st.cur_time_mult;
+            let time_mult = sched.st.fmt_mult();
             // `$fstrobe`: `args[0]` is the descriptor (see `file_directed_stmts`), so it
             // is consumed here and the remaining args are the value list.
             let (fd, args) = split_file_directed(sched, nets, sid, args);
@@ -774,7 +771,7 @@ fn dispatch_body<N: crate::eval::NetReader + ?Sized>(
         // print at the next postponed flush of THIS timestep, seeding the
         // baseline value list.
         SysTaskId::Monitor => {
-            let time_mult = sched.st.cur_time_mult;
+            let time_mult = sched.st.fmt_mult();
             let (fd, args) = split_file_directed(sched, nets, sid, args);
             let ms = MonitorState {
                 cap: FmtCapture {

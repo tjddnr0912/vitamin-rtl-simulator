@@ -68,6 +68,30 @@ pub fn resolve_module_timescales(
     }
 }
 
+impl ResolvedTimescales {
+    /// The unit of every package with a governing `` `timescale ``, and its
+    /// precision in the global tick (IEEE 1800-2017 §3.14.2.3 b, §3.14.3). One with none
+    /// is left out: elaborate counts it in the unit of the scope that uses it.
+    pub fn add_scopes<'a>(
+        &mut self,
+        scopes: impl Iterator<Item = (&'a str, usize)>,
+        regions: &[(usize, TimeScale)],
+    ) {
+        for (name, lo) in scopes {
+            let Some((_, ts)) = regions.iter().rev().find(|(off, _)| *off <= lo) else {
+                continue;
+            };
+            self.global_prec_exp = if self.prec_exp.is_empty() {
+                ts.prec_exp
+            } else {
+                self.global_prec_exp.min(ts.prec_exp)
+            };
+            self.unit_exp.entry(name.to_string()).or_insert(ts.unit_exp);
+            self.prec_exp.entry(name.to_string()).or_insert(ts.prec_exp);
+        }
+    }
+}
+
 /// `{1|10|100}<s|ms|us|ns|ps|fs>` → base-10 exponent of seconds.
 pub(crate) fn parse_time_literal(s: &str) -> Result<i8, String> {
     let digits_end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());

@@ -554,6 +554,12 @@ struct StagedExtraSidecars {
     /// byte-identical.
     #[serde(default)]
     ca_delay_exprs: std::collections::BTreeMap<u32, (u32, u32, Option<u32>, u64, u64)>,
+    /// v40: the time unit of what a routine body says (see `SimOpts::stmt_units`). Without
+    /// it a STAGED run would count a called routine's delays and `%t` in its caller's unit.
+    #[serde(default)]
+    stmt_units: std::collections::BTreeMap<u32, u64>,
+    #[serde(default)]
+    expr_units: std::collections::BTreeMap<u32, (u64, u64)>,
 }
 
 impl StagedExtraSidecars {
@@ -599,6 +605,8 @@ impl StagedExtraSidecars {
             expr_scopes: sc.expr_scopes.clone(),
             proc_inst_scopes: sc.proc_inst_scopes.clone(),
             ca_delay_exprs: sc.ca_delay_exprs.clone(),
+            stmt_units: sc.stmt_units.clone(),
+            expr_units: sc.expr_units.clone(),
         }
     }
 }

@@ -1221,6 +1221,7 @@ Elaborator	lib.rs	pkg_real_val	BTreeMap<String, BTreeMap<String, f64>>	BINDING	V
 Elaborator	lib.rs	pkg_funcs	BTreeMap<String, BTreeMap<String, ast::FunctionDef>>	BINDING	R	-
 Elaborator	lib.rs	pkg_own_funcs	BTreeMap<String, BTreeSet<String>>	BINDING	R	-
 Elaborator	lib.rs	pkg_own_tasks	BTreeMap<String, BTreeSet<String>>	BINDING	R	-
+Elaborator	lib.rs	pkg_func_home	BTreeMap<(String, String), String>	BINDING	R	-
 Elaborator	lib.rs	const_call_fn	std::cell::RefCell<Option<String>>	BINDING	R	-
 Elaborator	lib.rs	pkg_tasks	BTreeMap<String, BTreeMap<String, ast::TaskDef>>	BINDING	R	-
 Elaborator	lib.rs	subroutine_routes	SubroutineRoutes	NOT	I	-
@@ -1358,6 +1359,7 @@ ClkRefused	held.rs	msg	String	NOT	D	-
 ClassInfo	classes.rs	base	Option<String>	BINDING	T	-
 ClassInfo	classes.rs	rand_fields	Vec<String>	BINDING	V	-
 ClassInfo	classes.rs	randc_fields	Vec<String>	BINDING	V	-
+ClassInfo	classes.rs	scope	Option<String>	NOT	DEF	-
 ClassMethod	classes.rs	name	String	BINDING	R	-
 ClassField	classes.rs	name	String	BINDING	V	-
 ClassField	classes.rs	class_type	Option<String>	BINDING	T	-
@@ -1419,7 +1421,7 @@ NameDual	name_dual.rs	unbound	RefCell<BTreeSet<Unbound>>	NOT	CHK	-
 # §5.2 Q-NAMERES S4.4b (2026-12-18): the frame record's 4 H5 rows -- fields 195 -> 199, NOT:CHK 2 -> 6, stores - 132 -> 134, KEY 4 -> 6
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [fields 199 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 6, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 134, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}]
 # §5.2 Q-NAMERES S5.5 (2026-12-23) was [fields 201 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 8, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 136, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}]
-fields 202 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 9, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 137, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}
+fields 204 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 9, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 6, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 139, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}
 == H5_V
 # H5_V: one row per H5 row of CODE V, with the door and `by` the H5 test computes from src (h5_v_check, the definitions
 # below) ; `owner` (hand) is read on an `open` row only: the row that owns the field, or `none yet` (`-` on every other door).
@@ -1671,7 +1673,7 @@ cover_synth.rs	materialize_cover	1	scope_swap	saved_prefix	&cov.scope	s1/for	s0	
 dead_arm.rs	settle_dead_arm	1	scope_swap	prefix	&d.prefix	s4/for	s2	e0	-	yes	-	end=r1	-	FIT	-
 driver.rs	new	1	init	-	lexscope::Scopes::new()	-	-	-	-	-	-	-	-	CTOR	-
 driver.rs	run	1	scope_swap_def	saved	m.name.name.clone()	s13/for	s0	e0	-	yes	-	end=r1	-	FIT	-
-driver.rs	run	2	scope_swap_pkg	saved	&pm.name.name	s15/for/s1/then/s0/else	s0	e1	-	yes	-	end=r1	-	FIT	-
+driver.rs	run	2	scope_swap_pkg	saved	&pm.name.name	s15/for/s1/then/s0/else	s0	e3	-	yes	-	end=r1	-	FIT	-
 edge_gate.rs	edge_backstop	1	scope_swap_empty	prefix	-	s3/then	s1	e0	-	yes	-	end=r1	-	FIT	-
 frames_reserve.rs	with_rtn_decl_scope	1	scope_swap	saved	&scope	body	s1	e1	-	yes	-	end=r1	dyn:f	FIT	dyn:f is the caller's closure: a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches ; the early `return f(self)` is before the opener
 lexscope/elab.rs	flush_block_local_inits	1	scope_reenter_init	saved	key	s15/for	s0	e0	-	yes	-	end=r1	-	FIT	-

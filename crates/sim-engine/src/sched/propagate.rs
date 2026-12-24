@@ -435,11 +435,12 @@ impl Scheduler<'_, '_> {
     /// the raw delay value in module units) into global-precision ticks:
     /// real → round(v × M) clamped at 0; any X/Z → 0 (iverilog parity);
     /// integral → v × M, u64-saturating. `M` = the CURRENT process's
-    /// timescale multiplier (`cur_time_mult`, set per activation) — exactly
+    /// timescale multiplier (`cur_time_mult`, set per activation), or the one the
+    /// amount carries when a routine body says it (`expr_units`) — exactly
     /// the scaling the old const-fold path applied at elaborate time.
     pub(crate) fn delay_ticks(&self, eid: u32) -> u64 {
         let v = self.eval(eid);
-        crate::eval::delay_ticks_of(&v, self.st.cur_time_mult, self.st.cur_prec_mult)
+        self.st.scaled_delay(eid, &v)
     }
 
     /// Run a pre-compiled native expression program against the net table (VM-only

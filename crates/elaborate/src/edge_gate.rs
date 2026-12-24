@@ -429,7 +429,7 @@ impl Elaborator<'_> {
         let root = if self.readers_agree(tree, v) {
             tree
         } else {
-            self.const_edge_expr(v)
+            self.const_u64_expr(v)
         };
         self.push_edge(root, shape, kind, State::Decided(v), None, bounds);
         root
@@ -444,7 +444,7 @@ impl Elaborator<'_> {
             && mirror.map(u64::from) == Some(v)
     }
 
-    fn const_edge_expr(&mut self, v: u64) -> u32 {
+    pub(crate) fn const_u64_expr(&mut self, v: u64) -> u32 {
         match u32::try_from(v) {
             Ok(n) => self.const_u32_expr(n, 32),
             Err(_) => {
@@ -813,7 +813,7 @@ impl Elaborator<'_> {
         }
         // R-SITE: the fresh constant replaces the root and takes its mark.
         let site = self.mark_of_expr(root);
-        let fresh = self.with_site(site, |s| s.const_edge_expr(v));
+        let fresh = self.with_site(site, |s| s.const_u64_expr(v));
         let outs = (self.task_calls_proc.values_mut())
             .chain(self.task_calls_func.values_mut())
             .flat_map(|info| info.out_binds.iter_mut().map(|(_, lv)| lv));

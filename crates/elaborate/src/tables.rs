@@ -548,6 +548,13 @@ pub struct Sidecars {
     pub stmt_scopes: std::collections::BTreeMap<u32, String>,
     /// The `$sformatf` twin of `stmt_scopes`, keyed by the `SysFunc` ExprId.
     pub expr_scopes: std::collections::BTreeMap<u32, String>,
+    /// StmtId of a system task in a routine body → the time multiplier of the scope that
+    /// declares the routine, for its `%t`. Rows exist only in a design whose scopes differ
+    /// in unit or precision (IEEE 1800-2017 §3.14.2).
+    pub stmt_units: std::collections::BTreeMap<u32, u64>,
+    /// ExprId of a delay amount or a `$sformatf` in a routine body → the declaring
+    /// scope's `(time multiplier, precision multiplier)`.
+    pub expr_units: std::collections::BTreeMap<u32, (u64, u64)>,
     /// StmtIds of `$timeformat` calls (no-op `Display` stmts, §21.3.2).
     pub timeformat_stmts: std::collections::BTreeSet<u32>,
     /// OBS-3: StmtIds of `$vita_stage(...)` calls (no-op `Display` stmts the engine

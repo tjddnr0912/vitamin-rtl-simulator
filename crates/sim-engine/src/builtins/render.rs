@@ -481,7 +481,7 @@ pub(crate) fn fmt_time_spec(
         None => (st.global_prec_exp as i32, 0, b"", 20),
     };
     let k = units_exp as i64 - st.global_prec_exp as i64;
-    let m = st.cur_time_mult.max(1);
+    let m = st.fmt_mult().max(1);
     // M is 10^(unit_exp − global_prec_exp) by the timescale-wiring contract, so
     // ilog10 recovers the exponent and the integer path stays exact string math.
     let mz = m.ilog10() as i64;

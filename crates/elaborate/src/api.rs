@@ -154,6 +154,8 @@ pub fn elaborate_located_params(
     el.mod_unit_exp = mod_unit_exp.clone();
     el.mod_prec_exp = mod_prec_exp.clone();
     el.global_prec_exp = global_prec_exp;
+    el.units_differ = time_unit::scopes_differ(mod_unit_exp, mod_prec_exp);
+    el.enter_unit_scope(unit);
     el.root_override = roots.map(<[String]>::to_vec);
     el.top_param_overrides = top_params.to_vec();
     el.run(unit);
@@ -206,6 +208,8 @@ pub fn elaborate_located_params(
             .into_iter()
             .map(|(id, s)| (id, scope_out(s)))
             .collect(),
+        stmt_units: std::mem::take(&mut el.stmt_units),
+        expr_units: std::mem::take(&mut el.expr_units),
         timeformat_stmts: std::mem::take(&mut el.timeformat_stmts),
         stage_stmts: std::mem::take(&mut el.stage_stmts),
         handle_copy_stmts: std::mem::take(&mut el.handle_copy_stmts),

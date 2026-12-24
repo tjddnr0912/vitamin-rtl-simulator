@@ -1,0 +1,371 @@
+//! A routine's body counts time in the unit of the scope that DECLARES the routine, from
+//! wherever it is called (IEEE 1800-2017 §3.14.2.1: a `` `timescale `` sets the unit "for
+//! all design elements that follow this directive"; §3.14.2.3 b; §20.3.1: `$time` is
+//! "scaled to the time unit of the module that invoked it").
+//!
+//! Every expected line was printed by Icarus Verilog 13.0 and Verilator 5.054 alike,
+//! except where a test says which of the two. Each program runs on the three backends and
+//! through `vcmp` / `velab` / `vrun`.
+use std::path::Path;
+use std::process::Command;
+
+fn vita(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_vita"))
+        .current_dir(dir)
+        .args(args)
+        .output()
+        .expect("run vita");
+    assert!(
+        out.status.success(),
+        "{args:?}:\n{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// The program's own lines, all of which start with `> `.
+fn lines(out: &str) -> Vec<&str> {
+    out.lines().filter_map(|l| l.strip_prefix("> ")).collect()
+}
+
+fn check(name: &str, src: &str, want: &[&str]) {
+    let dir = std::env::temp_dir().join(format!("vita_rtu_{}_{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("t.sv"), src).unwrap();
+    for backend in ["native", "interp", "vm"] {
+        let out = vita(&dir, &["--backend", backend, "t.sv"]);
+        assert_eq!(lines(&out), want, "{name}, one-shot, {backend}");
+    }
+    vita(&dir, &["vcmp", "t.sv", "-o", "t.vu"]);
+    vita(&dir, &["velab", "t.vu", "-o", "t.velab"]);
+    let out = vita(&dir, &["vrun", "t.velab"]);
+    assert_eq!(lines(&out), want, "{name}, staged");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_package_task_waits_in_the_packages_unit() {
+    for (life, name) in [("", "pkg_static"), ("automatic", "pkg_auto")] {
+        let src = format!(
+            r#"
+`timescale 1ns/1ps
+package p;
+  task {life} a(input int k);
+    real r; int i;
+    #3;     $display("> lit %0.4f", $realtime);
+    #(k);   $display("> var %0.4f", $realtime);
+    #2.6;   $display("> real %0.4f", $realtime);
+    r = 1.4;
+    #(r);   $display("> rvar %0.4f", $realtime);
+    #(5ns); $display("> tlit %0.4f", $realtime);
+    i = #(k + 1) 7; $display("> intra %0.4f", $realtime);
+  endtask
+endpackage
+`timescale 100ns/1ns
+module top;
+  import p::*;
+  initial begin a(4); $display("> top %0.4f", $realtime); end
+endmodule
+"#
+        );
+        // 3 + 4 + 2.6 + 1.4 + 5 + 5 ns, one fifth of the caller's unit.
+        check(
+            name,
+            &src,
+            &[
+                "lit 3.0000",
+                "var 7.0000",
+                "real 9.6000",
+                "rvar 11.0000",
+                "tlit 16.0000",
+                "intra 21.0000",
+                "top 0.2100",
+            ],
+        );
+    }
+}
+
+/// The other direction: the callee's unit and precision are the coarser ones, so 2.6 of
+/// them is 2600 of the caller's and rounds at the callee's precision (2.64 is 2.6, §3.14.1:
+/// Icarus 13.0; Verilator 5.054 does not round it and agrees on every other step).
+#[test]
+fn a_module_task_called_by_name_waits_in_its_own_unit_and_precision() {
+    let src = r#"
+`timescale 1us/100ns
+module drv;
+  int q = 0;
+  task s(input int k); #3; #(k) $display("> s %0.4f", $realtime); endtask
+  task automatic a(input int k);
+    #(k); #2.64;
+    $display("> a %0.4f", $realtime);
+    q <= #(k) 5;
+    @(q) $display("> nba %0.4f q=%0d", $realtime, q);
+    fork
+      #(k) $display("> arm1 %0.4f", $realtime);
+      begin #0.7; $display("> arm2 %0.4f", $realtime); end
+    join
+  endtask
+endmodule
+`timescale 1ns/1ps
+module top;
+  drv u();
+  initial begin u.a(2); u.s(1); $display("> top %0.4f", $realtime); end
+endmodule
+"#;
+    check(
+        "module",
+        src,
+        &[
+            "a 4.6000",
+            "nba 6.6000 q=5",
+            "arm2 7.3000",
+            "arm1 8.6000",
+            "s 12.6000",
+            "top 12600.0000",
+        ],
+    );
+}
+
+#[test]
+fn a_clock_read_in_a_function_counts_in_the_functions_unit() {
+    let src = r#"
+`timescale 1ns/1ps
+package p;
+  function int s(input int k); return $time + k; endfunction
+  function automatic int a(input int k); if ($time > 150) return $stime + k; return -k; endfunction
+  function int r(input int k); return $rtoi($realtime * 10.0) + k; endfunction
+endpackage
+module drv;
+  function automatic int h(input int k); return $time * k; endfunction
+endmodule
+`timescale 100ns/1ns
+module top;
+  import p::*;
+  drv u();
+  initial begin
+    #2 $display("> %0d %0d %0d %0d %0d", s(1), a(1), r(1), u.h(3), $time);
+    if (s(0) == 200) $display("> cond");
+    $display("> %0d", s($time));
+  end
+endmodule
+"#;
+    // `s($time)`: the actual is the caller's (2), the body's own read is not (200).
+    check("clock", src, &["201 201 2001 600 2", "cond", "202"]);
+}
+
+/// §21.2.1.3: `%t` scales its argument from the unit of the scope that displays it.
+#[test]
+fn percent_t_in_a_routine_scales_from_the_routines_unit() {
+    let src = r#"
+`timescale 1ns/1ps
+package p;
+  task automatic a(input int k);
+    string s;
+    #(k);
+    $display("> d %0t %0t", k, $realtime);
+    s = $sformatf("%0t", 7);
+    $display("> sf %s", s);
+    $strobe("> st %0t %0d", $time, $time);
+    #1;
+  endtask
+endpackage
+`timescale 100ns/1ns
+module top;
+  import p::*;
+  initial begin
+    a(3);
+    $timeformat(-9, 3, " ns", 0);
+    #1 a(2);
+    $display("> top %0t", 1);
+  end
+endmodule
+"#;
+    check(
+        "pct_t",
+        src,
+        &[
+            "d 3000 3000",
+            "sf 7000",
+            "st 3000 3",
+            "d 2.000 ns 106.000 ns",
+            "sf 7.000 ns",
+            "st 106.000 ns 106",
+            "top 100.000 ns",
+        ],
+    );
+}
+
+/// Three units: a function imported into a second package keeps the unit of the package
+/// that declares it, under the importer's body and the module's call.
+#[test]
+fn a_nested_call_counts_each_body_in_its_own_unit() {
+    let src = r#"
+`timescale 1ns/1ps
+package a;
+  function int fs(input int k); return $time + k; endfunction
+  function automatic int fa(input int k); if (k > 0) return $time + k; return 0; endfunction
+endpackage
+`timescale 10ns/1ns
+package b;
+  import a::*;
+  function automatic int g(input int k); return fs(k) * 1000 + $time; endfunction
+  function int h(input int k); return fa(k) * 1000 + $time; endfunction
+endpackage
+`timescale 100ns/1ns
+module top;
+  import b::*;
+  initial #2 $display("> %0d %0d %0d", g(1), h(2), $time);
+endmodule
+"#;
+    check("nested", src, &["201020 202020 2"]);
+}
+
+/// §13.5.3: a default is evaluated "in the scope containing the subroutine declaration".
+/// Verilator 5.054 prints this; Icarus 13.0 prints 2, the caller's clock.
+#[test]
+fn the_default_of_a_package_routines_formal_is_in_the_packages_unit() {
+    let src = r#"
+`timescale 1ns/1ps
+package p;
+  function automatic int f(input int t = $time); return t; endfunction
+endpackage
+`timescale 100ns/1ns
+module top;
+  import p::*;
+  initial #2 $display("> %0d %0d", f(), f($time));
+endmodule
+"#;
+    check("default", src, &["200 2"]);
+}
+
+/// A continuous assign that calls such a function is evaluated when an operand changes and
+/// not when another net does: 202 is the value of the change of `k` at 200 ns. Icarus 13.0
+/// prints this; Verilator 5.054 re-evaluates the call at every step.
+#[test]
+fn a_continuous_assign_keeps_the_clock_value_of_its_last_change() {
+    let src = r#"
+`timescale 1ns/1ps
+package p;
+  function int now(input int k); return $time + k; endfunction
+endpackage
+`timescale 100ns/1ns
+module top;
+  import p::*;
+  int k = 1, other = 0;
+  wire [31:0] y = now(k);
+  wire [31:0] z = other + 1;
+  initial begin
+    #1 other = 1;
+    #1 k = 2;
+    #1 other = 5;
+    #1 $display("> %0d %0d", y, z);
+  end
+endmodule
+"#;
+    check("cont_assign", src, &["202 6"]);
+}
+
+/// A class method is one more routine: its clock is its module's.
+#[test]
+fn a_class_method_counts_in_the_unit_of_its_module() {
+    let src = r#"
+`timescale 1ns/1ps
+module drv;
+  class C;
+    function int f(input int k); $display("> m %0t %0d", $time, $time); return $time + k; endfunction
+  endclass
+  C c;
+  initial c = new;
+  task t; $display("> c %0d", c.f(1)); endtask
+endmodule
+`timescale 100ns/1ns
+module top;
+  drv u();
+  initial #2 u.t();
+endmodule
+"#;
+    check("class", src, &["m 200000 200", "c 201"]);
+}
+
+/// §3.14.3: the global precision is the finest of the design, a package's included, so
+/// `%0t` prints picoseconds here; and a package's time literal is a number of ITS units.
+#[test]
+fn a_package_has_a_unit_and_a_precision_of_its_own() {
+    let src = r#"
+`timescale 1ns/1ps
+package p;
+  parameter time T = 3ns;
+endpackage
+`timescale 1ns/1ns
+module top;
+  import p::*;
+  initial begin #T; $display("> %0d %0t %0d", T, $time, $time); end
+endmodule
+"#;
+    check("pkg_literal", src, &["3 3000 3"]);
+    // The literal alone, in a design with one unit: 30 ns are 3 units of 10 ns, not the
+    // 30000 ticks they are.
+    let src = r#"
+`timescale 10ns/1ps
+package p;
+  parameter time T = 30ns;
+endpackage
+module top;
+  import p::*;
+  initial begin #T; $display("> %0d %0t %0d", T, $time, $time); end
+endmodule
+"#;
+    check("pkg_literal_one_unit", src, &["3 30000 3"]);
+}
+
+/// A package before the first `` `timescale `` has no unit: §3.14.2.3 calls the design an
+/// error and leaves the default to the tool (Icarus 13.0 takes 1 s, Verilator 5.054 the next
+/// directive's). It is counted in its caller's; the governed package beside it is not.
+#[test]
+fn a_package_before_the_first_timescale_is_counted_in_its_callers_unit() {
+    let src = r#"
+package n;
+  task automatic a; #0.5; #3; $display("> n %0.3f %0t", $realtime, $realtime); endtask
+endpackage
+`timescale 10ns/10ps
+package p;
+  function int now(input int k); return $time * 100 + k; endfunction
+endpackage
+`timescale 100ns/1ps
+module top;
+  import n::*;
+  import p::*;
+  initial begin a(); $display("> p %0d", now(1)); end
+endmodule
+"#;
+    check("no_timescale", src, &["n 3.500 350000", "p 3501"]);
+}
+
+/// The compilation-unit scope and such a package count as they did without `p`, whose finer
+/// precision only makes the global tick finer. Verilator 5.054 prints the same.
+#[test]
+fn a_finer_package_does_not_move_the_literals_of_a_scope_without_a_unit() {
+    let src = r#"
+package n;
+  parameter time T = 3ns;
+endpackage
+`timescale 1ns/1ps
+package p;
+  localparam int K = 1;
+endpackage
+`timescale 1ns/1ns
+class C;
+  function int f(input int k); if ($time > 5ns) return 100 + k; return k; endfunction
+endclass
+module top;
+  C c;
+  initial begin
+    c = new;
+    #(n::T) $display("> %0d %0d %0d", n::T, $time, c.f(1));
+    #4 $display("> %0d", c.f(1));
+  end
+endmodule
+"#;
+    check("unitless", src, &["3 3 1", "101"]);
+}

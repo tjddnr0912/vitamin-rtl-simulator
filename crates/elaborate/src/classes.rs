@@ -21,6 +21,9 @@ pub(crate) struct ClassInfo {
     pub(crate) randc_fields: Vec<String>,
     /// N7-REST: this class's OWN `constraint` blocks (base constraints apply too).
     pub(crate) constraints: Vec<ast::ConstraintDecl>,
+    /// The module that declares the class, whose time unit its methods count
+    /// in; `None` in the compilation-unit scope.
+    pub(crate) scope: Option<String>,
 }
 
 /// One class data member (resolved layout).
@@ -101,14 +104,14 @@ pub(crate) fn body_calls_super_new(body: &ast::Stmt) -> bool {
 
 impl Elaborator<'_> {
     pub(crate) fn register_classes(&mut self, unit: &ast::SourceUnit) {
-        let mut decls: Vec<&ast::ClassDecl> = Vec::new();
+        let mut decls: Vec<(Option<&ast::ModuleDecl>, &ast::ClassDecl)> = Vec::new();
         for it in &unit.items {
             match it {
-                ast::TopItem::Class(c) => decls.push(c),
+                ast::TopItem::Class(c) => decls.push((None, c)),
                 ast::TopItem::Module(m) | ast::TopItem::Interface(m) | ast::TopItem::Package(m) => {
                     for bi in &m.body {
                         if let ast::ModuleItem::Class(c) = bi {
-                            decls.push(c);
+                            decls.push((Some(m), c));
                         }
                     }
                 }
@@ -116,7 +119,7 @@ impl Elaborator<'_> {
             }
         }
         // Pass 1: own fields + methods + base name, in declaration order.
-        for c in &decls {
+        for (scope, c) in &decls {
             if self.class_table.contains_key(&c.name.name) {
                 self.error(
                     MsgCode::DupUnit,
@@ -197,6 +200,7 @@ impl Elaborator<'_> {
                 c.name.name.clone(),
                 ClassInfo {
                     id,
+                    scope: scope.map(|m| m.name.name.clone()),
                     base: c.extends.as_ref().map(|b| b.name.clone()),
                     fields,
                     methods,

@@ -579,6 +579,11 @@ pub(crate) struct SimState<'a> {
     pub cur_block_scope: std::cell::RefCell<String>,
     pub stmt_scopes: std::collections::BTreeMap<u32, String>,
     pub expr_scopes: std::collections::BTreeMap<u32, String>,
+    /// The multiplier the `%t` of the system task / `$sformatf` being rendered counts in,
+    /// 0 for the process's own; set where `cur_block_scope` is (`SimState::fmt_mult`).
+    pub fmt_unit: std::cell::Cell<u64>,
+    pub stmt_units: std::collections::BTreeMap<u32, u64>,
+    pub expr_units: std::collections::BTreeMap<u32, (u64, u64)>,
     /// N1: stack of active frame-subroutine FuncIds (innermost last), pushed by
     /// `run_frame_call`/`run_task` while a body executes (a `u32` push is alloc-free on
     /// the hot call path). `%m` inside a subroutine body appends each id's name (from

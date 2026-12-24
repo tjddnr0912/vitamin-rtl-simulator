@@ -421,7 +421,8 @@ fn expr_is_pure_of_nets(ir: &SimIr, eid: u32, fdeps: &[Option<BTreeSet<u32>>]) -
 pub(crate) fn sysfunc_is_eval_count_free(which: sim_ir::SysFuncId, nargs: usize) -> bool {
     use sim_ir::SysFuncId as F;
     match which {
-        F::Time | F::Stime | F::Realtime => nargs == 0,
+        // The one operand is the constant time unit it counts in.
+        F::Time | F::Stime | F::Realtime => nargs <= 1,
         F::Signed
         | F::Unsigned
         | F::Rtoi

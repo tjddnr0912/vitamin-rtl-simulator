@@ -748,6 +748,8 @@ pub(crate) fn run_vrun_gated(
         // v30 (STAGED-DROP parity): the `%m` named-block chains.
         stmt_scopes: extra.stmt_scopes,
         expr_scopes: extra.expr_scopes,
+        stmt_units: extra.stmt_units,
+        expr_units: extra.expr_units,
         // v31 (STAGED-DROP parity): the class-method `%m` instance prefix.
         proc_inst_scopes: extra.proc_inst_scopes,
         stage_stmts: std::collections::BTreeSet::new(),

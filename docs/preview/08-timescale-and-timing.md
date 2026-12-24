@@ -46,12 +46,15 @@ Internally each side is a base-10 exponent of seconds: `s` is 0, `ms` −3, `us`
 
 ---
 
-## 2. Which timescale governs a module
+## 2. Which timescale governs a module or a package
 
 A `` `timescale `` applies to **every module that follows it in the expanded text**,
 until the next one. The preprocessor records each directive's offset in expanded-text
 coordinates; a module is governed by the **last region whose offset is at or before the
-module's own span start**. A module that precedes every region uses the base.
+module's own span start**. A module that precedes every region uses the base. A package is
+governed the same way, and its precision counts in the global one (§3.14.3); a package that
+precedes every region has no unit, and its routines count in the unit of the scope that calls
+them, as the routines of the compilation-unit scope do.
 
 | Situation | Result |
 |---|---|
@@ -150,6 +153,14 @@ These become two parallel per-process vectors that ride the sidecar tables into
 Because the multipliers are per process, a system function that reports time answers in
 the units of the module that is *running*, not of the module that happens to be last in
 the design.
+
+A **routine's body** is the exception: it runs in the process that calls it and counts in the
+unit of the scope that **declares** it (IEEE 1800-2017 §3.14.2). In a design whose scopes
+differ in unit or precision, everything lowered inside a routine body carries its own
+multipliers: `$time` / `$stime` / `$realtime` as one constant operand, a delay amount and a
+`$sformatf` as a row of `expr_units`, a system task (for its `%t`) as a row of `stmt_units`.
+A design with one unit and precision has no such operand and no such row. The home of the rule
+is `crates/elaborate/src/time_unit.rs`.
 
 ---
 
@@ -324,13 +335,13 @@ endmodule
 
 ## 6. `$time`, `$realtime`, `$stime`
 
-All three report the current time in the **calling module's time unit**, and differ in
+All three report the current time in the **time unit of the scope the call is written in**, and differ in
 how they treat the part below that unit.
 
 | | `$time` | `$realtime` | `$stime` |
 |---|---|---|---|
 | Return type | 64-bit integer | `real` (IEEE-754 double) | 32-bit unsigned |
-| Unit | the calling module's `time_unit` | same | same |
+| Unit | the `time_unit` of the module or package the call is written in | same | same |
 | Sub-unit part | rounded to the nearest integer | kept as a fraction | rounded, then truncated to 32 bits |
 | Typical use | comparing event times, control flow | waveform annotation, human-readable logs | legacy 32-bit code |
 

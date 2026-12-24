@@ -399,6 +399,8 @@ pub(super) fn build_with_opts(src: &str) -> (SimIr, SimOpts) {
         stmt_locs: sc.stmt_locs,
         stmt_scopes: sc.stmt_scopes,
         expr_scopes: sc.expr_scopes,
+        stmt_units: sc.stmt_units,
+        expr_units: sc.expr_units,
         // …and `timeformat_stmts`, for the same reason: `$timeformat` lowers to a
         // `Display` plus a sid, so WITHOUT the table it prints its own arguments
         // instead of applying them, and the `%t` path is never entered.

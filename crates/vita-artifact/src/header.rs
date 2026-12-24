@@ -12,7 +12,16 @@ pub const MAGIC_VELAB: [u8; 8] = *b"VELAB\0\0\0";
 pub const MAGIC_VU: [u8; 8] = *b"VU\0\0\0\0\0\0";
 
 /// Container format version. Bumped whenever the header layout changes.
-pub const CURRENT_FORMAT_VERSION: u32 = 39;
+pub const CURRENT_FORMAT_VERSION: u32 = 40;
+// v40 (2026-12-24): `StagedExtraSidecars` gains `stmt_units` and `expr_units` — the time unit a
+// routine body counts in where it is not its caller's (IEEE 1800-2017 §3.14.2.3): without them a
+// STAGED vrun would scale a called routine's `#`, and its `%t`, by the calling process's unit — and
+// `$time` / `$stime` / `$realtime` may hold one constant operand, that unit's multiplier, which a
+// v39 engine ignores. The `.vu` timescale map gains the packages: velab would read a
+// v39 `.vu` as a design in which they have no unit and count them in their user's. Artifact
+// wire-shape and value-meaning change; sim-ir UNCHANGED (SimIr schema hash / canonical / RON
+// goldens untouched), so this bump invalidates old `.velab`/`.vu` (loud E-ART-FORMAT-MISMATCH at the
+// header gate) and re-pins the `obs.rs` format_version field and `staged_extra_sidecars_wire_shape`.
 
 // Format version history (add new entries here; never replace old entries):
 // v39 (2026-12-16): a stored `Ident.name` of an escaped identifier whose body is a simple

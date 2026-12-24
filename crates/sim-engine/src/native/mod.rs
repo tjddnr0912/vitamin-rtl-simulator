@@ -327,6 +327,8 @@ pub fn design_eligibility(ir: &SimIr, opts: &SimOpts) -> NativeEligibility {
         file_directed_stmts: _,
         stmt_scopes: _,
         expr_scopes: _,
+        stmt_units: _,
+        expr_units: _,
     } = opts;
 
     // ⭐⭐ **A8-a: `handle_copy` was PURELY CONSERVATIVE — zero kernel code.**

@@ -152,6 +152,9 @@ impl Elaborator<'_> {
         if !self.lex.disp_chain_is_empty() && matches!(s, ir::Stmt::SysTask { .. }) {
             self.stmt_scopes.insert(id, self.disp_chain_abs());
         }
+        if let (ir::Stmt::SysTask { .. }, Some((mult, _))) = (&s, self.carried_unit()) {
+            self.stmt_units.insert(id, mult); // its `%t` (`time_unit.rs`)
+        }
         // V33-8: does a runtime diagnostic want to point AT this statement?
         // Three producers, one recorder (`record_stmt_loc`):
         //  - an array-word READ lowered since the last push  (`push_expr` latch)

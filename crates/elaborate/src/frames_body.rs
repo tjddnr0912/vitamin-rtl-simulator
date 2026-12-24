@@ -333,7 +333,9 @@ impl Elaborator<'_> {
         // ENG-2: a body lowered on demand mid-statement does not inherit its caller's
         // provenance mark (`read_set.rs`); its own assertion actions mark themselves.
         let saved_mark = self.enter_unmarked_body();
+        self.rtn_unit_depth += 1; // shared by callers of any unit (`time_unit.rs`)
         self.lower_frame_body_inner_lower_frame_func_body(name, func, fid);
+        self.rtn_unit_depth -= 1;
         self.rs.cur = saved_mark;
         self.lex.disp_restore_chain(saved_block_scope);
         self.lex.disp_restore_root(saved_root);
@@ -542,7 +544,9 @@ impl Elaborator<'_> {
         let saved_block_scope = self.lex.disp_chain_take();
         let saved_root = self.disp_enter_frame_root(name);
         let saved_mark = self.enter_unmarked_body(); // ENG-2, as the function twin
+        self.rtn_unit_depth += 1; // shared by callers of any unit (`time_unit.rs`)
         self.lower_frame_body_inner_lower_frame_task_body(name, task, fid);
+        self.rtn_unit_depth -= 1;
         self.rs.cur = saved_mark;
         self.lex.disp_restore_chain(saved_block_scope);
         self.lex.disp_restore_root(saved_root);

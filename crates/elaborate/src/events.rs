@@ -1191,7 +1191,7 @@ impl Elaborator<'_> {
                 } else {
                     ir::DelayRegion::Active
                 };
-                return (amount, region);
+                return (self.note_delay_unit(amount), region);
             }
         }
         let amount = self.lower_expr(pick);
@@ -1200,6 +1200,6 @@ impl Elaborator<'_> {
         } else {
             ir::DelayRegion::Active
         };
-        (amount, region)
+        (self.note_delay_unit(amount), region)
     }
 }

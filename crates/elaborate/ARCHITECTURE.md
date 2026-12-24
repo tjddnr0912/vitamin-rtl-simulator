@@ -13,6 +13,7 @@ Compute or query domain properties through their canonical module instead of add
 | System functions & shared value/width rules | `hdl-ast/src/{sysfn,value_rules}.rs`, `elaborate/src/value/{mod,arms,chains,lanes}.rs` |
 | Bound constants | `elaborate/src/bound/{mod,read,write,undo,frame}.rs` |
 | Parse-time literal & constant provenance | `hdl_ast::LitOrigin` (`hdl-ast/src/lib.rs`), `hdl-parser::ConstEntry` |
+| Time unit a construct counts in (IEEE §3.14.2) | `elaborate/src/time_unit.rs` (`swap_unit` at each scope's entry; a routine body's `#`, clock reads and `%t` carry it, everything else takes the running process's) |
 | Write extents & driver positions | `elaborate/src/wext.rs` (`WriteView`) |
 | Realness and width of a lowered expression (the five value-shape projections) | `elaborate/src/value_shape.rs` (`value_shape`, `cast_shape`, `canon_answer`; each read outside it names a `PreTag` at `.pre(tag)` / `.trusted_pre(tag)`) |
 | Shared IR rules: static realness, self-determined width, the read tags | `sim-ir/src/{realness,selfwidth}.rs`, `sim-ir/src/pretag.rs` (`PreTag`: a name only, outside `SimIr` and the schema hash) |

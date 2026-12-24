@@ -88,6 +88,8 @@ fn staged_extra_sidecars_wire_shape_is_pinned() {
             instance: "top.u1".to_string(),
         },
     )]);
+    s.stmt_units.insert(43, 1_000);
+    s.expr_units.insert(44, (100_000, 10));
     let bytes = postcard::to_stdvec(&s).expect("postcard encode");
     let got = blake3::hash(&bytes).to_hex().to_string();
     // REGEN_GOLDEN=1 cargo test -p cli staged_extra_sidecars_wire_shape -- --nocapture
@@ -95,7 +97,7 @@ fn staged_extra_sidecars_wire_shape_is_pinned() {
         println!("REGEN StagedExtraSidecars wire = {got}");
         return;
     }
-    const EXPECTED: &str = "f0bffdf4521871045fa3cd6647354b9c2f457d1e58fb8e452df21c06717c6a5f";
+    const EXPECTED: &str = "5a89e4aafb27404a0dd5aeeae2eeb9d8d811209496eb0fd005759f1d9217c857";
     assert_eq!(
         got, EXPECTED,
         "StagedExtraSidecars wire shape changed — a field was added / removed / \
@@ -330,4 +332,45 @@ fn vu_source_map_wire_roundtrip_resolves_identically() {
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A design with one unit and precision keeps the IR it had: no clock read has an operand
+/// and no row is made (`elaborate/src/time_unit.rs`). The same text with a second unit has
+/// both, so the counts below are of the right things.
+#[test]
+fn only_a_design_with_several_units_carries_them() {
+    let counts = |top_scale: &str| {
+        let src = format!(
+            "`timescale 1ns/1ps\npackage p;\n\
+             task automatic a(input int k); #(k) $display(\"%0t\", $time); endtask\n\
+             function int f(input int k); return $time + k; endfunction\nendpackage\n\
+             `timescale {top_scale}\nmodule top; import p::*;\n\
+             initial begin a(f(1)); $display(\"%0d\", $time); end\nendmodule\n"
+        );
+        let sink = StderrSink::new();
+        let (unit, rt) = crate::frontend::frontend_text_to_unit("t.sv", &src, &sink).unwrap();
+        let (ir, sc) = elaborate::elaborate_with_timescale_prec_roots(
+            &unit,
+            &sink,
+            &rt.unit_exp,
+            &rt.prec_exp,
+            rt.global_prec_exp,
+            None,
+        );
+        let operands = |e: &sim_ir::Expr| match e {
+            sim_ir::Expr::SysFunc {
+                which: sim_ir::SysFuncId::Time,
+                args,
+            } => args.len(),
+            _ => 0,
+        };
+        let ir = ir.expect("elaborates");
+        (
+            ir.exprs.iter().map(operands).sum::<usize>(),
+            sc.stmt_units.len(),
+            sc.expr_units.len(),
+        )
+    };
+    assert_eq!(counts("1ns/1ps"), (0, 0, 0));
+    assert_eq!(counts("100ns/1ns"), (2, 1, 1));
 }

@@ -161,7 +161,7 @@ canonical. Four kinds of change touch it, and they cost different amounts:
 |---|---|
 | A field added, removed or reordered in a frozen `sim-ir` type | the root hash flips. Bump `format_version`, re-pin `crates/testdata/sim_ir_canonical.txt` and `sim_ir_registry.ron`, and regenerate every `.velab`, all in the same commit |
 | A staged trailer sidecar appended or its wire shape changed | an artifact wire-shape change. Bump `format_version`; the `SimIr` goldens stay untouched, and old artifacts fail loudly at the header gate rather than mis-decoding |
-| A stored value's meaning changed with no shape change (the v27 class: v27, v35, v36, v38, v39) | Bump `format_version`; the `SimIr` goldens stay untouched, and old artifacts fail loudly at the header gate |
+| A stored value's meaning changed with no shape change (the v27 class: v27, v35, v36, v38, v39, v40) | Bump `format_version`; the `SimIr` goldens stay untouched, and old artifacts fail loudly at the header gate |
 | An engine-facing side table threaded through `SimOpts` or synthesized during elaboration | out of band. The golden is unaffected and no bump is needed |
 
 Every bump carries a comment on the constant saying what changed and why, so

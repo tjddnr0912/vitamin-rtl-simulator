@@ -306,6 +306,11 @@ pub struct SimOpts {
     /// `SimOpts::stmt_scopes`); `expr_scopes` is the `$sformatf` twin.
     pub stmt_scopes: std::collections::BTreeMap<u32, String>,
     pub expr_scopes: std::collections::BTreeMap<u32, String>,
+    /// The time unit of what a routine body says, where it is not the running process's:
+    /// a system task's `%t` by StmtId, a delay amount and a `$sformatf` by ExprId
+    /// (`elaborate`'s `time_unit.rs`). Empty in a design with one unit and precision.
+    pub stmt_units: std::collections::BTreeMap<u32, u64>,
+    pub expr_units: std::collections::BTreeMap<u32, (u64, u64)>,
     /// `$timeformat` side table: StmtIds of `$timeformat` calls (lowered as no-op
     /// `SysTaskId::Display`, the severity/assert_ctl pattern). EMPTY for designs
     /// without `$timeformat` (the default). Never enters the golden IR.
@@ -507,6 +512,8 @@ impl Default for SimOpts {
             stmt_locs: StmtLocTable::new(),
             stmt_scopes: std::collections::BTreeMap::new(),
             expr_scopes: std::collections::BTreeMap::new(),
+            stmt_units: std::collections::BTreeMap::new(),
+            expr_units: std::collections::BTreeMap::new(),
             timeformat_stmts: std::collections::BTreeSet::new(),
             stage_stmts: std::collections::BTreeSet::new(),
             handle_copy_stmts: std::collections::BTreeMap::new(),
@@ -843,6 +850,8 @@ pub fn simulate(ir: &SimIr, sink: &dyn LogSink, opts: SimOpts) -> SimResult {
     st.stmt_locs = opts.stmt_locs.clone();
     st.stmt_scopes = opts.stmt_scopes.clone();
     st.expr_scopes = opts.expr_scopes.clone();
+    st.stmt_units = opts.stmt_units.clone();
+    st.expr_units = opts.expr_units.clone();
     st.timeformat_stmts = opts.timeformat_stmts.clone();
     st.stage_stmts = opts.stage_stmts.clone();
     st.handle_copy_stmts = opts.handle_copy_stmts.clone();

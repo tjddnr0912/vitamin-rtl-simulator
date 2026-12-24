@@ -82,6 +82,7 @@ impl<'s> Elaborator<'s> {
             pkg_funcs: BTreeMap::new(),
             pkg_own_funcs: BTreeMap::new(),
             pkg_own_tasks: BTreeMap::new(),
+            pkg_func_home: BTreeMap::new(),
             const_call_fn: std::cell::RefCell::new(None),
             const_unwritten: std::cell::RefCell::new(Vec::new()),
             const_unwritten_base: std::cell::Cell::new(0),
@@ -355,6 +356,10 @@ impl<'s> Elaborator<'s> {
             global_prec_exp: -9, // 1ns base precision (no-timescale lock)
             cur_time_mult: 1,
             cur_prec_mult: 1,
+            units_differ: false,
+            rtn_unit_depth: 0,
+            stmt_units: std::collections::BTreeMap::new(),
+            expr_units: std::collections::BTreeMap::new(),
             proc_multipliers: Vec::new(),
             proc_prec_mults: Vec::new(),
         }
@@ -771,7 +776,9 @@ impl<'s> Elaborator<'s> {
                     let saved = self.lex.scope_swap_pkg(&pm.name.name);
                     self.check_decl_name_collisions(pm, UnitKind::Package);
                     self.lex.scope_restore(saved);
+                    let outer_unit = self.swap_unit(&pm.name.name);
                     self.elaborate_package(pm);
+                    self.restore_unit(outer_unit);
                 }
             }
             if let ast::TopItem::Import(i) = it {

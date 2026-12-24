@@ -36,6 +36,15 @@ impl<N: NetReader + ?Sized> EvalCtx<'_, N> {
 
     // ── SysFunc ────────────────────────────────────────────────────────────
 
+    /// The multiplier a clock read counts in: its operand, which elaborate gives one in a
+    /// routine body of a design with several units, else the running process's.
+    fn clock_mult(&self, args: &[u32]) -> u64 {
+        args.first()
+            .and_then(|&a| self.eval(a).to_u64())
+            .unwrap_or(self.time_mult)
+            .max(1)
+    }
+
     pub(crate) fn eval_sysfunc(&self, which: SysFuncId, args: &[u32]) -> Value {
         match which {
             // v5 (C)-③: `.size()` of a dyn handle. The arg is the handle's
@@ -240,14 +249,14 @@ impl<N: NetReader + ?Sized> EvalCtx<'_, N> {
                 // `now` is global-precision ticks; scale by the module multiplier M
                 // with round-half-up (= round-half-away-from-zero, since time ≥ 0 —
                 // matches iverilog: 1.5→2, 2.5→3, 4.6→5).
-                let m = self.time_mult.max(1);
+                let m = self.clock_mult(args);
                 let mut v = Value::zeros(64, false);
                 v.val[0] = self.now.saturating_add(m / 2) / m;
                 v
             }
             SysFuncId::Realtime => {
                 // $realtime: same as $time but keeping the sub-unit fraction.
-                let m = self.time_mult.max(1) as f64;
+                let m = self.clock_mult(args) as f64;
                 Value::from_f64(self.now as f64 / m)
             }
             SysFuncId::Rtoi => {
@@ -537,7 +546,7 @@ impl<N: NetReader + ?Sized> EvalCtx<'_, N> {
             // the module-unit scaling ROUNDS to nearest (round-half-up) BEFORE the
             // truncation to unsigned 32 bit — not a bare truncating divide.
             SysFuncId::Stime => {
-                let m = self.time_mult.max(1);
+                let m = self.clock_mult(args);
                 let mut v = Value::zeros(32, false);
                 v.val[0] = (self.now.saturating_add(m / 2) / m) & 0xffff_ffff;
                 v

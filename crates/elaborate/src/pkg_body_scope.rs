@@ -45,6 +45,8 @@ pub(crate) struct RtnPkgScope {
     /// §4.5.589's body lane keys on; a routine imported into another package is filed
     /// under the importer and is not its own.
     pub(crate) owned: bool,
+    /// The unit to go back to when the scope is left (`time_unit.rs`).
+    outer_unit: (u64, u64),
 }
 
 /// Every name a routine declares: its formals, its top-level body locals, every
@@ -174,17 +176,30 @@ impl Elaborator<'_> {
         declared: BTreeSet<String>,
     ) {
         let owned = self.pkg_owns(&pkg, rtn, kind);
+        let home = match kind {
+            decl_scope::RtnKind::Func if !owned => {
+                self.pkg_func_home.get(&(pkg.clone(), rtn.to_string()))
+            }
+            _ => None,
+        };
+        let home = home.unwrap_or(&pkg).clone();
+        let outer_unit = self.swap_unit(&home);
+        self.rtn_unit_depth += 1;
         self.cur_rtn_pkg.push(RtnPkgScope {
             pkg,
             declared: std::rc::Rc::new(declared),
             rtn: rtn.to_string(),
             kind,
             owned,
+            outer_unit,
         });
     }
 
     pub(crate) fn pop_rtn_pkg_scope(&mut self) {
-        self.cur_rtn_pkg.pop();
+        if let Some(sc) = self.cur_rtn_pkg.pop() {
+            self.rtn_unit_depth -= 1;
+            self.restore_unit(sc.outer_unit);
+        }
     }
 
     /// The package whose routine body is being lowered, when `name` is NOT one of

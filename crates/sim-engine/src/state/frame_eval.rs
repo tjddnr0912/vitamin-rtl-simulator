@@ -254,14 +254,12 @@ impl<'a> SimState<'a> {
         {
             let (f0, rest) = (args.first().copied(), args.get(1..).unwrap_or(&[]));
             // §4.5.426: `%m` inside a named block of this frame body (`expr_scopes`).
-            let saved_scope = self
-                .cur_block_scope
-                .replace(self.expr_scopes.get(&rhs).cloned().unwrap_or_default());
+            let saved = self.enter_expr_render(rhs);
             let text = match nets {
                 Some(n) => crate::builtins::format_args_str_with(self, n, f0, rest, None),
                 None => crate::builtins::format_args_str(self, f0, rest, None),
             };
-            self.cur_block_scope.replace(saved_scope);
+            self.leave_render(saved);
             return Value::from_str_bytes(&text);
         }
         // §6.12: a real destination lends no width — see `width::lvalue_targets_real`.
@@ -1373,11 +1371,9 @@ impl<'a> SimState<'a> {
     ) {
         use crate::SeverityKind as K;
         // §4.5.426: `%m` inside a named block of this frame body (`stmt_scopes`).
-        let saved_scope = self
-            .cur_block_scope
-            .replace(self.stmt_scopes.get(&sid).cloned().unwrap_or_default());
+        let saved = self.enter_stmt_render(sid);
         let message = crate::builtins::format_args_str(self, fmt, args, None);
-        self.cur_block_scope.replace(saved_scope);
+        self.leave_render(saved);
         // #10: same sid-keyed lookup as `emit_severity_message` — the two
         // paths must report the same place for the same statement. The message is
         // RTL text (bytes): one diagnostic spelling for both paths, `severity_diag`.
@@ -1736,16 +1732,14 @@ impl<'a> SimState<'a> {
                         let f = self.builtin_prof.as_ref().map(|p| p.enter());
                         let radix = self.radixes.get(&sid).copied();
                         // §4.5.426: `%m` inside a named block of this frame body.
-                        let saved_scope = self
-                            .cur_block_scope
-                            .replace(self.stmt_scopes.get(&sid).cloned().unwrap_or_default());
+                        let saved = self.enter_stmt_render(sid);
                         let mut s = match nets {
                             Some(n) => {
                                 crate::builtins::format_args_str_with(self, n, *fmt, args, radix)
                             }
                             None => crate::builtins::format_args_str(self, *fmt, args, radix),
                         };
-                        self.cur_block_scope.replace(saved_scope);
+                        self.leave_render(saved);
                         if matches!(which, sim_ir::SysTaskId::Display) {
                             s.push(b'\n');
                         }

@@ -564,20 +564,24 @@ impl Elaborator<'_> {
     // ── const + expr helpers (single arena append points) ──────────
     /// THE deterministic expr append point.
     #[inline]
-    pub(crate) fn push_expr(&mut self, e: ir::Expr) -> u32 {
+    pub(crate) fn push_expr(&mut self, mut e: ir::Expr) -> u32 {
+        self.clock_unit_operand(&mut e);
         // §4.5.426: a `$sformatf` inside named blocks renders `%m` with the label chain
         // (every lowering site — direct rhs, hoist, return — funnels through here).
-        if !self.lex.disp_chain_is_empty()
-            && matches!(
-                e,
-                ir::Expr::SysFunc {
-                    which: ir::SysFuncId::Sformatf,
-                    ..
-                }
-            )
-        {
+        if matches!(
+            e,
+            ir::Expr::SysFunc {
+                which: ir::SysFuncId::Sformatf,
+                ..
+            }
+        ) {
             let id = self.exprs.len() as u32;
-            self.expr_scopes.insert(id, self.disp_chain_abs());
+            if !self.lex.disp_chain_is_empty() {
+                self.expr_scopes.insert(id, self.disp_chain_abs());
+            }
+            if let Some(unit) = self.carried_unit() {
+                self.expr_units.insert(id, unit); // its `%t` (`time_unit.rs`)
+            }
         }
         // V33-8: latch "the statement being built can emit a LOCATED runtime
         // diagnostic". Here because this is the one funnel — `Expr::Signal { word }`

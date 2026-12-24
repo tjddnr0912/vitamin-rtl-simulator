@@ -191,6 +191,7 @@ mod sva_seq;
 mod sys_special;
 mod systask;
 mod tables;
+mod time_unit;
 mod toplevel;
 mod value;
 mod value_shape;
@@ -605,6 +606,9 @@ struct Elaborator<'s> {
     // `pkg_owns`, naming the kind.
     pkg_own_funcs: BTreeMap<String, BTreeSet<String>>,
     pkg_own_tasks: BTreeMap<String, BTreeSet<String>>,
+    // (importing package, function) → the package that DECLARES a function an import
+    // merged into `pkg_funcs`: its body counts time in that one's unit (`time_unit.rs`).
+    pkg_func_home: BTreeMap<(String, String), String>,
     // The bare name of the function the constant interpreter is running, beside
     // `const_call_pkg` — see `pkg_fn_own`.
     const_call_fn: std::cell::RefCell<Option<String>>,
@@ -1758,6 +1762,13 @@ struct Elaborator<'s> {
     // `S = 10^(prec_exp − global_prec_exp)` of the module CURRENTLY being lowered:
     // one step of its OWN precision in global ticks (1 when prec == global).
     cur_prec_mult: u64,
+    /// Two scopes of this design differ in time unit or precision (`time_unit.rs`).
+    units_differ: bool,
+    /// How many routine bodies (or defaults of a package routine's formals) enclose the
+    /// construct being lowered: above 0 it carries its own unit (`time_unit.rs`).
+    rtn_unit_depth: u32,
+    stmt_units: std::collections::BTreeMap<u32, u64>,
+    expr_units: std::collections::BTreeMap<u32, (u64, u64)>,
     // Per-ProcId multiplier table (parallel to `processes`), threaded to the engine via
     // `SimOpts.proc_multipliers` for `$time`/`$realtime` scaling. NEVER in the golden root.
     proc_multipliers: Vec<u64>,
