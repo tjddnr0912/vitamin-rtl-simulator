@@ -229,7 +229,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 6.11.3 Signed and unsigned integer types (variables)
 
 **6.12 Real, shortreal, and realtime data types**
-- [x] 6.12 `real` and `realtime` variables
+- [ ] 6.12 `real` and `realtime` variables — `-8 * n` of an unwritten real local in a frame function loses its sign; §2 real-local-negative-zero
 - [ ] 6.12 `shortreal` — §5.2 Q-SHORTREAL
 - [ ] 6.12 `real unsigned` — accepted; §K7 real-unsigned-accepted
 - [ ] 6.12 Part-select write to a scalar `real` — ignored silently; §3.b real-part-write
@@ -673,22 +673,22 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 
 **13.3 Tasks**
 - [ ] 13.3 Task declaration and enable — a select write to an output formal refused; §3.b task-output-select-write
-- [ ] 13.3.1 Static tasks — input substituted over the body; §2 static-task-arg-subst, §2 static-task-auto-local
+- [ ] 13.3.1 Static tasks — a block that declares an argument's name again, with the name used outside the block, is refused; §2 static-task-arg-subst, §2 static-task-block-init-outer, §2 static-task-auto-local
 - [ ] 13.3.1 Automatic tasks — §5.2 Q-PTAIL, §5.2 Q-FRAMEWAKE
-- [ ] 13.3.2 Task memory usage and concurrent activation — §5.2 Q-STATICFRAME-WAIT
+- [ ] 13.3.2 Task memory usage and concurrent activation — §5.2 Q-STATICFRAME-WAIT, §2 caller-unit-static-copies
 
 **13.4 Functions**
 - [x] 13.4 Function declaration and call
 - [ ] 13.4 Function body restrictions — timing control or task enable accepted; §5.2 Q-FNTIMING
 - [x] 13.4.1 Void functions
 - [x] 13.4.1 Return values — a static function reading its return variable
-- [ ] 13.4.2 Static and automatic functions — §3.b §3.11, §3.b static-local
+- [ ] 13.4.2 Static and automatic functions — §3.b §3.11, §3.b static-local, §2 static-local-folded-read-first, §2 caller-unit-static-copies, §2 no-result-static-copies
 - [ ] 13.4.3 Constant functions — every `case` refused, many folds decline; §5.2 5, §3.b const-fn-case
 - [ ] 13.4.4 Background processes spawned by function calls — status not recorded
 
 **13.5 Subroutine calls and argument passing**
 - [x] 13.5.1 Pass by value
-- [ ] 13.5.2 Pass by reference — copy-in, copy-out; §5.2 Q-REFALIAS, §5.2 Q-REFILLEGAL
+- [ ] 13.5.2 Pass by reference — copy-in, copy-out; §5.2 Q-REFALIAS, §5.2 Q-REFILLEGAL, §K6 ref-write-wakes-nobody
 - [ ] 13.5.3 Default argument values — §3.b pkg-default, §3.b hier-default-arg
 - [x] 13.5.4 Argument binding by name in a direct call
 - [ ] 13.5.4 Named arguments in a hierarchical call — refused; not filed
@@ -968,7 +968,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 21.2.1.3 Size of displayed data
 - [x] 21.2.1.4 Unknown and high-impedance values
 - [ ] 21.2.1.5 Strength format `%v` — no strength model; not filed
-- [ ] 21.2.1.6 Hierarchical name format `%m` — §5.2 Q-PCTM, §5.2 Q-ESCSCOPE
+- [ ] 21.2.1.6 Hierarchical name format `%m` — §5.2 Q-PCTM, §5.2 Q-ESCSCOPE, §K5 pctm-process-beside-waiting-task
 - [ ] 21.2.1.7 Assignment pattern format `%p` — §3.b %p-ⓐ, §3.b %p-ⓒ
 - [x] 21.2.1.8 String format `%s`
 - [ ] 21.2.2 Strobed monitoring `$strobe` — automatic task variable panics; §2 strobe-automatic-panic

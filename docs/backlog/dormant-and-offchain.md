@@ -350,7 +350,7 @@
 * record: as filed below; superseded order lines are kept for the record
 * slot: filed 2026-11-17 at Q-MDRVMIX's park, held until Q-MDRVMIX lands
 * the words lost (PLAN3.txt section 6): the instance that wrote (a port of an instance array or a generate loop driving one outer variable reads apart only by scope); the routine's name and its declaration position (a frame body becomes "a subroutine body (in the statement at..)", whose position lies inside the routine, losing its name and which instance's copy); the process block's position (replaced by the statement's); the call site of an inlined task's statement; a declaration initializer keeps no position
-* the shape (PLAN3.txt): a scope fact written at Q-WEXTPOS's two recorders (the lowering's instance, by producer: `ports.rs` sets `cur_prefix = child_prefix` before its push, the declaration initializer sets the flush key) and a declaring-scope fact from `push_func` (absent for a `$unit` or package routine: §2 pctm-unit-routine); it is the by-producer census PLAN3's option (F) needed, which the reduced text avoids
+* the shape (PLAN3.txt): a scope fact written at Q-WEXTPOS's two recorders (the lowering's instance, by producer: `ports.rs` sets `cur_prefix = child_prefix` before its push, the declaration initializer sets the flush key) and a declaring-scope fact from `push_func` (absent for a `$unit` or package routine); it is the by-producer census PLAN3's option (F) needed, which the reduced text avoids
 * source: local run log sections 1 and 6, premise3/REPORT.txt; Q-MDRVMIX.md, the park
 * note (2026-11-20): §5.2 Q-MDRVMIX, the row this one waits on, was built again in batch 6 and pulled out by 17703a0c, parked behind §5.2 Q-SCOPEBIND (owner, 2026-11-20), so this row waits as filed
 
@@ -1373,6 +1373,14 @@
 * status: pre-existing (PRE = POST, native vm interp)
 * IEEE 1800-2017 §21.2.1.6:28900-28902 (the name of the subroutine that invokes the system task)
 
+### `pctm-process-beside-waiting-task` — `%m` in a process that is not in a task names a task that is waiting (`—` · state: `filed`)
+* symptom: while a task waits (`#5`), a process that runs then and is not in the task, of its own module or of another, prints the waiting task's name for `%m`, where IEEE 1800-2017 §21.2.1.6 prints the hierarchical name of "the design element, subroutine, named block, or labeled statement that invokes the system task", the process's own
+* witness (p4): `task automatic go(input int n); #5 s = 1; #5 s = 0; $display("%m go %0d", n); endtask`, `always @(posedge s) $display("%0t %m saw", $time);`, `initial begin : ib go(1); $display("%m after"); end` in `top`: vita `5 top.go saw`, iverilog 13.0 = verilator 5.054 `5 top saw`
+* witness (p2): two instances `a` and `c` of a module with the same task as a static one (`go`), a module `sniff` with `always @(posedge s) $display("%0t %m saw", $time);` instantiated as `x` on `a.s` and `y` on `c.s`, `a.go(1)` at 0 and `c.go(2)` at 2: vita `5 top.c.go saw`, `7 top.c.go saw`, `top.c.go go 1`, `top.a.go go 2`; iverilog = verilator `5 top.x saw`, `7 top.y saw`, `top.a.go go 1`, `top.c.go go 2`
+* beside §5.2 Q-PCTM, which files the task's own name after a suspension: p2's last two lines are that face for a static task of a module; the first two are the process that is not in the task
+* pre-existing: main (batch 9's binary `132563c1`) and group 1's build (md5 `2f19d80a`) print the same lines
+* source: batch 10's Q-TASKARGINST delta judge (pm/p1, p2, p4)
+
 ### `Q-ESCSCOPE` — `%m` keeps an escaped identifier's backslash (`①`)
 * symptom: `%m` keeps an escaped identifier's backslash: `initial begin: \blk+1 $display("M3 [%m]");` prints `M3 [top.\blk+1]` (PRE 9d60771d and Q-STRBYTES §4.5.629 alike, native and vm) where iverilog 13.0, sv2v → iverilog and verilator 5.052 print `M3 [top.blk+1]`
 * IEEE 1800-2017 §5.6.1 (ieee1800-2017.txt:2852–2853: the leading backslash and the terminating white space are not part of the identifier)
@@ -1486,7 +1494,7 @@
 * silent wrong on PRE
 * PRE 79814020 and main's e0888973 alike
 
-## K6 — Engine and process semantics (43)
+## K6 — Engine and process semantics (42)
 
 ### `Q-FORKARM-HIDDEN` — a fork arm reading a parent variable only through a hierarchical operand panics (`①`)
 * slot: after 75
@@ -1726,6 +1734,15 @@
 * symptom: a `ref` formal written after a timing control in a `join_none` arm (illegal, §9.3.2:9277-9278; verilator refuses by name) is refused only through the frame classify's E3009 (N12_refjn)
 * fix: refuse it by name
 
+### `ref-write-wakes-nobody` — a write through a `ref` formal wakes no event control on the variable (`—` · state: `filed`)
+* symptom: a task that writes its `ref` formal changes the variable only when it returns (copy-in, copy-out), so an `@(posedge c)` or `@(c)` on the variable does not wake at the write
+* witness (r1): `` `timescale 1ns/1ps ``, `logic c = 0; int e = 0, f = 0; always @(posedge c) e++; always @(c) f++;`, `task automatic gen(ref logic x, input int n); repeat (n) begin #1 x = ~x; end endtask`, `initial begin gen(c, 4); #1 $display("%0d %0d %b", e, f, c); $finish; end`: vita `0 0 0`; verilator 5.054 `2 4 0` (iverilog 13.0: "Reference ports not supported yet")
+* witness (r2): the same with `input realtime h` and `#h x = ~x` for `h = 2.5`: vita `0 0 11000`, verilator `2 0 11000` (the `%b` is c, the `%0t` is the time; iverilog the same refusal)
+* IEEE 1800-2017 §13.5.2: "a reference to the original argument is passed", not a copy
+* beside §5.2 Q-REFALIAS (the same copy-out); main's row for it is Q-REFCOPY (a `ref` formal is a copy), not filed in this tree yet
+* pre-existing: main (batch 9's binary `132563c1`) and group 1's build (md5 `2f19d80a`) print the same lines
+* source: batch 10's Q-TASKARGINST delta judge (r/r1, r2)
+
 ### `Q-DYNELEMSUBWR` — a sub-select write into an associative-array or queue element is dropped (`①`)
 * symptom: a sub-select write into an associative-array or queue element is dropped with W4020 at exit 0, in the literal member and the plain spellings (row 24 r4 cells aa_l, aa_p, aa_whole, q_lr, q_pr: `m[5].a[12:9] = 4'hF` on `h_t m[int]` leaves `A m5=5a7`)
 * IEEE 1800-2017 writes the bits
@@ -1822,7 +1839,7 @@
 * n7_prop_typed_width: PRE `FAIL pw t=5 | FAIL pb t=5 | P-PASS pu t=5`, verilator `P-PASS pw t=5 | P-PASS pb t=5 | P-PASS pu t=5`
 * IEEE 1800-2017 §16.8.1 (ieee1800-2017.txt:17366–17370); K2 Q-LETCAST's line "are E3010 today and stay" is corrected there
 
-## K7 — Accepted though IEEE forbids & driver checks (81)
+## K7 — Accepted though IEEE forbids & driver checks (80)
 
 ### `Q-HIERE3001` — a hierarchical call over an initialized variable is a false multi-driver error (`①`)
 * slot: after 75
@@ -2125,15 +2142,6 @@
 * pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
 * source: batch 10's S5a differential review (lens-d P6)
 
-### `inline-callee-undeclared-name` — an inlined task's undeclared name is answered by the caller's formal (`①` · state: `filed`)
-* symptom: task `g` reads `x`, which nothing declares; called from task `f`, whose formal is `x`, `g` reads the caller's formal and runs
-* witness: q3_undecl_inline, `task g(output int o); o = x; endtask task f(input int x, output int o); g(o); endtask`, `initial begin #1 f(v, r); $display("r=%0d", r); end` with `int v = 42;`: main = pre `r=42`
-* oracles: iverilog 13.0 `Unable to bind wire/reg/memory `x' in `top.g'`; verilator 5.054 `Can't find definition of variable: 'x'`
-* IEEE 1800-2017 §23.9 (ieee1800-2017.txt:33529-33533), §26.3: a name nothing declares is an error; a callee's scope does not include its caller's
-* note: the same class as `nested-inline-subst` (a nested inline callee sees the outer formal's substitution), here with no declaration to hide
-* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
-* source: batch 10's S5b review (F15); the S5b addenda's row R21
-
 ### `signed-of-real-accepted` — `$signed` over a real is accepted in 7 of 22 positions (`—` · state: `filed`)
 * `$signed(real)` accepted in 7 of 22 positions (iverilog refuses all)
 * make loud
@@ -2377,9 +2385,9 @@
 * status: OPEN
 * moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 159): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
 
-### `static-local-runtime-init` — a static task's static local from a run-time value initialises at first call (`—` · state: `filed`)
-* A static task's static block-local initialised from a run-time value (an argument, a module variable) runs the initializer at the first call, not once before time 0 (lt10_ctl `y=10 11 12`, iverilog `0 1 2`; si_mod_ctl `y=50 51`, verilator `10 11`, iverilog `0 1`)
-* the frame lane's twin runs it at each call (rec_si_ctl `y=20 10 0`, iverilog `0 1 2`; the HELD line `frame_static_init_t0_safe` below)
+### `static-local-runtime-init` — a frame routine's static local from a run-time value initialises at each call (`—` · state: `filed`)
+* A static local of a frame function or task, initialised from a run-time value (an argument, a module variable), runs the initializer at each call, not once before time 0 (IEEE 1800-2017 §6.21): rec_si_ctl `y=20 10 0`, iverilog `0 1 2`; the HELD line `static-frame-init-formal` in `frozen-silent-wrong.md` is the same defect for a time literal, a call, a real parameter and `$time` too
+* closed in part (batch 10, Q-TASKARGINST): a static task that is lowered inline sets the initial value once, before any process starts (lt10 `y=0 1 2`, iverilog 13.0 `y=0 1 2`; it was `y=10 11 12`); a module variable as the initial value reads its value at time 0 (si3: the variable is 10 and becomes 50 at #1; vita and verilator 5.054 `y=10 11`, iverilog `0 1`; it was `y=50 51`)
 * 2 oracles
 * OPEN
 * moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 165): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)

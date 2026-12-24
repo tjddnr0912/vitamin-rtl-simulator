@@ -296,7 +296,8 @@
 * a `$unit` routine's text folds and lowers at the calling module's prefix: `inject_cu_items` (hdl-parser `module_items.rs:35`) copies unit items into every module and drops the unit routine where the module declares the name, so a call or constant in its ranges binds the module's (u_ret_fn `v=232 P=232`, u_tdw `x=ff b=8`, r24_unit_shadow, rv558_unit `P=255`; iverilog and verilator `v=8 P=8`, `x=f b=4`, `P=15`; sv2v copies unit items like vita, not an oracle here)
 * fix: a declaring identity for injected unit items (a `$unit` pseudo-package §4.5.589's window keys on; an AST change and a `format_version` bump), which the "Scoping" package-body constant-domain line also needs
 * oracles: 2 oracles
-* note (Q-PKGBLKLEAK): a design where a `$unit` routine uses a name of which the module has its own keeps the block leak as well (`unit_constant_read_before`, `_in_a_callee`, `_in_a_range`, `_in_a_cast`, `unit_function_the_module_has`): 11, right today, would be 7
+* note (Q-PKGBLKLEAK): a design where a `$unit` routine uses a name of which the module has its own keeps the block leak as well (`unit_constant_read_before`, `_in_a_callee`, `_in_a_range`, `_in_a_cast`, `unit_function_the_module_has`): their right answers came out by accident, and no longer do since Q-TASKARGINST (the note below)
+* note (batch 10, Q-TASKARGINST): SIX tests of `crates/cli/tests/block_local_leak.rs` print a WRONG line since the row, on purpose: in each a block of a static task declares an output argument's name again (`begin int o; o = 11; end`), its value went into the argument until then, and the test was written so that this value IS the right answer; the entry's own defect stands under it. Without the block the build before the row prints the same wrong line. Whoever repairs the entry turns its tests; the right value stands in each comment: `unit_constant_read_before`, `unit_constant_of_a_wildcard`, `unit_constant_in_a_callee`, `unit_function_the_module_has` print `R=7`, right `R=11`; `unit_constant_in_a_range` prints `R=11`, right `R=203`; `unit_constant_in_a_cast` prints `R=-5`, right `R=-53`
 * status: OPEN (§5.2 row 4)
 
 #### `🆕 AG` — a constant call in a generate block binds the module's same-named function · **OPEN**
@@ -894,17 +895,6 @@
 * verilator + hand-IEEE
 * OPEN
 
-#### `nested-inline-subst` — a nested inline callee sees the outer formal's `subst` · **OPEN**
-* A nested inline callee sees the outer formal's `subst` (`param_sel_range`)
-* use the callee's `frame_base`
-* 2 oracles
-* witness (batch 10's S5b plan, filing F1; the entry's one named site is `param_sel_range`, these reach three other places): e56, `int x = 9;` in `t`, `task g(input int q, output int o); o = x + q; endtask`, `task k(input int x, output int y); g(x, y); endtask`, `k(3, r)`: main (`132563c1`) = pre (`9fdcdba7`) `e56 r=6`; iverilog 13.0 = verilator 5.054 `e56 r=12` (the callee reads the module's `x`; the bare read, `bare_ident_route`)
-* witness: e57, `int y = 9;` and `task g(input int q); y = q; endtask`, `task k(input int x, output int y); y = 1; g(x); endtask`, `k(3, r)`: main (`132563c1`) = pre (`9fdcdba7`) `e57 r=3 y=9`; iverilog = verilator `e57 r=1 y=3` (the callee's write lands in the caller's output formal; `lvalue.rs:207`)
-* witness: e58, `task g(input int q, output int o); int x; x = 40 + q; o = x; endtask` called from `task k(input int x, output int y)` with `k(3, r)`: main (`132563c1`) = pre (`9fdcdba7`) `e58 r=3`; iverilog = verilator `e58 r=43` (the callee's own local, §23.9, loses to the caller's formal)
-* witness: q3_pkg_inline, `package p; localparam int x = 10; function int g(input int dummy); return x + dummy; endfunction endpackage`, `task f(input int x, output int o); o = p::g(0); endtask` with `int v = 99;` and `f(v, r)`: main (`132563c1`) = pre (`9fdcdba7`) `r=99`; iverilog = verilator `r=10` (a package function's free name answered by the caller's argument; S5b's row R22)
-* note (batch 10): the undeclared-name face of the same class is `inline-callee-undeclared-name` (§K7)
-* OPEN
-
 #### `inline-sysfn-context-width` — a `$bits` term in a 64-bit function body loses the context width · **OPEN**
 * symptom: in a function body inlined at its call, a `$bits` leaf (a system call with no runtime id) turns the 64-bit context off, so `g * x` folds at 32 bits (`elaborate/src/inline_body_ctx.rs:154` `None => true`)
 * witness: k1r_lit64 `function [63:0] fb(input [31:0] x); fb = g * x + $bits(x); endfunction` beside `fc`, the same with `$countones(x)`, `g = 32'hFFFFFFFF`, `$display("K1lit64 bits=%h cnt=%h", fb(32'hFFFFFFFF), fc(32'hFFFFFFFF));`: PRE 56c997be `K1lit64 bits=0000000000000021 cnt=fffffffe00000021` rc 0
@@ -1080,7 +1070,8 @@
   * oracles: iverilog and verilator `V b=4 lo=4 hi=7 x=0100`
 * note: its `localparam type` twin tps_hdr_lsb, a non-overridable type parameter, is §2 type-param-standin's
 * 3 oracles
-* note (Q-PKGBLKLEAK): the block leak used to hide it, so a module that has a type parameter keeps today's answer where a routine of it leaks (`type_parameter_local_run`, `_outside_run`, `_callee_run`)
+* note (Q-PKGBLKLEAK): the block leak used to hide it, so a module that has a type parameter printed the right answer where a routine of it leaks (`type_parameter_local_run`, `_outside_run`, `_callee_run`), and prints the wrong one since Q-TASKARGINST (the note below)
+* note (batch 10, Q-TASKARGINST): FOUR tests of `crates/cli/tests/block_local_leak.rs` print a WRONG line since the row, on purpose: in each a block of a static task declares an output argument's name again (`begin int o; o = 11; end`), its value went into the argument until then, and the test was written so that this value IS the right answer; the entry's own defect stands under it. Without the block the build before the row prints the same wrong line. Whoever repairs the entry turns its tests; the right value stands in each comment: `type_parameter_local_run`, `type_parameter_callee_run`, `body_type_parameter` print `R=32`, right `R=16`; `type_parameter_outside_run` prints `R=1`, right `R=0`
 * status: BLOCKED (§5.2 Q-TPCARRIER, parked 2026-10-29 behind Q-WITHREAL, Q-PARAM2STATE, Q-LETCAST and Q-2STINVSEL)
 
 #### `result-range` — a function's result is numbered `[N:0]` whatever its declaration says · **OPEN**
@@ -1471,14 +1462,26 @@
 * Over-refused as well, and refused on PRE too: a local named like a name the static task declares itself (diff lens round 6 NOTE 1: i02, i02a, i02n, i02t, i02u, i02v, i02y, i11, i11t, c6, c6t, c6u, c6v, c6w, c6x) — §5.2 row 72b.
 * B stage (§5.2 row 72b)
 * 3 oracles (verilator for `let`)
-* note (Q-PKGBLKLEAK): so does one where a static task reads a name that a nested scope of the module declares too, or a package's routine a name it imports and another scope declares (`static_task_reads_a_module_variable`, `unit_constant_in_a_generate`, `package_task_reads_an_import`)
+* note (Q-PKGBLKLEAK): so does one where a static task reads a name that a nested scope of the module declares too, or a package's routine a name it imports and another scope declares (`static_task_reads_a_module_variable`, `unit_constant_in_a_generate`, `package_task_reads_an_import`; they print a wrong line since Q-TASKARGINST, the note below)
+* note (batch 10, Q-TASKARGINST): unchanged in what it prints. A new reader stands behind it: two scopes in which a package's or a `$unit`'s routine means different things keep separate variables until door (3) of §5.2 Q-SCOPEBIND is repaired (`lexscope/rtn.rs` `Meaning`); that repair drops `Meaning`. Programs that stopped with F4016 or an out-of-bounds panic before (two scopes sharing one static task's arguments) reach such lines now and end normally: 63 of the first 264 programs of one generated set, 0 in every other set
+* note (batch 10, Q-TASKARGINST): FOUR tests of `crates/cli/tests/block_local_leak.rs` print a WRONG line since the row, on purpose: in each a block of a static task declares an output argument's name again (`begin int o; o = 11; end`), its value went into the argument until then, and the test was written so that this value IS the right answer; the entry's own defect stands under it. Without the block the build before the row prints the same wrong line. Whoever repairs the entry turns its tests; the right value stands in each comment: `static_task_reads_a_module_variable`, `interface_static_task`, `package_task_reads_an_import`, `unit_constant_in_a_generate` print `R=7`, right `R=11`
 * status: OPEN
 
-#### `static-task-arg-subst` — a static task substitutes an input over its whole body, locals included · **OPEN (part)**
-* A static task binds an input argument by substitution over its whole body, so a block-local of the argument's name reads and writes the argument (pk10_ctl `a=7`, pk11_ctl `g=257`, pk14_ctl package task, pk17_ctl generate-block task; iverilog, sv2v → iverilog and verilator `a=3`, `g=16`; `inline_task.rs` `subst`)
+#### `static-task-arg-subst` — a block that declares an argument's name again: a static task refuses the name used outside the block, an automatic task shares the argument's slot · **OPEN (part)**
+* closed (batch 10, Q-TASKARGINST): in a static task a formal is a NAME of the body's scope, bound to its variable, and a block that declares the name again hides it (IEEE 1800-2017 §23.9). A read, every form of write and an output argument handed on name the formal, and so do a range and an initial value of the body; a block's own variable of an argument's name is its own, with or without a module variable of that name, and a block that hides a formal keeps ALL its declarations in its own scope (`begin int n = 40; int k = n + 1; ..` prints `in 40 41`, j3)
+* what stays: the same block, when the name is also used outside the block and the module has no variable of it, is refused, as before: E3009 ``block-local `x` is referenced outside its `begin…end` block`` (sh3; iverilog 13.0 runs it, `440307`, `654`, `420107`)
 * an `automatic` task's block-local named like an input argument shares its slot (pk12_ctl `g=16`, oracles `g=0`; pk8_ctl `in=7`, oracles `0`)
 * 3 oracles
-* closed in part (batch 10, Q-PKGBLKLEAK): a block's variable of an argument's name has a name of its own where the design's second elaboration is taken, in a module's, a generate block's and a package's task, static or automatic (`task_argument_static`, `_automatic`, `_package`, `_generate`, `_width`: both oracles' lines). What stays is a design that keeps today's answer (§5.2 Q-PKGBLKLEAK). The shapes of the witnesses were written again
+* closed in part (batch 10, Q-PKGBLKLEAK): a block's variable of an argument's name has a name of its own where the design's second elaboration is taken, in a module's, a generate block's and a package's task, static or automatic (`task_argument_static`, `_automatic`, `_package`, `_generate`, `_width`: both oracles' lines). What stays is a design that keeps today's answer (§5.2 Q-PKGBLKLEAK), which for a static task Q-TASKARGINST has closed (above). The shapes of the witnesses were written again
+* OPEN
+
+#### `static-task-block-init-outer` — in a block of a static task, an initial value that names an EARLIER declaration of the same block reads the module's variable of that name · **OPEN**
+* silent; found by batch 10's Q-TASKARGINST build, not of its row
+* witness (a3): `module m; int a = 2; task t(input int v); int s = 5; begin : inner int a = s + 40; int k = a + 1; int j = k + 1; $display("in %0d %0d %0d", a, k, j); a++; k++; end endtask initial begin t(9); t(9); end endmodule`: vita `in 45 3 4` and `in 46 4 4`, verilator 5.054 `in 45 46 47` and `in 46 47 47`, iverilog 13.0 `in 40 41 42` and `in 41 42 42` (it sets the block's variables before `s`: that order is open, `k = a + 1` reading the block's `a` is not). Without the module's variable `a` it is right: vita `in 45 46 47` (oa3_nomod, Verilator's line)
+* IEEE 1800-2017 §23.9: the block's `a` is declared in the block's scope
+* cause: the block gets a scope for the hiding name `a` alone, so `k` is made at the body's level and its initial value is read there. Where the hidden name is a FORMAL the row moved all of the block's declarations into the block's scope (`inline_task.rs`); the same step for a module variable's name is the repair (`block_local_class.rs` `classify_scoped_block_locals`)
+* pre-existing: main (batch 9's binary `132563c1`) and group 1's build (md5 `2f19d80a`) print the same lines
+* 2 oracles
 * OPEN
 
 #### `static-task-auto-local` — a static task's `automatic` block-local is one copy for every call · **OPEN**
@@ -1486,6 +1489,22 @@
 * the module lane refuses the same shapes (E3009)
 * oracles: 2 oracles
 * status: OPEN
+
+#### `static-local-folded-read-first` — a static function folded at its call, reading its own local before it writes it, reads the calling module's variable of that name · **OPEN**
+* the silent form of §3.b `static-local` (found by batch 10's Q-TASKARGINST delta judge): the function is folded at its call and its local is read before it is written, in `time w = 5; w++;` or any initialised local
+* witness (i1): `module top; int w = 66; int c = 77; function time f(input int n); time w = 5; w++; f = w + n; endfunction initial begin $display("%0d", f(1)); $display("%0d", f(1)); $display("w %0d %0d", w, c); $finish; end endmodule`: vita `68`, `68`, `w 66 77`; iverilog 13.0 = verilator 5.054 `7`, `8`, `w 66 77`. Without a module variable `w` it is E3010 (i1nomod), as `static-local` says
+* witness (p7_realistic): `module crc_unit` with a variable `logic [15:0] crc = 16'hffff;` and a function `nxt` whose local is `logic [15:0] crc = 16'h1d0f; crc = {crc[7:0], b} ^ {crc[15:8], 8'h21}; nxt = crc;`, run by an `always_ff` over four clocks: vita `0010`, `0013`, `0112`, `0215`; iverilog = verilator `1210`, `0213`, `1112`, `0315`
+* IEEE 1800-2017 §6.21, §23.9: a local of a function is a variable of the function's scope
+* pre-existing: main (batch 9's binary `132563c1`) and group 1's build (md5 `2f19d80a`) print the same lines
+* 2 oracles
+* OPEN
+
+#### `real-local-negative-zero` — in a frame function, `-8 * n` of an unwritten real local prints `0.000` where both references print `-0.000` · **OPEN**
+* witness (k_func_mod; k_afunc_mod, k_func_pkg and k_afunc_pkg the same): `function int f(input realtime a); real n; ... $display("%0.3f", -8 * n); a = -8 * n; $display("%0.3f %0.3f", a, 1.0*a);` with `n` never written: vita `0.000` and `0.000 0.000`, iverilog 13.0 = verilator 5.054 `-0.000` and `-0.000 -0.000`. The same in a task is right (k_task_mod), and so is a module variable (z2)
+* IEEE 754: `-8 * +0.0` is `-0.0`; vita keeps the sign of a zero elsewhere (`⑩` in `loud-promotions.md`)
+* pre-existing: main (batch 9's binary `132563c1`) and group 1's build (md5 `2f19d80a`) print the same lines
+* 2 oracles
+* OPEN
 
 #### `pkg-local-drops-const` — a package routine's block-local named like a package constant hides it · **OPEN (part)**
 * A package routine's block-local named like one of its package's constants drops that constant for the whole body (`pkg_body_scope::rtn_declared_names` is routine-wide, the skip set of `push_pkg_consts_task`), so the caller's same-named constant answers outside the block (pk16_ctl `c=77`, pk24_ctl `b=2`; iverilog, sv2v → iverilog and verilator `5`)
@@ -1574,6 +1593,7 @@
 * witness: f05_unit_fn_at_net, f06_unit_fn_at_lp (a `$unit` function in a net's range and a localparam's) and f07_pkg_fn_at_net (`q::h`) PRE the same text at t.sv:5:10, t.sv:5:21 and t.sv:4:10 `[in top]`; iverilog and verilator `A bw=9` / `A bp=9` / `A bw=9`, sv2v `x` on f05 and f06, `A bw=9` on f07
 * page cells (2026-11-09, row 46 plan F4): entropy_src keeps 2 E3009 from a package routine's locals, `prim_mubi_pkg.sv:114:12` `undefined name MuBi4Width` … `[in entropy_src.u_entropy_src_core.$func$prim_mubi_pkg::mubi4_and]` and `:88:12` the same for mubi4_or
 * note: so the 16 prim_mubi local hunks stay in the row-9 overlay until this lands (only entropy_src needs them)
+* note (batch 10, Q-TASKARGINST): an inlined function's free name is no longer answered by the FORMAL of a routine the call stands in (a package function's own constant `x`, read by a call from a task whose formal is `x`: q3_pkg_inline `r=10`, iverilog 13.0 = verilator 5.054; it was `r=99`); it is still looked up from the calling SCOPE (a generate block's or a block's own variable of that name), which is §5.2 Q-SCOPEBIND's door (3)
 * status: OPEN
 * note (2026-11-20): the class is §5.2 Q-SCOPEBIND's (a name is bound to a declaration the source's scopes do not give it), which absorbs this entry's root (door (3), the caller-prefix binding of an inlined routine); the fix is that row's plan
 
@@ -1593,11 +1613,27 @@
 #### `static-frame-init-formal` — a static frame local initialised from a formal runs per call · **HELD**
 * A static frame local initialised from a formal runs per call (`frame_static_init_t0_safe`)
 * iverilog
+* wider than the line above (batch 10's Q-TASKARGINST delta judge, premise2 n3/o1 o3): in a static FUNCTION that is a frame, an initial value that is a time literal, a call, a real parameter or `$time` runs again at every call as well, in one module too. Under `` `timescale 1ns/1ps ``, `function int f(input int n); int calls = 0; time w = 5us; calls++; w = w + 1; f = w + calls; endfunction` called twice: vita `5002`, `5002`, iverilog 13.0 = verilator 5.054 `5002`, `5004`; the same with `int w = 5us` (`h`: vita `50011`, `50011`, both references `50011`, `50022`), with `int w = two(3)` (a call; vita `7`, `7`, iverilog `7`, `8`), `int w = $time` (vita `1`, `1`, iverilog `1`, `2`) and `real w = RP` over `parameter real RP = 2.5` (vita `35`, `35`, iverilog `35`, `45`). A constant (`time w = 5000`, `int w = LP` over a `localparam int`) is right. Verilator refuses the non-constant initial values of o3 (`Static variable initializer`)
+* pre-existing: main (batch 9's binary `132563c1`) prints the same lines as group 1's build (md5 `2f19d80a`)
 * HELD
 
-#### `pkg-static-local-copies` — a package routine's static local is copied per importing scope · **OPEN**
-* A package routine's static local is copied per importing scope (`apply_import_routines`)
-* one design-wide frame
+#### `caller-unit-static-copies` — a static task or function of `$unit`, or of a package without a `timescale`, keeps one set of variables per time unit of its callers · **OPEN**
+* function: `int n; n = n + a; f = n;` called in turn from a module under 1ns and one under 1us: vita `1 1 2 2`, iverilog 13.0 and verilator 5.054 `1 2 3 4` (ts_delay_none, none_cnt). With a `timescale` of its own the package has one counter, and vita prints `1 2 3 4` (ts_delay)
+* task (batch 10's Q-TASKARGINST delta judge): `int n = 0; n = n + d;`, called once from a module under 1ns/1ps and once from one under 1us/1ps: vita `n 1`, `n 1`, both references `n 1`, `n 2` (k2_noreset; with a `timescale` in the package, k1_task, vita prints `n 1`, `n 2`). The ARGUMENTS of such a task are one set for every unit; its locals are split
+* IEEE 1800-2017 §13.3.1 and §13.4.2: the items of a static task or function are shared across all its uses
+* before the row every calling scope had its own set; two scopes that count in one unit share one now
+* cause: such a body counts time in its CALLER's unit (a delay, a time literal in an initial value), so one frame, or one initial value, cannot serve two units (`lexscope/rtn.rs` `Seen.unit`). Recipe: share when the body and what it reaches count no time (a flag beside `Reach.callers_unit` for a literal with a unit, a delay, `$time` and its kin, `%t`), or give those scopes a unit of their own (§3.14.2.3)
+* pre-existing: main (batch 9's binary `132563c1`) prints the same lines as group 1's build (md5 `2f19d80a`) on k2_noreset, ts_delay_none and none_cnt
+* 2 oracles
+* OPEN
+
+#### `no-result-static-copies` — a static package or `$unit` function with a 4-state, string or handle result that can end without giving one keeps a set of variables per importer · **OPEN**
+* "can end without giving one": a branch without a write, or a jump past it (`disable`, `break`, `continue`, `return` in a block); every static routine that reaches such a function is kept per importer too
+* witness (t2c): `package p; function logic [7:0] f(input int a); int n; n = n + 1; if (a > 5) f = n; endfunction function int g(input int a); int t; t = 0; for (int i = 0; i < 2; i++) t = t + f(a); g = t; endfunction endpackage`, `import p::*;` in modules `a` and `b`, `a` calling `g(10)` at #1 and `g(20)` at #5, `b` calling `g(1)` at #2 and `g(3)` at #6: vita `a 3`, `b 0`, `a 7`, `b 0`; iverilog 13.0 = verilator 5.054 `a 3`, `b 0`, `a 11`, `b 0`. With `int f` (t2d) vita prints the references' lines
+* IEEE 1800-2017 §13.4.2: the items of a static function are shared across all its uses
+* why the row stops here: the return variable of such a function keeps its value between calls, so one shared frame would give module b what module a's last call returned (noresult_plain_pkg_imp: module b prints `1` in both references), while both references start it afresh
+* as before the row, on main (batch 9's binary `132563c1`) and group 1's build (md5 `2f19d80a`) alike (t2c)
+* goes when a 4-state result restarts at each call as a 2-state and a real one do: then drop the result test of `keeps_one_frame` (`lexscope/rtn.rs`)
 * 2 oracles
 * OPEN
 
@@ -1767,18 +1803,6 @@
 * note: pre-existing, not row 24's: the judge measured it on all three spellings (K4, k4j)
 * oracles: verilator and hand-IEEE (iverilog and sv2v refuse the `bind` line, t.sv:12)
 * status: OPEN
-
-#### `pctm-unit-routine` — `%m` in a `$unit` or package routine prints the calling instance · **OPEN**
-* symptom: `%m` inside a function declared in `$unit` or in a package prints the instance that called it plus the routine's name, where IEEE 1800-2017 §21.2.1.6 prints "the hierarchical name of the design element, subroutine, named block, or labeled statement that invokes the system task", the routine's own; PRE == POST (Q-MDRVMIX's fix, premise judge 2, B-3 and D7, local run log; filed 2026-11-17 at Q-MDRVMIX's park, not caused by batch 5)
-* witness: m1_unit_fn_pctm, `function automatic void f; $display("m=%m"); endfunction` in `$unit`, called from `top` and from `top.u`: vita `m=top.f` / `m=top.u.f`
-  * oracles: iverilog 13.0 `m=$unit::f` (twice); verilator 5.054 `m=$unit.f` (twice)
-* witness: m2_pkg_fn_pctm, the same function in `package p`, imported by `top` and its child: vita `m=top.f` / `m=top.u.f`
-  * oracles: iverilog `p::f`; verilator `p.f`
-* witness: m3_unit_fn_child_only, a `$unit` function called only from `top.c1`: vita `m=top.c1.f`
-* note: the two oracles differ in the separator (`::` against `.`) and agree on the scope, the routine's package or `$unit`; §5.2 Q-PCTM is `%m` after a suspension in an automatic task, another cause; §5.2 Q-MDRVWHO needs the declaring-scope fact this lacks (absent for a `$unit` or package routine)
-* oracles: 2 oracles
-* status: OPEN
-* note (2026-11-20): the class is §5.2 Q-SCOPEBIND's (a name is bound to a declaration the source's scopes do not give it), which absorbs this entry's root (door (3)'s placement read by `%m`); the fix is that row's plan
 
 #### `assert-action-local` — an assertion action block's local binds the module variable of its name · **OPEN**
 * symptom: a variable declared in a concurrent assertion's action block is bound to the enclosing module's variable of the same name, so the action's write lands on the module variable and the design prints a wrong value at rc 0, where IEEE 1800-2017 §23.9 (txt:33279-33287) gives an action block's `begin` its own scope, "bit d; // d can be accessed using, e.g., top.m_i.B1.A1.B2.d"; PRE == POST where no multiple-driver rule stops the design (filed 2026-11-19 at batch 6's landing, §5.2 Q-MDRVMIX's premise judge 2, line 5, and; not caused by batch 6)

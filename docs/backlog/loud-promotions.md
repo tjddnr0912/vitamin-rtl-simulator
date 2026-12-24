@@ -1463,6 +1463,7 @@ _Section notes:_
 #### `static-local` — a static local read then written in straight-line code is refused · **OPEN**
 * symptom: a straight-line read-then-write static local is E3010
 * oracles: iverilog
+* note (batch 10, Q-TASKARGINST): where the module has a variable of the local's name, a static function folded at its call reads that variable and runs: §2 `static-local-folded-read-first`
 * status: OPEN
 
 #### `frame-oob` — an out-of-bounds read of a frame-local array gives no warning · **OPEN**
@@ -1613,7 +1614,8 @@ _Section notes:_
 * witness: u_auto, `function automatic void f; v[1] = 1'b1; endfunction` in `$unit`, `module t; logic [3:0] v; initial begin v = 4'h0; f; #1 $display("A v=%b", v); $finish; end endmodule`: PRE 0a9af60f rc 0 `A v=0010`
   * oracles: iverilog 13.0 `t.sv:2: error: Could not find variable ``v['sd1]'' in ``$unit.f''` / `t.sv:2: error: Unable to elaborate statement in function f.`; verilator 5.054 `%Error: t.sv:2:30: Can't find definition of variable: 'v'`
 * witness: u_static (same directory), the static twin `function void f; v[1] = 1'b1; endfunction`: PRE rc 0 `A v=0010`; iverilog the same two lines; verilator `%Error: t.sv:2:20: Can't find definition of variable: 'v'`
-* note: §2 new-AF (a `$unit` routine folds at the calling module and binds its names) and §2 pctm-unit-routine (`%m`) are the same placement read elsewhere; for §5.2 Q-MDRVMIX such a body's write is a frame-body writer like any other routine's (R10); the class is §5.2 Q-SCOPEBIND's door (3), the caller-prefix binding of an inlined routine, which this entry waits on
+* note: §2 new-AF (a `$unit` routine folds at the calling module and binds its names) is the same placement read elsewhere (§2 pctm-unit-routine, `%m`, is closed since batch 10: it names the routine's package or `$unit`); for §5.2 Q-MDRVMIX such a body's write is a frame-body writer like any other routine's (R10); the class is §5.2 Q-SCOPEBIND's door (3), the caller-prefix binding of an inlined routine, which this entry waits on
+* note (batch 10, Q-TASKARGINST): unchanged in what it prints. A new reader stands behind it: two scopes in which a package's or a `$unit`'s routine means different things keep separate variables until door (3) of §5.2 Q-SCOPEBIND is repaired (`lexscope/rtn.rs` `Meaning`); that repair drops `Meaning`. Programs that stopped with F4016 or an out-of-bounds panic before (two scopes sharing one static task's arguments) reach such lines now and end normally: 63 of the first 264 programs of one generated set, 0 in every other set
 * oracles: 2 oracles
 * status: OPEN
 

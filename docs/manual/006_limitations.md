@@ -655,14 +655,15 @@ a real value (`#(.R(2.5))`); a real value in an untyped parameter later used as 
 integer (`localparam M = R/2.0;` — an untyped parameter takes its type from its value, so
 that one is a real parameter); and `1.0/0.0`.
 
-A static package function's local that is read before it is written is ONE variable for the
-whole design in both reference tools, and one copy per instance (or generate iteration) in vita
-when reached by `import pk::f;` or by `pk::f()` on the routine's own body; a scoped call whose
-CALLEE holds such a local stays loud rather than printing the per-copy value. Declare the routine
-`automatic`, or assign the local before reading it; the same holds for a body that reads its own
-return variable before assigning it. Inside an interface, a scoped `pk::f()` call shares its
-static locals with sibling interface instances of the same parent instance; the import spelling
-keeps one copy per interface instance.
+A static package function's or task's local that is read before it is written is ONE variable for the
+whole design (IEEE 1800-2017 §13.3.1, §13.4.2), as in both reference tools: by `import pk::f;`, by
+`pk::f()`, from an interface, and through another routine of the package that is reached by an import.
+A scoped call `pk::g()` of a routine whose callee holds such a local stays loud (`VITA-E3010`) rather
+than printing a wrong value. Two kinds keep a copy for some of their callers, where both reference
+tools have one: a routine of `$unit`, or of a package without a `` `timescale ``, has one copy for each
+time unit its callers count in; and a function whose result is 4-state, a string or a handle, and that
+can end without giving it, has one copy per importing scope. Give the package a `` `timescale ``, and
+give every path a result.
 
 A `real` or `string` package parameter folds and keeps its domain through the scope
 operator (`pk::R`, `pk::S`) and through a direct import of the name. Reaching one through
@@ -930,6 +931,7 @@ follows one and says which.
 | A header default naming a constant from a body import | accepted | Icarus Verilog rejects; Verilator folds |
 | A non-standard string escape such as `"\r"` | `0x0D`, with `W-ELAB-STR-ESCAPE` / `VITA-W3059` naming both readings and suggesting `\015` or `\x0D` | `0x0D` in Verilator; the letter `r` in Icarus Verilog and Xcelium |
 | `%m` inside a subroutine declared in a generate block | `t.u.g.show` — the block scope once, matching Icarus Verilog, for an automatic task; a static task prints `top.g[0]$t` where Icarus Verilog prints `top.g[0].t`, and after a delay an automatic task names another iteration's block (`top.g[1].t` for iteration 0; queued, Q-PCTM) | Verilator repeats the label: `t.u.g.g.show` |
+| `%m` inside a function or task declared in a package or in `$unit` | `pk::f`, `$unit::f` — the routine's own scope, as Icarus Verilog prints it | Verilator prints `pk.f`, `$unit.f` |
 | A negative sized signed indexed width (`P[0 +: -4'sd1]`, `f[0 +: -4'sd2]`) | refused, as IEEE 1800 §11.5.1 requires a positive width | Icarus Verilog reads the unsigned bit pattern (15); Verilator accepts `-4'sd1` and refuses `4'shF`, the same 4-bit value |
 | A bit or part select on a base §11.5.1 disallows | accepted, with `W-PARSE-SELECT-BASE` / `VITA-W2004` | Icarus Verilog rejects all four forms; Verilator rejects two and accepts two |
 | `%s` or a bare `$display` of an UNSTORED `string'(e)` | formats the STRING (`[ab]`), matching Verilator and §6.16 | Icarus Verilog formats the packed operand (`[a b]`). Storing the cast first makes all three agree |
