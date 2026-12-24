@@ -181,6 +181,7 @@ crates/elaborate/src/params.rs	param_init_x	1
 crates/elaborate/src/strings.rs	param_real_value	2
 crates/elaborate/src/value/arms.rs	const_eval_cast	1
 crates/elaborate/src/value/arms.rs	signing_over_size_cast	1
+crates/elaborate/src/value/convert.rs	conv_free_below	1
 crates/elaborate/src/value/convert.rs	conv_int_folds	1
 crates/elaborate/src/value/convert.rs	conv_leaves_real	1
 crates/elaborate/src/value/convert.rs	conv_operands	1
@@ -227,6 +228,7 @@ is_declared	crates/elaborate/src/value/convert.rs	conv_leaf	1
 is_empty	crates/elaborate/src/const_fn.rs	const_clog2_selfdet	1
 is_empty	crates/elaborate/src/const_fn.rs	eval_const_env	2
 is_empty	crates/elaborate/src/const_fn_width/fold.rs	fold_ctx	1
+is_empty	crates/elaborate/src/value/convert.rs	conv_is_free	1
 is_empty	crates/elaborate/src/value/convert.rs	conv_value	3
 is_local	crates/elaborate/src/const_fn_width/fold.rs	fold_ctx	1
 is_local	crates/elaborate/src/value/arms.rs	selfdet_truth_arm	1

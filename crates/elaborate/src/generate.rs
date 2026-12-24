@@ -323,7 +323,7 @@ impl Elaborator<'_> {
                     }
                 }
                 if let Some(r) = saved_real {
-                    self.set_real(gv_key.clone(), r);
+                    self.set_real(gv_key.clone(), &init.lvalue.name, r);
                 }
                 self.put_back_meta(gv_key, saved_meta);
             }
@@ -702,7 +702,7 @@ impl Elaborator<'_> {
                 // Idempotent across generate phases, like the integer arm.
                 if let Some((rv, exact)) = self.param_real_value(p) {
                     let key = self.mint_key(&Decl::of(&p.name));
-                    self.set_real(key.clone(), rv);
+                    self.set_real(key.clone(), &p.name.name, rv);
                     if let Some(i) = exact {
                         self.publish_hier(key.clone(), i);
                         self.bind_param_value(key, i);

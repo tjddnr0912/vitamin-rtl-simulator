@@ -194,6 +194,8 @@ impl<'s> Elaborator<'s> {
             str_param_raw: Bound::new_empty(),
             real_param_val: Bound::new_empty(),
             any_converting: false,
+            converting: 0,
+            conv_free: [0; 2],
             hoisted_block_local: Keyed::default(),
             frame_repeat_cnt: BTreeMap::new(),
             frame_case_tmp: BTreeMap::new(),
@@ -672,9 +674,10 @@ impl<'s> Elaborator<'s> {
         // (velab maxrss +51..59 %) (COSTATTR Q3). The ids are off the wire and out of
         // every compare, so numbering the caller's unit moves no output.
         let n = hdl_ast::number::number_walk(unit);
-        self.nr = lexscope::bind_unit(unit, n, cfg!(debug_assertions));
+        self.nr = lexscope::bind_unit(unit, n.uses, cfg!(debug_assertions));
         let unit: &ast::SourceUnit = unit;
-        self.keep_name_binds(unit, n);
+        self.keep_name_binds(unit, n.uses);
+        self.any_converting = n.time_lit;
         // Before anything lowers: the parser's design-wide record of `inside` used as a
         // name (one per parsed unit; a library compose merges several units).
         self.inside_name_use = unit.items.iter().find_map(|it| match it {

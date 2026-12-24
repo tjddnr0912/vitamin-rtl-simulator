@@ -10,10 +10,16 @@ impl Elaborator<'_> {
         // lowered width-aware (self-determined context = 0 here, so a bare fill in
         // a self-determined position stays minimal). Only context-propagating node
         // types are scanned, so a fill-free design pays an O(1) type check.
-        if is_ctx_node(e) && expr_contains_fill(e) {
-            return self.lower_expr_ctx(e, 0);
+        let outer = self.any_converting.then(|| self.conv_free_below(e));
+        let id = if is_ctx_node(e) && expr_contains_fill(e) {
+            self.lower_expr_ctx(e, 0)
+        } else {
+            self.lower_expr_ungated(e)
+        };
+        if let Some(outer) = outer {
+            self.conv_free = outer;
         }
-        self.lower_expr_ungated(e)
+        id
     }
 
     /// `lower_expr` with the fill/context front gate ALREADY DECIDED — the entry
@@ -475,8 +481,10 @@ impl Elaborator<'_> {
 
             // ── operators (1:1 name-map; children lowered first) ────
             ast::ExprKind::Unary { op, operand } => {
-                if let Some(id) = self.lower_conv(e) {
-                    return id;
+                if self.any_converting {
+                    if let Some(id) = self.lower_conv(e) {
+                        return id;
+                    }
                 }
                 let operand = self.lower_expr(operand);
                 let irop = map_unop(*op);
@@ -490,11 +498,13 @@ impl Elaborator<'_> {
                 self.push_expr(ir::Expr::Unary { op: irop, operand })
             }
             ast::ExprKind::Binary { op, lhs, rhs } => {
-                if let Some(id) = self.lower_conv(e) {
-                    return id;
-                }
-                if let Some(x) = self.conv_operands(e) {
-                    return self.lower_expr(&x);
+                if self.any_converting {
+                    if let Some(id) = self.lower_conv(e) {
+                        return id;
+                    }
+                    if let Some(x) = self.conv_operands(e) {
+                        return self.lower_expr(&x);
+                    }
                 }
                 // §11.4.6 wildcard equality intercept — BEFORE every map_binop
                 // route (the string-compare and generic arms below never see

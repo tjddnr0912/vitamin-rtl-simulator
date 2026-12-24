@@ -249,7 +249,7 @@ fn u2_numbering_is_total_dense_unique_and_clone_stable() {
     let mut u = plain.clone();
     let before = ids_of(&mut u);
     assert!(before.iter().all(|(_, id)| *id == UseId::UNNUMBERED));
-    let n = number_walk(&mut u);
+    let n = number_walk(&mut u).uses;
     assert_eq!(n, 15);
     let after = ids_of(&mut u);
     let names: Vec<&str> = after.iter().map(|(s, _)| s.as_str()).collect();
@@ -277,7 +277,7 @@ fn u2_numbering_is_total_dense_unique_and_clone_stable() {
         .all(|(_, id)| *id == UseId::UNNUMBERED));
     // numbering twice gives the same ids
     let mut again = u.clone();
-    assert_eq!(number_walk(&mut again), 15);
+    assert_eq!(number_walk(&mut again).uses, 15);
     assert_eq!(ids_of(&mut again), after);
 }
 

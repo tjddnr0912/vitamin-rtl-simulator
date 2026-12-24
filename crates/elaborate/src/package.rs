@@ -796,7 +796,8 @@ impl Elaborator<'_> {
                         // Live for the rest of THIS package's fold, so a sibling
                         // `parameter real R2 = R*2.0;` resolves; restored below with the
                         // integer and meta entries so nothing leaks into module scope.
-                        saved_real.push((key.clone(), self.set_real(key.clone(), rv)));
+                        saved_real
+                            .push((key.clone(), self.set_real(key.clone(), &p.name.name, rv)));
                         real_vals.insert(p.name.name.clone(), rv);
                         if let Some(i) = exact {
                             saved.push((key.clone(), self.bind_param_value(key.clone(), i)));
@@ -1169,6 +1170,9 @@ impl Elaborator<'_> {
         }
         if !real_vals.is_empty() {
             self.any_converting = true;
+            for name in real_vals.keys() {
+                self.converting |= crate::value::convert::name_bit(name);
+            }
             self.pkg_real_val.insert(pkg.clone(), real_vals);
         }
         if !str_vals.is_empty() {
@@ -1374,15 +1378,11 @@ impl Elaborator<'_> {
                 // Carry each const's declared `(width, signed)` alongside its
                 // value so a bare-imported read materializes at the right width
                 // (the pkg twin of a local param's `param_meta` entry).
+                let real_alone = reals.keys().filter(|k| !consts.contains_key(*k));
                 let all = consts
                     .iter()
                     .map(|(k, &v)| (k, Some(v)))
-                    .chain(
-                        reals
-                            .keys()
-                            .filter(|k| !consts.contains_key(*k))
-                            .map(|k| (k, None)),
-                    )
+                    .chain(real_alone.map(|k| (k, None)))
                     .map(|(k, v)| {
                         let m = self
                             .pkg_const_meta
@@ -1444,9 +1444,11 @@ impl Elaborator<'_> {
                             // An enum label of the scope takes the key after the imports
                             // and binds the integer view alone: no real under it.
                             match reals.get(&name) {
+                                _ if !self.conv_name(&name) => {}
                                 Some(&r) if !conflict_names.contains(&name) => {
-                                    self.set_real(key.clone(), r);
+                                    self.set_real(key.clone(), &name, r);
                                 }
+                                // Another package's real, from an earlier import.
                                 _ => {
                                     self.clear_real(&key);
                                 }
@@ -1733,7 +1735,7 @@ impl Elaborator<'_> {
                         .and_then(|mm| mm.get(&sym.name))
                         .copied();
                     match reals.get(&sym.name) {
-                        Some(&r) => self.set_real(key.clone(), r),
+                        Some(&r) => self.set_real(key.clone(), &sym.name, r),
                         None => self.clear_real(&key),
                     };
                     let Some(v) = v else {

@@ -27,7 +27,7 @@ fn later(to: &str) -> B {
 
 impl Bound {
     fn new(mut unit: ast::SourceUnit) -> Bound {
-        let n = number_walk(&mut unit);
+        let n = number_walk(&mut unit).uses;
         let mut idents = Vec::new();
         unit.walk_ids(&mut |i: &mut ast::Ident| idents.push(i.clone()));
         let map = bind_names(&unit, n);

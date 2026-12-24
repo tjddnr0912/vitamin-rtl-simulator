@@ -76,7 +76,7 @@ pub fn derive_use_walk(input: TokenStream) -> TokenStream {
     quote! {
         impl crate::number::UseWalk for #ident {
             #[allow(unused_variables, clippy::all)]
-            fn walk_ids(&mut self, f: &mut dyn FnMut(&mut crate::Ident)) { #body }
+            fn walk_ids(&mut self, f: &mut dyn crate::number::Visit) { #body }
         }
     }
     .into()

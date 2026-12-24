@@ -36,8 +36,10 @@ impl Elaborator<'_> {
     /// `top_level` says the condition is a generate-if written at the module's top level,
     /// the one position [`Self::selfdet_truth_reading_str`] reads a string literal in.
     pub(crate) fn const_truth_in_scope(&self, e: &ast::Expr, top_level: bool) -> Option<bool> {
-        if let Some(t) = self.conv_truth(e, &ConstFrame::new(), 0) {
-            return Some(t);
+        if self.conv_may(e) {
+            if let Some(t) = self.conv_truth(e, &ConstFrame::new(), 0) {
+                return Some(t);
+            }
         }
         // A CONDITION is a self-determined position (§11.6.1 Table 11-21): nothing
         // around it supplies a width. `generate if (4'd15 + 4'd1)` therefore tests the

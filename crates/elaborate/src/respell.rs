@@ -570,7 +570,7 @@ impl Leaks {
     }
 
     fn respell(&self, unit: &mut ast::SourceUnit) {
-        unit.walk_ids(&mut |i| {
+        unit.walk_ids(&mut |i: &mut ast::Ident| {
             if let Some(new) = self.uses.meant(i.id, &self.names) {
                 i.name.clone_from(new);
             }
@@ -668,7 +668,7 @@ pub(crate) fn elaborate_respelled(
             events = log.events.into_inner();
             out = other;
         }
-        unit.walk_ids(&mut |i| unmark(&mut i.name));
+        unit.walk_ids(&mut |i: &mut ast::Ident| unmark(&mut i.name));
     }
     events.into_iter().for_each(|e| sink.emit(e));
     out

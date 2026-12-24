@@ -751,7 +751,7 @@ impl Elaborator<'_> {
                         // representations agree, so `R/2` divides in the real domain and
                         // `logic [R-1:0]` keeps working in the integer domain.
                         let key = self.mint_key(&Decl::of(&p.name));
-                        self.set_real(key.clone(), v);
+                        self.set_real(key.clone(), &p.name.name, v);
                         if let Some(i) = exact {
                             // The LOCAL integer view only — an exact-integer real stays
                             // usable as a width and a bound inside this scope. It is

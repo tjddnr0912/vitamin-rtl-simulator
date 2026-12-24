@@ -1693,8 +1693,8 @@ cont_var.rs	check_var_cont_assign_sole_writer	1	scope_swap_empty	saved	-	body	s1
 cover_synth.rs	materialize_cover	1	scope_swap	saved_prefix	&cov.scope	s1/for	s0	e0	-	yes	-	end=r1	-	FIT	-
 dead_arm.rs	settle_dead_arm	1	scope_swap	prefix	&d.prefix	s4/for	s2	e0	-	yes	-	end=r1	-	FIT	-
 driver.rs	new	1	init	-	lexscope::Scopes::new()	-	-	-	-	-	-	-	-	CTOR	-
-driver.rs	run	1	scope_swap_def	saved	m.name.name.clone()	s14/for	s0	e0	-	yes	-	end=r1	-	FIT	-
-driver.rs	run	2	scope_swap_pkg	saved	&pm.name.name	s16/for/s1/then/s0/else	s0	e3	-	yes	-	end=r1	-	FIT	-
+driver.rs	run	1	scope_swap_def	saved	m.name.name.clone()	s15/for	s0	e0	-	yes	-	end=r1	-	FIT	-
+driver.rs	run	2	scope_swap_pkg	saved	&pm.name.name	s17/for/s1/then/s0/else	s0	e3	-	yes	-	end=r1	-	FIT	-
 edge_gate.rs	edge_backstop	1	scope_swap_empty	prefix	-	s3/then	s1	e0	-	yes	-	end=r1	-	FIT	-
 frames_reserve.rs	with_rtn_decl_scope	1	scope_swap	saved	&scope	body	s1	e1	-	yes	-	end=r1	dyn:f	FIT	dyn:f is the caller's closure: a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches ; the early `return f(self)` is before the opener
 lexscope/elab.rs	flush_block_local_inits	1	scope_reenter_init	saved	key	s15/for	s0	e0	-	yes	-	end=r1	-	FIT	-

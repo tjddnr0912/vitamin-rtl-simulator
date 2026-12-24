@@ -133,8 +133,10 @@ pub(crate) fn const_eval_u32(e: &ast::Expr) -> Option<u32> {
 
 impl Elaborator<'_> {
     pub(crate) fn const_eval_in_scope(&self, e: &ast::Expr) -> Option<i64> {
-        if let Some(v) = self.conv_int(e, &ConstFrame::new(), 0) {
-            return v;
+        if self.conv_may(e) {
+            if let Some(v) = self.conv_int(e, &ConstFrame::new(), 0) {
+                return v;
+            }
         }
         match &e.kind {
             ast::ExprKind::IntLit { .. } => const_eval_i64_lit(e),

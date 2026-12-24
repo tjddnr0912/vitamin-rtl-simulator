@@ -1043,7 +1043,7 @@ endmodule
         let (toks, _) = hdl_lexer::lex(&src);
         let (su, errs) = hdl_parser::parse(&toks, &src);
         assert!(errs.is_empty(), "{pattern}: {errs:?}");
-        hdl_ast::number::number_walk(&mut su.expect("unit"))
+        hdl_ast::number::number_walk(&mut su.expect("unit")).uses
     };
     let plain = occurrences("default: 1");
     assert_eq!(occurrences("K: 5, default: 1"), plain);

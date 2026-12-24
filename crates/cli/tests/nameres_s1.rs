@@ -423,7 +423,7 @@ fn population() -> (u64, u64, Vec<String>) {
             continue;
         }
         let serde_n = count::idents(&su);
-        let n = number_walk(&mut su);
+        let n = number_walk(&mut su).uses;
         let mut ids = Vec::new();
         su.walk_ids(&mut |i: &mut hdl_ast::Ident| ids.push(i.id.0));
         let dense = ids.iter().copied().eq(0..n);

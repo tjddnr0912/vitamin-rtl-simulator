@@ -905,10 +905,13 @@ pub(crate) fn conn_span_violations(
     v
 }
 
-/// H15v's address of a connection's expression (a debug run only: `wire_ports` calls it under
+/// The address of an expression. H15v's of a connection's (a debug run only: `wire_ports` calls it under
 /// `cfg!(debug_assertions)` and pushes the value into the rows [`check_conn_spans`] reads). A leaf
 /// beside its one consumer, so `wire_ports` holds no address site (§5.2 Q-DECLKEY DK1-0, DELTA14
 /// D3 A1: ADDR-FN reads every fn that makes an address).
+///
+/// `value/convert.rs` reads it in every build: it notes an operator's operands by address
+/// while the operator is lowered.
 pub(crate) fn conn_expr_addr(e: &ast::Expr) -> usize {
     e as *const ast::Expr as usize
 }

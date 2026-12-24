@@ -50,9 +50,10 @@ wext.rs	conn_expr_addr	s1:*const	1	e
 == SURF_ADDR_CALLS
 # CALLS: the identifier tokens of each address fn's name crate-wide, the `fn <name>` excluded
 # DK1-0 (§5.2 Q-DECLKEY, DELTA14 D3 A1): ports.rs:740's address left wire_ports for the leaf wext.rs conn_expr_addr (one caller)
+# value/convert.rs reads it three times: an operator's operands noted while the operator is lowered
 fn	calls
 arg_is_input_at	2
-conn_expr_addr	1
+conn_expr_addr	4
 enclosing_call_cannot_read	1
 gen_carried_typedefs	1
 == SURF_UNWIND

@@ -58,8 +58,10 @@ impl Elaborator<'_> {
         fr: &ConstFrame,
         depth: u32,
     ) -> Option<bool> {
-        if let Some(t) = self.conv_truth(e, fr, depth) {
-            return Some(t);
+        if self.conv_may(e) {
+            if let Some(t) = self.conv_truth(e, fr, depth) {
+                return Some(t);
+            }
         }
         match self.eval_const_env_self(e, fr, depth) {
             Some(v) => Some(v != 0),

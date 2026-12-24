@@ -1249,7 +1249,7 @@ pub struct ContinuousAssign {
 /// `#d` | `#(d)` | `#(rise,fall)` | `#(rise,fall,turnoff)`. Each value is a
 /// `MinTypMax`-or-plain expr (verdict M2 — `#(1:2:3)` is legal). The parser stores
 /// each delay value via `Expr` (mintypmax surfaces as `ExprKind::MinTypMax`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
 pub struct Delay {
     pub values: Vec<Expr>,
     pub span: Span,

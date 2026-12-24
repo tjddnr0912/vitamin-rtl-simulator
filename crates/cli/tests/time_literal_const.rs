@@ -237,3 +237,55 @@ module top; c o; initial begin o = new; o.go(); $display("> %g", U); end endmodu
 "#;
     check("cunit", src, &["7.5", "2.5"]);
 }
+
+/// The conversion is asked only in a design that needs it, and finds the constant by name:
+/// an escaped name with a dot in it is found too.
+#[test]
+fn an_escaped_name_with_a_dot_is_found() {
+    let src = r#"`timescale 1ns/1ps
+module top; localparam \a.b = 5ns; localparam int N = 100ns/(\a.b /2);
+  initial $display("> %g %0d", \a.b /2, N); endmodule
+"#;
+    check("esc", src, &["2.5 40"]);
+}
+
+/// The only literals of the design are in delays, one of them under an operator that is
+/// lowered.
+#[test]
+fn a_literal_under_an_operator_of_a_delay_is_real() {
+    let src = r#"`timescale 1ns/1ps
+module top; int k = 3; initial begin #(5ns/2) $display("> %g", $realtime);
+  #(k*1500ps) $display("> %g", $realtime); #5ns $display("> %g", $realtime); end endmodule
+"#;
+    check("dly", src, &["2.5", "7", "12"]);
+}
+
+/// Integer operators beside, around and under an operator that holds the constant.
+#[test]
+fn a_mixed_operator_tree_is_real_where_the_constant_is() {
+    let src = r#"`timescale 1ns/1ps
+module top; localparam P = 5ns; int k = 2; logic [7:0] v = 8'hA5;
+  initial begin $display("> %g", k + k*2 + (k - (P/2 + k)));
+    $display("> %g", (k + 1) * (k + 2) + P/2);
+    $display("> %0d", v[k + 1] + k + int'(P/2 + k)); end endmodule
+"#;
+    check("nest", src, &["3.5", "14.5", "7"]);
+}
+
+/// What the numbering walk reports: a literal that is a whole delay value is not one.
+#[test]
+fn a_whole_delay_value_does_not_ask_for_the_conversion() {
+    let found = |item: &str| {
+        let src = format!("module top; int k; {item} endmodule\n");
+        let (toks, _) = hdl_lexer::lex(&src);
+        let (unit, errs) = hdl_parser::parse(&toks, &src);
+        assert!(errs.is_empty(), "{item}: {errs:?}");
+        hdl_ast::number::number_walk(&mut unit.expect("unit")).time_lit
+    };
+    assert!(!found("initial #5ns k = 1;"));
+    assert!(!found("initial begin #(1.5us); k = #2ps 3; end"));
+    assert!(!found("wire #(1ns, 2ns) w = 1;"));
+    assert!(found("initial #(5ns/2) k = 1;"));
+    assert!(found("initial begin #5ns; k = 5ns; end"));
+    assert!(found("localparam P = 5ns;"));
+}

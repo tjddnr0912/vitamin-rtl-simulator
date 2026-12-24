@@ -50,6 +50,9 @@ impl Elaborator<'_> {
     /// `value/convert.rs` counts as a real leaf ([`Self::conv_real`]).
     pub(crate) fn result_is_real_by(&self, e: &ast::Expr, conv: Option<&ConstFrame>) -> bool {
         use ast::ExprKind as K;
+        if conv.is_some_and(|fr| self.conv_is_free(e, fr)) {
+            return false;
+        }
         let r = |x: &ast::Expr| self.result_is_real_by(x, conv);
         match &e.kind {
             K::Paren { inner } => r(inner),

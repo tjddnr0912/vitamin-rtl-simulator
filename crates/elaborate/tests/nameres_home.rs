@@ -1380,8 +1380,20 @@ fn controls_nameres_s1_planted_defects_fail() {
     let p = planted(
         &fs,
         RUN_FILE,
-        "let n = hdl_ast::number::number_walk(unit);\n        self.nr = lexscope::bind_unit(unit, n, cfg!(debug_assertions));\n        let unit: &ast::SourceUnit = unit;",
-        "let mut numbered = unit.clone();\n        let n = hdl_ast::number::number_walk(&mut numbered);\n        self.nr = lexscope::bind_unit(&numbered, n, cfg!(debug_assertions));\n        let unit = &numbered;",
+        "let n = hdl_ast::number::number_walk(unit);",
+        "let mut numbered = unit.clone();\n        let n = hdl_ast::number::number_walk(&mut numbered);",
+    );
+    let p = planted(
+        &p,
+        RUN_FILE,
+        "lexscope::bind_unit(unit, n",
+        "lexscope::bind_unit(&numbered, n",
+    );
+    let p = planted(
+        &p,
+        RUN_FILE,
+        "let unit: &ast::SourceUnit = unit;",
+        "let unit = &numbered;",
     );
     let m = nr_rel(check(&p), &base);
     assert_eq!(
@@ -1501,7 +1513,7 @@ fn controls_nameres_s1_numbering_point_planted_defects_fail() {
         &ws,
         "cli/src/staged.rs",
         "use ",
-        "fn _n(u: &mut hdl_ast::SourceUnit) { debug_assert!(hdl_ast::number::number_walk(u) > 0); }\nuse ",
+        "fn _n(u: &mut hdl_ast::SourceUnit) { debug_assert!(hdl_ast::number::number_walk(u).uses > 0); }\nuse ",
     );
     let m = check_numbering(&p);
     assert!(

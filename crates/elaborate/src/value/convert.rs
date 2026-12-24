@@ -31,6 +31,14 @@ impl From<f64> for RealConst {
     }
 }
 
+/// The bit of `name` in `Elaborator::converting`.
+pub(crate) fn name_bit(name: &str) -> u64 {
+    let h = name
+        .bytes()
+        .fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
+    1 << (h % 64)
+}
+
 /// `+ - * / **`: real when an operand is (§11.3.1).
 fn real_arith(op: ast::BinOp) -> bool {
     use ast::BinOp as B;
@@ -81,15 +89,67 @@ impl Elaborator<'_> {
     /// result is real when an operand is, so the walk ends at the first other operator.
     /// `fr`: a name a constant function declares is its own, never the constant.
     pub(crate) fn conv_real(&self, e: &ast::Expr, fr: &ConstFrame) -> bool {
-        self.result_is_real_by(e, Some(fr))
+        self.conv_may(e) && self.result_is_real_by(e, Some(fr))
+    }
+
+    /// The gate in front of every question here, asked by the caller (a call per folded
+    /// node is measurable): a design without such a constant pays this test alone. A time literal that is a whole delay value does not open it, so it is
+    /// let through by itself.
+    #[inline]
+    pub(crate) fn conv_may(&self, e: &ast::Expr) -> bool {
+        self.any_converting || matches!(e.kind, ast::ExprKind::TimeLit { .. })
+    }
+
+    /// Before `e` is lowered: note its operands when `e` holds no constant of this kind, so
+    /// that each level of a long operator chain does not walk the rest of it again. Gives the
+    /// note to put back once `e` is lowered.
+    ///
+    /// The note is by address, and no other node can have a noted address: `e` is borrowed
+    /// until its lowering returns, so its operands stay allocated for as long as they are
+    /// noted, and an operand rebuilt or cloned meanwhile (`conv_operands`, an inlined
+    /// argument) is allocated elsewhere. A rebuilt operator is noted in its own lowering,
+    /// which puts this note back before the rebuilt tree is dropped.
+    pub(crate) fn conv_free_below(&mut self, e: &ast::Expr) -> [usize; 2] {
+        use ast::ExprKind as K;
+        let outer = self.conv_free;
+        let (a, b) = match &e.kind {
+            K::Binary { op, lhs, rhs } if real_arith(*op) => (lhs, rhs),
+            K::Paren { inner: x } => (x, x),
+            _ => return outer,
+        };
+        // Each of these is real when an operand is.
+        if !self.conv_real(e, &ConstFrame::new()) {
+            self.conv_free = [
+                crate::wext::conn_expr_addr(a),
+                crate::wext::conn_expr_addr(b),
+            ];
+        }
+        outer
+    }
+
+    /// Is `e` an operand [`Self::conv_free_below`] noted? Not asked inside a constant
+    /// function's call, whose body reads its names in another scope.
+    pub(crate) fn conv_is_free(&self, e: &ast::Expr, fr: &ConstFrame) -> bool {
+        self.conv_free.contains(&crate::wext::conn_expr_addr(e))
+            && fr.is_empty()
+            && self.const_call_fn.borrow().is_none()
+            && self.const_call_pkg.borrow().is_none()
+    }
+
+    /// May `name` be a constant of this kind? (`false` is sure, `true` is not.)
+    pub(crate) fn conv_name(&self, name: &str) -> bool {
+        self.converting & name_bit(name) != 0
     }
 
     /// The value of a leaf of this kind.
     pub(crate) fn conv_leaf(&self, e: &ast::Expr, fr: &ConstFrame) -> Option<f64> {
         use ast::ExprKind as K;
         let c = match &e.kind {
-            K::Ident(p) if self.any_converting && p.segments.len() == 1 => {
+            K::Ident(p) if p.segments.len() == 1 => {
                 let n = p.segments[0].name.as_str();
+                if !self.conv_name(n) {
+                    return None;
+                }
                 let pkg = self.const_call_pkg.borrow().clone();
                 match pkg {
                     _ if fr.is_declared(n) => return None,
@@ -104,7 +164,7 @@ impl Elaborator<'_> {
                     },
                 }
             }
-            K::PkgScoped { pkg, name } if self.any_converting => {
+            K::PkgScoped { pkg, name } if self.conv_name(&name.name) => {
                 *self.nr.pkg_get(&self.pkg_real_val, &pkg.name, &name.name)?
             }
             _ => return None,

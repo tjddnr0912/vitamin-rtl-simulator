@@ -955,9 +955,16 @@ struct Elaborator<'s> {
     /// non-grammar strings (`-(-1.25)` became `"--1.25"`), which `parse_real_literal`
     /// silently turns into 0.0.
     real_param_val: Bound<Keyed<RealConst>>,
-    /// Did any `real_param_val` entry have [`RealConst::converts`]? The front gate of
-    /// `value/convert.rs`: a design with none pays no name walk there.
+    /// The front gate of `value/convert.rs`: does the design hold a time literal other than
+    /// a whole delay value, a real package parameter, or a real constant with
+    /// [`RealConst::converts`]? With none of them nothing there is asked.
     any_converting: bool,
+    /// The front gate of a name leaf there: the `name_bit` of every name such a real
+    /// constant is declared by. A clear bit says "not this name", a set one only "ask".
+    converting: u64,
+    /// The operands of the operator being lowered, by address, when its tree holds no
+    /// constant of `value/convert.rs` ([`Self::conv_free_below`]).
+    conv_free: [usize; 2],
     /// FQ keys of nets created by the v1 procedural block-local FLATTEN
     /// (`hoist_block_local_nets`) → the SOURCE SPAN of each declaring block.
     ///
