@@ -445,8 +445,10 @@ impl Elaborator<'_> {
             // 2-state or real result is put back to 0 on every entry, as both oracles
             // do, so a result that is read before it is written (`f += k`) or only
             // written on some paths starts each call alike. A 4-state result keeps its
-            // slot as it was.
+            // slot as it was. Left out where it could not be seen: the first statement
+            // that runs writes the whole result without reading it.
             if !s.func_metas[fid as usize].is_automatic
+                && !result_written_first(func)
                 && (func.ret_two_state
                     || matches!(
                         func.ret_type,
@@ -941,5 +943,66 @@ impl Elaborator<'_> {
             b.start_block(exit);
             s.disable_stack.pop();
         });
+    }
+}
+
+/// Does `e` name `name` as a variable? A call of that name is no read of it.
+fn expr_names(e: &ast::Expr, name: &str) -> bool {
+    let mut hit = false;
+    e.for_each_name_leaf(|pos, leaf| {
+        if matches!(pos, hdl_ast::walk::IdentPos::ExprKindCallName) {
+            return;
+        }
+        hit |= match leaf {
+            hdl_ast::walk::NameLeaf::Ident(i) => i.name == name,
+            hdl_ast::walk::NameLeaf::Path(p) => p.segments.first().is_some_and(|g| g.name == name),
+            hdl_ast::walk::NameLeaf::Absent => false,
+        };
+    });
+    e.for_each_child(|_, c| hit |= expr_names(c, name));
+    hit
+}
+
+/// The first statement of the body that runs assigns the whole result (`f = ..;` or
+/// `return ..;`) without naming it on the right, not under an `if`, `case` or loop;
+/// only declarations whose initializers do not name it come before. A reset of the
+/// result before such a body changes nothing.
+fn result_written_first(func: &ast::FunctionDef) -> bool {
+    let name = func.name.name.as_str();
+    let clean = |ds: &[ast::NetVarDecl]| {
+        ds.iter().all(|d| {
+            d.names
+                .iter()
+                .all(|n| n.init.as_ref().is_none_or(|e| !expr_names(e, name)))
+        })
+    };
+    if !clean(&func.body_decls) {
+        return false;
+    }
+    let mut st: &ast::Stmt = &func.body;
+    loop {
+        match st {
+            ast::Stmt::Block { decls, stmts, .. } => {
+                if !clean(decls) {
+                    return false;
+                }
+                match stmts.first() {
+                    Some(first) => st = first,
+                    None => return false,
+                }
+            }
+            ast::Stmt::Blocking {
+                lhs: ast::Lvalue::Ident(p),
+                delay: None,
+                event: None,
+                rhs,
+                ..
+            } => {
+                return matches!(p.segments.as_slice(), [g] if g.name == name)
+                    && !expr_names(rhs, name);
+            }
+            ast::Stmt::Return { value: Some(e), .. } => return !expr_names(e, name),
+            _ => return false,
+        }
     }
 }

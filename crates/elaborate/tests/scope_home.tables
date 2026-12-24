@@ -38,6 +38,7 @@ decl_collide.rs	collect_item	WALKER-OWN	Block,Fork	n	n	-	-	Flat	COLLECTOR
 dynarr.rs	body_readonly_dyn_ok	WALKER-OWN	Block,Blocking,Null,Return	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	PREDICATE-DECLINE	Flat	MEMBERSHIP
 expr_ctx.rs	assign_needs_context_width	WALKER-OWN	Block,Blocking	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	GATED	FlatLastWins	MEMBERSHIP
 ff_timing.rs	ff_walk	WALKER-OWN	ALL	n	n	-	-	-	-
+frames_body.rs	result_written_first	WALKER-OWN	Block,Blocking,Return	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	PREDICATE-DECLINE	-	-
 frames_classify.rs	ast_has_repeat_with_timing	WALKER-OWN	Block,Case,DelayCtrl,EventCtrl,For,Forever,Fork,If,Repeat,Wait,While	_1 bind0 guarded0	n	DeferredAssert,ConcurrentAssert	PREDICATE-PERMISSIVE	-	-
 frames_classify.rs	ast_stmt_has_timing	WALKER-OWN	Block,Case,DelayCtrl,EventCtrl,For,Forever,Fork,If,Repeat,Wait,WaitFork,While	_1 bind0 guarded0	n	DeferredAssert,ConcurrentAssert	PREDICATE-PERMISSIVE	-	-
 frames_classify.rs	body_has_return	WALKER-OWN	Block,Case,For,Forever,Fork,If,Repeat,Return,While	_1 bind0 guarded0	n	DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	PREDICATE-PERMISSIVE	-	-
@@ -75,7 +76,7 @@ select_scope.rs	blocks	HAND	gather_nested_block_locals,actions	-	-	-	-	Flat	COLL
 stmt_main.rs	lower_stmt_inner	WALKER-OWN	ALL	n	n	-	-	LEXICAL	LEX-PRODUCER
 sva_decl.rs	rewrite_sampled_stmt	WALKER-OWN	Block,Blocking,Case,If,NonBlocking,SysTaskCall,UserTaskCall	_0 bind1 guarded0	n	For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	COLLECTOR-SKIP	-	-
 == H2_COUNTS
-{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 14, "WALKER-OWN": 48, "WALKER-VIA-HELPER": 1} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 10, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
+{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 14, "WALKER-OWN": 49, "WALKER-VIA-HELPER": 1} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
 == H3
 # H3: the 25 sites of u0 T2.txt:281-315 (kinds in source order of the sites ;
 # DEFINITION = driver.rs run's per-definition census pass, T2 "definition context" ;

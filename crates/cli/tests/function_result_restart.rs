@@ -1,6 +1,7 @@
 //! A static function's 2-state or real result starts at 0 on every call, not from the value the
 //! last call left (both oracles do the same, and a static function keeps its frame between calls).
 //! Pinned on native, vm and interp. Oracles: Icarus Verilog 13.0 `-g2012`, Verilator 5.054.
+use std::collections::BTreeMap;
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -79,4 +80,109 @@ endmodule
 "#,
         &["gen 5 6", "pkg 2 3 scoped 7 w=4", "cls 4 5 5"],
     );
+}
+
+/// The IR of `src`: how many statements assign a constant zero to a whole net. A reset of
+/// the result is one; these programs hold no other.
+fn zero_assigns(src: &str) -> usize {
+    let (toks, le) = hdl_lexer::lex(src);
+    assert!(le.is_empty());
+    let (unit, pe) = hdl_parser::parse(&toks, src);
+    assert!(pe.is_empty());
+    let (ir, _) = elaborate::elaborate_with_timescale(&unit.unwrap(), &Quiet, &BTreeMap::new(), -9);
+    let ir = ir.expect("elaborates");
+    ir.stmts
+        .iter()
+        .filter(|st| match st {
+            sim_ir::Stmt::BlockingAssign { lhs, rhs } => {
+                lhs.chunks.len() == 1
+                    && lhs.chunks[0].word.is_none()
+                    && match &ir.exprs[*rhs as usize] {
+                        sim_ir::Expr::Const { val } => {
+                            let c = &ir.consts[*val as usize];
+                            c.bits.val.iter().chain(&c.bits.unk).all(|w| *w == 0)
+                        }
+                        _ => false,
+                    }
+            }
+            _ => false,
+        })
+        .count()
+}
+
+struct Quiet;
+impl diag::LogSink for Quiet {
+    fn emit(&self, _: diag::LogEvent) {}
+}
+
+/// A static function whose result is written first, without being read: no reset of the result is emitted and each of three calls prints the oracles' values. Icarus Verilog 13.0 = Verilator 5.054.
+#[test]
+fn d1_first_statement_assigns_the_result() {
+    let src = r#"module top;
+  function int f(input int k); f = k * 2; f += 1; endfunction
+  initial $display("%0d %0d %0d", f(1), f(2), f(3));
+endmodule
+"#;
+    pin(src, &["3 5 7"]);
+    assert_eq!(zero_assigns(src), 0, "resets of the result in the IR");
+}
+
+/// A static function whose result is written first, without being read: no reset of the result is emitted and each of three calls prints the oracles' values. Icarus Verilog 13.0 = Verilator 5.054.
+#[test]
+fn d2_first_statement_returns() {
+    let src = r#"module top;
+  function int f(input int k); return k + 1; endfunction
+  initial $display("%0d %0d %0d", f(1), f(2), f(3));
+endmodule
+"#;
+    pin(src, &["2 3 4"]);
+    assert_eq!(zero_assigns(src), 0, "resets of the result in the IR");
+}
+
+/// A static function whose result is written first, without being read: no reset of the result is emitted and each of three calls prints the oracles' values. Icarus Verilog 13.0 = Verilator 5.054.
+#[test]
+fn d3_first_statement_after_a_local_declaration() {
+    let src = r#"module top;
+  function int f(input int k); int t = 3; f = t + k; endfunction
+  initial $display("%0d %0d %0d", f(1), f(2), f(3));
+endmodule
+"#;
+    pin(src, &["4 5 6"]);
+    assert_eq!(zero_assigns(src), 0, "resets of the result in the IR");
+}
+
+/// A static function whose result is not written first, or read first: the reset of the result stays and each of three calls prints the oracles' values. Icarus Verilog 13.0 = Verilator 5.054.
+#[test]
+fn k1_compound_assignment_keeps_the_reset() {
+    let src = r#"module top;
+  function int f(input int k); f += k; endfunction
+  initial $display("%0d %0d %0d", f(1), f(2), f(3));
+endmodule
+"#;
+    pin(src, &["1 2 3"]);
+    assert_eq!(zero_assigns(src), 1, "resets of the result in the IR");
+}
+
+/// A static function whose result is not written first, or read first: the reset of the result stays and each of three calls prints the oracles' values. Icarus Verilog 13.0 = Verilator 5.054.
+#[test]
+fn k2_first_write_under_an_if_keeps_the_reset() {
+    let src = r#"module top;
+  function int f(input int k); if (k == 1) f = 10; endfunction
+  initial $display("%0d %0d %0d", f(1), f(2), f(3));
+endmodule
+"#;
+    pin(src, &["10 0 0"]);
+    assert_eq!(zero_assigns(src), 1, "resets of the result in the IR");
+}
+
+/// A static function whose result is not written first, or read first: the reset of the result stays and each of three calls prints the oracles' values. Icarus Verilog 13.0 = Verilator 5.054.
+#[test]
+fn k3_first_statement_reading_the_result_keeps_the_reset() {
+    let src = r#"module top;
+  function int f(input int k); f = f + k; if (k > 5) f = 7; endfunction
+  initial $display("%0d %0d %0d", f(1), f(2), f(3));
+endmodule
+"#;
+    pin(src, &["1 2 3"]);
+    assert_eq!(zero_assigns(src), 1, "resets of the result in the IR");
 }
