@@ -782,6 +782,11 @@ impl Elaborator<'_> {
                 }
             })
             .collect();
+        // STROBEAUTO (IEEE 1800-2017 13.3.2): one error for each argument that reads an
+        // automatic slot of the running routine's frame.
+        if self.deny_deferred_print_of_automatic(&name.name, value_args, &arg_ids) {
+            return None;
+        }
         // §4.1a STATIC gate: a `%b/%h/%o/%x` conversion specifier paired with a
         // real-typed argument is illegal (real has no radix form; use $realtobits).
         if let Some(fmt_str) = &fmt_raw {
@@ -819,6 +824,99 @@ impl Elaborator<'_> {
             self.file_directed_stmts.insert(sid);
         }
         Some(sid)
+    }
+
+    /// STROBEAUTO, IEEE 1800-2017 13.3.2 (ieee1800-2017.txt:14424-14430): a variable of an
+    /// automatic routine is deallocated when the call ends, so it "shall not be traced with
+    /// system tasks such as $monitor and $dumpvars". A `$strobe` / `$monitor` family call
+    /// ([`is_deferred_print_task`]) reads its arguments at the end of the time step, when no
+    /// call runs -- a scalar panicked in the engine, an array printed `x`, and another
+    /// task's `$finish` in the same step made it print THAT task's variable.
+    ///
+    /// An argument (`value_args[i]`, lowered to `arg_ids[i]`) is refused when it READS, in
+    /// any position (value, index, select bound, call argument -- `collect_expr_reads_calls`),
+    /// a slot of the running frame whose lifetime is automatic: `is_automatic`, or the
+    /// slot's `auto_override` bit (`FuncMeta`). A static slot, a module variable and an
+    /// `automatic` local of an initial block (no frame) stay. One error per argument, at the
+    /// argument ; the file family's descriptor and a format held in a variable are
+    /// arguments like the rest. Answers whether it reported.
+    fn deny_deferred_print_of_automatic(
+        &mut self,
+        task: &str,
+        value_args: &[ast::Expr],
+        arg_ids: &[u32],
+    ) -> bool {
+        let Some(owner) = self.cur_frame_owner else {
+            return false;
+        };
+        if !is_deferred_print_task(task) {
+            return false;
+        }
+        // A routine with no slot shares its `base_net` with the next one (`locals_len` 0): the
+        // frame owning slots is the widest of those that start here.
+        let Some(fid) = (self.func_metas.iter().enumerate())
+            .filter(|(_, m)| m.base_net == owner)
+            .max_by_key(|(_, m)| m.locals_len)
+            .map(|(i, _)| i)
+        else {
+            return false;
+        };
+        let meta = self.func_metas[fid];
+        let hi = meta.base_net + meta.locals_len;
+        debug_assert_eq!(value_args.len(), arg_ids.len());
+        let mut refused = false;
+        for (a, &eid) in value_args.iter().zip(arg_ids) {
+            if eid as usize >= self.exprs.len() {
+                continue;
+            }
+            let mut reads = std::collections::BTreeSet::new();
+            let mut calls = Vec::new();
+            self.collect_expr_reads_calls(eid, &mut reads, &mut calls);
+            let Some(&net) = reads.iter().find(|&&n| {
+                let slot = n.wrapping_sub(meta.base_net);
+                n >= meta.base_net
+                    && n < hi
+                    && (meta.is_automatic || (slot < 64 && (meta.auto_override >> slot) & 1 == 1))
+            }) else {
+                continue;
+            };
+            // The variable's name: the first identifier of the argument that names that slot.
+            let mut ids = Vec::new();
+            Self::arg_idents(a, &mut ids);
+            let var = ids
+                .iter()
+                .find(|seg| self.lookup_net_scoped(&crate::lexscope::Use::of(seg)) == Some(net))
+                .map_or("?", |seg| seg.name.as_str())
+                .to_string();
+            let what = if self.funcs[fid].is_task {
+                "task"
+            } else {
+                "function"
+            };
+            self.error_at(
+                MsgCode::ElabUnsupported,
+                a.span,
+                &format!(
+                    "`{task}` of `{var}`, a variable of an automatic {what}: the variable ends \
+                     with the call, but `{task}` prints at the end of the time step, when no \
+                     call runs (IEEE 1800-2017 13.3.2: a variable of an automatic task shall not \
+                     be traced with `$monitor`). Print it with `$display`, or copy it into a \
+                     module variable and print that"
+                ),
+            );
+            refused = true;
+        }
+        refused
+    }
+
+    /// The single-segment identifiers of `e`, in source order.
+    fn arg_idents<'e>(e: &'e ast::Expr, out: &mut Vec<&'e ast::Ident>) {
+        if let ast::ExprKind::Ident(p) = &e.kind {
+            if let [seg] = p.segments.as_slice() {
+                out.push(seg);
+            }
+        }
+        e.for_each_child(|_, c| Self::arg_idents(c, out));
     }
 
     /// IEEE 1800-2017 §21.2.1.2 (ieee1800-2017.txt:28651-28654): `%u` / `%z`, like every
