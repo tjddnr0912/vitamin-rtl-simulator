@@ -408,12 +408,12 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 7.10.2.6 Push_front()
 - [x] 7.10.2.7 Push_back()
 - [ ] 7.10.3 Persistence of references to elements — status not recorded
-- [ ] 7.10.4 Updating a queue by assignment and concatenation — status not recorded
+- [ ] 7.10.4 Updating a queue by assignment and concatenation — `q = {}` refused; §3.b empty-concat-assign-refused
 - [x] 7.10.5 Bounded queues
 
 **7.11–7.12 Array querying and manipulation**
 - [ ] 7.11 Array querying functions — `$size` with a dimension argument; §2 size-dim-arg
-- [ ] 7.12.1 Array locator methods — queue-handle target only; §5.2 Q-LOCSTALE
+- [ ] 7.12.1 Array locator methods — queue-handle target only; the form without parentheses refused; §5.2 Q-LOCSTALE, §3.b array-method-without-parentheses-refused
 - [x] 7.12.2 Array ordering methods sort, rsort, reverse
 - [ ] 7.12.2 Shuffle() — status not recorded
 - [ ] 7.12.3 Array reduction methods — real `with` typing; §5.2 Q-WITHREAL, §5.2 Q-INLITEM
@@ -452,6 +452,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 8.25 Parameterized classes: value parameters — a `signed` value parameter refused; §3.b class-param-signing
 - [ ] 8.25 Value-parameter override not converted to its type — §5.2 Q-CLSPARAMTYPE
 - [ ] 8.25 Parameterized classes: type parameters — refused; not filed
+- [ ] 8.25 A specialization declared in a generate block or as a block local — the default parameters, or refused; §2 gen-block-class-specialization, §3.b class-specialization-block-local-refused
 - [ ] 8.25.1 Class scope resolution for parameterized classes — status not recorded
 - [ ] 8.26 Interface classes — absent; not filed
 - [ ] 8.27 Typedef class — §3.b class-typedef
@@ -513,7 +514,8 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 9.6.2 Disable of an enclosing named block
 - [ ] 9.6.2 Disable across processes, of a task, by hierarchical path — §3.b xproc-disable, §7 MVP-CUT
 - [x] 9.6.3 Disable fork at process level
-- [ ] 9.6.3 Disable fork inside a subroutine frame body — refused; not filed
+- [ ] 9.6.3 Disable fork inside a subroutine frame body — refused; §3.b frame-fork-rewalk
+- [ ] 9.6.3 Disable fork in a loop — the cost grows with the square of the rounds; §2 disable-fork-loop-quadratic
 - [ ] 9.7 Fine-grain process control (`process` class) — absent; not filed
 
 ## 10 Assignment statements
@@ -656,7 +658,8 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 12.7.2 The repeat loop
 - [x] 12.7.3 The foreach-loop over fixed, dynamic and queue arrays
 - [ ] 12.7.3 The foreach-loop over associative arrays — index typed `integer`; §2 foreach-assoc-index-type
-- [ ] 12.7.3 Foreach over packed vectors, empty leading index — refused; not filed
+- [ ] 12.7.3 Foreach over packed vectors, empty leading index — refused; §3.b foreach-packed-array-refused, not filed for the empty index
+- [ ] 12.7.3 Foreach over a package-scoped array `p::A[k]` — refused; §3.b foreach-package-scoped-array-refused
 - [x] 12.7.4 The while-loop
 - [ ] 12.7.5 The do…while-loop — body parsed twice; §2 do-while-parsed-twice
 - [x] 12.7.6 The forever-loop
@@ -690,6 +693,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 13.5.4 Argument binding by name in a direct call
 - [ ] 13.5.4 Named arguments in a hierarchical call — refused; not filed
 - [ ] 13.5.5 Optional argument list (empty positional argument) — §3.b empty-positional-argument
+- [ ] 13.5 A method called by its bare name as a statement from another method of its class — refused; §3.b method-bare-call-statement-refused
 
 **13.6–13.8 DPI names, task and function names, parameterized subroutines**
 - [ ] 13.6 Import and export functions (DPI) — §3.a ⑮
@@ -708,6 +712,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 14.10 Clocking block events `@(cb)`
 - [ ] 14.11 Cycle delay `##` — status not recorded
 - [x] 14.12 Default clocking
+- [ ] 14.10, 14.12, 16.15 `@(cb)`, default clocking and default disable iff used in a generate block — bound where used; §2 clocking-event-bound-at-use
 - [x] 14.13 Input sampling of integral and real items
 - [ ] 14.13 Input sampling of strings, queues, unpacked arrays — §5.2 Q-CLKHEAP
 - [ ] 14.14 Global clocking — status not recorded
@@ -827,7 +832,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 18.5 Boolean constraints over rand fields and constants
 - [ ] 18.5 Names in a class body binding — §2 class-scope forward use
 - [ ] 18.5.1 External constraint blocks — status not recorded
-- [ ] 18.5.2 Constraint inheritance — status not recorded
+- [ ] 18.5.2 Constraint inheritance — a derived constraint of the base's name is added, not substituted; §2 derived-constraint-added-not-replaced
 - [x] 18.5.3 Set membership
 - [x] 18.5.4 Distribution
 - [ ] 18.5.5 Uniqueness constraints — status not recorded
@@ -844,7 +849,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 
 **18.6–18.12 Randomization methods and control**
 - [x] 18.6.1 Randomize()
-- [ ] 18.6.2 Pre_randomize() and post_randomize() — absent; not filed
+- [ ] 18.6.2 Pre_randomize() and post_randomize() — never called, nothing said at run time; §2 pre-post-randomize-never-called
 - [x] 18.7 In-line constraints `randomize() with` over class fields
 - [ ] 18.7 In-line constraint names — bind at the call, not in the class; §2 inline-constraint-caller-scope
 - [ ] 18.7.1 `local::` scope resolution — status not recorded
@@ -870,6 +875,8 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 
 **19.3–19.4 Covergroups**
 - [x] 19.3 Covergroup declaration, clocking event, `new`
+- [ ] 19.3 Covergroup formals and the arguments of `new` — skipped by the parser; §2 covergroup-formals-and-new-args-skipped
+- [ ] 19.3 Covergroups of one name in two modules — the first one's type serves both; §2 cg-type-table-per-design
 - [ ] 19.3 Covergroup-typed block-local with an initializer — refused; §7 55, §3.b cg-block-local
 - [ ] 19.4 Using covergroup in classes — status not recorded
 

@@ -1056,6 +1056,17 @@
 * note: batch 9's agy differential review, round 2 (F-AGY2-N1)
 * status: OPEN
 
+#### `inline-dyn-formal-local-select` — a function with a dynamic-array formal is reduced to an expression and a select of its local reads one bit of the substituted value · **OPEN**
+* symptom: in a function with a dynamic-array formal (`input int a[]`), a local that is filled by an unpacked concatenation or has two packed dimensions is substituted as a value, and a select of it (`x[1]`) is the bit select of that value
+* witness: d4, `module top; int m[]; int z; function automatic int f(input int a[]); int x [1:0]; x = {a[1], a[0]}; return x[1]*100 + x[0]; endfunction initial begin m = new[2]; m[0] = 3; m[1] = 8; z = f(m); $display("r %0d", z); end endmodule`: main = g1a `r 101`; verilator 5.054 `r 803`; iverilog 13.0 `r 0`
+* witness: dyn_pk, `function automatic int f(input int a[]); logic [3:0][7:0] x; x = {8'd1, 8'd2, 8'd3, 8'd4}; return x[2] + a[0]; endfunction` (`a[0] = 3`): main = g1a `r 4`; iverilog = verilator `r 5`; dyn_wire (the same `int x [1:0]` body, `always_comb y = f(m)`) `r 101` for `r 803`; dyn_asc (`int x [0:1]; x = {a[0], a[1]}; return x[0]*100 + x[1];`) `r 0` for verilator `r 308` (iverilog `r 0`); dyn_elem (the `int x [1:0]` body, `return x[0];`) `r 1` for verilator `r 3` (iverilog `r 0`); the same body with `int` scalar formals (a_int_ca) is right
+* IEEE 1800-2017 §7.6 (ieee1800-2017.txt:6519): "Correspondence between elements is determined by the left-to-right order of elements in each array"; §10.10 (:11052-11059) for the concatenation; §11.5.1 for the select
+* cause: not traced; the lane is the reduction of a function body to one expression (`inline_fn.rs` `reduce_function_body`, the entry `inline-fn-callsite-bind`'s), where a select of a substituted local passes neither `lower_target` nor `lower_lvalue`
+* note: of the seven programs main re-ran (bit and part selects of a packed vector, struct fields and a string) only a local with two packed dimensions and an unpacked `int x[1:0]` filled by a concatenation read wrong; the others are right or refused (E3009), so the shape is narrow; found by the premise judge of Q-PTAIL's third round (22 programs under its `q3/inl`), older than the batch
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's Q-PTAIL premise judge, round 3 (F3)
+* status: OPEN
+
 ### Real
 
 #### `real-const-fn-body` — a real-returning constant function folds at no consumer · **LOUD**
@@ -1531,6 +1542,8 @@
 
 #### `inline-constraint-caller-scope` — a name in an inline constraint binds at the call, not in the class · **OPEN**
 * a name in `h.randomize with { … }` that `h`'s class record does not bind is read where the call stands, not in the class (IEEE 1800-2017 §18.7): a class `bit [7:0] P` beside a module `localparam logic [1:0][3:0] P` gives `x == P[1]` the module's flat bit (q3.rw_md_param `x=00`; `k.P[1]` = 1), a class `int W` beside a module `localparam int W = 4` gives `x == W` the module's 4 (q3.rw_const; `k.W` = 9)
+* face (batch 10's S8 census, d06 and f11; a class PARAMETER's name, main = g1a): d06_with_class_param_and_module_const, `class C #(parameter int W = 5); rand bit [7:0] x; endclass`, `module top; localparam int W = 9; C c; int r; initial begin c = new; r = c.randomize() with { x == W; }; $display("%0d %0d", r, c.x); end endmodule`: `1 9` (the module's `W`); by hand `1 5` (the object's class is searched first and holds `W`); f11_with_param_of_class_default, `C #(3) c;` with `localparam int W = 200;` and `x < W` over 100 calls counting `c.x >= 3`: `1` (the module's 200); by hand `0` (`x < 3`); IEEE 1800-2017 §18.7 (ieee1800-2017.txt:24127-24130): the search "begins with the randomize()with object class" and only "if a name fails to resolve within" it goes to the scope of the call; no simulator answers (verilator 5.054 has no solver on this host, `execvp(z3)`; iverilog 13.0 refuses constraints)
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
 * no tool oracle here (iverilog has no inline `with`, verilator no constraint solver on this host)
 * hand-IEEE
 * OPEN
@@ -1574,6 +1587,51 @@
 #### `nba-class-handle-time` — an NBA to a class property reads the handle when applied, not when scheduled · **OPEN**
 * symptom: a nonblocking assignment to a class property (`o.p8 <= 8'h11;`, `{o.q8, a4} <= 12'h225;`) resolves the handle `o` when the update is applied, not when it is scheduled, so a later `o = o2;` in the same time step sends the update to the other object, where IEEE 1800-2017 §10.4.2 (l.10464-10465) says "If variable_lvalue requires an evaluation, such as an index expression, class handle, or virtual interface reference, it shall be evaluated at the same time as the expression on the right-hand side."; silent, rc 0; every backend, PRE too
 * witness: w7_nba_swap, `o = o1; #1; o.p8 <= 8'h11; {o.q8, a4} <= 12'h225; o = o2;`: vita PRE `C:o1_p8=10101010 o1_q8=10101010 o2_p8=00010001 o2_q8=10101010 a4=0101`, where §10.4.2 gives o1_p8=00010001 o1_q8=00100010 and o2 unchanged (PRE's o2_q8 is right by accident: the concatenation's property write went into the handle, §2 class-prop-concat-native); iverilog 13.0 `Assertion failed: (sig), function of_ASSIGN_VEC4_OFF_D, file vthread.cc, line 1275.`; verilator 5.054 `%Error: t.sv:11:7: Automatic lifetime variable not allowed in nonblocking assignment (IEEE 1800-2023 6.21): 'p8'`; IEEE 1800-2017 §6.21 (l.5435-5437) forbids a nonblocking write to an automatic variable or a dynamic-array element and a continuous write to a non-static class property, not a nonblocking write to a class property, so the design is legal: no oracle, hand-IEEE
+* status: OPEN
+
+#### `gen-block-class-specialization` — a class handle declared in a generate block takes the class's default parameters · **OPEN**
+* symptom: `C #(9) h;` inside a generate block reads the parameter's default (4), not the specialization's 9; the same declaration at module level is right
+* witness: n1_generate, `class C #(parameter int W = 4); function int g(); return W; endfunction endclass`, `module top; generate if (1) begin : a C #(9) h; initial begin h = new; $display("g=%0d", h.g()); end end endgenerate endmodule`: main = g1a `g=4`
+* oracles: verilator 5.054 `g=9`; iverilog 13.0 `syntax error` (no parameterized class): 1 oracle
+* IEEE 1800-2017 §8.25 (ieee1800-2017.txt:8299): "A specialization is the combination of a specific generic class with a unique set of parameters."
+* cause (read at `2ccf1d4b`): `hdl-parser/src/params.rs:130-146`, the second pass of `monomorphize_param_classes` rewrites a handle's class type for a module-level `NetVar` (:135) and a class property only; its other arm (:145, `_ => {}`) leaves a handle inside a generate block with its `class_args`, and the bare class name answers with the default specialization
+* controls: n1_module (`C #(9) h;` at module level) is `g=9` on main, g1a and verilator; n1_gen_for (the same declaration in a generate-for block) `g=4 | g=4` where verilator has `g=9 | g=9`; as a local of a procedural block the declaration is refused (`class-specialization-block-local-refused`)
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's S8 census (its N1)
+* status: OPEN
+
+#### `derived-constraint-added-not-replaced` — a derived class's constraint with the base's name is added to the inherited one · **OPEN**
+* symptom: `constraint c` in a derived class does not replace the base's `constraint c`; both hold, so a value the derived block allows and the base's forbids is never drawn
+* witness: n2_constraint_name, `class B; rand bit [7:0] x; constraint c { x < 10; } endclass`, `class D extends B; constraint c { x > 5; } endclass`, 200 calls of `d.randomize()` counting `d.x >= 10`: main = g1a `r=1 above9=0`; by hand `above9=1` (only `x > 5` holds: 250 values, 246 of them ≥ 10)
+* oracles: none runs it: iverilog 13.0 `sorry: Constraint declarations not supported.`; verilator 5.054 prints `r=0 above9=0` because its solver is not installed on this host (`execvp(z3): No such file or directory`); hand-IEEE
+* IEEE 1800-2017 §18.5.2 (ieee1800-2017.txt:23209-23211): "Any constraint in a derived class having the same name as a constraint in its superclass shall replace the inherited constraint of that name."
+* cause (read at `2ccf1d4b`): `elaborate/src/crv.rs:180` (`class_rand_for`), the walk up the base chain does `constraints.extend(ci.constraints.iter().cloned())` and no constraint is dropped for a name the derived class declares; the same loop at :338, :391, :440 and :662
+* face: n2_exclusive, `constraint c { x < 10; }` in the base and `constraint c { x > 200; }` in the derived class: main = g1a E3009 `contradictory constraint on rand field `x` (empty solution set)`, where by hand the derived constraint alone holds and `randomize()` returns 1
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's S8 census (its N2)
+* status: OPEN
+
+#### `plain-property-hiding-rand-drawn` — a plain property that hides a base class's `rand` property is randomized · **OPEN**
+* symptom: a derived class that declares `bit [7:0] x` over the base's `rand bit [7:0] x` gets its own `x` drawn by `randomize()`, where only a variable declared `rand` or `randc` is
+* witness: n3_plain_over_rand, `class B; rand bit [7:0] x; endclass`, `class D extends B; bit [7:0] x; endclass`, `d.x = 77;` and 20 calls of `d.randomize()` counting `d.x != 77`: main = g1a `r=1 changed=1`
+* oracles: verilator 5.054 `r=1 changed=0`; iverilog 13.0 `randomize is not a method of class D`: 1 oracle
+* IEEE 1800-2017 §18.4 (ieee1800-2017.txt:22998): "Class variables can be declared random using the rand and randc type-modifier keywords."; §8.14 (:7778-7781) lets the derived declaration hide the base's
+* cause (read at `2ccf1d4b`): `elaborate/src/crv.rs:179` collects the rand fields along the base chain as a set of NAMES and `:200` takes every field of the derived class whose name is in the set; the same loops at :390, :438, :660
+* face: n3_through_base, `b = d; ... b.randomize();` through a base-class handle with `d.x = 77`: main = g1a `r=1 changed=1`; verilator `r=1 changed=0`
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's S8 census (its N3)
+* status: OPEN
+
+#### `pre-post-randomize-never-called` — `pre_randomize()` and `post_randomize()` are never called and nothing is said · **OPEN**
+* symptom: a class that declares `function void pre_randomize()` or `post_randomize()` has them ignored by `randomize()`; rc 0, no diagnostic (the manual lists them as absent, but nothing at run time says so)
+* witness: n4_pre_post, `class C; rand bit [7:0] x; int a, b; function void pre_randomize(); a = 1; endfunction function void post_randomize(); b = 2; endfunction endclass`, `r = c.randomize(); $display("r=%0d a=%0d b=%0d", r, c.a, c.b);`: main = g1a `r=1 a=0 b=0`; run directly, stderr holds the timescale warning only (`errors=0 warnings=1`)
+* oracles: verilator 5.054 `r=1 a=1 b=2`; iverilog 13.0 `randomize is not a method of class C`: 1 oracle
+* IEEE 1800-2017 §18.6.2 (ieee1800-2017.txt:24048-24049): "Every class contains pre_randomize() and post_randomize() methods, which are automatically called by randomize() before and after computing new random values."
+* cause (read at `2ccf1d4b`): no site in `crates/*/src` names `pre_randomize` or `post_randomize` (`grep -rn` finds none), so a user's method of that name is an ordinary method nobody calls
+* face: n4_pre_only, a `pre_randomize()` that prints `pre called`: main = g1a `r=1 a=0` with no `pre called`; verilator `pre called` then `r=1 a=1`
+* note: `IEEE_CHECKLIST.md` §18.6.2 said "absent; not filed" and now names this entry; the choice is a call or a refusal (a class that declares one could be refused until the call is wired)
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's S8 census (its N4)
 * status: OPEN
 
 ### Scoping / imports / block-locals
@@ -1657,6 +1715,9 @@
 
 #### `pkg-fn-imported-const` — a package function reading an imported constant binds it in the caller · **OPEN**
 * A package's own function reading a constant its package imported binds the name in the caller (row 39's review, p07c: PRE `f=2`, iverilog and sv2v → iverilog `f=7`; an exported constant reaches it the same way, p07)
+* loud faces (batch 10's boundary differential review, its N1; main = g1a): a package routine that reads a name its package got by import, where the caller declares no constant of that name, is refused: f1_pkg_fn_imported_label, `package base; typedef enum logic [2:0] {RED=1, BLU=5} c_t; localparam int W=6; endpackage`, `package mid; import base::*; function automatic int q(int x); return x+BLU+W; endfunction endpackage`, `$display("%0d", mid::q(3));` is E3009 "package-scoped call `mid::q(...)` needs a body that references only its own formals/locals, same-package constants, variables and subroutines ... `import mid::*` and call `q` by its bare name instead"; f1b_pkg_fn_imported_param (a `localparam int W` read through the wildcard import) the same E3009; g1_explicit_import, `package mid; import base::W; function automatic int q(int x); return x+W; endfunction endpackage` with `import mid::*;` in `top` and `q(3)`, is E3010 ``undeclared net/variable `top.$func$q.W` [in top.$func$q]``; iverilog 13.0 = verilator 5.054 `14`, `9`, `9`
+* IEEE 1800-2017 §26.3 (ieee1800-2017.txt:35803, :35844-35845): "The import declaration provides direct visibility of identifiers within packages."; the package's own routine sees what its package imported; the review found `base::W` written out in the body right (its g1b_scoped_read, not run again here)
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
 * 2 oracles
 * OPEN
 
@@ -2284,6 +2345,8 @@
 #### `let-body-names-at-use` — a `let` body's free names are read where the `let` is used, not where it is declared · **OPEN**
 * symptom: a name in a `let` body that is not a formal resolves in the scope of the use, so a generate block that redeclares it changes the `let`'s value
 * witness: r20_let_scope, `localparam int a = 5; let lt = a + 0; if (1) begin : g localparam int a = 9; initial begin #1 $display("%0d", lt); end end`: main = pre `9`
+* witness (batch 10's S7 census, b19_let_genvar): the free name is the GENVAR of the loop that calls the `let`: `int i = 50; let f(x) = x + i;` with `for (genvar i = 1; i < 3; i++) begin : g initial #i $display("%0d", f(10)); end` and `for (int i = 0; i < 1; i++) $display("loop %0d", f(1));` in a process: main = g1a `loop 51 | 11 | 12`; verilator `loop 51 | 60 | 60`; iverilog 13.0 `sorry: let declarations (f) are not currently supported.`
+* witness (a01_let_hygiene and c06_past_let_hygiene): the generate block's own VARIABLE, `int a = 1; let f(x) = x + a;` with `for (genvar i = 0; i < 1; i++) begin : g int a = 1000; initial begin #2 $display("g %0d", f(10)); end end` (and a named block `b` of a process declaring `int a`): main = g1a `m 11 | b 110 | g 1010`; verilator `m 11 | b 11 | g 11` (the block-local half is the entry above this one on block locals); in an assertion, `logic a = 1; let L = a;` with `if (1) begin : g logic a = 0; assert property (@(posedge clk) L) $display("let pass"); else $display("let fail"); end`: main = g1a `let fail`; verilator `let pass`
 * oracles: verilator 5.054 `5`; iverilog 13.0 `sorry: let declarations (lt) are not currently supported.`; 1 oracle plus the text
 * IEEE 1800-2017 §11.12 (ieee1800-2017.txt:13001-13002): "Variables used in a let that are not formal arguments to the let are resolved according to the scoping rules from the scope in which the let is declared"
 * note: `docs/backlog/dormant-and-offchain.md` `Q-LETCAST` and loud `let-decl-scopes` are other defects of the construct
@@ -2294,6 +2357,7 @@
 #### `unit-constant-over-module-let` — a unit's `localparam` answers over the module's own `let` of its name · **OPEN**
 * symptom: the parser copies the unit's declarations into each module except those the module declares, and its list of module-declared kinds holds no `let`, so the unit's constant answers
 * witness: `localparam int X = 1;` at the unit and `module top; int q = 5; let X = q + 1; initial #1 $display("X=%0d", X); endmodule`: main = pre `X=1`
+* witness (batch 10's S7 census, a05_unit_func_vs_let and a06_import_vs_let; a unit FUNCTION and a package's names, not the localparam): `function int f(int x); return x + 100; endfunction` at the unit and `module top; let f(x) = x + 1; initial begin $display("%0d", f(1)); $finish; end endmodule`: main = g1a `101`; verilator 5.054 `2`; a06, `package p; function int f(int x); return x + 100; endfunction parameter int K = 50; endpackage`, `import p::*;` and `let f(x) = x + 1; let K = 3;` in the module, `$display("%0d %0d", f(1), K)`: main = g1a `101 50`; verilator `2 3`; iverilog 13.0 `sorry: let declarations (f) are not currently supported.`; IEEE 1800-2017 §26.3 (ieee1800-2017.txt:35844-35845): a wildcard import brings an identifier "provided the identifier is not otherwise defined in the importing scope"; the cause of the import case was not traced
 * oracles: verilator 5.054 `X=6` (= by hand: the module's `let` is nearer, §3.12.1); iverilog 13.0 `sorry: let declarations (X) are not currently supported.`
 * IEEE 1800-2017 §3.12.1 (ieee1800-2017.txt:2095 on): a unit's declarations are in the scope outside the module's, and §23.9 takes the nearer
 * cause (read at `3ac5fb47`): `hdl-parser/src/module_items.rs:69` `inject_cu_items_filtered` collects the module's own names from `PortDecl`, `Import`, `Typedef`, `Param`, `Func`, `Task`, `NetVar`, `Genvar`, `Instance` and ends the match with `_ => {}` (:129): an item of a generate region and a `let` are not collected (the loud half is `cu-localparam-over-generate-declaration`)
@@ -2361,6 +2425,106 @@
 * source: batch 10's S5b premise round 2 (F11, the associative twin)
 * status: OPEN
 
+#### `static-routine-string-array-local` — a string array declared in a static task or a void function loses its element writes · **OPEN**
+* symptom: `string s [0:2]; s[1] = "q";` in the body of a static task, or `string s [2]` in a void function, reads back as the empty string; the same declaration in a named block of a process is right, and so are a scalar `string`, an `int` array and an automatic task in the same task
+* witness: j3_string_static_kinds, `task t; string s [0:2]; string u; int k [2]; s[1]="q"; u="w"; k[1]=7; $display("[%s] [%s] %0d", s[1], u, k[1]); endtask`, `function void f(); string s [2]; s[0]="x"; $display("[%s]", s[0]); endfunction`, and `begin : b string s [2]; s[1]="b"; $display("[%s]", s[1]); end`: main = g1a `[ ] [w] 7 | [ ] | [b]`
+* oracles: iverilog 13.0 = verilator 5.054 `[q] [w] 7 | [x] | [b]`
+* IEEE 1800-2017 §7.4 (ieee1800-2017.txt:6234): "Unpacked arrays can be made of any data type."; §6.8 for the write and the read of a static variable
+* cause: not traced; the lane is the one `task-local-assoc-word` names (`elaborate/src/inline_task_locals.rs:106` `hoist_one_inline_local`, read at `2ccf1d4b`: it takes `frame_local_net_kind(..)` for the kind and `array_len` for the storage, and nothing there was shown to give a string array its per-element heap slots), UNVERIFIED
+* note: the same shape through a multi-dimensional string array in a task and a function (h3, i3 of the review) prints `[ ]` for `[q]`
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's boundary differential review (its N5)
+* status: OPEN
+
+#### `gen-variable-init-reads-array-parameter` — a variable initializer in a generate block that reads the module's array parameter gets 0 · **OPEN**
+* symptom: `logic [7:0] v = P[1];` and `int c = P[0] + 1;` inside a generate block of a module whose `localparam int P [2] = '{6,7}` hold 0 and 1; the same initializer at module level, a `localparam`, a `wire` and a procedural read of `P[1]` in the block are right; a whole-array initializer `int s [2] = P;` in the block is `0 0`
+* witness: j4_gen_init_array_param, `localparam int P [2]='{6,7}; logic [7:0] w=P[1]; if (1) begin : g logic [7:0] v=P[1]; int c=P[0]+1; localparam int K=P[1]; wire [7:0] n=P[1]; initial begin int l; l=P[1]; #1 $display("%0d %0d %0d %0d %0d", v, c, K, n, l); end end initial #2 $display("%0d", w);`: main = g1a `0 1 7 7 7 | 7`
+* witness: j4b_child_param, a child `module sub #(parameter int P [2]='{1,2})();` with `logic [7:0] v=P[1];` at module level and in `if (1) begin : g` and the instances `sub u();` and `sub #(.P('{8,9})) w();`: main = g1a `top.u.g 0 | top.u 2 | top.w.g 0 | top.w 9`; h4_array_init_outer_param (`int u [2]=P;` in the block) `0 0 | 6 7`; i4_array_init_gen_literal (`int u [2]=P;` and `logic [7:0] v=P[1];` beside a block's own `localparam Q [2]`) `2 9 0 0`
+* oracles: verilator 5.054 `7 7 7 7 7 | 7`, `top.w.g 9 | top.w 9 | top.u.g 2 | top.u 2`, `6 7 | 6 7`, `2 9 7 7`; iverilog 13.0 `sorry: unpacked array parameters are not supported yet.`: 1 oracle
+* IEEE 1800-2017 §6.8 (ieee1800-2017.txt:4228-4230): "Setting the initial value of a static variable as part of the variable declaration (including static class members) shall occur before any initial or always procedures are started."; the parameter is a constant known before it
+* cause (read at `2ccf1d4b`, the run not tested against it): `elaborate/src/generate.rs:96-110` says a generate body's initializers go on the other side of the module's, "it initializes before the enclosing module", and the array parameter's elements are filled by the module's own initial values, so the block's initializer reads them before they are there
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's boundary differential review (its N6)
+* status: OPEN
+
+#### `cg-type-table-per-design` — two modules that declare a covergroup of one name share the first one's type · **OPEN**
+* symptom: the covergroup types of a design sit in one map keyed by the bare name and the declaration of the first module elaborated serves every later one: a later module's `cg` is built from the first's bins
+* witness: a08_cg_two_modules, `module ma(input logic [1:0] v); covergroup cg; coverpoint v; endgroup cg c = new; ...` and `module mb(input logic [1:0] v); covergroup cg; coverpoint v { bins lo = {[0:1]}; bins hi = {[2:3]}; } endgroup cg c = new; ...` with `v = 1` sampled once in each: main = g1a `a 25.00 | b 25.00`; verilator 5.054 `a 25.00 | b 50.00`
+* witness: c05_cg_gen_task_local, `module sub` with `covergroup cg; coverpoint p { bins lo = {0}; bins hi = {2}; } endgroup` (`p = 2`) instantiated in a `top` whose own `cg` has `bins two = {2}` (`top` is elaborated first, and `sub` takes its covergroup): main = g1a `sub 100.00 | top 100.00`; verilator `sub 50.00 | top 100.00`
+* oracles: iverilog 13.0 `syntax error` (no covergroup): 1 oracle
+* IEEE 1800-2017 §23.9 (ieee1800-2017.txt:33529-33533): an identifier is looked up in the nearest scope that declares it
+* cause (read at `2ccf1d4b`): `elaborate/src/instance.rs:914-918` registers the types with `self.cover_types.entry(name).or_insert_with(..)`; its three neighbours, `seq_table`, `prop_table` and `let_table`, are taken and put back around each module (:881-883) and `cover_types` is not
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's S7 census (a08, c05)
+* status: OPEN
+
+#### `clocking-event-bound-at-use` — `@(cb)`, `default clocking` and `default disable iff` are bound where they are used, not where they are declared · **OPEN**
+* symptom: a clocking block's event, a `default clocking` and a `default disable iff` are copied to the use as text and lowered there, so a generate block that declares a net of the same name (`clk`, `rst`) is read in place of the declaration's
+* witness: b05_cb_gen_clk, `logic clk = 0; always #5 clk = ~clk; clocking cb @(posedge clk); endclocking` with `if (1) begin : g logic clk = 0; initial #17 clk = 1; initial begin @(cb); $display("g t=%0t", $time); end end`: main = g1a `g t=17`; verilator 5.054 `g t=5` (the module's own use prints `m t=5` on both)
+* witness: b09_defclk_gen, `default clocking cb @(posedge clk); endclocking` with the same block `g` and `assert property (a) else $display("g t=%0t", $time);` (`a = 0`): main = g1a prints nothing (g's `clk` rises at 17, after the end at 12); verilator `g t=5`
+* witness: b10_defdis_gen, `logic rst = 1, a = 0; default disable iff (rst);` with `if (1) begin : g logic rst = 0; assert property (@(posedge clk) a) else $display("g t=%0t", $time); end`: main = g1a `g t=5` (a false failure), verilator prints only `end`
+* oracles: iverilog 13.0 `syntax error` (no clocking in a generate block, no default clocking): 1 oracle
+* IEEE 1800-2017 §14.10 (ieee1800-2017.txt:15308-15309): "The clocking event of a clocking block is available directly by using the clocking block name, regardless of the actual clocking event used to declare the clocking block."; §14.12 (:15381): "A default clocking is valid only within the scope containing the default clocking specification statement."; §16.15 (:21427-21428): "Any signals referenced in the disable iff declaration that are resolved using scopes will be resolved from the scope of the declaration."
+* cause (read at `2ccf1d4b`): `elaborate/src/sva_clocking.rs:842` `clocking_event_subst` copies the event for `@(cb)` and `elaborate/src/sva_check.rs:91` and `:94` take `self.default_disable_iff` and `self.default_clocking` as trees and lower them in the scope of the assertion
+* note: `Q-CLKSHADOW` (K4) is the lowering-time walk's side of the same names (`cb.x`, not the event); not this entry
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's S7 census (b05, b09, b10)
+* status: OPEN
+
+#### `sequence-module-beats-nearer-net` — a module's sequence is expanded where a generate block's variable of the same name is nearer · **OPEN**
+* symptom: a bare name that is both a sequence of the module and a variable declared in the generate block that uses it is expanded as the sequence
+* witness: b11_seq_hidden, `logic a = 0, b = 1; sequence s; a; endsequence` with `if (1) begin : g logic s = 1; assert property (@(posedge clk) s |-> !b) else $display("g fail t=%0t", $time); end`: main = g1a prints `end` only (`s` is the sequence, `a = 0`, the property is vacuous); verilator 5.054 `g fail t=5` (`s` is the block's variable, 1, `!b` is 0)
+* oracles: iverilog 13.0 `syntax error`: 1 oracle
+* IEEE 1800-2017 §23.9 (ieee1800-2017.txt:33529-33533): "If it is declared locally, then the local item shall be used; if not, the search shall continue upward"
+* cause (read at `2ccf1d4b`): `elaborate/src/sva_seq.rs:414` `self.seq_table.get(&path.segments[0].name)` has no question to the net table; its comment settles a net and a sequence of one name only for the case where no sequence exists
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's S7 census (b11)
+* status: OPEN
+
+#### `covergroup-coverpoint-read-in-sampling-task` — a coverpoint reads the formal of the task that calls `sample()` when the task's formal has the covered variable's name · **OPEN**
+* symptom: a covergroup declared in the module covers the module's `v`; `c.sample()` called inside a task with an input `v` samples the task's `v`
+* witness: b02_cg_task_formal, `logic [1:0] v = 0; covergroup cg; coverpoint v; endgroup cg c = new; task t(input logic [1:0] v); c.sample(); endtask` and `t(1); t(2); t(3); $display("%0.2f", c.get_coverage());`: main = g1a `75.00`; verilator 5.054 `25.00` (the module's `v` stayed 0: one of four bins)
+* oracles: iverilog 13.0 `syntax error` (no covergroup): 1 oracle
+* IEEE 1800-2017 §23.9 (ieee1800-2017.txt:33529-33533) and §19.8.1 (:26642-26645, "sampling coverage data from contexts other than the scope enclosing the covergroup declaration"): the names of a covergroup are those of its declaration's scope
+* cause: not traced; the census reads the coverpoint as lowered in the task that calls `sample()`
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's S7 census (b02)
+* status: OPEN
+
+#### `covergroup-formals-and-new-args-skipped` — a covergroup's formals and the arguments of `new` are skipped by the parser · **OPEN**
+* symptom: `covergroup cg(ref logic [1:0] x); coverpoint x; endgroup` and `cg c = new(y);` run with no diagnostic and sample the module's variable named `x`, not `y`
+* witness: b38_cg_args, `logic [1:0] x = 0, y = 0;` `covergroup cg(ref logic [1:0] x); coverpoint x; endgroup` `cg c = new(y);` with `for (int k = 0; k < 4; k++) begin y = k; c.sample(); end`: main = g1a `25.00`; verilator 5.054 `100.00`
+* oracles: iverilog 13.0 `syntax error` (no covergroup): 1 oracle
+* IEEE 1800-2017 §19.3 (ieee1800-2017.txt:25234-25235): "A ref argument allows a different variable to be sampled by each instance of a covergroup. Input arguments will not track the value of their arguments; they will use the value passed to the new operator."
+* cause (read at `2ccf1d4b`): `hdl-parser/src/cover.rs:9-10` ("optional `( ports )` — skip balanced") and :136 ("optional `( args )` — skip balanced"); `Q-COVSKIP` (K7) is the header tail's skip, a different line of the same file
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's S7 census (b38)
+* status: OPEN
+
+#### `let-formal-skipped-under-cast-or-member` — a `let` or property formal under a cast or as the head of a member path is not replaced by its actual · **OPEN**
+* symptom: the substitution of a `let` formal walks unary, binary, select, concatenation and call nodes and clones everything else (the property twin c07 below is read to go through the same function, not traced), so `byte'(x)`, `4'(x)` and `s.a` keep the NAME `x` / `s`, which then binds the module's variable of that name
+* witness: a03_let_cast, `int x = 7; let f(x) = byte'(x) + 1; let g(x) = 4'(x);` with `f(20)` and `g(8'h2a)`: main = g1a `f 8 g 7` (the module's 7); verilator 5.054 `f 21 g 10`; `let h(x) = x inside {[1:3]}` is right on both (`h 1`)
+* witness: b26_let_struct_formal, `typedef struct packed { logic [3:0] a; logic [3:0] b; } s_t; typedef struct packed { logic [3:0] b; logic [3:0] a; } r_t; s_t s = 8'h12; r_t r = 8'h12; let f(s) = s.a;` with `f(s)` and `f(r)`: main = g1a `1 1`; verilator `1 2` (the layout of the module's `s`, not the actual's)
+* witness: c07_prop_cast_outer, `logic [7:0] x = 8'h01, y = 8'h12; property p(x); @(posedge clk) 4'(x) == 1; endproperty assert property (p(y)) $display("pass"); else $display("fail");`: main = g1a `pass`; by §16.8 `4'(8'h12)` is 2 and the assertion fails, verilator `fail`; its twin b14_formal_in_cast / c08 is `cast fail` on both and Verilator is wrong there too (it fails `4'(8'h11) == 1`), so only the hand reading holds for c07
+* oracles: iverilog 13.0 `sorry: let declarations (f) are not currently supported.` / `syntax error`: 1 oracle plus the text
+* IEEE 1800-2017 §11.12 (ieee1800-2017.txt:13002): a let's non-formal names resolve in the scope of the declaration, so a formal is the argument; §16.8 (:17267-17270): "Names other than formal arguments ... shall be resolved according to the scoping rules from the scope of the declaration of the named sequence."
+* cause (read at `2ccf1d4b`): `elaborate/src/ast_query.rs:10-85` `subst_expr` replaces a bare single-segment identifier and recurses into the node kinds it lists; the last arm (:85, `_ => e.kind.clone()`) clones the rest, "multi-segment ident" among them, so a cast and `s.a` are never walked
+* note: `Q-LETCAST` (K2) is the declared type of a formal dropped at parse, another cause
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's S7 census (a03, b26, c07)
+* status: OPEN
+
+#### `property-name-two-generate-blocks` — a property or sequence of one name declared in two generate blocks (or a block and the module) is taken from the first, with W3056 · **OPEN**
+* symptom: the `seq_table` / `prop_table` of a module are flat text maps, generate blocks are poured in and the first body wins; the second declaration is reported as `property `p` redeclared; first declaration used`, a warning, and the assertion of the second block checks the first block's property
+* witness: a09_seq_two_gens, `if (1) begin : g1 property p; @(posedge clk) a |-> a; endproperty assert property (p) $display("g1 pass"); else $display("g1 fail"); end` and `if (1) begin : g2 property p; @(posedge clk) a |-> b; endproperty assert property (p) ... g2 ...` (`a = 1, b = 0`): main = g1a `warning[VITA-W3056] W-ELAB-FEATURE-LIMIT: property `p` redeclared; first declaration used [in top]`, `g1 pass`, `g2 pass`; verilator 5.054 `g1 pass`, `g2 fail`
+* witness: b12_prop_genif (the two branches of a generate `if`, `P = 0`, the `else` branch's `p` is `a` with `a = 0`): main = g1a W3056, `end`; verilator `else fail`, `end`; c09_seq_same_outer (a generate block's `p` that is `1'b1` against the module's `p` that is `1'b0`): main = g1a W3056, `g1 pass`, `m pass`; verilator `g1 pass`, `m fail`
+* oracles: iverilog 13.0 `syntax error` (no property declaration there): 1 oracle
+* IEEE 1800-2017 §16.8 (ieee1800-2017.txt:17267-17270) and §23.9: each declaration belongs to its own scope; two blocks each declaring `p` is legal
+* cause (read at `2ccf1d4b`): `elaborate/src/generate.rs:946` `collect_gen_sva_decls` pours the declarations of every generate block into the module's tables, "module-global too" (`instance.rs:909-912`)
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's S7 census (a09, b12, c09)
+* status: OPEN
+
 ### Delays / events
 
 #### `① auto-local-fork-delay` — a loop-body `automatic` read by a `fork` arm's delay takes the last value · **OPEN**
@@ -2398,6 +2562,7 @@
 #### `task-local-assoc-word` — an associative array declared in a static task's body is one word · **OPEN**
 * An associative array declared in a static task's body is one word: `task t; bit [7:0] mem [int]; mem[16] = 8'h5a; mem[17] = 8'ha5; mem[3] = 8'h33;` reads `v=xx xx xx` with an E4002 warning per access (`array word index of top.$itask$t$L.mem … out of range`), and `$readmemh("p.hex", mem)` there warns W4023 `address 16 outside the load range` and reads `v=xx xx` (n2_task_local_ew, n2_task_local = lens e8_static_task_local2; verilator `v=5a a5 33`, `v=5a a5`; the same on PRE 77231d42)
 * the static task's body-local takes the inline-task lane (`inline_task_locals.rs` `hoist_one_inline_local`), which has no dynamic-storage handle arm and sizes the `[int]` dimension through `array_dim_extents` as one word (`array_geom.rs`: `Dim::Dyn | Dim::Queue(_) | Dim::Assoc(_) => (0, 1)`, commented "dyn dims never reach the static-extent path")
+* note (batch 10's boundary differential review, N5): a STRING array declared in a static task or a void function loses its element writes in the same lane (j3_string_static_kinds, h3_string_md_task, i3_string_md_fn_1d: `[ ]` for `[q]` on main and g1a): §2 `static-routine-string-array-local`; the cause of either is not traced to the lane, only the lane is shared
 * verilator
 * OPEN
 
@@ -2731,6 +2896,16 @@
 * symptom: the instance-array prepass (U3 SIDE8: `side_snapshot` / `side_restore`, `bound/undo.rs`) clones eight whole maps per array, so its cost grows with the arrays times the names alive
 * witness: 1,500 arrays 0.64 s, 3,000 2.15 s, 12,000 not done in 30 s, with 400 names alive; one run each
 * note: BIND-1 plan F-c: PRE's cost, kept by BIND-1a, which moves the snapshot into `bound/undo.rs` unchanged; cost_bind1's y_inst_array heats 3000 SIDE8 pairs; no oracle (cost)
+* status: PERF
+
+#### `disable-fork-loop-quadratic` — a loop of `fork .. join_any disable fork;` costs the square of its rounds · **PERF**
+* symptom: the usual transaction with a timeout (`fork <work arm> <timeout arm> join_any disable fork;`) in a loop takes four times as long for twice the rounds, so a long testbench run meets it; the output is right
+* witness: m10000 .. m160000, `module top; int done_n = 0; int i; initial begin for (i = 0; i < 10000; i++) begin fork begin #1 done_n++; end begin #100 $display("timeout"); end join_any disable fork; end $display("%0d %0t", done_n, $time); $finish; end endmodule`: main prints `10000 10000` and `/usr/bin/time -l` gives 0.95, 3.48, 13.3 and 52.2 G instructions retired (user 0.07, 0.29, 1.15, 4.67 s) for 10000, 20000, 40000 and 80000 rounds, one run each, g1a 0.95, 3.48, 13.3 and 52.2 G (user 0.08, 0.30, 1.16, 4.74 s); each doubling costs 3.7 to 3.9 times; main's earlier measure of the released build for 10k, 20k, 40k, 80k and 160k rounds: 0.09, 0.34, 1.25, 5.24 and 25.8 s of CPU, verilator 5.054 80k rounds in 0.29 s (not timed again)
+* cause (read at `2ccf1d4b`): `sim-engine/src/sched/kernel.rs:378-400` `k_disable_fork` walks the whole `activities` arena at every call (`for (aid, a) in self.activities.iter().enumerate()`, :388) and skips the dead ones, and a killed arm is only marked `dead` (:411); whether its slot is ever returned to `free_activities` (`sched/mod.rs:472`) was not checked
+* note: in an automatic task the same shape is refused: `task automatic xfer(input int i); fork ... join_any disable fork; endtask` is E3009 "frame task `xfer` body uses a `disable fork`" (k10000, k20000; verilator `10000 10000`), `loud-promotions.md` §0-B `frame-fork-rewalk`
+* candidate for batch 11: a killed or a finished arm leaves the list, or the list is rebuilt when more than half of it is dead
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's `ref` planner, measured by main (2026-12-24)
 * status: PERF
 
 ### Oracle splits (recorded, not chased)

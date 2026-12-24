@@ -2121,6 +2121,7 @@
 * oracle: verilator 5.054 `%Error: t.sv:4:32: syntax error, unexpected IDENTIFIER, expecting ';'`
 * the same class as Q-CLKSKEW's `default` item skip (a recovery skip with no diagnostic)
 * witness: j10_cg_header_junk PRE = POST (batch 8's `c6115da5` vs §4.5.658's `132563c1`, re-run at batch 9's landing)
+* note (batch 10's S7 census): the silent twin is the skip of a covergroup's formals and of the arguments of `new` (`hdl-parser/src/cover.rs:9-10`, `:136`): §2 `covergroup-formals-and-new-args-skipped`
 * source: batch 9's differential review, round 2 (F-L2-4)
 
 ### `Q-TIMELITEXP` — a real literal with an exponent touching a time unit is read as a time literal (`①` · state: `filed`)

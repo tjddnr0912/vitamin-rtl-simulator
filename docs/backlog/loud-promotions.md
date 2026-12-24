@@ -152,6 +152,7 @@ Deliberately loud, not gaps: `new[]` on a fixed array; a multi-dim partial index
 * symptom: fork-in-frame: `fork_arms_self_contained`'s duplicate re-walk
 * symptom: an elaborate reject for a fork arm calling a forking task (F4004 guards it)
 * symptom: zero-delay sibling visibility not differentially verified.
+* symptom (batch 10's `ref` planner, round 2 docs): in an automatic task, `fork <work arm> <timeout arm> join_any disable fork;` is E3009 "frame task `xfer` body uses a `disable fork`. Supported here: `$display`, a nonblocking assign to a MODULE ne...": `task automatic xfer(input int i); fork begin #1 done_n++; end begin #100 $display("timeout %0d", i); end join_any disable fork; endtask` called 10000 and 20000 times (k10000, k20000): main = g1a refuse; verilator 5.054 `10000 10000` and `20000 20000`; the same shape in a process is right and costs the square of the rounds (§2 `disable-fork-loop-quadratic`)
 
 ## 0-C. Large items — start decision table (do not re-estimate the size)
 
@@ -2248,6 +2249,82 @@ _Section notes:_
 * note: the source of the BLKLEAK row's measurement F10 said the parser "loses `unsigned`" (read, not run); run at the landing docs it is a refusal
 * pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
 * source: batch 10's BLKLEAK row measures (its F10)
+* status: OPEN
+
+#### `foreach-packed-array-refused` — `foreach` over a packed array is refused with an enum text · **OPEN**
+* symptom: `foreach (p[k])` over `logic [1:0][3:0] p` is E3009 "enum method `p.first` is unavailable: the enum type of `p` was not registered ..." (and the same for `p.next`), where the loop is legal and runs
+* witness: f2_foreach_packed, `module top; logic [1:0][3:0] p; initial begin p=8'ha5; foreach (p[k]) $display("%0d %h", k, p[k]); end endmodule`: main = g1a `error[VITA-E3009] E-ELAB-UNSUPPORTED: enum method `p.first` is unavailable: the enum type of `p` was not registered, which happens when a label's value is not a parse-time constant ...`
+* oracles: iverilog 13.0 = verilator 5.054 `1 a` / `0 5`
+* IEEE 1800-2017 §12.7.3 (ieee1800-2017.txt:14091-14092): "The foreach-loop construct specifies iteration over the elements of an array. Its argument is an identifier that designates any type of array ..."
+* cause (read at `2ccf1d4b`): `hdl-parser/src/stmt_ctl.rs:515-527` desugars `foreach` to `arr.first(i)` / `arr.next(i)` and "anything that is not a dyn handle gets the method-call loud error at elaborate"; the reader of that error is the enum-method one (`elaborate/src/hier_defer/read.rs:446`), so a packed array gets its text
+* note: a `foreach` over a frame-local array is `frame-array`'s (E3009 too); the text here is wrong for a packed vector, the refusal is the same family
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's boundary differential review (its N2)
+* status: OPEN
+
+#### `method-bare-call-statement-refused` — a class method called by its bare name as a statement from another method is E3010 · **OPEN**
+* symptom: `bump();` as a statement inside another method of the same class (or of a derived class) is E3010 "call to undeclared task `bump`", for a void function and for a task; `this.bump();` and the bare call inside an expression run
+* witness: f3b_own_method_bare, `class A; int x=1; function void bump(); x=x+1; endfunction function void two(); bump(); bump(); endfunction endclass` in `module top;` with `b.two(); $display("%0d", b.x);`: main = g1a `error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: call to undeclared task `bump` [in $class$A$two]`
+* witness: g3b_task_bare, `class A; int x=1; task bump(); x=x+1; endtask task two(); bump(); endtask endclass` (unit scope) and f3_inherited_method_bare, `class B extends A; function void two(); bump(); bump(); endfunction endclass`: the same refusal, `[in $class$A$two]` and `[in $class$B$two]`; g3_this_call (`this.bump();`) is right on both
+* oracles: iverilog 13.0 = verilator 5.054 `3` (f3b_own_method_bare), `2` (g3b_task_bare), `3` (f3_inherited_method_bare)
+* IEEE 1800-2017 §13.5 (ieee1800-2017.txt:14715): "Tasks and void functions are called as statements within procedural blocks"
+* cause (read at `2ccf1d4b`): `elaborate/src/inline_task.rs:216-236`, a bare-name call statement is looked up in `task_table` through `resolve_rtn_key` and a method of the enclosing class is not filed there; the error is :234. Not traced further
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's boundary differential review (its N3)
+* status: OPEN
+
+#### `foreach-package-scoped-array-refused` — `foreach (p::A[k])` is E2002 · **OPEN**
+* symptom: the array of a `foreach` named through a package (`p::A`) is refused at parse; E2002 "expected '[', found '::'" and three follow-on lines
+* witness: f4_foreach_pkg_scoped, `package p; int A [0:2]='{4,5,6}; endpackage`, `module top; int s; initial begin #1 s=0; foreach (p::A[k]) s=s+p::A[k]; $display("%0d", s); end endmodule`: main = g1a `error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected '[', found '::'` at 2:52
+* oracles: verilator 5.054 `15`; iverilog 13.0 `syntax error`
+* IEEE 1800-2017 A.6.8 (ieee1800-2017.txt:13979, :53779-53780): `foreach ( ps_or_hierarchical_array_identifier [ loop_variables ] ) statement`, and `ps_or_hierarchical_array_identifier ::= [ implicit_class_handle . | class_scope | package_scope ] hierarchical_array_identifier`
+* cause (read at `2ccf1d4b`): `hdl-parser/src/stmt_ctl.rs:533-537`, `parse_foreach` takes one `self.ident()` and then expects `[`
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's boundary differential review (its N4)
+* status: OPEN
+
+#### `array-method-without-parentheses-refused` — an array method with a `with` clause and no parentheses is E2002 · **OPEN**
+* symptom: `q.find with (item > 2)` is E2002 "expected ';', found identifier 'with'"; `q.find() with (item > 2)` is taken
+* witness: n1 of the locator rows, `module top; int q [$] = '{1, 5, 3}; int r [$]; initial begin r = q.find with (item > 2); $display("%0d", r.size()); end endmodule`: main = g1a `error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected ';', found identifier 'with'` at 1:73
+* oracles: verilator 5.054 `2`; iverilog 13.0 `syntax error`
+* IEEE 1800-2017 §7.12 and A.8.2 (ieee1800-2017.txt:53463-53466): `array_manipulation_call ::= array_method_name { attribute_instance } [ ( list_of_arguments ) ] [ with ( expression ) ]`, the argument list is optional
+* cause (read at `2ccf1d4b`): `hdl-parser/src/expr.rs:217-220`, the `with` postfix is taken only when the left side is an `ExprKind::Call`, and `q.find` without parentheses is not one
+* note: the everyday spelling of a locator in a testbench; a small parser row (batch 11, first of the loud ones)
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: main's check of the locator rows (2026-12-24)
+* status: OPEN
+
+#### `empty-concat-assign-refused` — `q = {};` and `d = {};` are E2002 · **OPEN**
+* symptom: assigning the empty unpacked array concatenation, the usual way to clear a queue or a dynamic array, is refused: E2002 "expected expression, found '}'"; in a module, in a local of an automatic function and in a task alike
+* witness: c4_empty, `module top; int q[$] = {1, 2}; int d[]; string s; initial begin q = {}; $display("%0d", q.size()); q.push_back(4); d = new[2]; d = {}; $display("%0d %0d", q.size(), d.size()); end endmodule`: main = g1a E2002 at 1:70 and 1:133; c5_empty_local (`int q[$]; q = {};` in `function automatic int f(input int k)`) at 1:67; c6_empty_task (`task clear(); q = {}; endtask`) at 1:42
+* oracles: iverilog 13.0 = verilator 5.054 `0 | 1 0` (c4_empty); verilator `3` (c5_empty_local; iverilog aborts, rc -6) and `empty` (c6_empty_task; iverilog stops on an assertion of its own)
+* IEEE 1800-2017 §7.10.4 (ieee1800-2017.txt:7053): `q = {};  // q.delete()`, §7.10.2 (:6914) "empty queue can be denoted by an empty unpacked array concatenation {}, as described in 10.10", A.8.1 `empty_unpacked_array_concatenation ::= { }` (:53433)
+* cause (read at `2ccf1d4b`): `hdl-parser/src/expr.rs:476-484`, `brace_expr` bumps `{` and parses `self.expr(0)` with no arm for `}`
+* note: the usual way to clear a queue in a testbench; a small parser row (batch 11, beside `array-method-without-parentheses-refused`)
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: main's check of the queue-clearing idioms (2026-12-24)
+* status: OPEN
+
+#### `class-specialization-block-local-refused` — a specialized class handle declared as a local of a procedural block is E2002 · **OPEN**
+* symptom: `C #(9) h;` as a declaration inside a `begin .. end` of an `initial` (and, by the census, of a routine) is E2002 "expected '=' or '<=' after lvalue, found '#'"; the same declaration at module level and in an interface is taken
+* witness: n1_block_local, `class C #(parameter int W = 4); function int g(); return W; endfunction endclass`, `module top; initial begin C #(9) h; h = new; $display("g=%0d", h.g()); end endmodule`: main = g1a `error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected '=' or '<=' after lvalue, found '#'` at 2:29
+* oracles: verilator 5.054 `g=9`; iverilog 13.0 `syntax error` (no parameterized class)
+* IEEE 1800-2017 §8.25 (ieee1800-2017.txt:8299) and §6.8: a handle of a specialized class is declared like any variable, in a block too
+* cause: not traced; the statement parser does not take a class type with a parameter value assignment as the start of a block declaration
+* note: `gen-block-class-specialization` (§2) is the silent face in a generate block
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: found beside the S8 census's N1 (its a01, a04, a05 programs are the routine forms, not run here)
+* status: OPEN
+
+#### `builtin-method-without-parentheses-refused` — `a.size` and `q.size` without parentheses are E3010 · **OPEN**
+* symptom: a built-in array method written without its empty parentheses is refused as an undeclared hierarchical name: `j = a.size;`, `if (q.size == 2)`, `wait (q.size == 2)`; `a.size()` is taken
+* witness: size_noparen_each, `module top; int q[$] = '{1, 2}; int a[] = '{1, 2, 3}; int j, k; initial begin j = a.size; $display("a=%0d", j); end endmodule`: main = g1a E3010 ``undeclared hierarchical name `a.size` (no such cross-instance net or parameter)``; iverilog 13.0 = verilator 5.054 `a=3`
+* witness: qsize_noparen (`n = q.size;` and `if (q.size == 2) $display("two");` over a queue of two): the same E3010 for `q.size`, both oracles `n=2 | two`; qsize_wait_noparen (`wait (q.size == 2)` and two pushes at time 5): E3010, both oracles `woke t=5 | end`; `m.num` of an associative array and `s.len` of a string are refused the same way (vita only, no oracle run)
+* IEEE 1800-2017 §7.5.2 (ieee1800-2017.txt:6483): the standard's own line `int j = addr.size;`; A.8.2 (:53457-53458) `method_call_body ::= method_identifier { attribute_instance } [ ( list_of_arguments ) ]`, the argument list is optional; §13.5.5 (:14925-14927) names the empty parentheses as optional for a void function and a class function method, which the 7.5.2 line goes beyond
+* cause: not traced; `a.size` is read as a hierarchical name and the method table is consulted for a call only
+* note: the usual spelling in a testbench; the witness of `wait-heap-container` (`wait (q.size == 2)`) is this spelling
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: found while checking the wait entries on the group-1 build (round 2 docs)
 * status: OPEN
 
 ### 3.c Intentionally loud (not gaps)
