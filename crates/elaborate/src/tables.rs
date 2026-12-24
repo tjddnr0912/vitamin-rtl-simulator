@@ -499,6 +499,9 @@ pub struct ConstSeedRead {
 
 #[derive(Debug, Clone, Default)]
 pub struct Sidecars {
+    /// The global tick as a power of ten of a second: what the caller gave, or the finest
+    /// precision of the modules alone (`time_unit.rs`, `count_as_ticks`).
+    pub global_prec_exp: i8,
     pub fork_modes: ForkModeTable,
     pub net_names: NetNameTable,
     /// Static design hierarchy (one entry per elaborated instance, in index order) for

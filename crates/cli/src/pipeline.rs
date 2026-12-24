@@ -743,7 +743,7 @@ pub(crate) fn run_velab_gated(
     if inner.had_error_or_fatal() {
         return EXIT_USER_ERROR;
     }
-    write_velab_file(out, &ir, &sc, global_prec_exp, vu_composite, None)
+    write_velab_file(out, &ir, &sc, sc.global_prec_exp, vu_composite, None)
 }
 
 /// Decode a `.vu`: header gate (magic/format/schema) + `SourceUnit` frame +

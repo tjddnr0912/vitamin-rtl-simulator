@@ -34,7 +34,7 @@ pub(crate) enum BareIdentRoute {
     /// a parameter wider than the i64 constant domain
     Wide(ir::ConstVal),
     /// a `real` parameter (no bit width)
-    Real(RealConst),
+    Real(f64),
     /// a numeric parameter / localparam / genvar / enum label, with its declared
     /// meta — `const_param_expr_w(v, meta)` is how it materializes. `guessed`:
     /// that meta is not a fact (`param_type_guessed`) — the lowering still builds
@@ -115,12 +115,7 @@ impl Elaborator<'_> {
             if let Some(cv) = self.wide_param_bits.get_found(&key) {
                 return BareIdentRoute::Wide(cv.clone());
             }
-            // A block's own variable that the flatten put on the constant's key is what a
-            // reader in that block names (an imported real, `import p::*; … int R;`).
-            let real = self.real_param_val.get_found(&key);
-            if let Some(&v) = real.filter(|_| {
-                !(self.symbols.contains_found(&key) && self.block_local_declared_at(&key, at))
-            }) {
+            if let Some(&v) = self.real_param_val.get_found(&key) {
                 return BareIdentRoute::Real(v);
             }
             if self.symbols.contains_found(&key)
@@ -329,7 +324,7 @@ impl Elaborator<'_> {
     /// stop (`localparam int i` outside, `reg i` inside, `K[i]` reads the net).
     pub(crate) fn index_provably_constant(&self, e: &ast::Expr) -> bool {
         match &e.kind {
-            ast::ExprKind::IntLit { .. } | ast::ExprKind::TimeLit { .. } => true,
+            ast::ExprKind::IntLit { .. } => true,
             ast::ExprKind::Paren { inner } => self.index_provably_constant(inner),
             ast::ExprKind::Unary { operand, .. } => self.index_provably_constant(operand),
             ast::ExprKind::Binary { lhs, rhs, .. } => {

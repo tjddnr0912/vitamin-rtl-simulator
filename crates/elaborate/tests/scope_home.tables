@@ -335,7 +335,7 @@ const_eval.rs	nonconst_bound_reason	D	OWN
 const_fn.rs	const_placement_wide	D	FRAME
 const_fn.rs	const_fn_def	D	RNS
 const_level_header.rs	task_enable_blocker	A/C	RNS
-value/convert.rs	real_node	D	OWN
+const_real.rs	const_eval_real_in_scope	D	OWN
 const_select.rs	const_select_base	D	OWN
 const_wide.rs	narrow_param_bits	D	OWN
 cover.rs	register_cover_instance	A/C	PLACE
@@ -1042,7 +1042,6 @@ all_clocking_names array_const_meta array_const_vals  array_param_overrides bind
 # §5.2 Q-DECLKEY DK3-b (2026-11-27): the 9 in-module scans read through the stores' text entries (SCAN_METHODS + iter_text / keys_text / range_text, s10eng E2): method column renamed, KIND / ENTRY kept, scans 27
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): facts_have_body_write_funcs scans its parameter (build_module_facts' own map) ; module_facts is a NameMap: its `values` row left ; the frame stores stay (string_keyed reads FRAME_KEYED)
 file	fn	store	method	count	KIND	ENTRY
-class_lower.rs	lower_class_methods	mod_unit_exp	keys	1	KEY-BLIND	Z2-values
 classes.rs	register_classes	class_table	iter	1	KEY-BLIND	Z2-values
 driver.rs	run	bind_targets	values	1	KEY-BLIND	Z2-values
 frames_body.rs	seed_subroutine_routes	func_table	iter	1	KEY-BLIND	Z2-values
@@ -1067,6 +1066,9 @@ pkg_body_scope.rs	imported_routine_bodies	rtn_pkg	keys	1	KEY-BLIND	Z2-values
 pkg_body_scope.rs	imported_routine_bodies	task_table	keys	1	TEXT-SCAN-ANSWERS	is_pkg_scoped
 # §5.2 Q-ESCATOM EA1 (probe P1'): 1 row(s) the test asked for ; gone: frames_classify.rs · build_frame_set · func_table · for ; gone: frames_classify.rs · build_task_frame_set · task_table · for ; changed: frames_classify.rs · build_frame_set · func_table · iter [1] -> [3]
 frames_classify.rs	build_task_frame_set	task_table	iter	2	KEY-BLIND	Z2-values
+# R10-73 (2026-12-25): gone: class_lower.rs · lower_class_methods · mod_unit_exp · keys [1] (a class of a scope with no unit counts in its caller's again)
+# R10-75 (2026-12-25): new: the tick is the finest precision of the modules where packages, interfaces and classes have no unit
+time_unit.rs	count_as_ticks	mod_prec_exp	values	1	KEY-BLIND	Z2-values
 == HS_COUNTS
 stores 81 scans 27 kinds {"KEY-BLIND": 13, "PRINT/DUMP": 2, "TEXT-SCAN-ANSWERS": 12}
 == HH
@@ -1294,7 +1296,7 @@ Elaborator	lib.rs	pkg_const_meta	BTreeMap<String, BTreeMap<String, (u32, bool)>>
 Elaborator	lib.rs	pkg_const_range	BTreeMap<String, BTreeMap<String, DeclRange>>	BINDING	V	-
 Elaborator	lib.rs	pkg_str_raw	BTreeMap<String, BTreeMap<String, String>>	BINDING	V	-
 Elaborator	lib.rs	pkg_wide_bits	BTreeMap<String, BTreeMap<String, ir::ConstVal>>	BINDING	V	-
-Elaborator	lib.rs	pkg_real_val	BTreeMap<String, BTreeMap<String, RealConst>>	BINDING	V	-
+Elaborator	lib.rs	pkg_real_val	BTreeMap<String, BTreeMap<String, f64>>	BINDING	V	-
 Elaborator	lib.rs	pkg_funcs	BTreeMap<String, BTreeMap<String, ast::FunctionDef>>	BINDING	R	-
 Elaborator	lib.rs	pkg_own_funcs	BTreeMap<String, BTreeSet<String>>	BINDING	R	-
 Elaborator	lib.rs	pkg_own_tasks	BTreeMap<String, BTreeSet<String>>	BINDING	R	-
@@ -1335,7 +1337,7 @@ Elaborator	lib.rs	param_meta	Bound<Keyed<(u32, bool)>>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	param_range	Bound<Keyed<DeclRange>>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	hier_param_range	Bound<Keyed<DeclRange>>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	str_param_raw	Bound<Keyed<String>>	BINDING	V	KEYED-PLAN26
-Elaborator	lib.rs	real_param_val	Bound<Keyed<RealConst>>	BINDING	V	KEYED-PLAN26
+Elaborator	lib.rs	real_param_val	Bound<Keyed<f64>>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	hoisted_block_local	Keyed<Vec<(u32, u32)>>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	per_entry_in_scope	lexscope::NameSet	BINDING	V	-
 Elaborator	lib.rs	string_array_elems	Keyed<(i64, i64, Vec<u32>)>	BINDING	V	KEYED-PLAN26
@@ -3164,7 +3166,8 @@ attr	allow	46
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [attr	derive	182] ; respell.rs Leaks, Uses and lexscope/body.rs BlockLeaks (Default), md_return.rs RoutineRef (Clone, Copy)
 # R10-42: was [attr	derive	197] ; ConstAt (Default)
 # R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
-attr	derive	202
+# R10-73 (2026-12-25): was [attr	derive	202] ; RealConst (Clone, Copy, PartialEq, Debug) is gone, a real constant is an f64 again
+attr	derive	201
 # §5.2 Q-NAMERES S4.3 (2026-12-18): attr · inline 35 -> 37: const_fn.rs's release twins of const_seed_read and const_seed (`#[cfg(not(debug_assertions))] #[inline(always)]` no-ops)
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · inline 37 -> 38: frame_dual.rs's frame_seen hook (`#[inline(always)]`, a no-op until S4.4b's record)
 attr	inline	43

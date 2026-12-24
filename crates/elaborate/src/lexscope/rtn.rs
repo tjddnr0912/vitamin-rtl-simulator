@@ -825,8 +825,7 @@ impl Elaborator<'_> {
             R::Str(s) => return Some(Means::Const(format!("s{s}"))),
             R::Wide(v) => return Some(Means::Const(format!("w{v:?}"))),
             R::Real(r) => {
-                let bits = r.v.to_bits();
-                return Some(Means::Const(format!("r{bits:x} {}", r.converts)));
+                return Some(Means::Const(format!("r{:x}", r.to_bits())));
             }
             R::Param { v, meta, guessed } => {
                 return Some(Means::Const(format!("p{v} {meta:?} {guessed}")))

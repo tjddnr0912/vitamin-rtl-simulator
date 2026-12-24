@@ -113,26 +113,13 @@ impl Elaborator<'_> {
         self.hier_params.w().insert_new(key, v)
     }
 
-    /// `real_param_val` set, for the constant declared as `name`.
-    pub(crate) fn set_real(
-        &mut self,
-        key: NewKey,
-        name: &str,
-        v: impl Into<RealConst>,
-    ) -> Option<RealConst> {
-        let v = v.into();
-        if v.converts {
-            self.any_converting = true;
-            self.converting |= crate::value::convert::name_bit(name);
-        }
+    /// `real_param_val` set.
+    pub(crate) fn set_real(&mut self, key: NewKey, v: f64) -> Option<f64> {
         self.real_param_val.w().insert_new(key, v)
     }
 
     /// `real_param_val` remove.
-    pub(crate) fn clear_real(&mut self, key: &NewKey) -> Option<RealConst> {
-        if self.real_param_val.has_no_key() {
-            return None;
-        }
+    pub(crate) fn clear_real(&mut self, key: &NewKey) -> Option<f64> {
         self.real_param_val.w().remove_new(key)
     }
 

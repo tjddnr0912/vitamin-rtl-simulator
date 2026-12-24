@@ -10,8 +10,6 @@
 //! `chains` a consumer's sequence of lanes, once: `param_decl_fold` (module body, package, generate scope, and the header after its
 //!          override channels ; the header asks step 1, the untyped fill, only when the default binds) ; `range_bounds_checked` (VAL-3:
 //!          a declared range's two bounds folded by the range router, then checked, msb first -- the four loud declaration sites).
-//! `convert`  a real constant an integral position reads: it answers in front of IN and CTX, and folds an operand of
-//!          integral type through CTX (`fold_self`).
 //! `lanes`  a core asked in a named scope: `fold_self_wide` (REG, live scope ; the eleven adapters' first fold).
 //!          Release build (VAL-2 D5): `fold_self_wide` has no symbol (inlined, each adapter's size unchanged) ; `param_decl_fold`
 //!          is one out-of-line fn, one call per declaration in each binder.  (VAL-3 B4) `range_bounds_checked` has no symbol
@@ -68,5 +66,4 @@
 
 pub(crate) mod arms;
 pub(crate) mod chains;
-pub(crate) mod convert;
 pub(crate) mod lanes;

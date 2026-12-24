@@ -198,7 +198,6 @@ mod tables;
 mod time_unit;
 mod toplevel;
 mod value;
-use value::convert::RealConst;
 mod value_shape;
 mod var_init;
 pub mod wext;
@@ -288,7 +287,7 @@ pub(crate) type DefparamOverride = (
     // does.
     Option<String>,
     // The real channel (`ResolvedOverride::real`), likewise.
-    Option<RealConst>,
+    Option<f64>,
 );
 
 /// The range record and its rules live in `hdl_ast::range_rules` (ER §5.1).
@@ -604,7 +603,7 @@ struct Elaborator<'s> {
     /// declaration every crypto IP writes for a field polynomial — was `E3009` in the one
     /// scope that exists to share it.
     pkg_wide_bits: BTreeMap<String, BTreeMap<String, ir::ConstVal>>,
-    pkg_real_val: BTreeMap<String, BTreeMap<String, RealConst>>,
+    pkg_real_val: BTreeMap<String, BTreeMap<String, f64>>,
     /// v7 P2-D: package name → its function/task definitions (clones — the
     /// same inline-expansion tables modules use).
     pkg_funcs: BTreeMap<String, BTreeMap<String, ast::FunctionDef>>,
@@ -969,17 +968,7 @@ struct Elaborator<'s> {
     /// VALUE, not the raw text — building raw text by concatenation manufactured
     /// non-grammar strings (`-(-1.25)` became `"--1.25"`), which `parse_real_literal`
     /// silently turns into 0.0.
-    real_param_val: Bound<Keyed<RealConst>>,
-    /// The front gate of `value/convert.rs`: does the design hold a time literal other than
-    /// a whole delay value, a real package parameter, or a real constant with
-    /// [`RealConst::converts`]? With none of them nothing there is asked.
-    any_converting: bool,
-    /// The front gate of a name leaf there: the `name_bit` of every name such a real
-    /// constant is declared by. A clear bit says "not this name", a set one only "ask".
-    converting: u64,
-    /// The operands of the operator being lowered, by address, when its tree holds no
-    /// constant of `value/convert.rs` ([`Self::conv_free_below`]).
-    conv_free: [usize; 2],
+    real_param_val: Bound<Keyed<f64>>,
     /// FQ keys of nets created by the v1 procedural block-local FLATTEN
     /// (`hoist_block_local_nets`) → the SOURCE SPAN of each declaring block.
     ///
@@ -1813,6 +1802,9 @@ struct Elaborator<'s> {
     cur_prec_mult: u64,
     /// Two scopes of this design differ in time unit or precision (`time_unit.rs`).
     units_differ: bool,
+    /// Packages, interfaces and classes have no unit of their own in this design
+    /// ([`Self::count_as_ticks`]).
+    scopes_in_ticks: bool,
     /// How many routine bodies (or defaults of a package routine's formals) enclose the
     /// construct being lowered: above 0 it carries its own unit (`time_unit.rs`).
     rtn_unit_depth: u32,

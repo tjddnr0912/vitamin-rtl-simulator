@@ -265,7 +265,14 @@ pub(crate) fn run_velab_lib_gated(
         }
     }
     let composite = *blake3::hash(&blob_bytes_all).as_bytes();
-    write_velab_file(out, &ir, &sc, prec, composite, Some(&consumed))
+    write_velab_file(
+        out,
+        &ir,
+        &sc,
+        sc.global_prec_exp,
+        composite,
+        Some(&consumed),
+    )
 }
 
 /// `vrun`: read a `.velab`, gate the SimIr hash, decode SimIr+ForkModeTable,

@@ -761,13 +761,7 @@ impl Elaborator<'_> {
     /// exponent, a ternary condition, and every self-determined node (a concatenation,
     /// a replication, a call, a cast) start a new region.
     pub(crate) fn lower_expr_ctx_f2(&mut self, e: &ast::Expr, ctx: u32, f2: &Option<F2Ctx>) -> u32 {
-        if !self.any_converting {
-            return self.lower_expr_ctx_inner(e, ctx, f2);
-        }
-        let outer = self.conv_free_below(e);
-        let id = self.lower_expr_ctx_inner(e, ctx, f2);
-        self.conv_free = outer;
-        id
+        self.lower_expr_ctx_inner(e, ctx, f2)
     }
 
     /// A context-passing child that may lower plain (no fill in it): `lower_ctx_or_plain`
@@ -892,9 +886,7 @@ impl Elaborator<'_> {
                 //     1 — and where the twin `s < {"a",1'b1}` already said 1;
                 //   • `h == '1` printed a made-up 0 at exit 0, while the twin
                 //     `h == 1'b1` is E3009. That one is loud→silent.
-                if self.binary_stops_ctx(*op, lhs, rhs)
-                    || self.any_converting && self.conv_operator(e)
-                {
+                if self.binary_stops_ctx(*op, lhs, rhs) {
                     let id = self.lower_ungated_self_det(e);
                     return self.widen_self_det(id, ctx);
                 }

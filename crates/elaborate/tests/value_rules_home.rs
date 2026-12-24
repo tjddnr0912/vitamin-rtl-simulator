@@ -162,7 +162,7 @@ const EXCEPTIONS: &[(&str, &str, &str, usize, &str)] = &[
     ("T7b", "crates/elaborate/src/const_fn.rs", "exec_const_select_write", 1, "O10 bare mask, G64+"),
     ("T7b", "crates/elaborate/src/const_fn_width/fold.rs", "fold_ctx", 2, "O10 bare masks, G64 / U"),
     ("T7b", "crates/elaborate/src/const_fn_width/fold.rs", "ones", 1, "O10 bare mask, G64+"),
-    ("T7b", "crates/elaborate/src/value/convert.rs", "const_selfdet_real", 1, "O10 bare mask, G64"),
+    ("T7b", "crates/elaborate/src/const_real.rs", "const_selfdet_real", 1, "O10 bare mask, G64"),
     ("T7b", "crates/elaborate/src/const_select.rs", "const_param_select_env", 1, "O10 bare mask, N63"),
     ("T7b", "crates/elaborate/src/const_select.rs", "select_base_at_declared", 1, "O10 bare mask, G64+"),
     ("T7b", "crates/elaborate/src/const_wide_num.rs", "bp_mask_to", 1, "O10 bare mask, U"),

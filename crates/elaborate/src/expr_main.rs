@@ -10,16 +10,10 @@ impl Elaborator<'_> {
         // lowered width-aware (self-determined context = 0 here, so a bare fill in
         // a self-determined position stays minimal). Only context-propagating node
         // types are scanned, so a fill-free design pays an O(1) type check.
-        let outer = self.any_converting.then(|| self.conv_free_below(e));
-        let id = if is_ctx_node(e) && expr_contains_fill(e) {
-            self.lower_expr_ctx(e, 0)
-        } else {
-            self.lower_expr_ungated(e)
-        };
-        if let Some(outer) = outer {
-            self.conv_free = outer;
+        if is_ctx_node(e) && expr_contains_fill(e) {
+            return self.lower_expr_ctx(e, 0);
         }
-        id
+        self.lower_expr_ungated(e)
     }
 
     /// `lower_expr` with the fill/context front gate ALREADY DECIDED — the entry
@@ -76,13 +70,19 @@ impl Elaborator<'_> {
                 }
                 id
             }
-            // A time literal is a real constant (§5.8), in the unit of the scope.
-            ast::ExprKind::TimeLit { .. } => match self.lower_conv(e) {
-                Some(id) => id,
+            // G11: a time literal folds to a Const in the current module's time unit
+            // (reuses the `const_eval_in_scope` fold). Loud on sub-precision / real /
+            // non-constant (correct-or-loud).
+            ast::ExprKind::TimeLit { .. } => match self.const_eval_in_scope(e) {
+                Some(d) => {
+                    let cid = self.intern_const(make_const_i64(d, 64, false));
+                    self.push_expr(ir::Expr::Const { val: cid })
+                }
                 None => {
                     self.error(
                         MsgCode::ElabUnsupported,
-                        "a time literal whose value cannot be folded is unsupported",
+                        "a time literal that is non-constant, real, negative, or finer \
+                         than the module's time unit/precision is unsupported",
                     );
                     self.placeholder_expr()
                 }
@@ -190,10 +190,7 @@ impl Elaborator<'_> {
                     .pkg_get(&self.pkg_real_val, &pkg.name, &name.name)
                     .copied()
                 {
-                    if let Some(id) = self.lower_conv(e) {
-                        return id;
-                    }
-                    let cid = self.intern_const(make_const_real(rv.v));
+                    let cid = self.intern_const(make_const_real(rv));
                     return self.push_expr(ir::Expr::Const { val: cid });
                 }
                 if let Some(raw) = self
@@ -354,11 +351,8 @@ impl Elaborator<'_> {
                         }
                         // r19: a REAL param folds to the SAME const its raw literal
                         // would.
-                        BareIdentRoute::Real(r) => {
-                            if let Some(id) = self.lower_conv(e) {
-                                return id;
-                            }
-                            let cid = self.intern_const(make_const_real(r.v));
+                        BareIdentRoute::Real(v) => {
+                            let cid = self.intern_const(make_const_real(v));
                             return self.push_expr(ir::Expr::Const { val: cid });
                         }
                         // parameter / localparam / genvar: a constant in THIS scope
@@ -481,11 +475,6 @@ impl Elaborator<'_> {
 
             // ── operators (1:1 name-map; children lowered first) ────
             ast::ExprKind::Unary { op, operand } => {
-                if self.any_converting {
-                    if let Some(id) = self.lower_conv(e) {
-                        return id;
-                    }
-                }
                 let operand = self.lower_expr(operand);
                 let irop = map_unop(*op);
                 // §6.2: bitwise `~` / reductions on a real are illegal (`+`/`-`/`!`
@@ -498,14 +487,6 @@ impl Elaborator<'_> {
                 self.push_expr(ir::Expr::Unary { op: irop, operand })
             }
             ast::ExprKind::Binary { op, lhs, rhs } => {
-                if self.any_converting {
-                    if let Some(id) = self.lower_conv(e) {
-                        return id;
-                    }
-                    if let Some(x) = self.conv_operands(e) {
-                        return self.lower_expr(&x);
-                    }
-                }
                 // §11.4.6 wildcard equality intercept — BEFORE every map_binop
                 // route (the string-compare and generic arms below never see
                 // WildEq/WildNe). Comparison operands size each other, not the

@@ -58,7 +58,8 @@ const HOME_COUNTS: &[(&str, &str, usize, &str)] = &[
 /// (pin, file, enclosing fn, hits, reason) outside the home.
 #[rustfmt::skip]
 const EXCEPTIONS: &[(&str, &str, &str, usize, &str)] = &[
-    ("A2b", "crates/elaborate/src/value/convert.rs", "real_node", 1, "E-real: the real twin's condition, its own `None` branch (a sibling evaluator)"),
+    ("A2", "crates/elaborate/src/const_fn.rs", "exec_const_stmt", 3, "the interpreter's if / while / for conditions (control flow, the Env lane's text ; not a fold arm)"),
+    ("A2b", "crates/elaborate/src/const_real.rs", "const_eval_real_in_scope", 1, "E-real: the real twin's condition, its own `None` branch (a sibling evaluator)"),
     ("A3", "crates/elaborate/src/const_fn_width/fold.rs", "fold_ctx", 1, "CTX's Four arm: an x-free (absorbed) operand negates exactly ; the x plane's own arm"),
     ("A3", "crates/elaborate/src/expr_size_hier.rs", "env_fold", 1, "HIER lane: `+ -` only, over (value, width)"),
     ("A3", "crates/elaborate/src/block_local/proofs.rs", "fold_i32", 1, "O1 the i32 proof fold (a sixth fold, VAL-2 lane census)"),

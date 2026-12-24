@@ -44,7 +44,7 @@ pub(crate) struct ParamOverrides {
     pub(crate) elem_select: std::collections::BTreeSet<String>,
     /// The real channel — see `ResolvedOverride::real`. Read by `bind_one_param`'s real
     /// route: it makes an UNTYPED target real, and it is the override's value there.
-    pub(crate) real: BTreeMap<String, RealConst>,
+    pub(crate) real: BTreeMap<String, f64>,
 }
 
 impl ParamOverrides {
@@ -1712,17 +1712,16 @@ impl Elaborator<'_> {
     fn bind_real_override(
         &mut self,
         key: NewKey,
-        name: &str,
-        rv: RealConst,
+        rv: f64,
         ov: i64,
         saved: &mut Vec<(NewKey, Option<i64>)>,
     ) -> i64 {
-        self.set_real(key.clone(), name, rv);
-        let view = if rv.v == crate::const_real::i64_to_real(ov) {
+        self.set_real(key.clone(), rv);
+        let view = if rv == crate::const_real::i64_to_real(ov) {
             Some(ov)
         } else {
-            (rv.v.fract() == 0.0)
-                .then(|| crate::const_real::real_round_to_i64(rv.v))
+            (rv.fract() == 0.0)
+                .then(|| crate::const_real::real_round_to_i64(rv))
                 .flatten()
         };
         if let Some(i) = view {
@@ -1940,7 +1939,7 @@ impl Elaborator<'_> {
                     (ovr_real, ovr_by_name.get(p.name.name.as_str()).copied())
                 {
                     let key = self.mint_key(&Decl::of(&p.name));
-                    let hier = self.bind_real_override(key.clone(), &p.name.name, rv, ov, saved);
+                    let hier = self.bind_real_override(key.clone(), rv, ov, saved);
                     self.publish_hier(key, hier);
                     return;
                 }
@@ -1954,7 +1953,7 @@ impl Elaborator<'_> {
                     .get(p.name.name.as_str())
                     .and_then(|t| crate::const_wide::str_raw_real(t))
                 {
-                    self.set_real(key.clone(), &p.name.name, rv);
+                    self.set_real(key.clone(), rv);
                     return;
                 }
                 // A FILL override is one unsigned bit in this self-determined position
@@ -1966,11 +1965,7 @@ impl Elaborator<'_> {
                     .get(p.name.name.as_str())
                     .and_then(|(k, raw)| fill_to_i64(*k, raw, 1))
                 {
-                    self.set_real(
-                        key.clone(),
-                        &p.name.name,
-                        crate::const_real::i64_to_real(fv),
-                    );
+                    self.set_real(key.clone(), crate::const_real::i64_to_real(fv));
                     saved.push((key.clone(), self.bind_param_value(key, fv)));
                     return;
                 }
@@ -2007,8 +2002,8 @@ impl Elaborator<'_> {
                                 })
                                 .unwrap_or_else(|| crate::const_real::i64_to_real(ov))
                         };
-                        let rv = ovr_real.unwrap_or_else(|| integral().into());
-                        self.bind_real_override(key, &p.name.name, rv, ov, saved);
+                        let rv = ovr_real.unwrap_or_else(integral);
+                        self.bind_real_override(key, rv, ov, saved);
                         return;
                     }
                     Some(None) => self.error(
@@ -2034,7 +2029,7 @@ impl Elaborator<'_> {
                 // Bind the declared default anyway: on the error paths the run already
                 // fails, and leaving the name unbound raised a second, misleading
                 // "undeclared net/variable" at every downstream read.
-                self.set_real(key.clone(), &p.name.name, v);
+                self.set_real(key.clone(), v);
                 if let Some(i) = exact {
                     // Twin of the override arm above: the LOCAL integer view, with the
                     // same measured caveat. Nothing here is published for a hierarchical

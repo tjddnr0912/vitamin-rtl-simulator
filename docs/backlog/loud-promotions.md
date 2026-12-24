@@ -320,6 +320,7 @@ _Section notes:_
 * witness: g11, `import pk::*;` in `c` of pk's `localparam real R = 2.5;` and `localparam string S = "s";` (with `logic [11:4] W` and an 80-bit `K`), three instances: PRE = POST rc 1, errors=6, ``t.sv:4:11: error[VITA-E3010] E-ELAB-UNRESOLVED-NAME: undeclared net/variable `top.u1.R` [in top.u1]`` and the same for `S` and for u2 and g[0].u3
 * g11: iverilog rc=0, vvp `C top.g.u3 cb 14 2.500000 00010000000000000007 s`, `C top.u1 cb 12 2.500000 00010000000000000007 s`, `C top.u2 cb 13 2.500000 00010000000000000007 s`; verilator lint rc=0, run the same three lines
 * status: OPEN
+* history: tried in batch 10 (an imported real bound as the real it is, in every constant position), withdrawn there (R10-73): readers of a whole value lost right answers of the released build
 
 #### `⑨ⓑ` — a real package constant in a `generate if` condition is refused · **OPEN**
 * symptom: `generate if (P::R > 1.0)` is loud (`const_real.rs` `PkgScoped`)

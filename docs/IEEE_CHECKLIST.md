@@ -160,7 +160,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 
 **5.8 Time literals**
 - [ ] 5.8 Time literals in delays — sub-precision rounding; §2 delay-rounding-leaf
-- [x] 5.8 Time literals in other expressions
+- [ ] 5.8 Time literals in other expressions — fold as integers; §5.2 Q-TIMELITCONST, §2 runtime-time-literal
 
 **5.9 String literals**
 - [ ] 5.9 String literal value and width — empty literal is 1 bit, NUL kept raw; §5.2 Q-STRWIDTH, §2 string-nul-byte

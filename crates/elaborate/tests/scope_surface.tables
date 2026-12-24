@@ -50,10 +50,9 @@ wext.rs	conn_expr_addr	s1:*const	1	e
 == SURF_ADDR_CALLS
 # CALLS: the identifier tokens of each address fn's name crate-wide, the `fn <name>` excluded
 # DK1-0 (§5.2 Q-DECLKEY, DELTA14 D3 A1): ports.rs:740's address left wire_ports for the leaf wext.rs conn_expr_addr (one caller)
-# value/convert.rs reads it three times: an operator's operands noted while the operator is lowered
 fn	calls
 arg_is_input_at	2
-conn_expr_addr	4
+conn_expr_addr	1
 enclosing_call_cannot_read	1
 gen_carried_typedefs	1
 == SURF_UNWIND
@@ -2770,7 +2769,8 @@ lexscope/rtn.rs	Elaborator::seen	c9224c5fb08251074dedee20f581dd450abdb2404e7600a
 lexscope/rtn.rs	Elaborator::task_frame_home	4631055318950973839babc2db931d02d257bc08742a32cea826eade7af25a31
 lexscope/rtn.rs	Elaborator::task_home	05f73af5f59262bf4cda7186e444f93b9311a4ab5516efe8f08fb120207abcb0
 lexscope/rtn.rs	Elaborator::unit_of_rtn	92a42afc6bfd9107ff2436a2198b199292f1f4df83bb25fd302f5efe431af18b
-lexscope/rtn.rs	Elaborator::value_means	3d4369c8472d9a2da723ffb0a709ae45426d492ec7d194513da47d60b8e638f7
+# R10-73 (2026-12-25): a real constant is an f64 again (RealConst and its `converts` are gone)
+lexscope/rtn.rs	Elaborator::value_means	92bce71a4e667b4a40de5cd3a60f77a3583db0cc8c1cd13958bfc87d1218c60b
 lexscope/rtn.rs	Elaborator::with_body_formals	a1980a2c3cfb9085e7f6f03876294587f155ef7e8bad47c63ed7644b067a7580
 lexscope/rtn.rs	RtnEntry::home	078354b8cba80a61da6a1a02750e4aef9ea8a7e1c549445055f7d7c34efcc46b
 lexscope/rtn.rs	RtnEntry::outside	ee4957f81c02f00032edfb313776be5d78a2ffaeb2cac20d4ec69ca24874cf66

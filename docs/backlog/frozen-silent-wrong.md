@@ -858,6 +858,19 @@
 * 2 oracles
 * OPEN
 
+#### `inline-time-literal` — a time literal in an inline region folds at 64 bits · **OPEN**
+* A time literal in an inline region folds at 64 bits
+* 2 oracles
+* status: OPEN (§5.2 Q-TIMELITCONST)
+* history: tried in batch 10 (a time literal in a constant folded as a real in the unit of its scope), withdrawn there (R10-72, R10-73): its reviews kept finding readers that lost a right answer of the released build
+
+#### `runtime-time-literal` — a time literal in a run-time operation keeps the integral context · **OPEN**
+* A time literal in a run-time operation keeps the integral context: `a8 + b8 + 0ns` (a8 = b8 = 8'hff) 510, iverilog 13.0 = sv2v 254 (IEEE 1800-2017 §5.8, ieee1800-2017.txt:3126–3127: a time literal is `realtime`; §11.8.2,:12689–12691: the non-real operand is self-determined)
+* PRE 01cac4b3 (Q-WITHREAL r2 lens-diff N3, TL_add2)
+* 2 oracles
+* status: OPEN (§5.2 Q-TIMELITCONST, or row 74 if its census shows the run-time kind there)
+* history: tried in batch 10 (a time literal in a constant folded as a real in the unit of its scope), withdrawn there (R10-72, R10-73): its reviews kept finding readers that lost a right answer of the released build
+
 #### `inline-formal-width` — an inline body's written formal gets no width context · **OPEN**
 * An inline body's written formal gets no width context
 * a body `real` local is E3010
@@ -962,6 +975,7 @@
 * §5.2 Q-REALTWIN, parked behind row 74
 * 2 oracles
 * OPEN
+* history: tried in batch 10 (an imported real bound as the real it is, in every constant position), withdrawn there (R10-73): readers of a whole value lost right answers of the released build
 
 #### `exact-real-divides` — an exact-integer real parameter divides as an integer · **OPEN**
 * An exact-integer real parameter divides as an integer (`int'(R / 2)`)

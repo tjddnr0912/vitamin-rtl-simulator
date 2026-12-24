@@ -655,7 +655,7 @@ impl Elaborator<'_> {
                 // Idempotent across generate phases, like the integer arm.
                 if let Some((rv, exact)) = self.param_real_value(p) {
                     let key = self.mint_key(&Decl::of(&p.name));
-                    self.set_real(key.clone(), &p.name.name, rv);
+                    self.set_real(key.clone(), rv);
                     if let Some(i) = exact {
                         self.publish_hier(key.clone(), i);
                         self.bind_param_value(key, i);

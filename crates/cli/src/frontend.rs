@@ -764,7 +764,7 @@ pub(crate) fn run_vita_str_gated(
         stage_stmts: sc.stage_stmts,
         handle_copy_stmts: sc.handle_copy_stmts,
         queue_slice_stmts: sc.queue_slice_stmts,
-        global_prec_exp: rt.global_prec_exp,
+        global_prec_exp: sc.global_prec_exp,
         radixes: sc.radixes,
         assign_ranks: sc.assign_ranks,
         queue_bounds: sc.queue_bounds,
@@ -819,7 +819,7 @@ pub(crate) fn run_vita_str_gated(
         class_field_widths: sc.class_field_widths,
         assert_fire: sc.assert_fire,
         assert_ctl: sc.assert_ctl,
-        timescale_unit: timescale_unit_string(rt.global_prec_exp),
+        timescale_unit: timescale_unit_string(sc.global_prec_exp),
         ..opts.sim_opts()
     };
     // PHASE SPLIT. `wall_s` alone cannot answer "why is this run slow": an

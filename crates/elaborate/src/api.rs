@@ -201,6 +201,7 @@ pub fn elaborate_located_units(
         let class_dist = el.class_dist_table();
         let class_randc = el.class_randc_table();
         let sc = Sidecars {
+            global_prec_exp: el.global_prec_exp,
             class_rand,
             class_constraints,
             class_dist,

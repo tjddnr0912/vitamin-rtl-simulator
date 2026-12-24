@@ -249,15 +249,55 @@ fn a_package_real_parameter_keeps_its_domain_across_the_boundary() {
 }
 
 #[test]
-fn a_wildcard_imported_real_parameter_is_the_packages_real() {
-    let out = run("package pk;\n\
+fn a_wildcard_imported_real_parameter_is_still_loud() {
+    // The one shape §3 ⑨ deliberately did NOT open, pinned so the next attempt starts
+    // from a measured statement. `pk::R` above resolves through the package's own maps;
+    // a WILDCARD import instead re-binds each package constant into the importing
+    // scope, and that machinery (`apply_import_consts`) binds `params` — i64 — with the
+    // §26.8 wildcard-origin and ambiguity bookkeeping threaded through two call sites.
+    // Giving the string and real side maps the same treatment is real plumbing, not a
+    // routing note, so it is its own item. It stays LOUD, never silent.
+    let (_, ok, err) = run_raw(
+        "package pk;\n\
            localparam real R = 2.5;\n\
          endpackage\n\
          module t;\n\
            import pk::*;\n\
            initial $display(\"%0.1f\", R);\n\
-         endmodule\n");
-    assert_eq!(out, "2.5\n");
+         endmodule\n",
+    );
+    assert!(!ok, "the wildcard-imported form must stay loud");
+    assert!(
+        err.contains("R") && !err.contains("not a foldable constant"),
+        "the old message named the FOLD, which now succeeds; the remaining gap is the \
+         import binding and the diagnostic should not claim otherwise:\n{err}"
+    );
+}
+
+/// A whole package real read through an import is its INTEGER twin in every operator, KNOWN
+/// WRONG in the first line: Icarus 13.0 and Verilator 5.054 print `3 2` there (5 / 2 = 2.5
+/// and 9 / 5 = 1.8, rounded by `%0d`), and `p::R / 2` is 3 here too. Neither simulator takes
+/// the whole program (`{R}` is not legal for a real), so the other lines are this tool's own.
+#[test]
+fn a_whole_real_parameter_through_an_import_reads_as_an_integer_known_wrong() {
+    for import in ["import p::*;", "import p::R;"] {
+        let out = run(&format!(
+            "package p; localparam real R = 5; endpackage\n\
+             module top;\n\
+               {import}\n\
+               int a[0:7] = '{{10, 11, 12, 13, 14, 15, 16, 17}};\n\
+               int n = 9;\n\
+               initial begin\n\
+                 $display(\"%0d %0d\", R / 2, n / R);\n\
+                 $display(\"%0d\", n % R);\n\
+                 $display(\"%0d %0d\", $bits({{R}}), {{8'd1, R}});\n\
+                 $display(\"%0d\", a[R]);\n\
+                 $display(\"%0d %0d\", p::R / 2, R);\n\
+               end\n\
+             endmodule\n"
+        ));
+        assert_eq!(out, "2 1\n4\n32 4294967301\n15\n3 5\n", "{import}");
+    }
 }
 
 #[test]

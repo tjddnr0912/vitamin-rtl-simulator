@@ -130,7 +130,7 @@ pub(crate) struct DeclKept {
     pub(crate) key: NewKey,
     pub(crate) value: Option<i64>,
     pub(crate) meta: Option<(u32, bool)>,
-    pub(crate) real: Option<RealConst>,
+    pub(crate) real: Option<f64>,
     pub(crate) string: Option<String>,
     pub(crate) wide: Option<ir::ConstVal>,
     pub(crate) range: Option<DeclRange>,

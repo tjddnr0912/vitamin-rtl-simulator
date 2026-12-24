@@ -324,13 +324,13 @@ endmodule
 }
 
 /// §3.14.3: the global precision is the finest of the design, a package's included, so
-/// `%0t` prints picoseconds here; and a package's time literal is a number of ITS units.
+/// `%0t` prints picoseconds here.
 #[test]
 fn a_package_has_a_unit_and_a_precision_of_its_own() {
     let src = r#"
 `timescale 1ns/1ps
 package p;
-  parameter time T = 3ns;
+  parameter time T = 3;
 endpackage
 `timescale 1ns/1ns
 module top;
@@ -338,20 +338,231 @@ module top;
   initial begin #T; $display("> %0d %0t %0d", T, $time, $time); end
 endmodule
 "#;
-    check("pkg_literal", src, &["3 3000 3"]);
-    // The literal alone, in a design with one unit: 30 ns are 3 units of 10 ns, not the
-    // 30000 ticks they are.
+    check("pkg_precision", src, &["3 3000 3"]);
+}
+
+/// A time literal folds to a whole number of units, so `5ns / 2` would be 2 in the unit of its
+/// package. A design that uses a time literal as a value in a package, an interface or a class
+/// therefore gives them no unit of their own, and a package's constant counts in global ticks:
+/// the ratio and the delay of the package's own task are right, and `T` itself is KNOWN WRONG
+/// (both simulators print 5 for it, 3 for `H` with `%0d`, and 7.5 at the end).
+#[test]
+fn a_time_literal_in_a_packages_constant_counts_in_ticks_known_wrong() {
     let src = r#"
-`timescale 10ns/1ps
+`timescale 1ns/1ps
 package p;
-  parameter time T = 30ns;
+  localparam T = 5ns; localparam H = T/2; localparam int R = 100ns/H; localparam S = 2500ps;
+  task automatic a; #H $display("> own %0.3f", $realtime); endtask
 endpackage
 module top;
   import p::*;
-  initial begin #T; $display("> %0d %0t %0d", T, $time, $time); end
+  initial begin
+    $display("> %0d %0d %0d %0d %0d", T, H, R, H > 2, S);
+    a();
+    #T $display("> top %0.3f", $realtime);
+  end
 endmodule
 "#;
-    check("pkg_literal_one_unit", src, &["3 30000 3"]);
+    check(
+        "pkg_ticks",
+        src,
+        &["5000 2500 40 1 2500", "own 2500.000", "top 7500.000"],
+    );
+}
+
+/// The same for a class, whose methods are lowered in ticks: a literal anywhere in it. The
+/// ratio is right ; both simulators print 5 and 40.
+#[test]
+fn a_time_literal_in_a_class_counts_in_ticks_known_wrong() {
+    let src = r#"
+`timescale 1ns/1ps
+module top;
+  class C;
+    task go; int n; n = 100ns/(5ns/2); $display("> %0d %0d %0d", 5ns, n, $time); endtask
+  endclass
+  C c;
+  initial begin c = new; #3 c.go(); end
+endmodule
+"#;
+    check("class_ticks", src, &["5000 40 3"]);
+}
+
+/// A literal that is a whole delay value is scaled exactly, and one in a module counts in the
+/// module's unit: the package keeps its own.
+#[test]
+fn a_time_literal_as_a_whole_delay_leaves_the_packages_unit() {
+    let src = r#"
+`timescale 1ns/1ps
+package p;
+  logic d;
+  task automatic a(input int k); #(k); #1ns; d = #1ns 1; $display("> in %0d", $time); endtask
+endpackage
+`timescale 100ns/1ns
+module top;
+  import p::*;
+  localparam T = 100ns;
+  initial begin a(3); #T $display("> out %0.2f", $realtime); end
+endmodule
+"#;
+    check("pkg_keeps_unit", src, &["in 5", "out 1.05"]);
+}
+
+/// The same in an interface: `#5ns` and `= #5ns` are exact, so `#5` keeps its 50 ns. The
+/// lines are Icarus's ; Verilator counts an interface in the unit of its module.
+#[test]
+fn a_time_literal_as_a_whole_delay_leaves_the_interfaces_unit() {
+    let src = r#"
+`timescale 10ns/1ns
+interface ib;
+  logic d;
+  task automatic w();
+    #5ns; #5; $display("> num %0t", $time);
+    d = #5ns 1; $display("> intra %0t %0d", $realtime, $time);
+  endtask
+endinterface
+`timescale 1ns/1ns
+module top;
+  ib u();
+  initial begin u.w(); $display("> out %0t", $time); end
+endmodule
+"#;
+    check("ifc_keeps_unit", src, &["num 60", "intra 60 6", "out 60"]);
+}
+
+/// A literal used as a value in a routine, a process or a continuous assignment turns it as
+/// one in a constant does: the code counts in the unit of the module. 100 ns are 20 times
+/// 5 ns whatever the units, and the finer unit of the module makes the quotient of 2.5 ns
+/// right.
+#[test]
+fn a_ratio_of_time_literals_holds_in_a_finer_module() {
+    for (own, top, expr, want) in [
+        ("1ns/1ps", "1ps/1ps", "100ns / (5ns / 2)", "40"),
+        ("10ns/1ns", "1ns/1ns", "100ns / 5ns", "20"),
+        ("1us/1ns", "1ns/1ns", "100ns / 5ns", "20"),
+    ] {
+        let f = format!("function automatic int f(); return {expr}; endfunction");
+        for (n, (kind, body, using, read)) in [
+            ("package", f.clone(), "import p::*;", "f()"),
+            ("interface", f, "p u();", "u.f()"),
+            (
+                "interface",
+                format!("int n; initial n = {expr};"),
+                "p u();",
+                "u.n",
+            ),
+            (
+                "interface",
+                format!("wire [31:0] n; assign n = {expr};"),
+                "p u();",
+                "u.n",
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let head = if kind == "package" {
+                "package p;"
+            } else {
+                "interface p;"
+            };
+            let src = format!(
+                "`timescale {own}\n{head} {body} end{kind}\n`timescale {top}\n\
+                 module top; {using} initial #1 $display(\"> %0d\", {read}); endmodule\n"
+            );
+            check(
+                &format!("ratio_{n}_{}", own.replace('/', "_")),
+                &src,
+                &[want],
+            );
+        }
+    }
+}
+
+/// The precision of a package without a unit does not count: the tick is the module's 1 ns,
+/// for the elaboration and for what prints `%t` alike.
+#[test]
+fn the_tick_is_the_modules_beside_a_time_literal_in_a_finer_package() {
+    let src = r#"
+`timescale 1ns/1ps
+package p; function automatic int f(); return 100ns / 20ns; endfunction endpackage
+`timescale 10ns/1ns
+module top;
+  import p::*;
+  initial begin
+    #3 $display("> %0d %0t %0d", f(), $time, $time);
+    #0.3 $display("> %0t %0.2f", $realtime, $realtime);
+  end
+endmodule
+"#;
+    check("tick_of_modules", src, &["5 30 3", "33 3.30"]);
+}
+
+/// The tick the run is told is the one the design was elaborated in: `$timeformat` divides
+/// by it and a waveform file names it, one-shot, staged and through a library. The text is
+/// both simulators' ; their waveform files count in the package's 1 ps.
+#[test]
+fn the_run_is_told_the_tick_of_the_elaboration() {
+    let src = r#"
+`timescale 1ns/1ps
+package p; function automatic int f(); return 100ns / 20ns; endfunction endpackage
+`timescale 10ns/1ns
+module top;
+  import p::*;
+  logic a = 0;
+  initial begin
+    $dumpfile("o.vcd"); $dumpvars(0, top); $timeformat(-9, 1, "ns", 8);
+    #3 a = 1; $display("> %0d %t", f(), $time);
+    #1 $finish;
+  end
+endmodule
+"#;
+    let dir = std::env::temp_dir().join(format!("vita_rtu_{}_tick", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("t.sv"), src).unwrap();
+    let staged: [&[&str]; 3] = [
+        &["vcmp", "t.sv", "-o", "t.vu"],
+        &["velab", "t.vu", "-o", "t.velab"],
+        &["vrun", "t.velab"],
+    ];
+    let library: [&[&str]; 3] = [
+        &["vcmp", "--work", "work=wl", "t.sv"],
+        &["velab", "-L", "work=wl", "--top", "top", "-o", "l.velab"],
+        &["vrun", "l.velab"],
+    ];
+    for (route, cmds) in [
+        ("one-shot", &[&["t.sv"][..]][..]),
+        ("staged", &staged),
+        ("library", &library),
+    ] {
+        let _ = std::fs::remove_file(dir.join("o.vcd"));
+        let out = cmds.iter().map(|c| vita(&dir, c)).last().unwrap();
+        assert_eq!(lines(&out), ["5   30.0ns"], "{route}");
+        let vcd = std::fs::read_to_string(dir.join("o.vcd")).unwrap();
+        assert!(vcd.contains("$timescale 1ns $end"), "{route}:\n{vcd}");
+        assert!(vcd.contains("\n#30\n"), "{route}:\n{vcd}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A sleeping process of a module asks its condition in the module's unit in such a design too.
+#[test]
+fn a_sleeper_keeps_its_modules_unit_beside_a_time_literal_in_a_package() {
+    let src = r#"
+`timescale 1ns/1ps
+package p; localparam T = 5ns; endpackage
+`timescale 10ns/1ns
+module slp(input logic go);
+  initial begin wait (go && $time < 5) $display("> woke %0d", $time); end
+endmodule
+`timescale 1ns/1ns
+module top;
+  import p::*;
+  logic go = 0;
+  slp u(go);
+  initial begin #20 go = 1; #5 $display("> %0d %0d", $time, T); end
+endmodule
+"#;
+    check("sleeper_ticks", src, &["woke 2", "25 5"]);
 }
 
 /// A package before the first `` `timescale `` has no unit: §3.14.2.3 calls the design an

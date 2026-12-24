@@ -133,11 +133,6 @@ pub(crate) fn const_eval_u32(e: &ast::Expr) -> Option<u32> {
 
 impl Elaborator<'_> {
     pub(crate) fn const_eval_in_scope(&self, e: &ast::Expr) -> Option<i64> {
-        if self.conv_may(e) {
-            if let Some(v) = self.conv_int(e, &ConstFrame::new(), 0) {
-                return v;
-            }
-        }
         match &e.kind {
             ast::ExprKind::IntLit { .. } => const_eval_i64_lit(e),
             // §11.4.12 concatenation / §11.4.12.1 replication of constants:
@@ -165,6 +160,22 @@ impl Elaborator<'_> {
             // the folded value is that / cur_time_mult (module units). `None` (loud at the
             // caller) for sub-precision (finer than the design precision / module unit),
             // a negative/real/non-constant value, or overflow.
+            ast::ExprKind::TimeLit { num, unit_exp } => {
+                let val = self.const_eval_in_scope(num)?;
+                if val < 0 {
+                    return None;
+                }
+                let e = *unit_exp as i32 - self.global_prec_exp as i32;
+                if e < 0 {
+                    return None;
+                }
+                let ticks = 10i128.checked_pow(e as u32)?.checked_mul(val as i128)?;
+                let mult = self.cur_time_mult as i128;
+                if mult == 0 || ticks % mult != 0 {
+                    return None;
+                }
+                i64::try_from(ticks / mult).ok()
+            }
             ast::ExprKind::Paren { inner } => self.const_eval_in_scope(inner),
             // `!e` yields ONE bit from a SELF-DETERMINED operand (Table 11-21) —
             // `!(4'd15 + 4'd1)` must see the 4-bit 0, not the unlimited 16. The three
@@ -1571,7 +1582,7 @@ impl Elaborator<'_> {
                 else_s,
                 ..
             } => {
-                if self.selfdet_truth_arm(ArmLane::Env, cond, fr, depth)? {
+                if self.eval_const_env_self(cond, fr, depth)? != 0 {
                     self.exec_const_stmt(then_s, fr, ret, depth, steps)
                 } else if let Some(e) = else_s {
                     self.exec_const_stmt(e, fr, ret, depth, steps)
@@ -1593,7 +1604,7 @@ impl Elaborator<'_> {
                 Some(ConstFlow::Return(v))
             }
             ast::Stmt::While { cond, body, .. } => {
-                while self.selfdet_truth_arm(ArmLane::Env, cond, fr, depth)? {
+                while self.eval_const_env_self(cond, fr, depth)? != 0 {
                     match self.exec_const_stmt(body, fr, ret, depth, steps)? {
                         ConstFlow::Normal => {}
                         other => return Some(other),
@@ -1609,7 +1620,7 @@ impl Elaborator<'_> {
                 ..
             } => {
                 self.exec_const_stmt(init, fr, ret, depth, steps)?;
-                while self.selfdet_truth_arm(ArmLane::Env, cond, fr, depth)? {
+                while self.eval_const_env_self(cond, fr, depth)? != 0 {
                     match self.exec_const_stmt(body, fr, ret, depth, steps)? {
                         ConstFlow::Normal => {}
                         other => return Some(other),

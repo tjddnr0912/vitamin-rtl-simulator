@@ -8,51 +8,43 @@ use super::*;
 /// other node is rebuilt structurally so the substitution reaches nested operands.
 /// Pure AST rewrite — used to inline `sequence s(x,y); …` at `s(a,b)` (IR-0).
 pub(crate) fn subst_expr(e: &ast::Expr, map: &BTreeMap<String, ast::Expr>) -> ast::Expr {
-    // A formal occurrence (a bare single-segment name that is a key) → the actual.
-    rewrite_expr(e, &|e| match &e.kind {
-        ast::ExprKind::Ident(p) if p.segments.len() == 1 => map.get(&p.segments[0].name).cloned(),
-        _ => None,
-    })
-}
-
-/// `e` rebuilt from the top down: where `node` answers, its answer stands for the whole
-/// subtree ; elsewhere the node is kept and its operands are rebuilt.
-pub(crate) fn rewrite_expr(
-    e: &ast::Expr,
-    node: &dyn Fn(&ast::Expr) -> Option<ast::Expr>,
-) -> ast::Expr {
     use ast::ExprKind as K;
-    if let Some(r) = node(e) {
-        return r;
+    // A formal occurrence (a bare single-segment name that is a key) → the actual.
+    if let K::Ident(p) = &e.kind {
+        if p.segments.len() == 1 {
+            if let Some(actual) = map.get(&p.segments[0].name) {
+                return actual.clone();
+            }
+        }
     }
     let sp = e.span;
     let kind = match &e.kind {
         K::Unary { op, operand } => K::Unary {
             op: *op,
-            operand: Box::new(rewrite_expr(operand, node)),
+            operand: Box::new(subst_expr(operand, map)),
         },
         K::Binary { op, lhs, rhs } => K::Binary {
             op: *op,
-            lhs: Box::new(rewrite_expr(lhs, node)),
-            rhs: Box::new(rewrite_expr(rhs, node)),
+            lhs: Box::new(subst_expr(lhs, map)),
+            rhs: Box::new(subst_expr(rhs, map)),
         },
         K::Ternary {
             cond,
             then_e,
             else_e,
         } => K::Ternary {
-            cond: Box::new(rewrite_expr(cond, node)),
-            then_e: Box::new(rewrite_expr(then_e, node)),
-            else_e: Box::new(rewrite_expr(else_e, node)),
+            cond: Box::new(subst_expr(cond, map)),
+            then_e: Box::new(subst_expr(then_e, map)),
+            else_e: Box::new(subst_expr(else_e, map)),
         },
         K::BitSelect { base, index } => K::BitSelect {
-            base: Box::new(rewrite_expr(base, node)),
-            index: Box::new(rewrite_expr(index, node)),
+            base: Box::new(subst_expr(base, map)),
+            index: Box::new(subst_expr(index, map)),
         },
         K::PartSelect { base, msb, lsb } => K::PartSelect {
-            base: Box::new(rewrite_expr(base, node)),
-            msb: Box::new(rewrite_expr(msb, node)),
-            lsb: Box::new(rewrite_expr(lsb, node)),
+            base: Box::new(subst_expr(base, map)),
+            msb: Box::new(subst_expr(msb, map)),
+            lsb: Box::new(subst_expr(lsb, map)),
         },
         K::IndexedPart {
             base,
@@ -60,33 +52,33 @@ pub(crate) fn rewrite_expr(
             width,
             dir,
         } => K::IndexedPart {
-            base: Box::new(rewrite_expr(base, node)),
-            offset: Box::new(rewrite_expr(offset, node)),
-            width: Box::new(rewrite_expr(width, node)),
+            base: Box::new(subst_expr(base, map)),
+            offset: Box::new(subst_expr(offset, map)),
+            width: Box::new(subst_expr(width, map)),
             dir: *dir,
         },
         K::Concat { parts } => K::Concat {
-            parts: parts.iter().map(|x| rewrite_expr(x, node)).collect(),
+            parts: parts.iter().map(|x| subst_expr(x, map)).collect(),
         },
         K::Replicate { count, value } => K::Replicate {
-            count: Box::new(rewrite_expr(count, node)),
-            value: value.iter().map(|x| rewrite_expr(x, node)).collect(),
+            count: Box::new(subst_expr(count, map)),
+            value: value.iter().map(|x| subst_expr(x, map)).collect(),
         },
         K::Call { name, args } => K::Call {
             name: name.clone(),
-            args: args.iter().map(|x| rewrite_expr(x, node)).collect(),
+            args: args.iter().map(|x| subst_expr(x, map)).collect(),
         },
         K::SysCall { name, args } => K::SysCall {
             name: name.clone(),
-            args: args.iter().map(|x| rewrite_expr(x, node)).collect(),
+            args: args.iter().map(|x| subst_expr(x, map)).collect(),
         },
         K::Paren { inner } => K::Paren {
-            inner: Box::new(rewrite_expr(inner, node)),
+            inner: Box::new(subst_expr(inner, map)),
         },
         K::MinTypMax { min, typ, max } => K::MinTypMax {
-            min: Box::new(rewrite_expr(min, node)),
-            typ: Box::new(rewrite_expr(typ, node)),
-            max: Box::new(rewrite_expr(max, node)),
+            min: Box::new(subst_expr(min, map)),
+            typ: Box::new(subst_expr(typ, map)),
+            max: Box::new(subst_expr(max, map)),
         },
         // literals, pkg-scoped, multi-segment ident, new, dollar, error: no formal
         // occurrence to rewrite — clone verbatim.

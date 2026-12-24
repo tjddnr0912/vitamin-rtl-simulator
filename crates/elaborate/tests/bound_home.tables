@@ -120,10 +120,10 @@ name_meta	crates/elaborate/src/const_fn_width.rs	const_signed_env	1
 name_meta	crates/elaborate/src/elab_task.rs	elab_arg_shape	1
 name_meta	crates/elaborate/src/expr_special.rs	bits_of_view	1
 name_meta	crates/elaborate/src/ident_route.rs	bare_ident_route_pre	1
+name_real	crates/elaborate/src/const_real.rs	const_eval_real_in_scope	1
 name_real	crates/elaborate/src/expr_special.rs	bits_of_view	1
 name_real	crates/elaborate/src/select_scope.rs	signing_operand_admitted	1
 name_real	crates/elaborate/src/strings.rs	expr_mentions_real_opt	1
-name_real	crates/elaborate/src/value/convert.rs	real_node	1
 
 == W6_CALLS
 # moved from bound_home.rs#W6_CALLS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
@@ -165,30 +165,19 @@ crates/elaborate/src/const_array.rs	select_init_meta	1
 crates/elaborate/src/const_eval.rs	delay_plain_units	1
 crates/elaborate/src/const_eval.rs	delay_ticks_in_scope	3
 crates/elaborate/src/const_eval.rs	delay_units_in_scope	1
-crates/elaborate/src/const_fn.rs	const_eval_in_scope	9
+crates/elaborate/src/const_fn.rs	const_eval_in_scope	8
 crates/elaborate/src/const_fn.rs	const_int_selfdet	1
 crates/elaborate/src/const_fn.rs	const_placement_wide	1
 crates/elaborate/src/const_fn.rs	eval_const_call_at	1
 crates/elaborate/src/const_fn_width/fold_x.rs	range_bound_fold_ev	1
-crates/elaborate/src/const_real.rs	const_eval_real_in_scope	1
-crates/elaborate/src/const_real.rs	const_truth_in_scope	1
 crates/elaborate/src/const_select.rs	const_param_select	1
 crates/elaborate/src/const_select.rs	const_select_self_width	1
 crates/elaborate/src/const_select.rs	shifted_select_bits	1
-crates/elaborate/src/override_type.rs	override_real	1
 crates/elaborate/src/param_query.rs	override_self_value	1
 crates/elaborate/src/params.rs	param_decl_width_opt	1
 crates/elaborate/src/params.rs	param_init_x	1
-crates/elaborate/src/strings.rs	param_real_value	2
 crates/elaborate/src/value/arms.rs	const_eval_cast	1
 crates/elaborate/src/value/arms.rs	signing_over_size_cast	1
-crates/elaborate/src/value/convert.rs	conv_free_below	1
-crates/elaborate/src/value/convert.rs	conv_int_folds	1
-crates/elaborate/src/value/convert.rs	conv_leaves_real	1
-crates/elaborate/src/value/convert.rs	conv_operands	1
-crates/elaborate/src/value/convert.rs	conv_operator	1
-crates/elaborate/src/value/convert.rs	lower_conv	1
-crates/elaborate/src/value/convert.rs	time_lit_units	1
 
 == F3_MUT
 # moved from bound_home.rs#F3_MUT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
@@ -225,12 +214,9 @@ value	env.get
 lane	file	fn	count
 has_value	crates/elaborate/src/const_fn.rs	eval_const_call_at	1
 is_declared	crates/elaborate/src/const_fn.rs	eval_const_env	1
-is_declared	crates/elaborate/src/value/convert.rs	conv_leaf	1
 is_empty	crates/elaborate/src/const_fn.rs	const_clog2_selfdet	1
 is_empty	crates/elaborate/src/const_fn.rs	eval_const_env	2
 is_empty	crates/elaborate/src/const_fn_width/fold.rs	fold_ctx	1
-is_empty	crates/elaborate/src/value/convert.rs	conv_is_free	1
-is_empty	crates/elaborate/src/value/convert.rs	conv_value	3
 is_local	crates/elaborate/src/const_fn_width/fold.rs	fold_ctx	1
 is_local	crates/elaborate/src/value/arms.rs	selfdet_truth_arm	1
 is_local_w	crates/elaborate/src/const_fn.rs	const_placement_wide	2
@@ -256,4 +242,3 @@ crates/elaborate/src/const_fn_width/fold.rs	fold_ctx	7
 crates/elaborate/src/const_fn_width/fold.rs	fold_self	2
 crates/elaborate/src/const_fn_width/fold.rs	fold_shift_count	3
 crates/elaborate/src/value/arms.rs	const_size_cast	1
-crates/elaborate/src/value/convert.rs	conv_value	1

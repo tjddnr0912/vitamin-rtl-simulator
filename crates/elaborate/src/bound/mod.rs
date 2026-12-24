@@ -19,7 +19,7 @@
 //! | `hier_param_range` | [`DeclRange`] | as `param_range` | HIER-IMMORTAL: written and cleared with `param_range`, never unwound |
 //! | `hier_params` | `i64` | no hierarchical read | HIER-IMMORTAL ; a real twin publishes here at generate scope only |
 //! | `str_param_raw` | raw string literal | not a string constant | kept ; U3, U4, U7 put it back |
-//! | `real_param_val` | `RealConst` | not a real constant | kept ; U5 suspends it, U3, U4, U7 put it back |
+//! | `real_param_val` | `f64` | not a real constant | kept ; U5 suspends it, U3, U4, U7 put it back |
 //! | `wide_param_bits` | `ir::ConstVal` | not a > 64-bit constant | kept ; U8 writes and never puts back |
 //! | `param_type_guessed` | (set) | the recorded meta is a fact | cleared by the value funnel |
 //!

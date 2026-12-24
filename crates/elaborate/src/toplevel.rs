@@ -119,7 +119,7 @@ pub(crate) struct ResolvedOverride {
     /// with an exactly integral value (`localparam real X = 5`) folds to an i64 too, so
     /// `#(.P(X))` bound `parameter P = 3` as the INTEGER 5 (`P/4` 1 where both oracles
     /// say 1.25). Nor is the i64 this value: `X / 2` folds to the integer 2 there.
-    pub(crate) real: Option<RealConst>,
+    pub(crate) real: Option<f64>,
 }
 
 impl ResolvedOverride {

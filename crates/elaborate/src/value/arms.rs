@@ -1,8 +1,7 @@
 //! value/arms -- the constant-fold arms that two or more of elaborate's cores spelled (ROADMAP §5.2 VAL-1, owner 2026-11-09).
 //! Cores: IN `const_eval_in_scope`, ENV `eval_const_env`, CTX `fold_ctx`, REG `fold_region`, HIER `env_fold`. STRUCTURE ONLY:
 //! each body is the text it replaced ; a core's difference is a lane ([`ArmLane`]) or stays at the core, named below.
-//! Members: `selfdet_truth_arm` (`!` and the `?:` condition: IN, ENV, CTX ; the `if` / `while` / `for` condition of
-//! `exec_const_stmt`: ENV), [`unary_i64`] (`+ - ~` on a folded operand: IN,
+//! Members: `selfdet_truth_arm` (`!` and the `?:` condition: IN, ENV, CTX), [`unary_i64`] (`+ - ~` on a folded operand: IN,
 //! ENV, CTX), the size / prim / signing cast (`const_eval_cast`, `const_size_cast`: IN, ENV ; the signing-over-size-cast
 //! body, spelled twice in `const_eval_cast` before, is one `signing_over_size_cast`).
 //! Members by reference (already one fn each, in const_fn.rs / const_wide.rs ; VAL-2 P-a did not move them, the move is
@@ -10,7 +9,7 @@
 //! `const_pow_exponent_selfdet`, `eval_const_shift_count`.
 //! Ratchet blind spot: structure_ratchet.rs key b (`const_option_fns`) counts the Option fns of top-level
 //! `elaborate/src/const_*.rs` only, so the Option fns of value/ (here `selfdet_truth_arm`, `const_size_cast`,
-//! `const_eval_cast` ; chains.rs `param_decl_fold`, lanes.rs `fold_self_wide` ; every fn of convert.rs) are outside its count, and a counted fn
+//! `const_eval_cast` ; chains.rs `param_decl_fold`, lanes.rs `fold_self_wide`) are outside its count, and a counted fn
 //! moved from a const_*.rs file into value/ lowers b with no structural gain (b's re-aim is deferred with the move, P-d).
 //! Lanes that stay at their core (PRE differences, measured: docs/roadmap/5.2/VAL-1.md): REG's truth, unary, cast, ternary
 //! (both arms folded), `$clog2` and system-call set ; HIER's `$clog2` (a value, negative declines) and `+ -` only ; ENV's
@@ -27,7 +26,7 @@
 //! strings.rs `real_literal_value`'s unary minus, const_eval.rs `delay_units_in_scope`, block_local/proofs.rs `fold_i32`,
 //! `const_eval_u32`, dead_arm.rs `lowered_truth`, hdl-parser const_fold.rs's unary minus in `try_const_index`, `const_lit`,
 //! `const_lit_enum`, `plain_int`, `cw_shape`, `cw_eval`, read_set.rs `exact_const`'s `go`, an IR u64 fold whose `?:` reads
-//! its condition `go(..)? != 0`) ; the IN / ENV
+//! its condition `go(..)? != 0`) ; exec_const_stmt's three loop / branch conditions ; the IN / ENV
 //! Binary and Call twins ; every REG and HIER arm.
 
 use crate::*;
@@ -59,11 +58,6 @@ impl Elaborator<'_> {
         fr: &ConstFrame,
         depth: u32,
     ) -> Option<bool> {
-        if self.conv_may(e) {
-            if let Some(t) = self.conv_truth(e, fr, depth) {
-                return Some(t);
-            }
-        }
         match self.eval_const_env_self(e, fr, depth) {
             Some(v) => Some(v != 0),
             None => {

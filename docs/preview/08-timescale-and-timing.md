@@ -56,6 +56,14 @@ and an interface are governed the same way, and their precision counts in the gl
 (§3.14.3); one that precedes every region has no unit, and its code counts in the unit of the
 scope that uses it, as the routines of the compilation-unit scope do.
 
+A design that uses a time literal as a value (`localparam T = 5ns`, `t > 5ns`, not the delay
+`#5ns`) anywhere in a package, an interface or a class is an exception: none of its packages,
+interfaces and classes has a unit of its own, and their precision does not count. A time literal
+folds to a whole number of units, so `5ns / 2` would lose its fraction in the unit of the package.
+A constant of a package and a class method then count in global ticks, everything else in the unit
+of the module that uses it. That is wrong for a value read outside: under 1ns/1ps `#(p::T)` waits
+5000 ns.
+
 | Situation | Result |
 |---|---|
 | The design contains no `` `timescale `` anywhere | every module takes the base **1ns/1ns**, and the run emits `W-PP-TIMESCALE-DEFAULT` (`VITA-W1017`): *no \`timescale in the design; assuming the 1ns/1ns base* |

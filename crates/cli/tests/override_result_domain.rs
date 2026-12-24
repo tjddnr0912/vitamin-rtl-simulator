@@ -270,10 +270,10 @@ fn a_genvar_hides_an_outer_real_of_its_name() {
     );
 }
 
-/// An imported package real overrides as the real it is (§6.20.2), onto a real default and
-/// onto an untyped one alike.
+/// An imported package real is bound as its i64 twin alone (ROADMAP §3.a ⑨), so no walk can
+/// tell its domain and the override keeps the route it had: onto a real default it stays real.
 #[test]
-fn an_imported_package_real_overrides_as_a_real() {
+fn an_imported_package_real_keeps_the_route_it_had() {
     let src = format!(
         "package pk;\n  localparam real X = 5;\nendpackage\n{RSUB}module t;\n  import pk::*;\n  \
          rsub #(.R(X)) a();\n  rsub #(.R(-X)) b();\n  rsub #(X) c();\n  initial #3 \
