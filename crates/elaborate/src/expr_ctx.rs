@@ -1072,25 +1072,27 @@ impl Elaborator<'_> {
                                                    // self-determined outer context (`(c)?'1:32'd7` ⇒ 32-bit).
                 let tf = expr_contains_fill(then_e);
                 let ff = expr_contains_fill(else_e);
-                let (t, f) = if tf && !ff {
-                    let f = self.lower_self_det(else_e);
-                    // Same real rule as the binary arm: `c ? r : '1` read 0 where both
-                    // oracles (and `c ? r : 1'b1`) read 1.
-                    let (w, f2t) = self.fill_side_ctx(ctx, f, f2);
-                    (self.lower_expr_ctx_f2(then_e, w, &f2t), f)
-                } else if ff && !tf {
-                    let t = self.lower_self_det(then_e);
-                    let (w, f2e) = self.fill_side_ctx(ctx, t, f2);
-                    (t, self.lower_expr_ctx_f2(else_e, w, &f2e))
-                } else if tf && ff {
-                    self.lower_fill_pair(ctx, then_e, else_e, f2)
-                } else {
-                    let w = ctx.max(1);
-                    (
-                        self.lower_expr_ctx_f2(then_e, w, f2),
-                        self.lower_expr_ctx_f2(else_e, w, f2),
-                    )
-                };
+                let (t, f) = self.with_concat_held(true, |el| {
+                    if tf && !ff {
+                        let f = el.lower_self_det(else_e);
+                        // Same real rule as the binary arm: `c ? r : '1` read 0 where both
+                        // oracles (and `c ? r : 1'b1`) read 1.
+                        let (w, f2t) = el.fill_side_ctx(ctx, f, f2);
+                        (el.lower_expr_ctx_f2(then_e, w, &f2t), f)
+                    } else if ff && !tf {
+                        let t = el.lower_self_det(then_e);
+                        let (w, f2e) = el.fill_side_ctx(ctx, t, f2);
+                        (t, el.lower_expr_ctx_f2(else_e, w, &f2e))
+                    } else if tf && ff {
+                        el.lower_fill_pair(ctx, then_e, else_e, f2)
+                    } else {
+                        let w = ctx.max(1);
+                        (
+                            el.lower_expr_ctx_f2(then_e, w, f2),
+                            el.lower_expr_ctx_f2(else_e, w, f2),
+                        )
+                    }
+                });
                 self.push_expr(ir::Expr::Ternary {
                     cond: c,
                     then_e: t,
@@ -1192,7 +1194,7 @@ impl Elaborator<'_> {
                 | ast::BinOp::Le
                 | ast::BinOp::Gt
                 | ast::BinOp::Ge
-        ) && (self.expr_is_string_ast(lhs) || self.expr_is_string_ast(rhs))
+        ) && (self.is_string_operand(lhs) || self.is_string_operand(rhs))
     }
 
     /// §6.2: a bitwise `~` or a reduction is not defined on a real operand (`+`/`-`

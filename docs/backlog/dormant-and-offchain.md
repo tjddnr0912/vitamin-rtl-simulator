@@ -1229,6 +1229,18 @@
 * silent-wrong
 * the `let` door of §3.b string-door-pairs (X04, X10)
 
+### `Q-STRMETH` — a string method on an element, or a chain on a module string, is no string part (`①`)
+* slot: in row 74
+* `expr_is_string_ast` (`elaborate/src/strings.rs`) knows a method on a string net, and `is_frame_string_method` one on a routine's `string` formal and a chain on its formals and a frame's locals (batch 10); three receivers are left, so the concatenation is packed and the method counts 8 bits
+* an array or queue element: `{sa[1].toupper(), ">"}` (sa[1] = "Elem") prints `M>`, verilator 5.054 `ELEM>`; `{sq[0].toupper(), ">"}` (sq[0] = "Qel") `L>`, verilator `QEL>`, in a function and in a process
+* a chain on a module's string: `{ms.substr(0, 2).toupper(), ">"}` (ms = "Abcd") `C>`, verilator `ABC>`
+* a chain on a local of a static task (a module net once the task is expanded): `{"<", v.substr(0, 1).toupper(), ">"}` (v = "abcd") `AB>`, verilator `<AB>`
+* iverilog 13.0 has no `toupper`
+* IEEE 1800-2017 §6.16, §11.4.12.2
+* a replication of such a method, `{2{s.toupper()}}` on a formal (s = "Abcd") `DD`, verilator `ABCDABCD`, waits on Q-STRREPEVAL; inside a nested concatenation, a `?:` or a `let` the method keeps the packed reading (`with_concat_held`) until Q-NESTCAT, Q-STRTERN and Q-LETSTR
+* a relational of a concatenation reads packed bits: `{s, ">"} < "B"` (s = "Abcd") 0, verilator 1; only a concatenation that is a string by a method on a formal compares as a string
+* silent-wrong
+
 ### `Q-STRNUL` — strings keep interior NUL bytes that IEEE removes (`① S`)
 * slot: before 26
 * a string holds no NUL (IEEE 1800-2017 §6.16, ieee1800-2017.txt:4470–4471; a literal's `\0` is removed,:4493–4495; `$sformat` / `$swrite` / `$sformatf` assign their result by the string-literal rules, §21.3.3:29185–29186): vita keeps interior and trailing NULs and strips leading ones (`sim-engine/src/value.rs:941` `from_str_bytes`, `:923` `to_str_bytes`) — `$sformatf("%c%c%c%c", 8'h00, 8'h01, 8'h00, 8'h00)` is `01 00 00` len 3 (IEEE `01` len 1; iverilog 13.0 = sv2v cut at the first NUL, len 0; verilator 5.052 keeps every byte, `00 01 00 00` len 4)

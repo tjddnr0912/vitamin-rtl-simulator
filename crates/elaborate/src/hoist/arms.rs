@@ -429,6 +429,8 @@ impl Elaborator<'_> {
             rhs: boolc,
         });
         b.push_stmt_id(cap);
+        // The arms read as those of the plain `?:` (`with_concat_held`).
+        let held = std::mem::replace(&mut self.str_concat_held, true);
 
         let t_take = b.new_block();
         let not_true = b.new_block();
@@ -496,6 +498,7 @@ impl Elaborator<'_> {
         b.push_stmt_id(sidx);
         b.goto(merge);
 
+        self.str_concat_held = held;
         b.start_block(merge);
     }
 

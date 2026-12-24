@@ -3,6 +3,18 @@
 use super::*;
 use sim_ir::pretag::PreTag;
 
+/// The string methods whose result is a string (§6.16.6–8).
+fn returns_string(method: &str) -> bool {
+    matches!(method, "substr" | "toupper" | "tolower")
+}
+
+fn strip_parens(mut e: &ast::Expr) -> &ast::Expr {
+    while let ast::ExprKind::Paren { inner } = &e.kind {
+        e = inner;
+    }
+    e
+}
+
 impl Elaborator<'_> {
     /// r19: does `e` mention a HIERARCHICAL (cross-instance) name anywhere?
     ///
@@ -1026,6 +1038,114 @@ impl Elaborator<'_> {
                 self.push_expr(ir::Expr::SysFunc {
                     which: ir::SysFuncId::StrCast,
                     args: vec![pid],
+                })
+            });
+        }
+        self.push_expr(ir::Expr::SysFunc {
+            which: ir::SysFuncId::Sformatf,
+            args,
+        })
+    }
+
+    /// Is `e` a method that returns a string, on a `string` formal of the routine being
+    /// lowered, or a chain of such methods on one of its formals or locals?
+    ///
+    /// [`Self::expr_is_string_ast`] answers for a method on a string NET only. A routine's
+    /// `string` formal is a one-bit wire slot or a substituted value, so
+    /// `{"<", s.toupper(), ">"}` in a function became the packed concatenation, where a
+    /// string method counts its 8-bit placeholder width: `CD>` for `<ABCD>`. The question
+    /// is asked beside that classifier, not inside it: its other readers (a replication,
+    /// a cast, `inside`) keep their answer for such an operand.
+    fn is_frame_string_method(&self, e: &ast::Expr) -> bool {
+        let (mut e, mut chained) = (strip_parens(e), false);
+        while let ast::ExprKind::MethodCall { recv, method, .. } = &e.kind {
+            if !returns_string(&method.name) {
+                return false;
+            }
+            (e, chained) = (strip_parens(recv), true);
+        }
+        let ast::ExprKind::Call { name, .. } = &e.kind else {
+            return false;
+        };
+        let [recv, method] = name.segments.as_slice() else {
+            return false;
+        };
+        returns_string(&method.name)
+            && (self.formal_is_string(&recv.name)
+                || chained && self.is_routine_string(&recv.name, name.span))
+    }
+
+    /// Does `name` stand for a `string` of the routine being lowered that is a net or a
+    /// bound value: a frame's local, or a formal of an expanded task?
+    fn is_routine_string(&self, name: &str, at: ast::Span) -> bool {
+        self.subst_lookup(name)
+            .is_some_and(|e| self.ir_expr_is_string(e))
+            || self
+                .out_subst_lookup(name)
+                .is_some_and(|n| self.is_string_net(n))
+            || self
+                .string_handle(name, at)
+                .is_some_and(|n| self.is_frame_net(n))
+    }
+
+    /// Does `net` lie in the slot window of a framed routine?
+    fn is_frame_net(&self, net: u32) -> bool {
+        // Windows are reserved in net order and do not overlap (`case_scrutinee_is_string`).
+        let at = self.func_metas.partition_point(|m| m.base_net <= net);
+        at.checked_sub(1).is_some_and(|i| {
+            let m = &self.func_metas[i];
+            net - m.base_net < m.locals_len
+        })
+    }
+
+    /// Is the concatenation of `parts` a string only because one part is such a method?
+    /// `false` where the concatenation stands inside a packed concatenation, a
+    /// replication, a `?:` arm or a `let` ([`Self::with_concat_held`]).
+    pub(crate) fn is_frame_string_concat(&self, parts: &[ast::Expr]) -> bool {
+        !self.str_concat_held
+            && parts.iter().any(|p| self.is_frame_string_method(p))
+            && !parts.iter().any(|p| self.expr_is_string_ast(p))
+    }
+
+    /// Is a comparison with the operand `e` a string comparison (§6.16)?
+    pub(crate) fn is_string_operand(&self, e: &ast::Expr) -> bool {
+        self.expr_is_string_ast(e)
+            || match &strip_parens(e).kind {
+                ast::ExprKind::Concat { parts } => self.is_frame_string_concat(parts),
+                _ => self.is_frame_string_method(e),
+            }
+    }
+
+    /// Lower with every concatenation inside kept to what the source classifier says.
+    /// The nodes that do this (a packed concatenation, a replication, `?:`, `let`) size a
+    /// string operand by its 8-bit placeholder width, so a concatenation of one-character
+    /// methods that reads right there as packed bits would lose bytes as a string; their
+    /// string meaning is Q-NESTCAT, Q-STRTERN and Q-LETSTR.
+    pub(crate) fn with_concat_held<R>(
+        &mut self,
+        held: bool,
+        lower: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let saved = self.str_concat_held;
+        self.str_concat_held = saved || held;
+        let r = lower(self);
+        self.str_concat_held = saved;
+        r
+    }
+
+    /// The string concatenation of parts that are ALREADY lowered; an integral part
+    /// crosses §6.16, as in [`Self::lower_string_concat_parts`].
+    pub(crate) fn push_string_concat(&mut self, parts: &[u32]) -> u32 {
+        let fmt = "%s".repeat(parts.len());
+        let fmt_cid = self.intern_const(literal::str_const_from_bytes(fmt.as_bytes()));
+        let mut args = vec![self.push_expr(ir::Expr::Const { val: fmt_cid })];
+        for &p in parts {
+            args.push(if self.ir_expr_is_string(p) {
+                p
+            } else {
+                self.push_expr(ir::Expr::SysFunc {
+                    which: ir::SysFuncId::StrCast,
+                    args: vec![p],
                 })
             });
         }

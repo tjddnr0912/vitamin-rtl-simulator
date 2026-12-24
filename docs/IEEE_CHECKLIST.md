@@ -243,7 +243,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 
 **6.16 String data type**
 - [ ] 6.16 String variables: declare, assign, compare — interior NUL kept; integral taken without a cast; §5.2 Q-STRNUL, §3.b string-integral-assign-no-cast
-- [ ] 6.16 String concatenation and replication — §5.2 Q-NESTCAT, §5.2 Q-STRREPNC, §5.2 Q-STRREPEVAL
+- [ ] 6.16 String concatenation and replication — §5.2 Q-NESTCAT, §5.2 Q-STRMETH, §5.2 Q-STRREPNC, §5.2 Q-STRREPEVAL
 - [ ] 6.16 String `?:` — not typed as a string; §5.2 Q-STRTERN
 - [ ] 6.16 String ports and arrays — §5.2 Q-STRPORT, §3.b string-array
 - [x] 6.16 Byte index `s[i]` of a string variable

@@ -208,6 +208,7 @@ impl<'s> Elaborator<'s> {
             per_entry_in_scope: lexscope::NameSet::fr_new(),
             frame_fn_lowering: false,
             sformatf_expr_ok: false,
+            str_concat_held: false,
             string_array_elems: Keyed::default(),
             fixed_string_dyn: BTreeMap::new(),
             fixed_string_dyn_key: Keyed::default(),

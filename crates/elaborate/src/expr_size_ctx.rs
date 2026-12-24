@@ -899,8 +899,10 @@ impl Elaborator<'_> {
                 // through `refuse_real_size_operand`: `4'(r ? a : b)` matches
                 // iverilog today, including the `-0.0` discriminator (both `0011`).
                 let c = self.lower_expr(cond);
-                let t = self.lower_size_ctx(then_e, n, ext);
-                let f = self.lower_size_ctx(else_e, n, ext);
+                let (t, f) = self.with_concat_held(true, |el| {
+                    let t = el.lower_size_ctx(then_e, n, ext);
+                    (t, el.lower_size_ctx(else_e, n, ext))
+                });
                 self.push_expr(ir::Expr::Ternary {
                     cond: c,
                     then_e: t,

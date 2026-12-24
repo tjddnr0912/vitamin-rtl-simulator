@@ -553,7 +553,7 @@ impl Elaborator<'_> {
                         | ast::BinOp::Le
                         | ast::BinOp::Gt
                         | ast::BinOp::Ge
-                ) && (self.expr_is_string_ast(lhs) || self.expr_is_string_ast(rhs))
+                ) && (self.is_string_operand(lhs) || self.is_string_operand(rhs))
                 {
                     let l = self.lower_expr(lhs);
                     let r = self.lower_expr(rhs);
@@ -592,8 +592,8 @@ impl Elaborator<'_> {
                 else_e,
             } => {
                 let cond = self.lower_expr(cond);
-                let then_e = self.lower_expr(then_e);
-                let else_e = self.lower_expr(else_e);
+                let (then_e, else_e) = self
+                    .with_concat_held(true, |el| (el.lower_expr(then_e), el.lower_expr(else_e)));
                 self.push_expr(ir::Expr::Ternary {
                     cond,
                     then_e,
@@ -928,17 +928,19 @@ impl Elaborator<'_> {
                     let part_refs: Vec<&ast::Expr> = parts.iter().collect();
                     return self.lower_string_concat_parts(&part_refs);
                 }
-                let part_ids: Vec<u32> = parts
-                    .iter()
-                    .map(|p| {
+                // A method on a routine's own string (`{"<", s.toupper(), ">"}`).
+                let framed = self.is_frame_string_concat(parts);
+                let part_ids: Vec<u32> = self.with_concat_held(!framed, |el| {
+                    let lower = |p: &ast::Expr| {
                         // A DIRECT Replicate operand may carry a zero count
                         // (§11.4.12.1); the Replicate arm takes the flag on entry.
                         if matches!(p.kind, ast::ExprKind::Replicate { .. }) {
-                            self.repl_zero_ok = true;
+                            el.repl_zero_ok = true;
                         }
-                        self.lower_expr(p)
-                    })
-                    .collect();
+                        el.lower_expr(p)
+                    };
+                    parts.iter().map(lower).collect()
+                });
                 if part_ids
                     .iter()
                     .any(|&p| self.value_shape(p).real.pre(PreTag::Q033))
@@ -947,6 +949,9 @@ impl Elaborator<'_> {
                         MsgCode::ElabUnsupported,
                         "real may not appear in concatenation (use $realtobits)",
                     );
+                }
+                if framed {
+                    return self.push_string_concat(&part_ids);
                 }
                 self.push_expr(ir::Expr::Concat { parts: part_ids })
             }
@@ -1140,7 +1145,8 @@ impl Elaborator<'_> {
                 // Concat); sim-ir Replicate wants ONE `value: u32` → wrap in a
                 // Concat node. (For a single element this is a 1-part Concat,
                 // kept for shape-uniformity / determinism.)
-                let part_ids: Vec<u32> = value.iter().map(|p| self.lower_expr(p)).collect();
+                let part_ids: Vec<u32> = self
+                    .with_concat_held(true, |el| value.iter().map(|p| el.lower_expr(p)).collect());
                 if part_ids
                     .iter()
                     .any(|&p| self.value_shape(p).real.pre(PreTag::Q034))

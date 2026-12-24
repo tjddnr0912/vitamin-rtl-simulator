@@ -64,7 +64,7 @@ impl Elaborator<'_> {
             subst_expr(&decl.body, &sva_formal_map(&decl.formals, args))
         };
         self.sva_inline_stack.push(name.to_string());
-        let eid = self.lower_expr(&body);
+        let eid = self.with_concat_held(true, |el| el.lower_expr(&body));
         self.sva_inline_stack.pop();
         eid
     }

@@ -402,6 +402,8 @@ select_scope.rs	signing_operand_admitted	D	OWN
 static_array_method.rs	static_array_recv	D	OWN
 stmt_main.rs	lower_stmt_inner	D	RNS
 strings.rs	expr_is_string_ast	D	OWN
+# R10-70 (a string method on a routine's own string is a string part): 1 row
+strings.rs	is_routine_string	D	OWN
 struct_arm.rs	struct_arm_rhs	D	OWN
 struct_arm.rs	struct_arm_context	A/C	COPY
 sva_clocking.rs	lower_clocking_blocks	A/C	PLACE
@@ -424,7 +426,8 @@ rtn_store.rs	without_formals	A/C	COPY
 == H6C_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [rows 101 {"COPY": 14, "FRAME": 3, "OWN": 36, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, "SAME": 13, "WBIND": 2, "XKIND": 7}]
 # R10-42: was [rows 108 {"COPY": 15, "FRAME": 3, "OWN": 42, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, .., "XKIND": 7}]
-rows 107 {"COPY": 15, "FRAME": 3, "OWN": 42, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}
+# R10-70: was [rows 107 {"COPY": 15, "FRAME": 3, "OWN": 42, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}]
+rows 108 {"COPY": 15, "FRAME": 3, "OWN": 43, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}
 == HINL
 # HINL (§5.2 Q-NAMERES S5.3, DT10 ; test hinl_the_forced_inline_attributes_are_pinned): every `#[inline(always)]` / `#[inline(never)]`
 # of src by the syntax node that OWNS it: kind = fn (free, impl, trait) | closure ; owner = its path (`Type::fn`), a closure's the fn that
