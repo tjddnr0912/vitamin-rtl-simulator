@@ -578,7 +578,7 @@
 * then the wide half (LP, st1, two compares under `\|\|`: S9)
 * pins: held cells `generate_case_and_wildcard_prerequisites.rs`
 
-## K3 — Constant, select & index value rules (28)
+## K3 — Constant, select & index value rules (27)
 
 ### `Q-RANGEMASK` — interpreter formals and locals with unfoldable ranges are not masked (`①`)
 * an interpreter formal or body local whose declared range does not fold binds its value unmasked: `const_decl_wsign` declines a bound holding a call (its recursion guard) or an x, `envw` records width 0, "no masking": `h(input logic [gk:0] a)` over `gk = 2`, `h(8'hFF)`: fr_known, lr_known `ff`, iverilog, sv2v, verilator `07`
@@ -827,12 +827,6 @@
 * witness: the DF1 matrix's u33 / u64 rows are this class
 * fix: compare the full-width index against the bounds before narrowing
 * status: silent-wrong by hand, pre-existing
-
-### `Q-TASKPKIDX` — a packed index reading a module variable in an automatic task writes element 0 (`①`)
-* symptom: a packed element index that reads a module variable inside a framed (automatic) task lowers to element 0 when the target is a slot of the task's window: `int i = 1; task automatic t; logic [1:0][15:2] pb; pb = '0; pb[i] = 14'h3fff; $display("R %h", pb); endtask` (b_whole) prints `R 0003fff` on PRE 719e37d2, sv2v `R fffc000`
-* pins: a task-local `int i` (h_auto_local_i) and a module target (l_mod_pb) print `R fffc000`, and the read `pb[i]` in the same task is right (e_auto_rd `R 00d0 34`)
-* note: row 29 r3 kept such targets on PRE's accept set (`net_in_task_frame`), r1 / r2 admitted them and wrote element 0 (`pb[i][9:4]` `R 00000d0`, sv2v `R 0340000`)
-* status: silent-wrong, pre-existing
 
 ### `Q-SELNORM` — select-index normalization: unsealed narrow calls and bounds clamped at i32 (`①`)
 * slot: past the last numbered slot
@@ -1228,6 +1222,7 @@
 * silent-wrong
 * fix: `expr_is_string_ast`'s concatenation and replication arms (a string leaf at any depth), landing with the string route's `check_handle_assign` (Q-HANDLERET; r1 without it: `h = {{8'h41, a}}` E3009 → `H1 0`, H9alias `h == o` 1) and zero grant (Q-ZEROREPL; r1 without it: `r = {{a}, {0{8'h41}}}` `[a] 1` = all three → E3009)
 * with every prerequisite in, nothing is excluded (r2b, which excluded nothing, = the oracles on n12 n13 n14 n15 t13 t14 f22 f23)
+* note (batch 10): a wider form of the repair of string methods (`aedb92fd`) that also takes a string part of a nested concatenation was built and stays with this parked row; the plain routine form `{"<", s.toupper()}` is right since then
 
 ### `Q-STRTERNCAT` — a string `?:` as a concatenation operand drops the arm (`①`)
 * slot: in row 74, with Q-STRTERN
@@ -1260,6 +1255,7 @@
 * a replication of such a method, `{2{s.toupper()}}` on a formal (s = "Abcd") `DD`, verilator `ABCDABCD`, waits on Q-STRREPEVAL; inside a nested concatenation, a `?:` or a `let` the method keeps the packed reading (`with_concat_held`) until Q-NESTCAT, Q-STRTERN and Q-LETSTR
 * a relational of a concatenation reads packed bits: `{s, ">"} < "B"` (s = "Abcd") 0, verilator 1; only a concatenation that is a string by a method on a formal compares as a string
 * silent-wrong
+* the same comparison in a process and in every kind of routine: `{s, "z"} < "i"` with `s` `h` is 0, verilator 5.054 1; `==` and `!=` are right (batch 10's landing docs)
 
 ### `Q-STRNUL` — strings keep interior NUL bytes that IEEE removes (`① S`)
 * slot: before 26
@@ -1398,21 +1394,6 @@
 * scope: render only
 * note: size S
 
-### `Q-PCTM` — `%m` after a suspension in an automatic task names another instance (`①`)
-* symptom: `%m` after a suspension inside an automatic task names another instance of that task's scope: two instances of `m` with `task automatic t; #(1+2*P) $display("%m P=%0d", P);` (GM2_inst_delay_stagger) print `T t=2 top.u1.t P=0 \| T t=4 top.u0.t P=1` on every vita binary, where iv = s2v = vl `T t=2 top.u0.t P=0 \| T t=4 top.u1.t P=1`
-* witness: the same in a generate-for block (GM1 GM4, GM5 after its delay; before it right: `B t=1 top.g[0].t gi=0`) and in a frame body's `@(*)` (N21_genvar_task: `W top.g[1].t t=5 y=3`, iv `y=4`)
-* symptom: a static task declared in a generate block prints `top.g[0]$t` (G1c_gen_task_static, GM3_gen_static_delay), where iv = s2v `top.g[0].t`
-* status: pre-existing (PRE = POST, native vm interp)
-* IEEE 1800-2017 §21.2.1.6:28900-28902 (the name of the subroutine that invokes the system task)
-
-### `pctm-process-beside-waiting-task` — `%m` in a process that is not in a task names a task that is waiting (`—` · state: `filed`)
-* symptom: while a task waits (`#5`), a process that runs then and is not in the task, of its own module or of another, prints the waiting task's name for `%m`, where IEEE 1800-2017 §21.2.1.6 prints the hierarchical name of "the design element, subroutine, named block, or labeled statement that invokes the system task", the process's own
-* witness (p4): `task automatic go(input int n); #5 s = 1; #5 s = 0; $display("%m go %0d", n); endtask`, `always @(posedge s) $display("%0t %m saw", $time);`, `initial begin : ib go(1); $display("%m after"); end` in `top`: vita `5 top.go saw`, iverilog 13.0 = verilator 5.054 `5 top saw`
-* witness (p2): two instances `a` and `c` of a module with the same task as a static one (`go`), a module `sniff` with `always @(posedge s) $display("%0t %m saw", $time);` instantiated as `x` on `a.s` and `y` on `c.s`, `a.go(1)` at 0 and `c.go(2)` at 2: vita `5 top.c.go saw`, `7 top.c.go saw`, `top.c.go go 1`, `top.a.go go 2`; iverilog = verilator `5 top.x saw`, `7 top.y saw`, `top.a.go go 1`, `top.c.go go 2`
-* beside §5.2 Q-PCTM, which files the task's own name after a suspension: p2's last two lines are that face for a static task of a module; the first two are the process that is not in the task
-* pre-existing: main (batch 9's binary `132563c1`) and group 1's build (md5 `2f19d80a`) print the same lines
-* source: batch 10's Q-TASKARGINST delta judge (pm/p1, p2, p4)
-
 ### `Q-ESCSCOPE` — `%m` keeps an escaped identifier's backslash (`①`)
 * symptom: `%m` keeps an escaped identifier's backslash: `initial begin: \blk+1 $display("M3 [%m]");` prints `M3 [top.\blk+1]` (PRE 9d60771d and Q-STRBYTES §4.5.629 alike, native and vm) where iverilog 13.0, sv2v → iverilog and verilator 5.052 print `M3 [top.blk+1]`
 * IEEE 1800-2017 §5.6.1 (ieee1800-2017.txt:2852–2853: the leading backslash and the terminating white space are not part of the identifier)
@@ -1433,6 +1414,12 @@
 * left (non-simple bodies, pre-existing, PRE = POST): `%m` keeps the `\` of a non-simple name (`top.\1x`, `top.\g[1][0]`; iverilog = verilator `top.1x`; F-PCTM-NONSIMPLE, this entry's headline); VCD splits `\a.b` into `$scope \a` + `b` where both oracles keep one scope (F-VCDSPLIT); an enum label's `.name()` of a non-simple label unescapes it as a string literal (`\n.x ` → a line feed + `.x`; F-ENUMNAME); the corpus runner's `forward_ref.rs` lexes `\a ` and `a` as two names (an admission scanner, no vita output; F-FWDREF); a procedural `assert property` action block's local is not scoped (F-E6, Q-MDRVMIX's)
 * a diagnostic at a simple-body escaped name now names the body's column (+1 against the `\`; U2's span rule): verilator points at the `\`
 
+### `Q-PCTM` — `%m` of a static task in a generate block (`①`)
+* symptom: a static task declared in a generate block prints `top.gi[0]$st` for a block `gi` without a loop and `top.g[0]$t` in a loop; iverilog 13.0 `top.gi.st`, `top.g[0].t`, verilator 5.054 `top.gi.gi.st` (G1c_gen_task_static, GM3_gen_static_delay)
+* right since batch 10 (17f73220): `%m` after a wait in an automatic or a static task, in two instances, two generate blocks and after an in-body `@(*)`, and `%m` of a process while a task waits; since 2ad8a7f8 also `%m` of another process and of a `final` block after a `$finish` inside a task
+* status: pre-existing (batch 9's binary and batch 10's at `17f73220` print the same)
+* IEEE 1800-2017 §21.2.1.6:28900-28902 (the name of the subroutine that invokes the system task)
+
 ### `Q-PCTCXZ` — `%c` of a value with x or z bits prints a NUL byte (`①`)
 * symptom: `%c` of a value with x / z bits prints the NUL byte: `b = 8'b1010_xz01; $display("[%c][%s]", b, b)` writes `[\x00][\xa1]` (PRE 9d60771d = Q-STRBYTES §4.5.629, native vm interp) where iverilog 13.0 = sv2v → iverilog read x / z as 0 for both, `[\xa1][\xa1]` (verilator 5.052 stops the time step's output at the NUL: blind)
 * pins: vita's own `%s` of the same value reads x / z as 0
@@ -1450,6 +1437,7 @@
 * evidence: PRE = ENG-1b
 * IEEE 1800 §20.15.2 (the reference C code)
 * fix: port the standard's algorithms bit-exactly
+* `$dist_exponential(s, 30)` from seed 1 gives 3 where both oracles give 4 at the sixth draw: the result is cut, not rounded to the nearest (Annex N: `i=(long)(r+0.5);`)
 
 ### `Q-CAPE3009` — a delayed capture into a hierarchical `real` from an integral source is refused (`②`)
 * symptom: a capture (`y = #d rhs`, `y = @(ev) rhs`) into a hierarchical `real` / `realtime` destination from an integral, signed, `$random` or `$dist_*` source stays loud: the capture-width record `AtMost` refuses the 64-bit target (`edge_gate.rs`) and the text ("holds the right-hand side at 32 bit(s)") names the integral temp, not the type
@@ -1555,12 +1543,13 @@
 * lost against ENG-2 round 3: a hierarchical task enable or select-write warns W3056 and never wakes (Fhtask_mix iv `q=3`, Fhtask_mod, Fhtask_forkarm iv `q=7`, Fhselw_forkarm iv `m3=9`, A1c, B1m), a nested task call's argument is not waited on (KP_F2_FRAME_DIRECT and KP_F2_FRAME_DIRECT_local s2v `C t=5 o=1`; N15_split hand `y1=7`, PRE `A end y0=x y1=x`; and, the argument the task's own variable a fork arm writes, round 3's E3009 now W3056 or never wakes: Fhtask_loc hand `q=7`, Floc_forkarm_call iv = s2v `q=7`, Fhtask_mix_loc iv = s2v `q=3`, LS_c__B1 hand `y=7`; W7w_ign_loc_forkw, whose inlined static function ignores the argument, is round 4's E3009 and PRE's `W t=5 y=4` again, hand §9.4.2.2 `W t=3 y=2`, iv aborts vthread.cc:3793, s2v parse error), a hierarchical read panics `run.rs:1644` (I02 I11 Dhier2 Fhsel_nofork X1 h_callee_inbody_hsel W2st; iv `W t=5 y=6` on h_callee_inbody_hsel, iv = s2v `A end y=9` on W2st)
 * witness: A2 A2u A2b A5 A8 printed a wrong value on round 3 (A2 `y=0`, hand `y=1`; A2u `1`, hand `9`; A2b `x`, hand `1`; A5 `00000000`, vl twin `10000000`; A8 `x`) and panic `run.rs:1644` on PRE and now (a loud gain, not lost)
 * witness: a hierarchical read panics `run.rs:1644` (vm / interp `propagate.rs:189`) on PRE, round 4 and now, not fixed by ENG-2: ST2h ST5h (`@(*) y = w.q` in a static task called `u.st` / `i.st`, iv = s2v `W t=3 y=6 | A end y=6`; the locally called twin ST1h runs right), E21b_hier_stask_hierread (iv = s2v `P t=5 y=0 | A end y=6`), E31b_hier_param_only (`@(*) y = u.P`, iv = s2v `A end y=0`)
-* witness: also wrong at PRE and now: Fwait_hsel (`wait (u.m[l] == 4)` in a fork arm, iv = s2v = vl `y=4`, every vita `y=x`) and A1b (a fork arm writes `l`, vl twin `W t=2 y=7`) and B7_ff_callee_ign (PRE = now `A end y=x`, rounds 1-4 `VITA-E3009`, iv = s2v `W t=5 y=4`; its non-tail twin B7t_callee_ign_nontail is right, so the wrong value is Q-PTAIL's)
+* witness: also wrong at PRE and now: Fwait_hsel (`wait (u.m[l] == 4)` in a fork arm, iv = s2v = vl `y=4`, every vita `y=x`) and A1b (a fork arm writes `l`, vl twin `W t=2 y=7`) and B7_ff_callee_ign (PRE = now `A end y=x`, rounds 1-4 `VITA-E3009`, iv = s2v `W t=5 y=4`; its non-tail twin B7t_callee_ign_nontail is right: a call at the end of a body, repaired in batch 10, 70547760)
 * pins: the pin `fhtask_mix_park_hier_task_enable_in_an_automatic_task_warns_at_lowering` holds PRE's wrong `q=x` with W3056, labelled known-wrong, as mutant MP1's only killer: it flips when this row lands
 * pins: PRE-right shapes the round-3 rules refused stay right (SK1 = iv = s2v, K1_ftask, H3b_loc, DJ_nc, DR_nc)
 * note: prerequisites Q-ARMWRITE, Q-FRAMEWAKE, Q-FORKARM-HIDDEN
 * IEEE 1800-2017 §9.4.2.2
 * source: r4 design review F-ARM, r4 lens-sound S-WALK, r4 lens-diff D1 / N1 / N2, r5 lens-sound N-SCOPE / N-PINFHM, r5 lens-diff D-N1 / D-N2 / D-N3
+* witness: `@(*) show(a);` in an automatic task never wakes; iverilog 13.0 wakes at the write of `a`, verilator 5.054 refuses the form
 
 ### `Q-HIERCOMPOUND` — a compound assign to a hierarchical lvalue in `always @*` reads its own copy (`①`)
 * slot: after 75
@@ -1580,6 +1569,7 @@
 * slot: after 74
 * symptom: the SVA sampled-value register of a `let` or another non-name argument is typed from the net walk (`lookup_net_scoped` None → 1-bit unsigned), not from the expression: `$past` / `$stable` / `$changed` of a multi-bit, signed or real `let` are wrong (F1_let_0arg_wide vita `p=1\|p=0\|p=1`, vl `p=201\|…\|p=203`; LT_let_real `p=1.000000`, hand 2.5), `$rose` / `$fell` exact (LSB)
 * symptom: a generate-local `let` does not shadow an outer net or localparam (F1_let_gen_vs_outer_net vita -3, vl 240)
+* symptom: nor the module's `let` of its name: `let f(x) = x + 100;` in the module and `let f(x) = x * 10;` in a generate block, `f(3)` in the block is 103, verilator 5.054 30 (batch 10's landing docs)
 * evidence: PRE = ENG-1b
 * IEEE 1800 §11.12, §16.9.3
 * fix: type the register from the argument's resolved expression
@@ -1650,15 +1640,18 @@
 * IEEE 1800 §10.6.2
 * fix: refuse by name or re-seed the force from the heap change
 
-### `Q-CAPLIFE` — overlapping automatic task activations share one delayed-assign capture (`①`)
-* symptom: overlapping activations of a `task automatic` share one static capture temp per `y = #d rhs` statement: the first activation lands the second's value (int `S 7 7`, iv = s2v = vl `S 5 7`; real `S 1.500000 1.500000`, vl `S 0.500000 1.500000`; string `S cd cd`, iv = vl `S ab cd`)
-* IEEE 1800 §6.21, §9.4.5
-* fix: a per-activation capture in an automatic body
-* witness: a delayed nested string concatenation shows this row beside Q-NESTCAT: `rr2 = #d {{8'h41, x}}` in a `task automatic` called twice, overlapping, PRE 3e541d67 `[q] [q]`, Q-NESTCAT r1–r3 `[Aq] [Aq]`, verilator 5.052 `[Aq] [Ap]`
-* witness: the direct `rr2 = #d x` PRE `[q] [q]`, iverilog 13.0 = sv2v = verilator `[q] [p]`
-* witness: the int twin `o = #2 a + 1` vita `OI 21 21`, iverilog = sv2v = verilator `OI 11 21`
-* note: Q-DLYCAT is parked behind this row
-* source: ENG-1b r1 lens-diff N2 (CAP_task_auto_conc_int, _real, _str, CAP_task_auto_conc_direct_*); Q-NESTCAT r1 lens-sound F2 (b2/D3task), lens-diff PX4 (c2/O2_ovl_task, p/ovl_int); local run log
+### `Q-CAPLIFE` — a delayed assignment that starts again before its value is written shares one captured value (`①`)
+* symptom: the value that waits in an assignment with a delay or an event inside is held once for each statement: when the statement starts again before the first value is written, the later value overwrites it; no message
+* witness: the nonblocking form at every clock: `always @(posedge clk) q <= @(posedge clk) d;` with `d` 10 set before the second edge shows 10 at time 16, both oracles 0; `always @(posedge clk) begin d = d + 1; q <= @(posedge clk) d; end` shows `q` 2, 3, 4 at 20, 30, 40, both oracles 1, 2, 3
+* witness: `disable fork` cancels the pending write: `q <= @(posedge clk) d; fork #100; join_none #1 disable fork;` leaves `q` 0, both oracles 5
+* witness: a `fork` in a loop of a module process starts the statement again: `for (int i = 0; i < 3; i++) begin automatic int k = i; fork m[k] = #(3 + k) k * 10; join_none end` leaves `m` 0 0 20, verilator 5.054 0 10 20 (iverilog 13.0 does not take the `automatic`)
+* witness: the same in one call of an automatic task: `for (int i = 0; i < n; i++) begin fork begin v = #3 i * 10 + 1; s = s + v; end join_none #1; end` with `n` 3 sums 63, verilator 33 (iverilog stops)
+* witness: the nonblocking event form in an automatic task called twice in one step: `m[w] <= @(posedge clk) v;` with (0, 10) and (1, 11) leaves `m` 0 11, verilator 10 11, iverilog 0 0
+* right since batch 10 (6689f7f3, dfe78104): `y = #d e`, `y = @(ev) e` and `y = repeat (n) @(ev) e` in the body of an automatic task: each call holds its own value
+* IEEE 1800-2017 §9.4.5, §6.21
+* fix: a value for each start of the statement
+* note: Q-DLYCAT is parked behind this row; what it needs from it for two calls of an automatic task is in since 6689f7f3 and dfe78104
+* source: ENG-1b r1 lens-diff N2; Q-NESTCAT r1 lens-sound F2; batch 10's landing docs and its commit INTRATMP
 
 ### `Q-RELIMM` — after a release, an undelayed driver's target reads forced until the next settle (`①`)
 * after `release` of a net or variable with an UNDELAYED continuous driver, a read in the same process, after nothing, or by another process of the same step sees the forced value until the next settle, against IEEE 1800-2017 §10.6.2 ("immediately"): `assign y = a; force y = 4'h2; release y; $display(y)` vita `0010`, iverilog = sv2v = verilator `0001` (E42 net, E45 variable, E50 other process, R12 R13 multi-driver, R15 task, E51 / R03 R04 R06–R08 the plain bits beside a delayed part-select, and a net driven through a port, whose connection is an undelayed driver: L05 a child's `assign #3 o = i;` drives the parent's `p`, vita `S t=7imm p=0010`, all three `0001`; Q05 a forced child input port `i=0010`, all three `0001`; N10 `w[7:4]` driven through a port beside a delayed `w[3:0]`, vita `w=21`, all three `51`)
@@ -1734,13 +1727,6 @@
 * IEEE 1800-2017 §13.3.2 (one variable per instance shared by every activation)
 * fix: needs an activation census
 
-### `Q-PTAIL` — an automatic task whose body only calls a suspending task returns at once (`①`)
-* symptom: an automatic task whose body is only a call to an automatic task that suspends returns at once: `task automatic t1; t2; endtask` with `t2` `#4 y = 7` (NT1_tail_delay) prints `R t=1 y=0 \| A end y=0` on every vita binary, where iv = s2v = vl `R t=5 y=7 \| A end y=7`
-* witness: the same with `t2;` (NT3), `begin t2; end` (NT7), `if (..) t2;` (NT8), an output formal (NT9 `y=x`), `t2` suspending on `@(*)`, `@(a)`, `#` or `wait` (NF1-NF6 NF8), N32_ff_two_procs, and B7_ff_callee_ign (PRE = POST `A end y=x`, iv = s2v `W t=5 y=4`)
-* pins: it waits when the body holds another statement (NT2 NT4 NT6 NF7, B7t_callee_ign_nontail) or the caller is static (NT5)
-* status: pre-existing (PRE = POST, native vm interp)
-* IEEE 1800-2017 §13.3:14237-14241 (control returns to the enabling process after the task, and every task it enabled, has completed)
-
 ### `Q-DSV` — an SVA past-value register starts at the type default, not the declared value (`①`)
 * symptom: an SVA previous-value register (`$past` / `$stable` / `$changed` / `$rose` / `$fell`) starts at the type default instead of the signal's declaration value: `int r = 5; assert property (@(posedge clk) $stable(r))` fails at the first clocking event (verilator passes)
 * IEEE 1800 §16.5.1 default sampled value, §16.9.3
@@ -1766,12 +1752,23 @@
 * symptom: a `ref` formal written after a timing control in a `join_none` arm (illegal, §9.3.2:9277-9278; verilator refuses by name) is refused only through the frame classify's E3009 (N12_refjn)
 * fix: refuse it by name
 
+### `Q-REFCOPY` — a `ref` or `const ref` formal is a copy, so a task that waits neither sees nor shows a change of its variable (`②`)
+* slot: batch 11's second row (one variable for each started arm of a `fork`, §2 `auto-local-fork-delay`, stands before it)
+* symptom: `int g = 1; task automatic t(ref int r); r = 7; #2; r = 8; endtask`, called as `t(g)`: another process reads `g` 1 at time 1, right is 7
+* symptom: `task automatic t(ref int r); #2; $display("r %0d g %0d", r, g); r = r + 10; endtask` with `g = 50` written at time 1: `r 1 g 50`, then `g` 11 at the end; right are `r 50 g 50` and 60
+* a write through the formal wakes no `@` on the variable: `ref-write-wakes-nobody`
+* two formals on one variable is `Q-REFALIAS`. `@(r)` and `wait (r == 1)` are refused (E3009) and stay so until the copy goes
+* the same row makes three illegal uses errors (`Q-REFILLEGAL`): a `ref` to a variable of another type or to a part of a vector, a `ref` of a static task that takes time (§13.5.2), and a `ref` formal named in an arm of `join_any` / `join_none` (§9.3.2)
+* status: silent, native = interp = vm, the same on batch 9's binary; a documented restriction (`docs/preview/01-goals-and-scope.md`)
+* IEEE 1800-2017 §13.5.2 ("a reference to the original argument is passed to the subroutine"; "changes are seen outside the subroutine immediately (before the subroutine returns)")
+* oracle: verilator 5.054 alone (iverilog 13.0: "Reference ports not supported yet")
+
 ### `ref-write-wakes-nobody` — a write through a `ref` formal wakes no event control on the variable (`—` · state: `filed`)
 * symptom: a task that writes its `ref` formal changes the variable only when it returns (copy-in, copy-out), so an `@(posedge c)` or `@(c)` on the variable does not wake at the write
 * witness (r1): `` `timescale 1ns/1ps ``, `logic c = 0; int e = 0, f = 0; always @(posedge c) e++; always @(c) f++;`, `task automatic gen(ref logic x, input int n); repeat (n) begin #1 x = ~x; end endtask`, `initial begin gen(c, 4); #1 $display("%0d %0d %b", e, f, c); $finish; end`: vita `0 0 0`; verilator 5.054 `2 4 0` (iverilog 13.0: "Reference ports not supported yet")
 * witness (r2): the same with `input realtime h` and `#h x = ~x` for `h = 2.5`: vita `0 0 11000`, verilator `2 0 11000` (the `%b` is c, the `%0t` is the time; iverilog the same refusal)
 * IEEE 1800-2017 §13.5.2: "a reference to the original argument is passed", not a copy
-* beside §5.2 Q-REFALIAS (the same copy-out); main's row for it is Q-REFCOPY (a `ref` formal is a copy), not filed in this tree yet
+* beside §5.2 Q-REFALIAS (the same copy-out); §5.2 Q-REFCOPY is the row (a `ref` formal is a copy)
 * pre-existing: main (batch 9's binary `132563c1`) and group 1's build (md5 `2f19d80a`) print the same lines
 * source: batch 10's Q-TASKARGINST delta judge (r/r1, r2)
 
@@ -1833,6 +1830,7 @@
 * a silent wrong on a legal §10.10 program
 * `u = 64'h0000_0005_0000_0006` (f5) is the same order `R 6 5`, verilator %Error CONST, iverilog `cannot be implicitly cast`, sv2v → iverilog `R 5 6`
 * PRE 79814020 and main's e0888973 alike
+* the same with the declaration's own initial value, `int a[3] = {k, k + 1, k + 2};` in an automatic function or task: with `k` 3 `a[0]`, `a[2]` are 5 3, verilator 5.054 3 5 (iverilog 13.0 0 0); an everyday line (batch 10's landing docs, the same on batch 9's binary). In a module, a process and a static task it is refused (E3009)
 
 ### `Q-PORTDEFAULT` — an ANSI port default is parsed and never lowered (`①`)
 * slot: past the last numbered slot
@@ -2554,7 +2552,7 @@
 * OPEN
 * moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 223): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
 
-## K8 — Hygiene, hardening & performance (12)
+## K8 — Hygiene, hardening & performance (13)
 
 ### `Q-PKCAP` — the packed dimension product has no net-width cap (memory blow-up) (`—`)
 * slot: a crash: D10 machine hazard
@@ -2638,6 +2636,7 @@
 * symptom: `lexscope/walk.rs` builds a key per scope-walk lookup (`write!(key.0, "{prefix}.{name}")` via `bare_ident_route` from `ast_handle_kind`); `core::fmt::write` dominates `w__y_deep_ident`'s profile, and the cell is placement-sensitive (+8 % cycles at flat instructions from a 16-32 byte shift of `Bindings` at Q-NAMERES S3's commit alone, accepted by name as a placement effect, owner 2026-12-16)
 * homes (owner, 2026-12-16): (a) the fmt-free key build as Q-NAMERES S4's first commit if S4's spike shows it flattens `w__y_deep_ident`'s pad sweep, else S5's first commit, measured alone; (b) the id-keyed walk with Q-NETBIND's U5 (K4)
 * structure review 3's row W1: a behaviour mutant on `walk_out_from` killed first (today only shape pins kill `walk.rs` mutants), then the edit; done when deep_ident's instructions and cycles fall with every output equal
+* landed in part (batch 10, `daeb5132`, Q-NAMERES S5's first commit, §4.5.659): (a), the key without `fmt`; (b), the walk keyed by ids, stays with Q-NETBIND's U5
 
 ### `Q-PORTUNDECLPANIC` — a non-ANSI port missing its declaration panics at initialization (`② S` · state: `filed`)
 * symptom: `module m(a, b); input [3:0] a; output [3:0] c; assign c = a + 2; endmodule` instantiated `m u(x, y);` exits 101: `thread 'vita-main' panicked at crates/sim-engine/src/state/init_diag.rs:1019:30: index out of bounds: the len is 4 but the index is 4294967295` (one-shot and `vrun`)
@@ -2646,7 +2645,7 @@
 * witness: b53_nonansi_undeclared_port PRE = POST rc 101 (batch 8's `c6115da5` vs §4.5.658's `132563c1`, re-run at batch 9's landing)
 * source: batch 9's differential review, round 1 (F1)
 
-### `B10-COMMENTS` — comment lines batch 9 left false or stale, batch 10's comment unit (`—` · state: `batch 10`)
+### `B10-COMMENTS` — comment lines batch 9 left false or stale, batch 10's comment unit (`—` · state: `done in batch 10, unit 1`)
 * slot: batch 10's comment unit, named at batch 9's landing: §4.5.658's landing commit is docs only, so a `crates/` comment waits; each line is read at §4.5.658's tip (`3fda037d`) and the unit re-reads it at its own base
 * F1 (batch 9's soundness review, round 1): `crates/elaborate/tests/scope_surface.fixtures:751` `# CARD: the text as bits (S-VECBOOL, elaborate/src/packed.rs:2156)` names `packed_split`, at `packed.rs:2146` since Q-SHAPE S2A / S3A (the line sits before section NS23's first `@@`, so no reader consumes it)
 * F5 (round 1, the same root as the U2 census note): `crates/elaborate/src/lexscope/bind.rs:34-36` says names compare as the raw `Ident.name` text with no escaped-name normalization, `\m ` and `m` staying two names; since U2 the lexer hands `\m ` over as `m` (`hdl-lexer/src/lib.rs` `lex`); `crates/elaborate/src/lib.rs:1527-1529` says an escaped identifier keeps its leading backslash in the AST name: false in general since U2, its conclusion still holds (`$pkg$p` is no simple identifier, IEEE 1800-2017 5.6, so `\$pkg$p` keeps its `\`)
@@ -2657,6 +2656,18 @@
 * round 3 (differential review F2): `crates/hdl-parser/src/blocks_timing.rs:23` says `1step` "is anyway lexed elsewhere": no reader outside the clocking skew knows it (Q-ONESTEP)
 * F-HDLAST-DOC (Q-NETBIND U2's build, 2026-12-16): `crates/hdl-ast/src/walk.rs:7`, the public module's doc links the private fn `children`; `cargo doc -p hdl-ast` under `-D warnings` fails there (not re-run here; becd4e64 did not touch the file)
 * not a comment, owed beside the unit: `vita-artifact`'s stale-artifact hint names `velab` for a `.vu` or a worklib (Q-NETBIND U2's premise N7): a message, so an output change of its own
+* oracle: none (comments; the unit is bytes-equal)
+* landed (2026-12-25): batch 10's unit 1 (`9217c037`), on `main` with §4.5.659, comments and doc lines only: F1, F5, F6 (45 of 45 lines), round 2 but for `pkg_get`'s doc (Q-NAMERES S4 rewrote that function), round 3 and F-HDLAST-DOC; `vita-artifact`'s hint is a message and stays owed; the comment lines batch 10 left are `B11-COMMENTS` below
+
+### `B11-COMMENTS` — comment lines batch 10 left false or stale, batch 11's comment unit (`—` · state: `batch 11`)
+* slot: batch 11's comment unit, named at batch 10's landing: §4.5.659's landing commit is docs only, so a `crates/` comment waits; each line was read at `17f73220`, and the unit reads it again at its own base
+* `crates/sim-engine/src/exec/frame_call.rs:44-90`: the doc of a walk that was deleted; it says the callee is read through `Terminator::Call.target`
+* `crates/elaborate/src/lexscope/names.rs:1-38` says nothing of the coordinate space: positions are compared inside one compilation unit only, which is false for a library compose (Q-NAMERES, its third open question); `crates/elaborate/src/name_dual.rs:140` and `:454` are read again with it
+* `crates/elaborate/src/time_unit.rs:1-2` names the scopes that count time and leaves out a file-scope `bind` and a class of the compilation unit
+* `crates/elaborate/tests/scope_home.rs:8113-8117`: `lexscope` has no code that differs by build profile but `debug_assert*!`; since Q-NAMERES S4 `Bindings.pkgs` is filled only when `driver.rs` passes `cfg!(debug_assertions)`
+* `crates/elaborate/src/bound/read.rs:8-10`, `:78-80`, `:96`, `:104` and `bound/mod.rs:86-91`: names and counts of the walk's entries, older than Q-NAMERES S5
+* line cites that point elsewhere: `block_local_class.rs:83`, `:482`, `:502` and `frames_reserve.rs:112` (to `block_local/hoist.rs:606`); `lexscope/elab.rs:478-514` (eleven cites), all under `crates/elaborate/src/`; `crates/cli/tests/frame_dual.rs:76` (to `sva_clocking.rs:791`, now `:795`)
+* `Q-PTAIL` is no row any more: `crates/cli/tests/block_local_leak.rs:1620` and `crates/elaborate/src/respell.rs:166` name it
 * oracle: none (comments; the unit is bytes-equal)
 
 ## K9 — Loud forms with no real-design witness (5)

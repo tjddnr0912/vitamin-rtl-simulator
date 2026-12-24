@@ -78,6 +78,13 @@ Diagnostic codes used across this chapter:
 | `$sformat` | `$sformat(dest, [fmt,] args…)` | render into `dest`, a `string` variable or a packed register |
 | `$swrite` | `$swrite(dest, [fmt,] args…)` | identical to `$sformat` |
 
+`$strobe` and `$monitor`, their `$f` forms and their radix variants refuse a variable of an
+`automatic` task (`VITA-E3009`): it ends with the call, and the print comes at the end of the
+time step (IEEE 1800-2017 §13.3.2). Print it with `$display`, or copy it to a variable of the
+module first. A static task's variables are taken. `force` and a procedural `assign` refuse a
+dynamic array of an `automatic` task by the same clause when the right side also reads something
+outside the task.
+
 There is one monitor per destination. `$fmonitor` replaces the monitor for its
 own descriptor and leaves a standing stdout `$monitor` in place.
 
@@ -289,7 +296,7 @@ The rest of this body still executes, as it does after a `$fatal`. Move the
 
 | Name | Kind | Signature | Return | Behaviour |
 |---|---|---|---|---|
-| `$time` | function | `$time` | 64-bit unsigned | the current time scaled to the calling module's time unit and rounded to nearest, half up |
+| `$time` | function | `$time` | 64-bit unsigned | the current time scaled to the time unit of the scope whose text holds the call and rounded to nearest, half up |
 | `$realtime` | function | `$realtime` | 64-bit real | the same scaling, keeping the sub-unit fraction |
 | `$stime` | function | `$stime` | 32-bit unsigned | the `$time` value truncated to its low 32 bits |
 | `$timeformat` | task | `$timeformat` or `$timeformat(units, precision, suffix, min_width)` | — | set the `%t` rendering state. Arguments are runtime expressions evaluated when the statement runs |

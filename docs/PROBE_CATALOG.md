@@ -556,7 +556,7 @@ Total recorded entries: **164**.
 
 - **Defect & Repro:** A package compiled into another staged compilation unit is refused: package `p` from one file (`vcmp --work`) and a module calling `p::f` from another, linked by `velab -L --top top`, give `E3009` "unsupported hierarchical function call `p.f` (the callee must be a framed function with input-only scalar formals and a non-string return, reached through an instance path)", naming a construct the design does not have, and a module's `import q::*` of a package in another unit gives `velab` `E3009` "import from unknown package `q`"; the same two files run one-shot (`vita a.sv b.sv`): `v=255` = iverilog 13.0, verilator 5.052 and sv2v → iverilog (cu_a / cu_b), and `v=15 b=4 u=255` = all three on the same text in one file (two/a + two/b; two/ab). `velab -L` loads only the `--top` units' instantiation closure (manual 004 §15), which holds no package. The refusal is PRE = POST
 - **Measured by:** differential r2 cu_a / cu_b; soundness r2 two/a, two/b
-- **Code site:** `velab` library loading; `elaborate/src/package.rs:1356` (`import from unknown package`); `elaborate/src/hier_defer/func_call.rs:158`
+- **Code site:** `velab` library loading; `elaborate/src/package.rs:1355` (`import from unknown package`); `elaborate/src/hier_defer/func_call.rs:158`
 
 ### PC-092 — §4.5.591 implementer
 
@@ -653,7 +653,7 @@ Total recorded entries: **164**.
 
 - **Defect & Repro:** An interface body gets no single-driver check (IEEE 1800-2017 §9.2.2.2): `check_multidriver_processes` runs for module instances only. `interface ifc(input logic a, output logic y); always_comb y = a; always_comb y = !a; endinterface` instantiated as `ifc u(.a(a),.y(y));` prints `y=1` at exit 0, where iverilog 13.0 prints `y=0` and verilator 5.052 reports `%Warning-MULTIDRIVEN: …: Variable written to in always_comb also written by other process (IEEE 1800-2023 9.2.2.2): 'y'` (`--binary`: `%Error: Exiting due to 2 warning(s)`); the body-variable twin (`logic y;` inside the interface) is the same (vita `y=1`, iverilog `y=0`, verilator MULTIDRIVEN) (PRE = POST)
 - **Measured by:** soundness lens round 1 F8 (source); re-measured by the slice (ifp, ifb)
-- **Code site:** `elaborate/src/instance.rs:1302` is the only caller; interface ports are built by `elaborate_ports` from `iface_inst.rs:608`
+- **Code site:** `elaborate/src/instance.rs:1321` is the only caller; interface ports are built by `elaborate_ports` from `iface_inst.rs:611`
 
 ### PC-108 — §4.5.597 slice
 
@@ -699,9 +699,9 @@ Total recorded entries: **164**.
 
 ### PC-115 — §4.5.614 sweep
 
-- **Defect & Repro:** A class extending a typedef alias of a class panics in elaborate after its refusal: `class B; st2 s; endclass typedef B BA; class D extends BA; … endclass` prints `VITA-E3009 class extends unknown class \`BA\`` and then `panicked at crates/elaborate/src/classes.rs:777:47: no entry found for key` (exit 101); the same for `BA` with an enum property or a `'{…}` (row 67a lens cells n.a_alias_base, n.a_alias_base_nomod, n.a_alias_base_pat, n.a_alias_enum); verilator 5.052 runs `n.a_alias_base` as `ga=16 a=5`; PRE (4858082a) = POST
+- **Defect & Repro:** A class extending a typedef alias of a class panics in elaborate after its refusal: `class B; st2 s; endclass typedef B BA; class D extends BA; … endclass` prints `VITA-E3009 class extends unknown class \`BA\`` and then `panicked at crates/elaborate/src/classes.rs:818:47: no entry found for key` (exit 101); the same for `BA` with an enum property or a `'{…}` (row 67a lens cells n.a_alias_base, n.a_alias_base_nomod, n.a_alias_base_pat, n.a_alias_enum); verilator 5.052 runs `n.a_alias_base` as `ga=16 a=5`; PRE (4858082a) = POST
 - **Measured by:** row 67b's registry-miss probe sweep
-- **Code site:** `elaborate/src/classes.rs:777` indexes a class table by the unresolved base name after reporting it
+- **Code site:** `elaborate/src/classes.rs:818` indexes a class table by the unresolved base name after reporting it
 
 ### PC-116 — §4.5.619 review (lens-diff)
 
@@ -737,13 +737,13 @@ Total recorded entries: **164**.
 
 - **Defect & Repro:** A NaN made from non-NaN real operands carries the CPU's default-NaN sign: `real z, m, inf, r; z = 0.0; m = -1.0; inf = 1.0e308 * 10.0;` then `r = z / z;` (and `inf - inf`, `inf + -inf`, `z * inf`, `inf / inf`, `m ** 0.5`, `$sqrt(m)`, `$ln(m)`, `$log10(m)`, `$pow(m, 0.5)`, `$asin(2.0)`, `$acos(2.0)`, `$sin(inf)`, `$cos(inf)`, `$tan(inf)`, `$acosh(0.5)`, `$atanh(2.0)`), each `$display("%h", $realtobits(r))`: on aarch64 every line is `7ff8000000000000` on vita native, vm and interp (9d60771d, debug), iverilog 13.0 and verilator 5.052; on x86-64 (CI ubuntu-latest, RHEL9) the hardware default NaN is `fff8000000000000` (measured on `0.0/0.0` through `q8a_nan_from_zero_by_zero_control`; the libm producers by reading: `(x - x) / 0.0`, `(x - x) / (x - x)`, `0.0 / (x - x)`, `x - x` are hardware NaNs, while `$sqrt` returns libm's constant `F::NAN` and `$acosh(0.5)` propagates it, so those two are `7ff8000000000000` on both). NaN operands, same probe (aarch64): with `pn = $bitstoreal(64'h7ff8000000000001)`, `nn = $bitstoreal(64'hfff8000000000002)`: vita `pn + nn` = `7ff8000000000001`, `nn + pn` = `fff8000000000002` = verilator, iverilog the other operand (`fff8000000000002`, `7ff8000000000001`); `-nn` vita = verilator `7ff8000000000002`, iverilog `fff8000000000002`; `$sqrt(nn)` vita `7ff8000000000000`, iverilog = verilator `fff8000000000002`; `$ln(nn)` all three `fff8000000000002`; an int assigned `z / z` is vita = verilator `00000000`, iverilog `xxxxxxxx`
 - **Measured by:** hyg-ci probe `nan_producers.sv` (vita, iverilog `-g2012`, verilator `--binary`); CI log of run 40409819684
-- **Code site:** `sim-engine/src/eval/binops.rs` `arith` (the real arm), `eval/sysfunc.rs:786–806` (libm calls), `third_party/libm` `log.rs:88`, `log10.rs:62`, `pow.rs:225`, `asin.rs:87`, `acos.rs:86`, `sin.rs:71`, `cos.rs:66`, `tan.rs:68`; the native / JIT real ops
+- **Code site:** `sim-engine/src/eval/binops.rs` `arith` (the real arm), `eval/sysfunc.rs:801–821` (libm calls), `third_party/libm` `log.rs:88`, `log10.rs:62`, `pow.rs:225`, `asin.rs:87`, `acos.rs:86`, `sin.rs:71`, `cos.rs:66`, `tan.rs:68`; the native / JIT real ops
 
 ### PC-122 — §5.2 row 24 design review (d1)
 
 - **Defect & Repro:** A gate output terminal that is a nested select is refused at the MODULE HEADER, not at the terminal: `module top; logic [7:0] v; logic x = 1; buf (v[7:4][1], x); …` prints `t.sv:1:8: error[VITA-E3009] E-ELAB-UNSUPPORTED: nested lvalue select (v1: single-level) [in top]`, and the literal packed-struct member terminal `buf (h.a[9], x)` the same at `t.sv:1:8` (an output-port actual's refusal is located at its instance, `t.sv:3:7`); iverilog 13.0 refuses the terminal (`Variable 'v' cannot be driven by a primitive or continuous assignment with non-default strength.`, `Failed to elaborate primitive output expression top.v['sd7:'sd4]['sd1].`), sv2v → iverilog refuses; PRE 9d60771d, every backend; loud, location only
 - **Measured by:** row 24 design review D1 (d1.mdrv_gate_named); park carry cells d1.plain_nested, d1.mem_lit_gate
-- **Code site:** `elaborate/src/lvalue.rs:545` `lval_base_net` reports through `self.error` (`driver.rs:382`, no source location)
+- **Code site:** `elaborate/src/lvalue.rs:556` `lval_base_net` reports through `self.error` (`driver.rs:402`, no source location)
 
 ### PC-123 — §5.2 row 24 lens-sound note 8 (c7/f1.twostate)
 

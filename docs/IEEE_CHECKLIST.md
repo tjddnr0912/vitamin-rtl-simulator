@@ -24,35 +24,37 @@ Batch 6 (Q-WEXTPOS alone) landed on 2026-11-21 (§4.5.655), structure only; Q-MD
 Q-FILLCTX) are parked: an item only one of them completes stays empty. 23.3.2.2 and 28.3.3 stay checked, each with a reason line
 naming its illegal accept (an accept is neither a refusal nor a wrong value). Batch 9's docs (§4.5.658, 2026-12-18) re-read 3.14.3,
 14.4 and 29.3: 29.3.6 split into a leaf `b` in a sequential UDP's current-state field, refused (unchecked), and 29.3.3 stays
-checked with its accept named; no box moved.
+checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12-25): the batch's own commits re-read the clauses their rows touch as they landed
+(7 leaves more, 6 boxes net), and the landing re-read 6.16, 6.21, 6.24, 7.9.3, 7.10, 7.12, 8.7, 8.16, 9.3.2, 9.4.2, 9.4.3, 9.6.2, 10.4.1, 10.6.2, 10.9.1, 11.4.6, 11.4.11, 11.12, 12.7.2, 13.3–13.5,
+21.2–21.4, 23.2.2.2, 23.9, 26.3, 27.4, 27.5, 28.10 and 28.12: thirteen boxes emptied, each on an entry the batch's reviews and its bug hunt filed, whose program batch 9's binary answers the same way; one checked, 9.4.5's delay in overlapping calls of an automatic task, with a leaf split from it for what stays.
 
 | clause | title | checked / leaves |
 |---|---|---|
 | 3 | Design and verification building blocks | 2 / 12 |
 | 4 | Scheduling semantics | 13 / 26 |
 | 5 | Lexical conventions | 16 / 29 |
-| 6 | Data types | 32 / 116 |
-| 7 | Aggregate data types | 22 / 69 |
-| 8 | Classes | 8 / 30 |
-| 9 | Processes | 19 / 49 |
-| 10 | Assignment statements | 6 / 25 |
-| 11 | Operators and expressions | 22 / 57 |
-| 12 | Procedural programming statements | 12 / 26 |
-| 13 | Tasks and functions (subroutines) | 4 / 20 |
-| 14 | Clocking blocks | 3 / 15 |
+| 6 | Data types | 33 / 116 |
+| 7 | Aggregate data types | 21 / 70 |
+| 8 | Classes | 7 / 31 |
+| 9 | Processes | 20 / 51 |
+| 10 | Assignment statements | 5 / 25 |
+| 11 | Operators and expressions | 21 / 57 |
+| 12 | Procedural programming statements | 11 / 27 |
+| 13 | Tasks and functions (subroutines) | 4 / 21 |
+| 14 | Clocking blocks | 3 / 16 |
 | 15 | Interprocess synchronization and communication | 2 / 8 |
 | 16 | Assertions | 11 / 64 |
 | 17 | Checkers | 0 / 3 |
 | 18 | Constrained random value generation | 10 / 40 |
-| 19 | Functional coverage | 8 / 27 |
-| 20 | Utility system tasks and system functions | 10 / 32 |
-| 21 | Input/output system tasks and system functions | 21 / 53 |
+| 19 | Functional coverage | 8 / 29 |
+| 20 | Utility system tasks and system functions | 11 / 32 |
+| 21 | Input/output system tasks and system functions | 20 / 53 |
 | 22 | Compiler directives | 5 / 15 |
-| 23 | Modules and hierarchy | 12 / 42 |
+| 23 | Modules and hierarchy | 11 / 42 |
 | 24 | Programs | 0 / 7 |
 | 25 | Interfaces | 4 / 16 |
 | 26 | Packages | 3 / 15 |
-| 27 | Generate constructs | 3 / 9 |
+| 27 | Generate constructs | 1 / 9 |
 | 28 | Gate-level and switch-level modeling | 6 / 21 |
 | 29 | User-defined primitives | 10 / 15 |
 | 30 | Specify blocks | 0 / 5 |
@@ -68,7 +70,7 @@ checked with its accept named; no box moved.
 | 40 | Code coverage control and API | 0 / 3 |
 | 41 | Data read API | 0 / 1 |
 | Annex | Annexes | 0 / 12 |
-| total | | 264 / 899 |
+| total | | 258 / 908 |
 
 ## 3 Design and verification building blocks
 
@@ -128,7 +130,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 4.9.6 Port connections: input and output
 - [ ] 4.9.6 Port connections: inout — one-directional, parent to child; not filed
 - [x] 4.9.7 Subroutines
-- [ ] 4.9.7 Subroutine activations sharing state — §5.2 Q-CAPLIFE, §5.2 Q-STATICFRAME-WAIT
+- [ ] 4.9.7 Subroutine activations sharing state — `<= @(ev)` of two calls shares its value; §5.2 Q-CAPLIFE, §5.2 Q-STATICFRAME-WAIT
 
 **4.10 PLI callback control points**
 - [ ] 4.10 PLI callback control points — no PLI; no roadmap row
@@ -245,7 +247,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 6.16 String variables: declare, assign, compare — interior NUL kept; integral taken without a cast; §5.2 Q-STRNUL, §3.b string-integral-assign-no-cast
 - [ ] 6.16 String concatenation and replication — §5.2 Q-NESTCAT, §5.2 Q-STRMETH, §5.2 Q-STRREPNC, §5.2 Q-STRREPEVAL
 - [ ] 6.16 String `?:` — not typed as a string; §5.2 Q-STRTERN
-- [ ] 6.16 String ports and arrays — §5.2 Q-STRPORT, §3.b string-array
+- [ ] 6.16 String ports and arrays — §5.2 Q-STRPORT, §3.b string-array, §2 string-array-element-lost-at-init
 - [x] 6.16 Byte index `s[i]` of a string variable
 - [ ] 6.16.1 Len() — no self width in a constant region; §2 string-len-self-width
 - [x] 6.16.2 Putc()
@@ -307,7 +309,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **6.21 Scope and lifetime**
 - [x] 6.21 Static variables at module scope
 - [ ] 6.21 Static variables in subroutines — run-time initializers; §K7 static-local-runtime-init, §K7 static-frame-init-net
-- [ ] 6.21 Automatic variables in subroutines — §2 auto-local-fork-delay, §2 auto-local-input-slot
+- [ ] 6.21 Automatic variables in subroutines — §2 auto-local-fork-delay, §2 auto-local-input-slot, §2 fork-own-variable-not-started
 - [ ] 6.21 Automatic variables in procedural blocks — one flattened net; §3.b blk-automatic-lifetime
 
 **6.22 Type compatibility**
@@ -321,12 +323,12 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **6.23–6.25 Type operator, casting, parameterized types**
 - [ ] 6.23 Type operator `type(…)` — `var type(x)` declaration refused; §3.b var-type-op-decl
 - [ ] 6.24.1 Primitive type casts (`int'`, `byte'`, …) — constant folds; §5.2 Q-PRIMCAST, §2 byte-cast-type-width
-- [ ] 6.24.1 Size casts `N'(e)` — §2 Double call
+- [ ] 6.24.1 Size casts `N'(e)` — §2 Double call, §2 size-cast-of-instance-parameter
 - [x] 6.24.1 Signedness casts `signed'`, `unsigned'`
 - [x] 6.24.1 Narrowing 4-state cast
 - [ ] 6.24.1 Typedef casts — atom and `bit` typedefs refused; §3.b typedef-atom-cast
 - [ ] 6.24.1 `string'(…)` cast — literal lowers bare; §5.2 Q-STRCASTLIT
-- [ ] 6.24.2 `$cast` dynamic casting — direct right side only, integral; §4 class-static-cast
+- [ ] 6.24.2 `$cast` dynamic casting — direct right side only, integral; §4 class-static-cast, §2 cast-of-base-object-succeeds
 - [ ] 6.24.3 Bit-stream casting — status not recorded
 - [ ] 6.25 Parameterized data types (class type parameters) — refused; not filed
 
@@ -386,7 +388,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **7.9 Associative array methods**
 - [ ] 7.9.1 Num() and size() — enum elements answer label count; §2 assoc-enum-num
 - [x] 7.9.2 Delete()
-- [x] 7.9.3 Exists()
+- [ ] 7.9.3 Exists() — the result is one bit wide; §2 exists-result-one-bit
 - [ ] 7.9.4 First() — direct right side only; §2 iter-var-type-mismatch
 - [ ] 7.9.5 Last() — direct right side only; §2 iter-var-type-mismatch
 - [ ] 7.9.6 Next() — direct right side only; §2 iter-var-type-mismatch
@@ -397,7 +399,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 7.9.11 Associative array literals — keyed `'{0: a}` refused; not filed
 
 **7.10 Queues**
-- [ ] 7.10.1 Queue operators (`q[i]`, `q[$]`, slices) — signed index read unsigned; §2 queue-dyn-index-unsealed
+- [ ] 7.10.1 Queue operators (`q[i]`, `q[$]`, slices) — signed index read unsigned; §2 queue-dyn-index-unsealed, §2 queue-slice-below-zero, §2 queue-element-reads-unsigned
 - [ ] 7.10.1 Element writes — part-select and nonblocking; §2 queue-elem-part-write, §5.2 Q-QNBA
 - [ ] 7.10 Signed x / z element bound to a formal — zero-extends; §2 signed-xz-queue-formal
 - [x] 7.10.2.1 Size()
@@ -408,16 +410,17 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 7.10.2.6 Push_front()
 - [x] 7.10.2.7 Push_back()
 - [ ] 7.10.3 Persistence of references to elements — status not recorded
-- [ ] 7.10.4 Updating a queue by assignment and concatenation — `q = {}` refused; §3.b empty-concat-assign-refused
+- [ ] 7.10.4 Updating a queue by assignment and concatenation — `q = {}` refused; §3.b empty-concat-assign-refused, §2 queue-target-emptied-first
 - [x] 7.10.5 Bounded queues
 
 **7.11–7.12 Array querying and manipulation**
 - [ ] 7.11 Array querying functions — `$size` with a dimension argument; §2 size-dim-arg
 - [ ] 7.12.1 Array locator methods — queue-handle target only; the form without parentheses refused; §3.b array-method-without-parentheses-refused
-- [x] 7.12.2 Array ordering methods sort, rsort, reverse
+- [ ] 7.12.2 Array ordering methods sort, rsort, reverse — strings and elements over 128 bits compare wrong; §2 string-array-order, §2 wide-array-order
 - [ ] 7.12.2 Shuffle() — status not recorded
-- [ ] 7.12.3 Array reduction methods — real `with` typing; §5.2 Q-WITHREAL, §5.2 Q-INLITEM
-- [x] 7.12.4 Iterator index querying — the key over an integral-keyed associative array (a `[string]` key in a `with` expression stays refused)
+- [ ] 7.12.3 Array reduction methods — real `with` typing; §5.2 Q-WITHREAL, §5.2 Q-INLITEM, §2 reduction-iterator-loop-variable
+- [x] 7.12.4 Iterator index querying — the key over an integral-keyed associative array
+- [ ] 7.12.4 Iterator index querying over a `[string]` key in a `with` expression — refused; §3.b assoc-typed-key-loud
 
 ## 8 Classes
 
@@ -426,7 +429,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 8.4 Objects (handles, null, identity) — §5.2 Q-HANDLERET
 - [ ] 8.5 Object properties — integral only; in a concatenation target; §3.b class-real-members, §2 class-field-default-width, §2 class-prop-concat-native
 - [ ] 8.6 Object methods — class-typed return is one bit; §5.2 Q-CLSRET
-- [x] 8.7 Constructors
+- [ ] 8.7 Constructors — order of the arguments and of the property initializers; §2 constructor-argument-after-handle, §2 derived-initializers-before-super-new
 - [ ] 8.8 Typed constructor calls — status not recorded
 - [ ] 8.9 Static class properties — refused; §3.b class-real-members
 - [ ] 8.10 Static methods — refused; §3.b class-real-members
@@ -438,7 +441,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 8.13 Inheritance and subclasses — base from another module accepted; §K7 extends-other-module
 - [ ] 8.14 Overridden members — status not recorded
 - [x] 8.15 Super
-- [ ] 8.16 Casting — down-casts refused; §4 class-static-cast
+- [ ] 8.16 Casting — down-casts refused; §4 class-static-cast, §2 cast-of-base-object-succeeds
 - [x] 8.17 Chaining constructors
 - [x] 8.18 Data hiding and encapsulation (`local`, `protected`)
 - [ ] 8.19 Constant class properties — refused at parse; not filed
@@ -478,8 +481,8 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **9.3 Block statements**
 - [x] 9.3.1 Sequential blocks
 - [ ] 9.3.1 Block-local declarations — share flattened nets; §2 shared-flat-local-net, §2 blk-scope-name-leak, §5.2 Q-SCOPEBIND
-- [ ] 9.3.2 Parallel blocks (`fork … join`, `join_any`, `join_none`) — §5.2 Q-FORKARM-HIDDEN, §5.2 Q-ARMWRITE
-- [ ] 9.3.2 Nested fork, fork-arm declarations — refused or hoisted; §2 fork-declarations-flatten
+- [ ] 9.3.2 Parallel blocks (`fork … join`, `join_any`, `join_none`) — §5.2 Q-FORKARM-HIDDEN, §5.2 Q-ARMWRITE, §2 repeat-count-shared-by-arms
+- [ ] 9.3.2 Nested fork, fork-arm declarations — refused or hoisted; §2 fork-declarations-flatten, §2 fork-own-variable-not-started
 - [x] 9.3.3 Statement block start and finish times
 - [x] 9.3.4 Block names
 - [x] 9.3.5 Statement labels
@@ -487,24 +490,25 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **9.4 Procedural timing controls**
 - [ ] 9.4.1 Delay control — negative and over-u32 delays; §2 negative-delay-fires, §5.b DELAY-CLAMP
 - [x] 9.4.2 Edge event control in a process header
-- [x] 9.4.2 In-body edge wait
+- [ ] 9.4.2 In-body edge wait — a wait that begins in the time step of an edge, after it, takes that edge; the edge of a bit other than the lowest is refused; §3.b everyday-forms-refused; §2 fork-arm-takes-past-edge
 - [ ] 9.4.2 `edge` keyword — refused at parse; §3.b edge-event
 - [x] 9.4.2 Level event control on a whole net or variable
 - [ ] 9.4.2 Level event on a variable-index select — refused; §3.b level-select-var-index
-- [ ] 9.4.2 Constant-index select that never wakes — §2 const-select-never-wakes, §5.2 Q-EVSELT0
+- [ ] 9.4.2 Constant-index select that never wakes — §2 const-select-never-wakes, §5.2 Q-EVSELT0, §2 select-event-sees-own-write
 - [ ] 9.4.2 Hierarchical name in an event control — refused; §3.b hier-event
 - [x] 9.4.2 Named event and real variable events
 - [x] 9.4.2.1 Event OR operator
 - [ ] 9.4.2.1 Mixed level and edge terms — level wakes on bit 0; §5.2 Q-MIX, §2 level-edge-bit0-wake
 - [ ] 9.4.2.2 Implicit event_expression list `@*` — §5.2 Q-FRAMESTAR, §2 at-star-dyn-handle
-- [ ] 9.4.2.3 Conditional event controls (`iff`) — a loop variable read E3010; §5.2 ENG-4, §3.b iff-loop-variable
+- [ ] 9.4.2.3 Conditional event controls (`iff`) — a loop variable read E3010; §5.2 ENG-4, §3.b iff-loop-variable, §2 iff-only-read-keeps-value
 - [ ] 9.4.2.4 Sequence events — status not recorded
-- [x] 9.4.3 Level-sensitive `wait` on integral expressions
+- [ ] 9.4.3 Level-sensitive `wait` on integral expressions — a condition that reads only the time never goes on; §2 wait-on-time-never-wakes
 - [x] 9.4.3 `wait` on strings and heap containers
 - [ ] 9.4.4 Level-sensitive sequence controls — status not recorded
 - [x] 9.4.5 Intra-assignment delay (`= #d`, `<= #d`) in module processes
-- [ ] 9.4.5 Intra-assignment delay in overlapping automatic task activations — §5.2 Q-CAPLIFE
-- [ ] 9.4.5 Intra-assignment event control (`= @(ev)`, `<= @(ev)`) — a lone unsized literal loses its width; §2 event-control-unsized-fill
+- [x] 9.4.5 Intra-assignment delay in overlapping automatic task activations
+- [ ] 9.4.5 Intra-assignment delay of a statement that a `fork` in a loop starts again before its value is written — one value for all; §5.2 Q-CAPLIFE
+- [ ] 9.4.5 Intra-assignment event control (`= @(ev)`, `<= @(ev)`) — a lone unsized literal loses its width; the nonblocking form at every clock takes the later value; §2 event-control-unsized-fill, §5.2 Q-CAPLIFE
 - [ ] 9.4.5 `repeat (n) @(ev)` with a run-time count — refused; not filed
 - [ ] 9.4.5 Intra-assignment delay on a string concatenation — §5.2 Q-DLYCAT
 
@@ -512,7 +516,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 9.5 Process execution threads
 - [x] 9.6.1 Wait fork statement
 - [x] 9.6.2 Disable of an enclosing named block
-- [ ] 9.6.2 Disable across processes, of a task, by hierarchical path — §3.b xproc-disable, §7 MVP-CUT
+- [ ] 9.6.2 Disable across processes, of a task, by hierarchical path — §3.b xproc-disable, §7 MVP-CUT, §2 disable-task-own-activation
 - [x] 9.6.3 Disable fork at process level
 - [ ] 9.6.3 Disable fork inside a subroutine frame body — refused; §3.b frame-fork-rewalk
 - [ ] 9.6.3 Disable fork in a loop — the cost grows with the square of the rounds; §2 disable-fork-loop-quadratic
@@ -530,7 +534,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 10.3.4 Continuous assignment strengths — refused at parse; §3.b decl-var-net-kw
 
 **10.4 Procedural assignments**
-- [x] 10.4.1 Blocking procedural assignments
+- [ ] 10.4.1 Blocking procedural assignments — an index is read before the right side changes it, both simulators read it after; §2 index-read-before-effect
 - [ ] 10.4.2 Nonblocking procedural assignments — a class property's handle read when applied; §2 nba-class-handle-time
 
 **10.5 Variable declaration assignment**
@@ -538,9 +542,9 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 10.5 Initializer in a subroutine or block — §K7 static-local-runtime-init, §5.2 Q-PKGBLKLEAK (an initializer that reads its own variable, as a constant or in a loop)
 
 **10.6 Procedural continuous assignments**
-- [ ] 10.6.1 `assign` and `deassign` — deassign over a continuous assign accepted; a concatenation target refused; §5.2 Q-DEASSIGNCA, §3.b deep
-- [ ] 10.6.2 `force` — samples once; §5.2 Q-FORCEDYN, §5.2 Q-FORCEPORT, §5.2 Q-FORCEAUTO
-- [ ] 10.6.2 `release` — §5.2 Q-RELIMM, §5.2 Q-RELUNDRV, §5.2 Q-RELZERODLY
+- [ ] 10.6.1 `assign` and `deassign` — deassign over a continuous assign accepted; a concatenation target refused; §5.2 Q-DEASSIGNCA, §3.b deep, §2 force-reads-automatic-scalar
+- [ ] 10.6.2 `force` — an element of a dynamic array is not read again; §5.2 Q-FORCEDYN, §5.2 Q-FORCEPORT, §5.2 Q-FORCEAUTO, §2 force-reads-automatic-scalar
+- [ ] 10.6.2 `release` — §5.2 Q-RELIMM, §5.2 Q-RELUNDRV, §5.2 Q-RELZERODLY, §2 release-reads-callee-frame
 - [ ] 10.6.2 Force or release of a select — refused; §3.b deep
 
 **10.7–10.8 Extension and assignment-like contexts**
@@ -548,7 +552,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 10.8 Assignment-like contexts — status not recorded
 
 **10.9 Assignment patterns**
-- [ ] 10.9.1 Array patterns: positional and `default:` on fixed-size arrays — a fill element of a `real` array 64 bits; §2 real-pattern-port-fill
+- [ ] 10.9.1 Array patterns: positional and `default:` on fixed-size arrays — a fill element of a `real` array 64 bits; §2 real-pattern-port-fill, §2 pattern-as-dynamic-array-argument
 - [ ] 10.9.1 Replication, index keys and type keys — refused at parse; §5.2 35
 - [ ] 10.9.1 Patterns into multi-dimensional packed arrays — §5.2 69, §3.b md-packed-pattern
 - [x] 10.9.2 Structure patterns: positional, named, `default:` on a packed struct
@@ -582,13 +586,13 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 11.4.4 Relational operators
 - [x] 11.4.5 Equality operators
 - [x] 11.4.6 Wildcard equality with a constant pattern, at run time
-- [ ] 11.4.6 Wildcard equality in a constant expression — compares at the left width; §2 🆕 S, §3.b compound-==?
+- [ ] 11.4.6 Wildcard equality in a constant expression — compares at the left width; §2 🆕 S, §3.b compound-==?, §2 wildcard-compare-of-fill
 - [ ] 11.4.6 Wildcard equality with a run-time pattern — refused; §3.b deep
 - [x] 11.4.7 Logical operators
 - [x] 11.4.8 Bitwise operators
 - [x] 11.4.9 Reduction operators
 - [x] 11.4.10 Shift operators
-- [x] 11.4.11 Conditional operator over integral operands
+- [ ] 11.4.11 Conditional operator over integral operands — a fill as the condition in a static function; §2 fill-condition-static-function
 - [ ] 11.4.11 Conditional operator over string, real or aggregate arms — §5.2 Q-XNONINT, §5.2 Q-STRTERN
 - [ ] 11.4.12 Concatenation operators — unsized operand accepted; a fill into hierarchical pieces; §K7 unsized-concat-operand, §2 hier-concat-fill, §2 concat-unsized-literal
 - [ ] 11.4.12.1 Replication operator — zero-count rule; §5.2 Q-ZEROREPL, §K7 nested-zero-replication
@@ -627,7 +631,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 11.10.2 String literal value padding
 - [ ] 11.10.3 Empty string literal handling — 1 bit wide; §5.2 Q-STRWIDTH, §5.2 Q-STREMPTY
 - [ ] 11.11 Min, typical, and maximum delay expressions — typ always taken; not filed
-- [ ] 11.12 Let construct with untyped formals and an integral body — a lone unsized body loses its width; outside a module refused; §2 let-fill, §3.b let-decl-scopes
+- [ ] 11.12 Let construct with untyped formals and an integral body — a lone unsized body loses its width; outside a module refused; §2 let-fill, §3.b let-decl-scopes, §2 cast-of-let
 - [ ] 11.12 Let with typed formals or a string body — §5.2 Q-LETCAST, §5.2 Q-LETSTR
 
 ## 12 Procedural programming statements
@@ -655,7 +659,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 12.7.1 The for-loop with one init and one step
 - [ ] 12.7.1 Comma-separated for-init or step, or an empty step — refused at parse; §3.b for-header-lists
 - [ ] 12.7.1 Loop variable shadowing a constant — §K7 loop-var-const-shadow
-- [x] 12.7.2 The repeat loop
+- [ ] 12.7.2 The repeat loop — a negative literal count; a count whose name hides a parameter; the count of an arm started again; §2 repeat-negative-literal, §2 repeat-count-hidden-name, §2 repeat-count-shared-by-arms
 - [x] 12.7.3 The foreach-loop over fixed, dynamic and queue arrays
 - [ ] 12.7.3 The foreach-loop over associative arrays — index typed `integer`; §2 foreach-assoc-index-type
 - [ ] 12.7.3 Foreach over packed vectors, empty leading index — refused; §3.b foreach-packed-array-refused, not filed for the empty index
@@ -674,22 +678,22 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **13.3 Tasks**
 - [ ] 13.3 Task declaration and enable — a select write to an output formal refused; §3.b task-output-select-write
 - [ ] 13.3.1 Static tasks — a block that declares an argument's name again, with the name used outside the block, is refused; §2 static-task-arg-subst, §2 static-task-block-init-outer, §2 static-task-auto-local
-- [ ] 13.3.1 Automatic tasks — §5.2 Q-PTAIL, §5.2 Q-FRAMEWAKE
-- [ ] 13.3.2 Task memory usage and concurrent activation — §5.2 Q-STATICFRAME-WAIT, §2 caller-unit-static-copies
+- [ ] 13.3.1 Automatic tasks — a queue, associative or string array of its own refused in a task that waits; §3.b frame-task-array-refused, §5.2 Q-FRAMEWAKE
+- [ ] 13.3.2 Task memory usage and concurrent activation — §5.2 Q-STATICFRAME-WAIT, §2 caller-unit-static-copies, §2 nested-block-init-twice, §2 force-reads-automatic-scalar
 
 **13.4 Functions**
 - [x] 13.4 Function declaration and call
 - [ ] 13.4 Function body restrictions — timing control or task enable accepted; §5.2 Q-FNTIMING
 - [x] 13.4.1 Void functions
 - [x] 13.4.1 Return values — a static function reading its return variable
-- [ ] 13.4.2 Static and automatic functions — §3.b §3.11, §3.b static-local, §2 static-local-folded-read-first, §2 caller-unit-static-copies, §2 no-result-static-copies
-- [ ] 13.4.3 Constant functions — every `case` refused, many folds decline; §5.2 5, §3.b const-fn-case
+- [ ] 13.4.2 Static and automatic functions — §3.b §3.11, §3.b static-local, §2 static-local-folded-read-first, §2 caller-unit-static-copies, §2 no-result-static-copies, §2 frame-local-array, §2 function-array-formal-recursion, §2 static-string-function-keeps-text
+- [ ] 13.4.3 Constant functions — every `case` refused, many folds decline; §5.2 5, §3.b const-fn-case, §2 const-static-function-shares-local, §2 constant-call-reads-calling-genvar
 - [ ] 13.4.4 Background processes spawned by function calls — status not recorded
 
 **13.5 Subroutine calls and argument passing**
-- [x] 13.5.1 Pass by value
-- [ ] 13.5.2 Pass by reference — copy-in, copy-out; §5.2 Q-REFALIAS, §5.2 Q-REFILLEGAL, §K6 ref-write-wakes-nobody
-- [ ] 13.5.3 Default argument values — §3.b pkg-default, §3.b hier-default-arg
+- [ ] 13.5.1 Pass by value — an output array whose range runs the other way is copied back in reverse; §2 output-array-by-index
+- [ ] 13.5.2 Pass by reference — copy-in, copy-out; §5.2 Q-REFCOPY, §5.2 Q-REFALIAS, §5.2 Q-REFILLEGAL, §K6 ref-write-wakes-nobody
+- [ ] 13.5.3 Default argument values — §3.b pkg-default, §3.b hier-default-arg, §2 default-argument-reads-calling-genvar
 - [x] 13.5.4 Argument binding by name in a direct call
 - [ ] 13.5.4 Named arguments in a hierarchical call — refused; not filed
 - [ ] 13.5.5 Optional argument list (empty positional argument) — §3.b empty-positional-argument
@@ -968,22 +972,22 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 21.2.1.3 Size of displayed data
 - [x] 21.2.1.4 Unknown and high-impedance values
 - [ ] 21.2.1.5 Strength format `%v` — no strength model; not filed
-- [ ] 21.2.1.6 Hierarchical name format `%m` — §5.2 Q-PCTM, §5.2 Q-ESCSCOPE, §K5 pctm-process-beside-waiting-task
-- [ ] 21.2.1.7 Assignment pattern format `%p` — §3.b %p-ⓐ, §3.b %p-ⓒ
+- [ ] 21.2.1.6 Hierarchical name format `%m` — §5.2 Q-PCTM, §5.2 Q-ESCSCOPE
+- [ ] 21.2.1.7 Assignment pattern format `%p` — §3.b %p-ⓐ, §3.b %p-ⓒ, §2 print-pattern-enum-name
 - [x] 21.2.1.8 String format `%s`
-- [ ] 21.2.2 Strobed monitoring `$strobe` — automatic task variable panics; §2 strobe-automatic-panic
-- [ ] 21.2.3 Continuous monitoring `$monitor` — automatic task variable panics; §2 strobe-automatic-panic
+- [ ] 21.2.2 Strobed monitoring `$strobe` — a call over a whole dynamic array reads it early; §2 strobe-array-argument
+- [ ] 21.2.3 Continuous monitoring `$monitor` — a call over a whole dynamic array reads it early; §2 strobe-array-argument
 - [x] 21.2.3 `$monitoron`, `$monitoroff`
 
 **21.3 File input/output**
 - [x] 21.3.1 `$fopen` as an assignment, `$fclose`, multichannel descriptors
 - [ ] 21.3.1 `$fopen` in other expression positions — refused; not filed
 - [x] 21.3.2 File output tasks (`$fdisplay`, `$fwrite`, `$fmonitor`, `$fstrobe`)
-- [x] 21.3.3 Formatting to a string `$sformat`, `$swrite`
+- [ ] 21.3.3 Formatting to a string `$sformat`, `$swrite` — a real under `%h`, `%b`, `%o`, `%c` prints its storage bits; §2 sformatf-real-under-integer-format
 - [ ] 21.3.3 `$sformatf` as a task argument or in `?:` — refused; §5.2 26, §3.b sformatf
 - [x] 21.3.4.1 Reading a character at a time (`$fgetc`, `$ungetc`)
 - [ ] 21.3.4.2 Reading a line `$fgets` — `return $fgets(…)` refused; §3.b fgets-rhs
-- [ ] 21.3.4.3 Formatted reads `$fscanf`, `$sscanf` — `%u %z %C`, x / z source; §5.2 Q-SCANXZSRC, §5.2 Q-PCTC-ENG
+- [ ] 21.3.4.3 Formatted reads `$fscanf`, `$sscanf` — `%u %z %C`, x / z source; §5.2 Q-SCANXZSRC, §5.2 Q-PCTC-ENG, §2 scan-real-and-separator, §2 void-scan-in-function
 - [x] 21.3.4.4 Reading binary data `$fread`
 - [ ] 21.3.4.4 `$fread` into a memory with a negative base — reads nothing; not filed
 - [ ] 21.3.4 Placement of statement-effect reads — `&&`, `||`, `?:`, loop conditions; §3.a ③ⓐ, §3.a ③ⓑ
@@ -993,7 +997,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 21.3.8 Detecting EOF `$feof` — §5.b FD-EOF + FEOF, §3.a ③ⓒ
 
 **21.4–21.6 Memory files and command line**
-- [ ] 21.4 `$readmemb`, `$readmemh` into a memory — bad characters skipped; §2 readmem-bad-token
+- [ ] 21.4 `$readmemb`, `$readmemh` into a memory — bad characters skipped; §2 readmem-bad-token, §2 readmem-comment-joins-words, §2 readmem-negative-bounds
 - [ ] 21.4 `$readmemh` into an associative array — some addresses refused; §3.b readmem-assoc-loud
 - [x] 21.4.1 Reading packed data
 - [x] 21.4.2 Reading 2-state types
@@ -1041,7 +1045,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **23.2 Module definitions**
 - [x] 23.2.1 Module header definition
 - [ ] 23.2.2.1 Non-ANSI style port declarations — signed redeclared unsigned; §2 🆕 AK, §3.b non-ansi-md-port
-- [x] 23.2.2.2 ANSI style ports: input and output
+- [ ] 23.2.2.2 ANSI style ports: input and output — the initial value of an `output reg` port is lost; §2 output-port-initial-value-lost
 - [ ] 23.2.2.2 `inout` ports — one-directional; not filed
 - [ ] 23.2.2.3 Rules for port kind, data type and direction — `var` ports refused; §3.b decl-var-net-kw
 - [ ] 23.2.2.4 Default port values — parsed, never lowered; §5.2 Q-PORTDEFAULT
@@ -1079,7 +1083,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 23.7.1 Package or class scope prefixes — §3.b pkg-scoped-task, §5.2 Q-PKGPMEMB
 - [x] 23.8 Upwards name referencing
 - [ ] 23.8.1 Task and function name resolution — status not recorded
-- [ ] 23.9 Scope rules — names bound in the wrong scope; §K7 declaration-order-accept, §2 struct-binding-by-name, §5.2 Q-SCOPEBIND
+- [ ] 23.9 Scope rules — names bound in the wrong scope; §K7 declaration-order-accept, §2 struct-binding-by-name, §5.2 Q-SCOPEBIND, §2 generate-local-shares-block-variable, §2 generate-enum-after-routine, §2 callee-reads-callers-enum-label, §2 generate-name-declared-later
 
 **23.10–23.11 Overriding parameters, bind**
 - [ ] 23.10.1 `defparam` — direct child, constant only; §8 defparam-depth, §0 14-b, §3.b defparam-iface
@@ -1134,7 +1138,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 26.3 `pkg::t()` task enable — refused at parse; §3.b pkg-scoped-task
 - [ ] 26.3 Explicit import — two of one type or function name take the second; §K7 explicit-import-conflict
 - [ ] 26.3 Wildcard import — ambiguity by adjacency; §2 import-ambiguity-adjacency, §5.2 Q-AMBIMPORT
-- [ ] 26.3 Imported routines — free names bind the caller; §K7 imported-routine-free-name, §2 reimported-routine-binding
+- [ ] 26.3 Imported routines — free names bind the caller; §K7 imported-routine-free-name, §2 reimported-routine-binding, §3.b package-function-body-refused
 - [x] 26.4 Using packages in module headers
 - [ ] 26.5 Search order rules — §2 unit-module-import-scope
 - [ ] 26.6 Exporting imported names from packages — refused at parse; §5.2 39
@@ -1146,9 +1150,9 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 27.3 Generate regions and the optional `generate` keyword
 - [ ] 27.3 Genvar declaration — reusing a variable's name accepted; §5.2 Q-GENVARALIAS
 - [ ] 27.3 Items in generate blocks (parameters, typedefs, routines) — §5.2 77, §3.b gen-enum-uncarried, §3.b gen-rtn-edges
-- [x] 27.4 Loop generate constructs
-- [x] 27.5 Conditional generate `if`
-- [ ] 27.5 Conditional generate `case` — label compares; §5.2 7, §2 gen-case-label-unfoldable
+- [ ] 27.4 Loop generate constructs — a function called in the loop reads the genvar for a module constant of its name; §2 constant-call-reads-calling-genvar
+- [ ] 27.5 Conditional generate `if` — the condition reads a name the block declares further down; §2 generate-name-declared-later
+- [ ] 27.5 Conditional generate `case` — label compares; §5.2 7, §2 gen-case-label-unfoldable, §3.b everyday-forms-refused
 - [ ] 27.5 String-valued parameters in a condition — §5.2 50, §3.b string-literal-condition-residue
 - [ ] 27.5 Constant calls in a generate block — bind the module's function; §5.2 3, §2 🆕 AG
 - [ ] 27.6 External names for unnamed generate blocks — scope naming; §2 🆕 N
@@ -1169,11 +1173,11 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 28.7 MOS switches — absent; not filed
 - [ ] 28.8 Bidirectional pass switches — absent; not filed
 - [ ] 28.9 CMOS switches — absent; not filed
-- [ ] 28.10 `pullup` and `pulldown` sources — absent; not filed
+- [ ] 28.10 `pullup` and `pulldown` sources — absent; §3.b everyday-forms-refused
 
 **28.11–28.16 Strengths and delays**
 - [ ] 28.11 Logic strength modeling — no strength model; not filed
-- [ ] 28.12 Strengths and values of combined signals — no strength model; not filed
+- [ ] 28.12 Strengths and values of combined signals — no strength model; §2 unknown-control-tristate-beside-driver
 - [ ] 28.13 Strength reduction by nonresistive devices — no switches; not filed
 - [ ] 28.14 Strength reduction by resistive devices — no switches; not filed
 - [ ] 28.15 Strengths of net types — refused net types; §8 non-goal-list

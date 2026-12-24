@@ -152,6 +152,7 @@ Deliberately loud, not gaps: `new[]` on a fixed array; a multi-dim partial index
 * symptom: fork-in-frame: `fork_arms_self_contained`'s duplicate re-walk
 * symptom: an elaborate reject for a fork arm calling a forking task (F4004 guards it)
 * symptom: zero-delay sibling visibility not differentially verified.
+* symptom: an automatic task with a nonblocking event control inside, called from a `fork` arm, ends in F4004 with a text about more than 65536 arms: `task automatic t(input int v); a <= @(posedge clk) v; endtask` in `fork t(10); #1; join`, where verilator 5.054 gives `a` 10 (iverilog 13.0 0); written in the arm itself the statement is E3009 "a non-blocking intra-assignment event control inside a fork is unsupported". Batch 9's binary `132563c1` and batch 10's build do the same, run at batch 10's landing docs
 * symptom (batch 10's `ref` planner, round 2 docs): in an automatic task, `fork <work arm> <timeout arm> join_any disable fork;` is E3009 "frame task `xfer` body uses a `disable fork`. Supported here: `$display`, a nonblocking assign to a MODULE ne...": `task automatic xfer(input int i); fork begin #1 done_n++; end begin #100 $display("timeout %0d", i); end join_any disable fork; endtask` called 10000 and 20000 times (k10000, k20000): main = g1a refuse; verilator 5.054 `10000 10000` and `20000 20000`; the same shape in a process is right and costs the square of the rounds (§2 `disable-fork-loop-quadratic`)
 
 ## 0-C. Large items — start decision table (do not re-estimate the size)
@@ -499,6 +500,7 @@ _Section notes:_
 #### `tf-decl-lifetime` — a `static` declaration after a task header is rejected · **OPEN**
 * symptom: `static int c = 0;` after `task t;` is E2002
 * feed `d.lifetime`
+* the same in a block or a `fork` of a task: `begin static int a = 7; ..` and `fork static int a = 7; ..` are E2002 "expected '=' or '<=' after lvalue, found keyword 'int'" (batch 10's landing docs, the same on batch 9's binary); verilator 5.054 runs both, iverilog 13.0 has no such declaration
 * status: OPEN
 
 #### `class-tf-port` — a class-typed task or function port is rejected · **OPEN**
@@ -553,7 +555,7 @@ _Section notes:_
 * a struct, `enum bit [N]` (recorded `bit`, `layout_exact` false) or type-parameter key name
 * a `foreach` over a key that is not 32-bit signed (the parser's desugar declares the index `integer`: k_b8 verilator `fe i=255 h=ff`)
 * a `first`/`next`/`last`/`prev` variable of another type (verilator refuses it too, "Non-variable on LHS of built-in method")
-* `item.index` and the index locators (c_locator2 verilator `q='{'h7, 'hc8}`)
+* `item.index` over a `[string]` key in a `with` expression: `n = m.sum() with (item.index == "cd" ? item : 0);` is E3009, verilator 5.054 5 (batch 9's binary printed 0). A typed key's `item.index` and index locators, refused until batch 10, give the key (6aa2ce58)
 * a whole-array copy between key types or between a typed and a keyword-atom key (c_copy_iu_int verilator `n=1 bm1=7`, reinterpreting the bits; cp_kw_signedatom `[int]` to `[int signed]`, two equivalent types, verilator `A n=1`, refused since round 3 because the keyword array holds its keys uncast)
 * `%p` of a typed signed key (q6_fmtp_typed: the engine renders the stored i64, `'hfffffffffffffffe`, verilator `'hffe`; the key type does not reach `builtins::pattern`)
 * a bare unbased unsized fill literal as a typed-key index (v_fill_self `m['1]`: one bit self-determined, or all ones by the cast, verilator `m k=ffffffff`, vita's own `32'('1)` `ffffffff`; no settled reading)
@@ -1584,6 +1586,7 @@ _Section notes:_
 * the frame lowering fills the local's elements (nearest: `frame-array`)
 * oracles: verilator and sv2v → iverilog `A o=0`
 * witness: row-9 R08, every OpenTitan page
+* a pattern by position alike: `int a[3]; a = '{k, 7, k + 2};`, or the same as the declaration's initial value, in an automatic task or one of its blocks, is E3009 (iverilog 13.0 = verilator 5.054 `3 7 5`); in a `fork`'s own block it is lost behind W3056, §2 `fork-own-variable-not-started`
 * status: OPEN (§5.2 row 33, PARKED 2026-11-04 behind Q-TYPEOVERVAL)
 
 #### `ca-fn-retvar-select` — a function in a continuous assign that select-writes its return variable · **OPEN**
@@ -1690,7 +1693,7 @@ _Section notes:_
 * these stay refused by name: at run time (W4023, the load stops there) an address that is not a value of the key type — an `@` line, a start or finish argument, or the address after the last word (kw_int_big `[int]` `@7fffffff 11 5a`: verilator `k=7fffffff`, `k=80000000` (-2^31); ty_u8_trunc `[bit [7:0]]` `@1fe`: verilator key `fe`; ty_u8_wrap `@fe 01 02 03`: verilator wraps to key 0; ty_s8 `[byte signed]` `@ff`: verilator key -1; ty_b32_start_neg start -1 into `[bit [31:0]]`: verilator `ffffffff` then 0; kw_longint `@ffffffffffffffff` into `[longint]`: verilator -1) — the address is truncated / reinterpreted by verilator's cast, §21.4 stops at "the highest address in the memory", and a keyword key's index is read uncast (the §2 keyword-index line), so there is no single reading
 * a word before any `@` into a SIGNED key with no start argument (kw_int_noat: verilator starts at 0, §21.4 at "the lowest address in the memory")
 * an x / z start or finish (kw_int_x_start: verilator loads from 0)
-* and at elaboration (E3009) a `[string]` key (verilator: `$readmemh address/key must be integral (IEEE 1800-2023 21.4.1)`), an element type that is not integral (a class handle: e9_el_class_show, e9_hier_class, e7_el_class_noreader; verilator `$readmemh array values must be integral`), and an array that a `wait` condition reads (the §2 heap-`wait` line; sens_wake, r4_wait_num: verilator `woke t=5 n=2`)
+* and at elaboration (E3009) a `[string]` key (verilator: `$readmemh address/key must be integral (IEEE 1800-2023 21.4.1)`), an element type that is not integral (a class handle: e9_el_class_show, e9_hier_class, e7_el_class_noreader; verilator `$readmemh array values must be integral`); an array that a `wait` condition reads is taken since batch 10, and the load wakes the `wait` (sens_wake, r4_wait_num: `woke t=5 n=2`, = verilator)
 * an element select as the target (`$readmemh(f, mem[5])`, constant, variable or hierarchical index, any key type) keeps PRE's W4023 `$readmem target is not a memory` (verilator: `Unsupported: $readmemh into other than unpacked or associative array`)
 * `$writememh` / `$writememb` of an associative array keeps PRE's refusal (verilator writes it)
 * oracles: verilator + hand-IEEE §21.4
@@ -2174,7 +2177,7 @@ _Section notes:_
 * cause: the hoist (`elaborate/src/hoist/sformatf.rs`, `hoist_sformatf_children`) does not descend a `$sformatf`'s own arguments, though its module doc says a nested one is rendered first
 * witness: h6_sf_nested (`s = $sformatf("<%s>", $sformatf("%0d", c));`); PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `t.sv:4:5: error[VITA-E3009] E-ELAB-UNSUPPORTED: $sformatf is supported only as the direct rhs of a blocking assignment (v7) [in top]`
 * oracles: iverilog 13.0 = verilator 5.054 `H6a <5>`, `H6b x<5>`
-* note: batch 9's soundness review, round 2 (F10); the doc line is in `B10-COMMENTS`
+* note: batch 9's soundness review, round 2 (F10); the doc line went with `B10-COMMENTS` (batch 10)
 * status: OPEN
 
 #### `lib-package-and-bind-not-found` — a `-L` library does not supply its packages or `bind` targets to `velab` · **OPEN**
@@ -2378,6 +2381,46 @@ _Section notes:_
 * closed in part (batch 10, Q-PKGBLKLEAK): a package's routine reads the formal (`named_like_a_formal`, `formal_never_used`: 5 5 before, both oracles 300 300). A module's stays the E3009 of the block-local gate
 * OPEN
 * moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 179): the program is refused now and was silent before, so it is a loud refusal of a legal program: E3009 block-local a is referenced outside its begin...end block (n179a, n179b, n179c); main and g1a stop with the same refusal (first program run again on both)
+
+#### `frame-task-array-refused` — an automatic task that prints, waits or calls such a task cannot use a queue, an associative array, or a dynamic array of strings or reals of its own · **OPEN**
+* symptom: `task automatic send(input int n); byte q[$]; for (int i = 0; i < n; i++) q.push_back(i); foreach (q[i]) begin #1; $display("%0d", q[i]); end endtask` is E3009 "frame task `send` body uses an unpacked ARRAY declared local to this task", an everyday form in a test bench
+* runs: a fixed-size array and a dynamic array of integers, in the same task
+* wider since batch 10 (accepted by name; docs/PRODUCT.md, trade-offs, row 3): an automatic task with a QUEUE local (of `int` or `string`) that calls another task which prints or waits is refused whatever the two are called. Until then it was refused only when the task itself printed or waited, or when the callee's name sorts before the caller's; in the other order it ran: right when the callee only prints and the size is not asked (4 of 210 programs), wrong or fatal else (14)
+* of the other kinds (an associative array, a dynamic array of strings, an array of reals) only these are new: the task asks the array's size (`$size(a)`; it was answered from a stand-in of one element, right by accident in 8 of 44 programs), or nothing uses the array and its name also stands as a struct's field or a named argument inside an expression, or two such arrays share the name
+* right since batch 10: a fixed `int` array beside such a call (6 of the 210 programs, wrong or fatal before)
+* in a function the same arrays are silently wrong: §2 `frame-local-array`; the fix is the same, such an array on the heap for each activation
+* IEEE 1800-2017 §7.10, §13.3.2; oracle: verilator 5.054
+* status: OPEN
+
+#### `everyday-forms-refused` — forms of everyday test benches that are refused and stood in no entry · **OPEN**
+* each line was run once at batch 10's landing docs and once on batch 9's binary: refused by both, run by verilator 5.054, and by iverilog 13.0 where it is named
+* `@(posedge d[2])`, the edge of a bit that is not the lowest: E3009 (iverilog too)
+* `pullup (n);`: E2002 (iverilog too)
+* `x('{tag: 3, val: 12});`, a keyed pattern as a task's argument: E3009
+* `if ($cast(y, b))` and `if (m.first(k)) do .. while (m.next(k));`: E3009, only `ok = $cast(..)` and `st = m.first(k)` run
+* `p = q[0];` where `q` is a queue of class handles: E3009
+* `generate case (MODE)` over a string parameter: E3010 (iverilog too); `if (MODE == "fast")` runs
+* `foreach (s[i])` over a string: E3009
+* a constant function with a `string` result, `localparam string S = f(1);`: E3009
+* `while (r * 0.5 < n)` or another real condition in a constant function: E3009 (iverilog too)
+* `mon m1[2]();`, an array of instances by its size: E3009 (iverilog too); `[0:1]` runs (IEEE 1800-2017 §23.3.2)
+* `$display("%0h", r)` of a real: E3009 (iverilog too); `$sformatf` with it is silently wrong, §2 `sformatf-real-under-integer-format`
+* `top.t.i`, a static task's variable read from outside: E3010 (iverilog; verilator 5.054 refuses it)
+* status: OPEN
+
+#### `element-part-write-refused` — a part of an element of a routine's array cannot be written · **OPEN**
+* symptom: `logic [1:0][15:0] pb [2]; pb[1][0][9:4] = 6'h3f;` in an automatic task is E3009 "nested lvalue select (v1: single-level)"; the write of a whole element runs, and an index that reads a module variable is right since batch 10
+* IEEE 1800-2017 §7.4.5; oracles: iverilog 13.0 = verilator 5.054 `000003f0`
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `package-function-body-refused` — `p::f(x)` without an import refuses a body with an empty statement, a `break`, a `continue`, a `disable` or a `fork` · **OPEN**
+* symptom: `package p; function automatic int f(input int x); case (x) 5: x = 6; default: ; endcase return x; endfunction endpackage`, called as `p::f(5)`, is E3009 "package-scoped call `p::f(...)` needs a body that references only its own formals"; an `else ;`, a `repeat (3) begin break; end`, a `disable` of the body's own block and a `fork` alike. With `import p::*;` it runs
+* runs: `for`, `while` and `repeat` without a `break`, `case` whose arms hold statements, a `return` inside a loop
+* what is left of K3 `Q-PTAIL`, closed in batch 10, is this refusal: the 27 programs of its lists that call such a function are refused by batch 9's binary and by batch 10's
+* IEEE 1800-2017 §26.3; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
 
 ### 3.c Intentionally loud (not gaps)
 
@@ -2591,6 +2634,25 @@ _Section notes:_
 * note: size: large, so the census comes first
 * status: OPEN
 * source: local run log S7 item 5
+
+#### `recursion-depth-limit` — the depth limit of a recursion differs between the back ends · **OPEN**
+* symptom: a recursive task that waits, prints or writes a variable of the module, or calls one that does: interp and vm stop beyond 8190 nested calls with F4027, whose text blames 100000000 steps of a block; native has no limit there, so a recursion without an end takes 1.5 GB in 2.7 s
+* a task that writes only variables of its own, prints nothing and takes no time, and a function, stop beyond 8192 on all three with F4004 and the right text; until batch 10 such a task ran deeper on native where the name of another task of the module sorts before it (10,000 levels)
+* a recursion of 9000 levels that each wait and then call a function stops on native with F4004, both simulators run it; 20,000 waiting calls of separate processes are right since batch 10
+* fix: one check with one message, native included
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `typedef-bits-growth` — `vcmp` grows without a limit on a chain of typedefs that uses `$bits` of the one before twice · **OPEN**
+* symptom: `typedef logic [3:0] t0; typedef logic [$bits(t0) % 7 + 1:$bits(t0) % 3] t1; ..`: each `$bits` is replaced by the whole range it asks about, so a level is six times the one before: the `.vu` file has 70,802 bytes at depth 4 and 2,527,444 at 6; one use for each level stays linear
+* fix: name the typedef and fold it once; oracle: iverilog 13.0 answers at depth 12 at once
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `auto-calls-deep-chain` — the scan of a static task's calls costs the square of a chain's depth · **PERF**
+* symptom: `reaches()` in `elaborate/src/auto_calls.rs` walks a chain of static tasks again for each of them: 150 tasks that call each other in a row take 290 M instructions of elaboration instead of 85, 2,000 take 19 % more
+* no real design of the corpus has such a chain; measured at batch 10's fourth review round
+* status: PERF
 
 ### 5.c Current state
 

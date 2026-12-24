@@ -379,6 +379,7 @@
 * status: OPEN (§5.2 row 8)
 * witness (2026-11-05, Q-DECLTYPE grounding g1/enum_bit_init): `typedef enum bit [1:0] {A = 2'd1, B = 2'd2} e_t;` `typedef enum logic [1:0] {C = 2'd1, D = 2'd2} f_t;` `e_t v; f_t w;` read before any write: PRE `R v=xx w=xx`, iverilog `R v=00 w=xx`, verilator `R v=00 w=00` (2-state: not an oracle for w), sv2v → iverilog `R v=zz w=zz`, hand-IEEE v=00 w=xx (Table 6-7, ieee1800-2017.txt:4237: an enum's default is its base type's)
 * note: Q-DECLTYPE's S12 records a parameter typed by an enum typedef as kind not recorded (the parser keeps `Logic` for `enum bit`), so no reader treats it as 2-state until this item records the base kind
+* still so: the value of the cast itself keeps x where it does not go into a variable of the enum: with `typedef enum bit [2:0]`, `l = E'(3'b1x1)` into a `logic [2:0]` is 1x1, right is 101; in `%b`, `===`, `==`, `case` and a concatenation too (IEEE 1800-2017 §6.24.1, §6.11.2; oracles: iverilog 13.0 = verilator 5.054). `e_t'(2'bz1)` keeps z the same way
 
 #### `Real × fill` — a cast over a real and a fill literal skips the sign funnel · **WALL**
 * `4'(RP ^ '0)` skips the funnel (`ast_ctx_signed`, `expr_is_real`)
@@ -767,6 +768,7 @@
 #### `index-call-repeats` — an index holding a call or `$urandom` is evaluated more than once · **OPEN**
 * `gp[0][$urandom] = 1` draws twice (`array_word_index_domain.rs`), and the element write `m[f(2)] = 4'hA` over `logic [15:0][3:0]` calls `f` three times (§4.5.587 probe p5, iverilog once; e_sel2: a `unique` miss in `f` reports W4031 three times, both oracles once)
 * iverilog
+* witness (batch 10's landing docs, the same on batch 9's binary, all three back ends): in an automatic task `a[sel(1)] = 8'h11` on a local array runs `sel` six times, `b[sel(1)] = 1'b1` and `b[sel(1) +: 2] = 2'b1` on a local vector twice; verilator 5.054 once, and a target of the module once. A form that resolves the index once was built in batch 10 and taken back: it moves the order of `a[q.size()] = q.pop_front()` (`index-read-before-effect`)
 * OPEN
 
 #### `packed-element-overhang` — a `+:` select that overhangs a packed element · **SPLIT**
@@ -831,6 +833,15 @@
 * cause (batch 10's triage map, read not run): `elaborate/src/lexscope/walk.rs:675` `is_gen_scope_segment` takes a `[` segment for a generate scope
 * pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
 * source: batch 10's triage map (row 66, its leftover)
+* status: OPEN
+
+#### `index-read-before-effect` — the index of an assignment is read before the right side's side effect · **OPEN**
+* symptom: `while (q.size() > 0) a[q.size()] = q.pop_front();` with 11, 22, 33 in `q` and an array of the module: `a[0..3]` is 0 33 22 11, both simulators 33 22 11 0. The same with `$sscanf`, `$fscanf`, `$cast`, `first` and `next` on the right
+* right for a routine's own local, because its write reads the index a second time (`index-call-repeats`)
+* both simulators do the right side with its effect first and then read the index, each once
+* cause: `exec/process.rs` `compute_effect` resolves the index in the read phase
+* IEEE 1800-2017 §10.4.1 leaves the order open, so the two simulators are the reference: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
 
 ### Inline / frame binds
@@ -927,6 +938,7 @@
 * witness: c10_recursion_func (`return (n == 0) ? "0" : {f(n - 1), $sformatf(",%0d", n)};`) and i2 (`return (n == 0) ? "0" : {"a", $sformatf(",%0d", n)};`, f(4)); PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `C10 0            ` (c10); `I2 [a   ]` (i2)
 * oracles: verilator 5.054 `C10 0,1,2,3,4`, `I2 [a,4]`; iverilog 13.0 crashes on c10 (`Assertion failed: (ivl_expr_value(expr) == IVL_VT_BOOL || ...), function draw_eval_vec4`); 1 oracle
 * note: batch 9's differential review, round 2 (F-L2-1); controls PRE = POST = verilator: i4 (i2 without the ternary) `I4 [a,4]`, i1 / i3 (the recursion with no `$sformatf`) `[0,,,,]`; possibly the root of `sformatf-dyn-pattern-call-arg` (not shown)
+* the same root without a `?:` (batch 10's landing docs, the same on batch 9's binary): `return g($sformatf("%0d", a));` in an automatic function, with `g` appending `!`, gives blanks and `!` for `5!`, and `return $sformatf("%0d", a) == "5";` gives 0 for 1 (iverilog 13.0 = verilator 5.054). Right: the `$sformatf` as the whole returned value, or put into a variable first. `lower_return_rhs` lets the call through anywhere; a refusal is no cure, `g($sformatf("%s", s))` is right today
 * status: OPEN
 
 #### `sformatf-nested-concat-literal-lost` — a concatenation nested around a `$sformatf` part loses a middle literal · **OPEN**
@@ -952,6 +964,123 @@
 * note: of the seven programs main re-ran (bit and part selects of a packed vector, struct fields and a string) only a local with two packed dimensions and an unpacked `int x[1:0]` filled by a concatenation read wrong; the others are right or refused (E3009), so the shape is narrow; found by the premise judge of Q-PTAIL's third round (22 programs under its `q3/inl`), older than the batch
 * pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
 * source: batch 10's Q-PTAIL premise judge, round 3 (F3)
+* status: OPEN
+
+#### `frame-local-array` — a function's own queue, associative or nested array holds one element, and a read gives one bit of it · **OPEN**
+* symptom: `function automatic int f(input int k); int q[$]; q = {k, k + 1}; return q[1]; endfunction` with `f(5)` gives 1, right is 6; `return $size(q);` gives 32, the width of an element, right is 2; the size of an array of packed elements (`logic [1:0][7:0] x [2];`) in a constant position is one element's: `$bits(x)` 16, right is 32
+* works: a module's array, a local dynamic array (`int a[]`) or a local fixed array of plain elements
+* refused with E3009, not wrong: `q.push_back(..)` in a function, and such an array in a task that waits or prints (limitations of a waiting frame, `frame-task-array-refused` in loud-promotions.md)
+* cause: a routine's frame has room for one element of such an array
+* fix: such an array on the heap, one for each activation, as a local dynamic array has it
+* IEEE 1800-2017 §7.10, §20.6.2, §20.7; oracle: verilator 5.054 (iverilog 13.0 stops on a queue in an automatic routine; it agrees on `$bits`)
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `output-array-by-index` — an output array argument is copied out index by index, not from left to right · **OPEN**
+* symptom: `task automatic t(output int x[1:0]); x[1] = 4; x[0] = 9; endtask` called as `t(g)` with `int g[0:1]` leaves `g` = 9 4. The first element of each side is `x[1]` and `g[0]`, so 4 9 is right. Two ranges that run the same way are right
+* IEEE 1800-2017 §7.6: elements correspond by their left-to-right order in each array
+* oracle: verilator 5.054 (iverilog 13.0 has no array arguments); native = interp = vm
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `release-reads-callee-frame` — after a `release`, the procedural `assign` below it is read with the variables of the task that released · **OPEN**
+* symptom: `task automatic ta(input int k); assign f = k; te(k + 5); .. endtask` and `task automatic te(input int k); force f = 1; #1; release f; .. endtask`, called as `ta(3)`: after the release `f` is 8, the `k` of `te`, where 3 is right
+* right: the same from another process, and a release by the task that wrote the `assign`
+* cause: a frame's variables are read in the frame on top, and the task that wrote the `assign` is covered by the ones it called
+* IEEE 1800-2017 §10.6.2; oracle: verilator 5.054 (iverilog 13.0 refuses an automatic variable there)
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `force-reads-automatic-scalar` — a `force` or a procedural `assign` that reads a scalar of an automatic task panics or keeps the old value · **OPEN**
+* symptom: `task automatic t(input int k); force x = k + g; #1 g = 5; #1 $display("x %0d", x); release x; endtask` with `g` a module variable: a panic, `frame read: no active call window`, when `g` changes; verilator 5.054 prints 6. The same with `assign`, and when `g` changes after the task has ended
+* symptom: `j = k * 2; force x = j; #1 j = 50; #1 $display("x %0d", x);` prints 2, verilator 50; no message
+* right: a right side that reads the task's scalars alone and whose variables do not change after it (`force w = v;` in a driver task, two such calls at once)
+* a dynamic array of the task is refused by name since batch 10: in a `force` when it is read together with anything outside the task or with `$time`, `$random` and their like, in an `assign` always (44bd0c0d, E3009)
+* IEEE 1800-2017 §13.3.2: a variable of an automatic task "shall not be referenced by procedural continuous assignments or procedural force statements"; iverilog 13.0 refuses these programs, verilator 5.054 runs them
+* fix: the owner's choice: an error for the whole clause, which refuses programs that are right today, or the value at the time of the `force`, kept, with a warning that names the clause
+* batch 11's row FORCEAUTO; §5.2 `Q-FORCEAUTO` is the other direction, a `force` TO an automatic variable
+* pre-existing: batch 9's binary `132563c1` and batch 10's build print the same, run at batch 10's landing docs
+* status: OPEN
+
+#### `strobe-array-argument` — `$strobe` and `$monitor` of a call that takes a whole dynamic array print the array as it stood at the statement · **OPEN**
+* symptom: `a[0] = 1; a[1] = 2; a[2] = 3; $strobe("%0d", sum(a)); a[0] = 10;` with `function automatic int sum(input int q[]);` prints 6, right is 15, in a plain process too; `$monitor` prints the old sum at each change
+* right: a fixed-size array or a scalar as the argument, `a[0]`, `a.size()`. Refused (E3009): the same call in a `force`, a `wait` or an `@`
+* cause: the copy of the array is made by a statement in front of the `$strobe`; the call runs in the postponed region and finds that copy
+* IEEE 1800-2017 §21.2.2; oracle: verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `function-array-formal-recursion` — after a recursive call, a function with a dynamic-array argument reads the callee's array as its own · **OPEN**
+* symptom: `function automatic int f(input int d[], input int k); int e[]; int y; if (k == 0) return d[0]; e = new[1]; e[0] = d[0] + 1; y = f(e, k - 1); return y * 100 + d[0]; endfunction` with `d[0]` 5 and `k` 2 gives 70707, right is 70605
+* right: void functions and tasks, a fixed-size array or a string as the argument, a value of `d` read before the call
+* cause: the caller fills the argument's one heap slot in front of the call and nothing puts it back (`strobe-array-argument` has the same root)
+* IEEE 1800-2017 §13.4.2; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `void-scan-in-function` — `void'($sscanf(..))` in a function with a result assigns nothing · **OPEN**
+* symptom: `function automatic int f(input int k); int v; v = 1; void'($sscanf("8", "%d", v)); return v; endfunction` gives 1, right is 8, with no message; the same in a static function and for a variable of the module
+* right: `n = $sscanf("8", "%d", v);` in the same function, a void function, a task
+* cause: not traced; the statement that throws the count away is dropped
+* IEEE 1800-2017 §21.3.4.3; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `const-static-function-shares-local` — two calls of a static constant function share its local over the elements of an array parameter · **OPEN**
+* symptom: `function int f(input int k); int n; n = n + 1; return n * 10 + k; endfunction localparam int A [2] = '{f(1), f(2)};` gives 11 22, right is 11 12
+* IEEE 1800-2017 §13.4.3: a constant function has no effect that outlives the call; oracle: verilator 5.054 (iverilog 13.0 has no array parameters)
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `static-string-function-keeps-text` — a static function with a `string` result gives the last call's text on a path that writes none · **OPEN**
+* symptom: `function string a9(int k); if (k > 2) a9 = "big"; endfunction`: `a9(5)` is `big` and `a9(1)` after it is `big` again, right is the empty string. A 2-state or real result restarts since batch 10
+* IEEE 1800-2017 Table 6-7, §13.4.1; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `string-array-element-lost-at-init` — a string array loses the element a generate block's initializer wrote through a function · **OPEN**
+* symptom: `string s [3]; function int put(input int k); s[k] = "set"; return k; endfunction if (1) begin : g int n = put(1); string t = u[0]; end` with `string u [2] = '{"x", "y"};`: `s[1]` and `g.t` are empty, right are `set` and `x` (iverilog 13.0 prints `set` and an empty `g.t`)
+* IEEE 1800-2017 §6.8; oracles: verilator 5.054 for both, iverilog 13.0 for `s[1]`
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `fill-condition-static-function` — a fill literal as the condition of `?:` in a static function is taken as false or true, not as unknown · **OPEN**
+* symptom: `function logic [2:0] f(input logic signed [0:0] x); f = (32'shFFFF_FFFF == ('z ? 0 : x)); endfunction` gives 000, right is 00x; the same body in an automatic function or a process is right (00x)
+* IEEE 1800-2017 §11.4.11; oracle: iverilog 13.0 (verilator 5.054 has two states and prints 001)
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `cast-of-let` — a size cast of a `let` cuts the operands before the `let` body adds them · **OPEN**
+* symptom: `let add_w(a, b) = a + b;` with 4-bit `a = 15`, `b = 1`: `8'(add_w(a, b))` is 00, `8'(a + b)` is 10 (hex) and right for both; the assignment `r = add_w(a, b)` is right
+* IEEE 1800-2017 §11.12: the body stands where the `let` is used; oracle: verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `fork-own-variable-not-started` — a variable that a fork's own block declares in an automatic task loses its initial value where the fork stands in a loop or the name is declared twice · **OPEN**
+* symptom: `task automatic t(input int n); for (int i = 0; i < n; i++) fork automatic int a = i; begin #1 $display("%0d", a); end join_none #3; endtask` prints 0 0 0, right is 0 1 2; `join_any` in a loop alike. The only sign is W3056 "fork-local decls ignored"
+* symptom: two forks of one task that both declare `a`, or a fork and a block: `one 0`, `two 0` for `one 5`, `two 75`
+* symptom: the everyday forms of that, each with W3056: `fork automatic int j = k; begin #2 $display("a %0d", j); end join_none fork automatic int j = k + 10; begin #3 $display("b %0d", j); end join_none` with `k` 2 prints 0 and 0 for 2 and 12; `if (..) fork automatic int id = k; .. join else fork automatic int id = -k; .. join` 0 for 5 and for -2; a `fork` after a loop whose block declares the name reads the loop's last value, 5 for 2
+* symptom: two forks that declare the name without an initial value share one variable: the second `fork int s; begin #1 s = s + 1; .. end join` prints 3 for 1; two declarations of different widths print x
+* symptom: an array with an initial value, `fork automatic int a[3] = '{k, 7, k + 2};`, reads 0 0 0 for 3 7 5
+* symptom: a static task called twice from an automatic one keeps the first call's value: `task st(input int k); fork automatic int a = k; begin #1 $display("%0d", a); end join endtask` with 5, 6 and then 9 prints 5 5 9, right is 5 6 9
+* right since batch 10: a scalar whose name is declared once in the task, in a fork that stands in no loop or is a plain `join`
+* what is left is one variable for each start of an arm (`auto-local-fork-delay`), batch 11's row
+* IEEE 1800-2017 §9.3.2, §6.21; oracles: iverilog 13.0 = verilator 5.054 for the name declared twice and the array, verilator for the loop and the static task
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `nested-block-init-twice` — the initial value of an `automatic` variable in a nested block of a static task runs twice when an automatic task calls it · **OPEN**
+* symptom: `task t(); #1; begin automatic int v = q.pop_front(); $display("%0t v %0d", $time, v); end endtask` called from a `task automatic`: the first print is `v 2`, right is `v 1`, and every second element of `q` is lost; the same with a function that counts, `$fgetc` or `$urandom`
+* right: the same task declared `automatic`, or called from a process
+* cause: the value is set once at the top of the body and once at the block; `static-task-auto-local` says which tasks have no rule
+* IEEE 1800-2017 §6.21; oracle: verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `pattern-as-dynamic-array-argument` — an assignment pattern given to a dynamic-array argument is dropped · **OPEN**
+* symptom: `r = sum('{3, 4, 5});` with `function automatic int sum(input int v[]);` is 0 with no message, right is 12; after `sum(a)` with `a` 100 it is 100: the function reads what the argument held last. The same pattern assigned to a variable first, and the variable passed, is right
+* IEEE 1800-2017 §10.9.1, §13.5; oracle: verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
 
 ### Real
@@ -1003,6 +1132,13 @@
 * oracles: iverilog 13.0 = verilator 5.054 `M1 2`, `M5 2`, `M6 4`; 2 oracles
 * IEEE 1800-2017 §6.12.2: a real converted to an integral type is rounded
 * note: batch 8's boundary differential reviews, lens-diff F-D1 (c05m) and agy F-5 (d059_fwd_hier_func_call, `int'(u_late.fn_r())` of a forward `automatic real` hierarchical function: PRE = POST `0`, iverilog = verilator `4`; the same cell's index `arr[u_late.fn_s5()]` reads `xx` with E4002 where both read `32`, K3 Q-IDXVALUE / §2 declined-decl-walk); §2 hier-real-call-inline is the inline face
+* status: OPEN
+
+#### `sformatf-real-under-integer-format` — `%h`, `%b`, `%o`, `%x`, `%c` over a real print its 64 storage bits · **OPEN**
+* symptom: `real r = 5.0;` and `$sformatf("%0h", r)` is 4014000000000000, right is 5; `$swrite`, `$sformat` and `$fdisplay` alike; `$urandom_range(r, r)` is 0 for 5
+* `$display("%0h", r)` is refused (E3009), where both simulators print the rounded integer
+* IEEE 1800-2017 §6.12.1, §21.2.1.2; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
 
 ### Ranges / bounds / selects
@@ -1152,17 +1288,12 @@
 * not reachable today (library mode loads neither a package nor a `$unit` routine from another unit; a child module in another unit is claimed right) (row 65 review round 2, differential N2)
 * RECORD
 
-#### `assoc-index-locators` — `item.index` and the index locators answer the position, not the key · **FIXED**
-* FIXED (Q-AAIDX, `sim-engine` `radix_arr.rs` `arr_locator`, `eval/sysfunc.rs` reductions, `NetReader::dyn_assoc_keys`; `elaborate` `assoc_key.rs` `assoc_index_type`): over an integral-keyed associative array (every spelling, typed keys too) `item.index` and `find_index` / `find_first_index` / `find_last_index` / `unique_index` answer the KEY, with its sign, and `item.index` has the key's type (IEEE 1800-2017 7.12.4: `int` for every other array); a queue and a dynamic array keep the position. A `[string]` array's index locators answer the key into a `string` queue (verilator); `[time]` answers a 64-bit unsigned key; `item.index` over a `[string]` key and a result queue narrower than the key stay refused (E3009). `[*]` is refused by the parser (7.12.4: not allowed). `assoc_index_is_the_key.rs`
-* symptom was: p_locator `q='{'h1, 'h2}`, verilator `q='{'h7, 'hc8}`
-* verilator
-* FIXED
-
 #### `foreach-assoc-index-type` — `foreach` over a byte/longint/time-keyed array types its index `integer` · **OPEN**
 * A `foreach` over a `[byte]` / `[shortint]` / `[longint]` / `[time]` associative array declares its index `integer` (`stmt_ctl.rs` foreach desugar): `%h` of a `byte` key -128 prints `ffffff80` (k_byte, verilator `80`), and a key an `integer` cannot hold stops the walk with W4020 (`[longint]` 2^40, verilator walks it)
 * fix: type the index by the array's key (the parser cannot see it; elaborate re-types the synthetic declaration)
 * a typed key refuses it since §4.5.616
 * verilator
+* everyday witness, a string key (batch 10's landing docs): `int count[string];` with keys `read_burst` and `write`: `foreach (count[k])` runs no round, warning W4020 only; verilator 5.054 runs both. Keys of up to four bytes are right. IEEE 1800-2017 §12.7.3: the loop variable has the type of the index
 * OPEN
 
 #### `time-key-signed` — a `[time]` associative key is held as a signed i64 · **OPEN**
@@ -1217,6 +1348,7 @@
 * oracles: verilator + hand-IEEE §7.8.4, §7.9.8
 * status: OPEN
 * witness (2026-12-13, batch 8's differential lens, re-sighted; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): g08m `int c[byte]; c[200] = 5; c.exists(-56)` PRE `K1 1 0 1`, verilator 5.054 `K1 1 1 1`; `c[-56]` PRE `K2 0` with W4020, verilator `K2 5`; iverilog 13.0 does not compile it; IEEE 1800-2017 §7.8.4 (ieee1800-2017.txt:6697–6698)
+* everyday witness (batch 10's landing docs, the same on batch 9's binary): `int h[byte]; for (int i = 126; i < 130; i++) h[i] = i;` and `h.exists(d)` with a `byte d` of -128 is 0, verilator 5.054 1; a `foreach` gives the key 128 for -128. `int m[int]; m[40'h1_0000_0007] = 9;` and `m.exists(7)` is 0, right is 1. A key of `[bit signed [7:0]]` is right
 
 #### `compound-assign-index-twice` — a compound assignment evaluates its element index twice · **OPEN**
 * A compound assignment evaluates its element index twice: `a[f] += 1` on `int a [8]` calls `f` twice (q6_compound_fixed `cnt=2 v=1`, iverilog and verilator `cnt=1 v=1`; IEEE 1800-2017 §11.4.1 evaluates the left operand once), on every array kind
@@ -1228,6 +1360,7 @@
 * an associative array reads the default since §4.5.616 (`netread.rs` `assoc_missing_read`)
 * a 4-state element reads `x` (iverilog `dl=xx ql=xxxxxxxx`)
 * 2 oracles
+* the same read of a routine's own dynamic array of a 2-state type prints x, the simulators 0 (14 programs, on batch 9's binary and on batch 10's)
 * OPEN
 
 #### `readmem-bad-token` — the fixed-memory `$readmem*` loader skips bad characters silently · **OPEN**
@@ -1293,6 +1426,55 @@
 * witness: u32max_part_f1 / u32max_part_fx: PRE `C:n=00000001` / `C:n=0000000x` where IEEE gives 11111111 / xxxxxxxx; iverilog `C:n=10101010`, verilator `C:n=10101011` (both wrong: no oracle, hand-IEEE); Q-LOSSYSPELL fix H refused them (pulled out, 2026-11-21); the same band, L2-42: a02b, b01, k1c (fix H's grounding, local run log), silently wrong for `'1 'x 'z`, right for `'0` by zero-extension
 * note: the sized twin u32max_part_sz `n[32'hFFFF_FFFF:0] = 8'hA5;` is PRE `C:n=10100101` = IEEE (iverilog `C:n=10101010`, verilator `C:n=10101001`); the fill is §5.2 Q-FILLCTX's, the over-limit text is §2 over-limit-width-text
 * status: RECORD
+
+#### `wildcard-compare-of-fill` — a fill literal as a whole operand of `==?` or `===` in a constant is one bit wide · **OPEN**
+* symptom: `localparam bit V = 1; localparam logic A = (V ? '1 : '0) ==? 4'b1?11;` is 0, and `localparam logic B = '1 === (-'1);` is 0; right are 1 and 1
+* IEEE 1800-2017 §5.7.1, §11.6.1; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `size-cast-of-instance-parameter` — a size cast of a parameter read through an instance keeps x above the parameter's width · **OPEN**
+* symptom: `module sub #(parameter logic [7:0] P = 8'd7)(); endmodule` as `u`: `16'(u.P)` is xx07, so `16'(u.P) == 7` is false; right is 0007
+* IEEE 1800-2017 §6.24.1; oracles: iverilog 13.0 = verilator 5.054 (iverilog prints 07 for `%h`)
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `queue-element-reads-unsigned` — an element of a queue, dynamic or associative array of a signed type is read as unsigned into a wider target · **OPEN**
+* symptom: `logic signed [7:0] q[$]; int s; q.push_back(8'h80); s = q[0];` is 128, right is -128; `'{q[$], -8'sd5, q[0]}` and then `s = q[1]` is 251 for -5
+* right: the same element type in a fixed-size array
+* IEEE 1800-2017 §10.7, §11.8.2; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `exists-result-one-bit` — the result of `exists()` is one bit wide · **OPEN**
+* symptom: `$display("%0d", m.exists("a") + m.exists("b"))` with both keys present is 0, right is 2; `== 2` in an `if` is right
+* IEEE 1800-2017 §7.9.3: `function int exists( input index )`; oracle: verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `queue-slice-below-zero` — a queue slice whose lower bound is below 0 is empty · **OPEN**
+* symptom: `w = q[$-3:$];` while `q` holds one to three elements gives an empty queue, right is the whole queue
+* IEEE 1800-2017 §7.10.1: "Q[ a : b ] where a < 0 is the same as Q[ 0 : b ]."; oracle: verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `queue-target-emptied-first` — an assignment to a queue empties it before a function on the right side reads it · **OPEN**
+* symptom: `q = {4, 5, 6}; q = {cnt(), 1};` with `cnt` returning `q.size()` gives 0 1, right is 3 1; a direct `q.size()` in the braces is right. §5.2 `Q-DYNPAT` is the dynamic-array face
+* IEEE 1800-2017 §10.4.1; oracles: iverilog 13.0 = verilator 5.054 for the queue
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `string-array-order` — `sort`, `rsort`, `min`, `max` and `item > "g"` over a queue of strings compare bytes as numbers · **OPEN**
+* symptom: `pear fig apple` sorts to `fig pear apple`, right is `apple fig pear`; `q.find() with (item > "g")` over `pear fig` finds 2, right is 1. A shorter string always comes first
+* IEEE 1800-2017 §6.16 Table 6-9, §7.12.2; oracle: verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `wide-array-order` — `sort`, `rsort`, `min` and `max` of elements wider than 128 bits compare a part of them · **OPEN**
+* symptom: a queue of `logic [159:0]` with `3 << 140`, 1 and 2: `sort` puts `3 << 140` first, right is 1, 2, `3 << 140`
+* IEEE 1800-2017 §7.12.1, §7.12.2; oracle: verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
 
 ### Class fields
 
@@ -1397,6 +1579,24 @@
 * source: batch 10's S8 census (its N4)
 * status: OPEN
 
+#### `constructor-argument-after-handle` — the arguments of `new` are read after the handle has changed · **OPEN**
+* symptom: `h = new(3); h = new(h.id + 1);` makes `h.id` 1, right is 4: the argument reads the new object
+* IEEE 1800-2017 §8.7, §13.5; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `derived-initializers-before-super-new` — a derived class's property initializers run before `super.new` returns · **OPEN**
+* symptom: `class der extends base; int k = 5;` whose base constructor calls `this.init()`, a virtual method that sets `k = 77` in `der`: `k` stays 77, right is 5
+* IEEE 1800-2017 §8.7: the properties take their initial values after `super.new` returns; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `cast-of-base-object-succeeds` — `$cast` of a plain base object to a derived handle returns 1 and sets the handle · **OPEN**
+* symptom: `b = new; ok = $cast(y, b);` with `base b; der y;` gives ok 1 and a `y` whose own properties read x; right is ok 0 and `y` unchanged
+* IEEE 1800-2017 §8.16, §6.24.2; oracle: verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
 ### Scoping / imports / block-locals
 
 #### `struct-binding-by-name` — which declaration a type name denotes is read from name-keyed maps · **OPEN**
@@ -1480,6 +1680,7 @@
 * note (Q-PKGBLKLEAK): so does one where a static task reads a name that a nested scope of the module declares too, or a package's routine a name it imports and another scope declares (`static_task_reads_a_module_variable`, `unit_constant_in_a_generate`, `package_task_reads_an_import`; the last two print a wrong line since Q-TASKARGINST, the note below)
 * note (batch 10, Q-TASKARGINST): unchanged in what it prints. A new reader stands behind it: two scopes in which a package's or a `$unit`'s routine means different things keep separate variables until door (3) of §5.2 Q-SCOPEBIND is repaired (`lexscope/rtn.rs` `Meaning`); that repair drops `Meaning`. Programs that stopped with F4016 or an out-of-bounds panic before (two scopes sharing one static task's arguments) reach such lines now and end normally: 63 of the first 264 programs of one generated set, 0 in every other set
 * note (batch 10, Q-TASKARGINST): FOUR tests of `crates/cli/tests/block_local_leak.rs` print a WRONG line since the row, on purpose: in each a block of a static task declares an output argument's name again (`begin int o; o = 11; end`), its value went into the argument until then, and the test was written so that this value IS the right answer; the entry's own defect stands under it. Without the block the build before the row prints the same wrong line. Whoever repairs the entry turns its tests; the right value stands in each comment: `package_task_reads_an_import`, `unit_constant_in_a_generate` print `R=7`, right `R=11`; the other two, `static_task_reads_a_module_variable` and `interface_static_task`, print `R=11` since the fix round
+* witness for `$unit` (batch 10's landing docs; the same on batch 9's binary): `import p::k;` of a constant 3 in a module, beside `localparam int k = 2; function int f(input int a); return a + int'(k * 2); endfunction` in `$unit`: `f(1)` is 7, both oracles 5; a `$unit` task `o = a * 10 + i;` called under `genvar i` reads the genvar (10 and 11, both oracles 19)
 * status: OPEN
 
 #### `static-task-arg-subst` — a block that declares an argument's name again: a static task refuses the name used outside the block, an automatic task shares the argument's slot · **OPEN (part)**
@@ -1513,6 +1714,7 @@
 * closed in part (batch 10), for a task that takes no time and starts no process: each `automatic` local starts anew each time control enters its block (IEEE 1800-2017 6.21): its initial value, or its type's default (Table 6-7) where the block can read it before it writes it (`inline_task_locals.rs` `start_auto_locals`)
 * closed in part (batch 10), for one that can wait and is called from safe places only (`auto_calls.rs`): the same, and each process and each arm of a `fork .. join` that calls has its own locals (`lexscope/rtn.rs` `with_call_scope`): `task t(input int id, input int n); automatic int c = 0; repeat (n) begin #10 c++; end $display("t%0t %0d", $time, c); endtask initial t(0, 4); initial #5 t(1, 4);` prints `t40 4`, `t45 4` (7 and 8 before)
 * oracles: verilator alone (iverilog 13.0 refuses the lifetime in a static task) ; the same task declared `automatic` agrees in both
+* `disable fork; fork mon(i); join_none #42;` in a loop is the first of the places above: the second start of `mon` goes on with the counter of the first, so a report `if (c == 3)` never comes again
 * status: OPEN
 
 #### `block-local-disable-over-write` — in a process, a `disable` that jumps over the write of a block's `automatic` local leaves the last turn's value in it · **OPEN**
@@ -1545,10 +1747,11 @@
 * closed in part (batch 10, Q-PKGBLKLEAK): the package's constant answers outside the block (`package_constant_in_two_routines`: 77 78 -> 5 6), for with the block's variable respelled no name is dropped. What stays is a design that keeps today's answer (§5.2 Q-PKGBLKLEAK)
 * OPEN
 
-#### `pkg-task-const-nested` — a package task's constants in nested ranges and events bind the importer's · **OPEN**
+#### `pkg-task-const-nested` — a package task's constant in an event expression binds the importer's · **OPEN (part)**
 * A package task's own constant read in a nested block's declaration range (pk32_none `b=2`) or in an event expression (pk39_none `@(pv[C])` `a=4`), and a constant its package imports (pk30_none `b=2`), bind the importing module's same-named constant
 * iverilog, sv2v → iverilog and verilator `b=5`, `a=2`, `b=5`
 * 3 oracles
+* closed in part (batch 10): a nested block's declaration range reads the package's own constant, or the one the package imports (pk32_none and pk30_none `b=5`, = both oracles). What stays is the event expression (`@(pv[C])`)
 * OPEN
 
 #### `auto-local-input-slot` — an `automatic` task's block-local named like an input shares its slot · **OPEN (part)**
@@ -1582,6 +1785,7 @@
 * A shadowing block-local's internal `$blk$<n>` scope names its waveform scope (`$scope module $blk$110` where iverilog writes `begin nm`) and an elaboration diagnostic's `[in …]` frame
 * `%m` drops it since §4.5.611
 * iverilog
+* a call's own variables stand in the waves in a scope with an internal number (`$itask$send$L$2`), which moves with edits elsewhere; since batch 10 the second and later sets of a static task's `automatic` locals stand there too (`$itask$t$L$p1`). Name them by the call's order in its scope
 * OPEN
 
 #### `pkg-intra-assign-delay` — a package routine's intra-assignment delay binds the caller's names · **OPEN**
@@ -1648,6 +1852,7 @@
 * iverilog
 * wider than the line above (batch 10's Q-TASKARGINST delta judge, premise2 n3/o1 o3): in a static FUNCTION that is a frame, an initial value that is a time literal, a call, a real parameter or `$time` runs again at every call as well, in one module too. Under `` `timescale 1ns/1ps ``, `function int f(input int n); int calls = 0; time w = 5us; calls++; w = w + 1; f = w + calls; endfunction` called twice: vita `5002`, `5002`, iverilog 13.0 = verilator 5.054 `5002`, `5004`; the same with `int w = 5us` (`h`: vita `50011`, `50011`, both references `50011`, `50022`), with `int w = two(3)` (a call; vita `7`, `7`, iverilog `7`, `8`), `int w = $time` (vita `1`, `1`, iverilog `1`, `2`) and `real w = RP` over `parameter real RP = 2.5` (vita `35`, `35`, iverilog `35`, `45`). A constant (`time w = 5000`, `int w = LP` over a `localparam int`) is right. Verilator refuses the non-constant initial values of o3 (`Static variable initializer`)
 * pre-existing: main (batch 9's binary `132563c1`) prints the same lines as group 1's build (md5 `2f19d80a`)
+* and a CONSTANT initial value runs again at every call when the initial value of an `automatic` local reads the variable: `int total = 0; for (..) begin automatic int b4 = total; total = b4 + 1; end return total;` in a static function gives 1 2 3 for calls with 1, 2, 3, right is 1 3 6 (verilator 5.054; the same line on batch 9's binary)
 * HELD
 
 #### `caller-unit-static-copies` — a static task or function of `$unit`, or of a package without a `timescale`, keeps one set of variables per time unit of its callers · **OPEN**
@@ -1983,15 +2188,6 @@
 * source: batch 10's BLKLEAK row measures (its F4)
 * status: OPEN
 
-#### `routine-decl-init-reads-block-local` — a package routine's declaration initializer reads a block-local declared later in the routine · **OPEN**
-* symptom: `int b = x;` in a package function, with `x` the package variable and a nested block declaring its own `x` later, takes the block's `x`; the block-local check does not read initializers
-* witness: pi1s (m7_decl_init), `package p; int x = 3; function automatic int f(input int a); int b = x; begin int x; x = 7; b = b + x; end return b + a; endfunction endpackage`, `p::f(1)`: main = pre `pi1s r=8`
-* oracles: iverilog 13.0 = verilator 5.054 `pi1s r=11`
-* IEEE 1800-2017 §23.9 (ieee1800-2017.txt:33529-33533), §26.3
-* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
-* source: batch 10's BLKLEAK row measures (its F8)
-* status: OPEN
-
 #### `assoc-key-type-hidden` — an associative array's key type naming a block `localparam type` is read as the outer constant of its name · **OPEN**
 * symptom: `bit [7:0] m [T]` where a generate block declares `localparam type T = byte` over the module's `localparam int T = 4` is read as a fixed array of 4, not an array keyed by `byte`
 * witness: c01c, `localparam int T = 4;` in `t` and `if (1) begin : g localparam type T = byte; bit [7:0] m [T]; initial begin m[8'sd100] = 8'd9; #1 $display("U1 %0d", m[8'sd100]); end end`: main = pre `warning[VITA-E4002] E-RUN-RANGE: array word index of `t.g.m` (out of range; read X / write ignored)` and `U1 x`
@@ -2011,17 +2207,6 @@
 * note: the same shape through a multi-dimensional string array in a task and a function (h3, i3 of the review) prints `[ ]` for `[q]`
 * pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
 * source: batch 10's boundary differential review (its N5)
-* status: OPEN
-
-#### `gen-variable-init-reads-array-parameter` — a variable initializer in a generate block that reads the module's array parameter gets 0 · **OPEN**
-* symptom: `logic [7:0] v = P[1];` and `int c = P[0] + 1;` inside a generate block of a module whose `localparam int P [2] = '{6,7}` hold 0 and 1; the same initializer at module level, a `localparam`, a `wire` and a procedural read of `P[1]` in the block are right; a whole-array initializer `int s [2] = P;` in the block is `0 0`
-* witness: j4_gen_init_array_param, `localparam int P [2]='{6,7}; logic [7:0] w=P[1]; if (1) begin : g logic [7:0] v=P[1]; int c=P[0]+1; localparam int K=P[1]; wire [7:0] n=P[1]; initial begin int l; l=P[1]; #1 $display("%0d %0d %0d %0d %0d", v, c, K, n, l); end end initial #2 $display("%0d", w);`: main = g1a `0 1 7 7 7 | 7`
-* witness: j4b_child_param, a child `module sub #(parameter int P [2]='{1,2})();` with `logic [7:0] v=P[1];` at module level and in `if (1) begin : g` and the instances `sub u();` and `sub #(.P('{8,9})) w();`: main = g1a `top.u.g 0 | top.u 2 | top.w.g 0 | top.w 9`; h4_array_init_outer_param (`int u [2]=P;` in the block) `0 0 | 6 7`; i4_array_init_gen_literal (`int u [2]=P;` and `logic [7:0] v=P[1];` beside a block's own `localparam Q [2]`) `2 9 0 0`
-* oracles: verilator 5.054 `7 7 7 7 7 | 7`, `top.w.g 9 | top.w 9 | top.u.g 2 | top.u 2`, `6 7 | 6 7`, `2 9 7 7`; iverilog 13.0 `sorry: unpacked array parameters are not supported yet.`: 1 oracle
-* IEEE 1800-2017 §6.8 (ieee1800-2017.txt:4228-4230): "Setting the initial value of a static variable as part of the variable declaration (including static class members) shall occur before any initial or always procedures are started."; the parameter is a constant known before it
-* cause (read at `2ccf1d4b`, the run not tested against it): `elaborate/src/generate.rs:96-110` says a generate body's initializers go on the other side of the module's, "it initializes before the enclosing module", and the array parameter's elements are filled by the module's own initial values, so the block's initializer reads them before they are there
-* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
-* source: batch 10's boundary differential review (its N6)
 * status: OPEN
 
 #### `cg-type-table-per-design` — two modules that declare a covergroup of one name share the first one's type · **OPEN**
@@ -2102,12 +2287,59 @@
 * source: batch 10's S7 census (a09, b12, c09)
 * status: OPEN
 
+#### `generate-local-shares-block-variable` — a process's local in a generate block and the block's own variable of that name are one variable · **OPEN**
+* symptom: `if (1) begin : core int cnt = 0; always @(posedge clk) begin int cnt; cnt = d * 2; .. end always @(negedge clk) cnt++;` leaves `core.cnt` 3 after four falling edges, right is 4; `begin : home int n = 3; initial begin : b int n; n = 9; end end` leaves `home.n` 9, right is 3. At module level it is right
+* IEEE 1800-2017 §23.9; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `generate-enum-after-routine` — in a generate block, an enum label declared after a function or task of the block reads the module's label of that name · **OPEN**
+* symptom: module `typedef enum int {IDLE = 3, RUN = 4} st_t;`, block `function ..` and then `typedef enum int {IDLE = 7} st_t;`: the block's `IDLE` is 3, right is 7 (iverilog 13.0 prints 3 too)
+* without a module label of that name it is E3010; right: the enum before the function, and a `localparam` in the label's place
+* IEEE 1800-2017 §23.9, §27.4; oracle: verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `constant-call-reads-calling-genvar` — a function called in a generate loop reads the loop's genvar for the module constant of that name · **OPEN**
+* symptom: `localparam int LIM = 7; function automatic int f(input int x); return x + LIM; endfunction for (genvar LIM = 1; ..) localparam int K = f(LIM);` gives K = 2 for 8; generate conditions and ranges too
+* at run time: a static function that is folded into its caller (`function [7:0] f(input [7:0] a); f = a + K; endfunction`, module `K` 40, `genvar K` 1, 2) gives 2 3 for 41 41; the range of the result of a static function (`function logic [W-1:0] trunc(..)` under `genvar W`) and the free name of a `let` alike. A real constant there is refused (E3009)
+* right since batch 10: a static task's body, which looks names up where it is declared (`inlined-body-free-name`)
+* IEEE 1800-2017 §23.9, §27.4; oracles: verilator 5.054, and iverilog 13.0 for the run-time form
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `generate-name-declared-later` — a name in a generate block is taken from a declaration that stands further down in the block · **OPEN**
+* symptom: `localparam int P = 2; if (1) begin : g if (P == 2) begin : k .. end else .. localparam int P = 3; end` takes the else branch: the condition reads the block's `P`, declared below it, where the module's `P` is in sight. With a parameter of 72 bits in the same place an initializer reads the module's and a select at run time the block's
+* IEEE 1800-2017 §23.9; oracle: iverilog 13.0 (verilator 5.054 refuses both programs)
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `default-argument-reads-calling-genvar` — the default value of an argument reads the calling loop's genvar for the module constant · **OPEN**
+* symptom: `localparam int LIM = 7; task T(input int a = LIM);` called as `T()` under `for (genvar LIM = 0; ..)` passes 0, right is 7
+* IEEE 1800-2017 §13.5.3: the default is evaluated in the scope of the subroutine's declaration; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `callee-reads-callers-enum-label` — a static task reads the enum label its caller's body declares for the module constant of that name · **OPEN**
+* symptom: module `localparam int IDLE = 7; task U; r = r * 100 + IDLE; endtask`, and a task with its own `typedef enum int {IDLE = 3, RUN = 4} st_t;` that calls `U`: `U` adds 3, right is 7
+* IEEE 1800-2017 §23.9; oracle: verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `reduction-iterator-loop-variable` — an iterator named like a loop variable reads the loop variable · **OPEN**
+* symptom: `for (int i = 0; i < 3; i++) s += a.sum(i) with (i * 10);` reads the loop's `i`: with `a` 10, 20, 71 the three rounds add up to 90, right is 3030
+* IEEE 1800-2017 §7.12, §23.9; oracle: verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
 ### Delays / events
 
 #### `① auto-local-fork-delay` — a loop-body `automatic` read by a `fork` arm's delay takes the last value · **OPEN**
 * An `automatic` loop-body local read by a `fork … join_none` arm's delay (`for (…) begin automatic int id = i; fork begin #(id+1) $display(id); end join_none end`, a common testbench idiom) gives every arm the last value (w09 `id=2 t=3` three times; verilator `id=0 t=1 | id=1 t=2 | id=2 t=3`; iverilog refuses the lifetime): one flattened net per `automatic`
 * the fork-local form (w08) is E3009
 * verilator
+* the same without a delay before the read: `for (int i = 1; i < 4; i++) begin automatic int j = i; fork t(j); join_none end`, with a task `t` that waits, runs `t(3)` three times; verilator 5.054 `t(1)` `t(2)` `t(3)`. The arms' delay `fork #(j) ..` and an arm that writes an element at the loop's variable (four elements, only the last is written) are the same. Batch 11's row (one variable for each started arm)
+* a `$strobe` in such an arm shows the last value for every arm (`x2`, `x2` for a loop over 1 and 2); no simulator runs the program
 * OPEN
 
 #### `① assertoff-immediate` — `$assertoff` and its siblings reach only the concurrent checkers' reports · **OPEN**
@@ -2219,16 +2451,90 @@
 * note: IEEE 1800-2017 §4.9.1 fixes the time-0 evaluation of continuous assignments and says nothing for a UDP, so the clause is UNVERIFIED and the entry rests on the two oracles' agreement; PROBE_CATALOG.md's §4.5.584 review line (a sequential UDP missing a time-0 0→1 clock edge) is a neighbour; IEEE_CHECKLIST.md's 29.7 box is empty for it (batch 6's re-read)
 * status: OPEN
 
-### Diagnostics / artifacts
+#### `disable-task-own-activation` — `disable <task>` ends only the activation that says it, and an arm of its `fork .. join_none` lives on · **OPEN**
+* symptom: `task automatic t(input int k); #(k); if (k == 1) disable t; g = g + k; endtask` started by two processes with 1 and 5 gives `g` 5, right is 0; with one activation, `fork #3 g = g + 7; join_none #1; disable t;` leaves `g` 7, right is 0
+* the same for a named block with a `fork` in it that `disable <block>` leaves: `begin : blk fork #(k) g = g + 1; join if (k == 1) disable blk; g = g + k * 10; end`, two processes with 1 and 5: the block of the second goes on and `g` ends at 52, both simulators end the block in both activations at time 1 and give 1. Without a `fork` in the block iverilog 13.0 does so too, verilator 5.054 and vita end their own only
+* cause: the statement is lowered to a jump to the end of the body it stands in
+* IEEE 1800-2017 §9.6.2: all activations of the task end, and all activity enabled in it; oracles: iverilog 13.0 = verilator 5.054 for the first, verilator for the second
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
 
-#### `① strobe-automatic-panic` — `$strobe` / `$monitor` of an `automatic` task variable panics · **OPEN**
-* `$strobe` / `$monitor` of an `automatic` task's variable panics (`frame read: no active call window`): k14b, k14c, k14d with no timing control
-* k14e and k24, under one, are E3009 since §4.5.611 (they were E3010).
-* A static task's inline lane and a re-spawned arm print the shared storage instead (k12 `x=11 x=11`, w04 `x=1 x=1`).
-* IEEE 1800 §13.3.2 bars tracing an automatic with `$monitor` (text unverified)
-* verilator internal errors, iverilog refuses the lifetime
-* no oracle
-* OPEN
+#### `repeat-count-shared-by-arms` — `repeat (n)` in a fork arm that is started again counts down one count for all of them · **OPEN**
+* symptom: `for (i = 0; i < 3; i++) fork begin repeat (k) @(posedge clk); $display("done %0t", $time); end join_none` with `k = 3`: `done` at 5, 15 and 15, right is three times at 25
+* IEEE 1800-2017 §12.7.2, §9.3.2; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `select-event-sees-own-write` — `@(m[1])` on a bit or an element wakes on the change its own process made just before · **OPEN**
+* symptom: `#1 m[1] = 8'h10; @(m[1]); $display("got %h at %0t", m[1], $time);` prints `got 10 at 1`, right is the next change, `got 20 at 9`; a whole variable is right
+* IEEE 1800-2017 §9.4.2; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `wait-on-time-never-wakes` — a `wait` whose condition reads nothing but the time never goes on · **OPEN**
+* symptom: `initial begin #1; wait ($time >= 20); $display("done %0t", $time); end` prints nothing, with no message, though the simulation runs to 60; right is `done 20`. `wait ($realtime > 7.5)` and `wait (late(9))` with `return $time >= n;` alike
+* right: a variable beside the time that changes (`wait (clk && $time >= 9)`), and the loop `while ($time < 9) #1;`
+* since batch 10 a task whose only statement calls a task with such a `wait` stops there too: batch 9's build skipped that call where the callee's name sorts later
+* cause: the process sleeps until a variable of the condition changes, and there is none
+* IEEE 1800-2017 §9.4.3; oracle: verilator 5.054, which goes on at the next time step that has an event (iverilog 13.0 stops with an internal error)
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `fork-arm-takes-past-edge` — a process that begins to wait for an edge in the time step of that edge, after it, wakes at once · **OPEN**
+* symptom: a delay that ends on a clock edge, then a wait for the next one: `@(negedge clk); #5; @(posedge clk);` under `always #5 clk = ~clk` goes on at 15, right is 25 (a_negedge5); with the clock from `forever #(P/2) clk = ~clk` at 5 for 25 (l_half)
+* symptom: `always @(posedge clk) begin #5; #5; n = n + 1; end` counts 19 rounds in 200, right are 10 (g_always55); with `@(negedge clk)` 19 for 9
+* symptom: a pulse of one clock, three times: `@(posedge clk); #1 v = 1; #4; #5; @(posedge clk); #1 v = 0;` ends at 56 with 3 counted edges, right is 86 with 6 (f_pulse)
+* symptom: a `fork` arm: `#1 clk = 1; req = 1; fork begin @(posedge clk) req = 0; .. end ..`: the arm wakes at 1, right is the next edge at 11
+* cause: the edges of a batch are delivered after the whole batch, to every edge wait that is armed by then (docs/manual/006_limitations.md §3.1)
+* right: a level wait (`@(clk)`), which sees only the changes after it began; a `#0` between the delay and the wait
+* note: a rule "only edges after the wait began" was taken back once, when processes of one time still resumed in the order of their declaration; they resume in the order of scheduling since 4757c86b
+* batch 11's row EDGEARM
+* IEEE 1800-2017 §9.4.2; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's build print the same, run at batch 10's landing docs
+* status: OPEN
+
+#### `output-port-initial-value-lost` — the initial value of an `output reg q = 8'h10` port is lost · **OPEN**
+* symptom: `module cnt (input logic clk, output reg [7:0] q = 8'h10); always @(posedge clk) q <= q + 8'd1; endmodule`: `q` is xx for the whole run, right are 10, 11, 12
+* right: the initial value in an `initial` block. `Q-PORTDEFAULT` (K6) is the default of an INPUT port
+* IEEE 1800-2017 §23.2.2.2, §6.8; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `iff-only-read-keeps-value` — an `automatic` variable of a loop's block that only an event's `iff` reads before it is written keeps the last round's value · **OPEN**
+* symptom: `for (int i = 0; i < 2; i++) begin automatic int k; @(posedge clk iff k == 0) $display("%0t i %0d", $time, i); k = 1; end` prints one line and stops there, right are two
+* cause: the test that a variable is read before its first write never looks at an `iff`. Teaching it alone refuses programs that are right today; the block needs a write of the default at its entry
+* IEEE 1800-2017 §6.21; oracle: verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `native-wait-order` — the native back end re-checks three arms' `wait` in another order than interp and vm · **OPEN**
+* symptom: three `join_none` arms that share module variables and wait on `wait (tick >= tl)`, where another arm writes `tl` in the same step: native prints `910 6`, interp, vm, iverilog and verilator `910 7`
+* the program has a race, but the back ends must agree, and native is the default
+* same kind: the arms of a process's SECOND fork wake last to first on native and in source order elsewhere (`fork #1; #2; join fork t(3); t(4); join` with a clock wait in `t`: `t4 t3` for `t3 t4`)
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `repeat-negative-literal` — `repeat` with a signed negative literal runs as if the count were unsigned · **OPEN**
+* symptom: `repeat (3'sb111) n++;` counts 7, right is 0; a signed variable that holds -1 is right
+* IEEE 1800-2017 §12.7.2: a negative count is no round; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `repeat-count-hidden-name` — `repeat (N)` takes the module's constant when a nearer variable of that name hides it · **OPEN**
+* symptom: under `parameter N = 4;` an automatic task's formal, a function's formal, a task's local or a block's own variable `N` that holds 2: `repeat (N) c++;` counts 4, right is 2; a static task's formal, a `for` header's variable and every other expression of the hidden name (index, part-select, shift, `for`, `while`, `case`, delay) are right
+* IEEE 1800-2017 §23.9, §12.7.2; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `dfe78104` print the same line, run at batch 10's landing docs
+* site: `repeat_unroll_count` (`crates/elaborate/src/const_bound.rs`), the only reader that folds the bare name
+* status: OPEN
+
+#### `unknown-control-tristate-beside-driver` — a tri-state buffer with an unknown control beside a driver of the same value gives x · **OPEN**
+* symptom: `bufif1 g0(w1, 1'b1, 1'b1); bufif1 g1(w1, 1'b1, e);` with `e` x: `w1` is x, right is 1; the same for two zeros, and beside an `assign`
+* cause: the buffer's output is taken as x, not as the strength range between its value and z
+* IEEE 1800-2017 §28.12.2; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+### Diagnostics / artifacts
 
 #### `zero-width-message-shadow` — a zero-width refusal names the width zero where a shadow hides the name · **OPEN**
 * A zero-width refusal names the width "zero" where a generate block's typedef, class, interface or module instance, or function shadows the width's name and the fold reads the outer `localparam int N = 0` (t.typedef_label_blk, t.class_mod_unit, t.iface_inst_blk, t.mod_inst_blk, t.fn_bare_label_blk, t.fn_bare_decl_blk; row 65 review round 3): all three oracles refuse with a type or kind error (iverilog "Type names are not valid expressions here", "Unable to bind parameter"; verilator "Data type used where a non-data type is expected", "FUNC but expected a variable", "CELL but expected a variable")
@@ -2399,6 +2705,31 @@
 * oracles: iverilog 13.0 `B47 zzzz`; 1 oracle + IEEE
 * IEEE 1800-2017 §23.3.3.3 (ieee1800-2017.txt:32800-32801): "If left unconnected, it shall have the value 'z."
 * note: batch 9's differential review, round 1 (F7); loud by the warning, the printed value is still wrong
+* status: OPEN
+
+#### `scan-real-and-separator` — `$sscanf` and `$fscanf` stop at `%f`, `%e` or `%g`, and at an underscore in a number · **OPEN**
+* symptom: `$sscanf("7 2.5", "%d %f", a, v)` returns 1 and leaves `v` 0, right is 2 and 2.5; `$sscanf("dead_beef 7", "%h %d", h, k)` returns 1 with `h` 0000dead, right is 2, deadbeef, 7
+* beside it, `$sscanf("x", "%d", i)` returns 0 where both simulators return 1 (iverilog writes x, verilator 0)
+* IEEE 1800-2017 §21.3.4.3, Table 21-8; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `readmem-comment-joins-words` — `$readmemh` joins two numbers that only a comment parts · **OPEN**
+* symptom: a file with `1a/* c */2b 3c 4d` loads 2b 3c 4d and leaves the fourth word x, right is 1a 2b 3c 4d
+* IEEE 1800-2017 §21.4: white space and comments part the numbers; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `readmem-negative-bounds` — `$readmemh` into a memory with negative bounds loads nothing · **OPEN**
+* symptom: `logic [7:0] mem [-4:-1];` keeps its old values, iverilog 13.0 loads a1 b2 c3 d4 (verilator 5.054 refuses the bounds)
+* IEEE 1800-2017 §21.4
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `print-pattern-enum-name` — `%p` of an enumerated value prints its number, not its name · **OPEN**
+* symptom: `typedef enum logic [1:0] {IDLE, RUN} s_t; s_t s = RUN;`: `%p` prints 1 and `%0p` `'h1`, right is RUN
+* IEEE 1800-2017 §21.2.1.7; oracle: verilator 5.054 (iverilog 13.0 has no `%p`)
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
 
 ### Performance (open, recorded)
@@ -2611,6 +2942,7 @@
 
 #### `same-time-resume-order` — same-time resume order
 * same-time resume order (wake group, fork arms, t0 hierarchy, `wire #0`) — split
+* a difference between vita's own back ends in that order: `native-wait-order`
 
 #### `strobe-before-monitor` — `$strobe` before the first monitored change
 * `$strobe` before the first monitored change — split (vita = verilator)
@@ -2689,5 +3021,32 @@
 * witness: `localparam P = 3037000500 * 3037000500;` `parameter int Q = 3037000500 * 3037000500;` with `$bits(P)`: PRE d5ac3b05 = POST `A p=145474192 q=145474192 r=-9223372036709301616 bp=33`
 * oracles: iverilog `p=9223372037000250000 bp=65`, verilator `p=145474192 bp=32`; for the typed `Q` all three `q=145474192`
 * note: batch 3 lens-sound N7: the untyped width splits the oracles, so `value_rules.rs`'s note is narrowed to the typed case (§5.2 VAL-1); PRE = POST
+
+#### `ambiguous-condition-two-z` — `x ? a : b` where both arms hold z
+* vita and iverilog 13.0 keep z, verilator 5.054 (2-state) 0; IEEE 1800-2017 Table 11-20 gives x for two z bits (batch 10's hunt)
+
+#### `static-task-loop-variable` — the variable of a `for (int i ..)` header in a static task run by two processes at once
+* vita and iverilog 13.0 share it, verilator 5.054 keeps one for each; IEEE 1800-2017 §6.21 calls a declared loop variable automatic by default, so verilator is right by the text
+
+#### `fork-arm-inner-loop-variable` — the variable of a `for` header inside a fork arm that is started again while it runs
+* vita and iverilog 13.0 share it (`i=0 t=4`), verilator 5.054 keeps one for each start (`i=1 t=4`); the same clause as `static-task-loop-variable`
+
+#### `radix-field-width` — `%2h` and `%6h` over a value of another width
+* vita and iverilog 13.0 print every digit of the value's width and pad with blanks (`0005` for `%2h` of 16 bits, four blanks and `05` for `%6h` of 8 bits); verilator 5.054 fits the digits to the field with zeros (`05`, `000005`)
+
+#### `surplus-format-argument` — arguments left over in `$sformat(s, "hi", 123)`
+* vita and verilator 5.054 append them (`hi        123`), iverilog 13.0 drops them with a warning
+
+#### `unknown-escape-and-format` — `"\q"` in a string, and `%q`, `%r`, `% f`, `%#g` in a format
+* vita keeps the text as written (`\q`, `%q`), iverilog 13.0 drops the backslash and warns at the format, verilator 5.054 refuses the program
+
+#### `percent-m-package-routine` — `%m` in a package's routine
+* vita and iverilog 13.0 print `p::f`, verilator 5.054 `p.f`
+
+#### `enum-next-of-invalid-value` — `next()` and `prev()` of a value that is no label
+* vita gives 0 for `next` and the value before for `prev`, 32 bits wide; iverilog 13.0 gives x, verilator 5.054 0 for both. IEEE 1800-2017 §6.19.5.3 speaks of valid values only. The width is the entry on the 32-bit result of enum methods
+
+#### `scan-end-of-file` — the end of a file whose last line ends with a newline, read by `$fscanf(fd, "%d", x)`
+* vita and iverilog 13.0 return 0 for the round after the last number and -1 the round after that, verilator 5.054 -1 at once; IEEE 1800-2017 §21.3.4.3 gives EOF when the input ends before the first conversion
 
 ## 3. loud → correct-support candidates (all loud = safe, additive)

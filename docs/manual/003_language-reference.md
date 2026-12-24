@@ -508,7 +508,7 @@ concatenation element, an unknown method or arity, `string'(real)`,
 | Dynamic array `[]` | Supported | `new[n]`, `new[n](src)`, `.size()`, `.delete()`, element read and write, whole-handle copy. |
 | Queue `[$]`, bounded `[$:N]` | Supported | Push and pop at both ends, `.insert()`, `.delete()`, `q[$]`, bounded truncation, whole-handle copy, and the slice read `q[a:b]` (a partial out-of-range slice clamps; a reversed, fully out-of-range or x/z-bounded slice yields the empty queue). A non-constant or negative bound is Loud. |
 | Associative `[integer]` `[time]` `[int]` `[longint]` `[shortint]` `[byte]` | Supported | Every integral spelling shares one signed 64-bit key domain; the index is not cast to these keyword types (Limitations §3.1). |
-| Associative typed key: `[bit [31:0]]`, `[logic signed [7:0]]`, `[int unsigned]`, `[int signed]`, `[addr_t]`, an enum | Supported | Up to 63 bits unsigned or 64 bits signed; the index is cast to the key type and keys iterate in the type's numeric order. A 64-bit unsigned or wider key, a struct / `enum bit [N]` / type-parameter key, a `foreach` over a key that is not 32-bit signed, an iteration variable of another type, `item.index` and the index locators, and `%p` of a signed key are Loud (Limitations §2.11). |
+| Associative typed key: `[bit [31:0]]`, `[logic signed [7:0]]`, `[int unsigned]`, `[int signed]`, `[addr_t]`, an enum | Supported | Up to 63 bits unsigned or 64 bits signed; the index is cast to the key type and keys iterate in the type's numeric order. A 64-bit unsigned or wider key, a struct / `enum bit [N]` / type-parameter key, a `foreach` over a key that is not 32-bit signed, an iteration variable of another type, and `%p` of a signed key are Loud (Limitations §2.11). |
 | Associative `[string]` | Supported | Byte-string keys. |
 | Associative `[*]` wildcard | Loud | `VITA-E2002`, naming the accepted key types. |
 | Partial unpacked slice (fewer indices than dimensions) | Loud | `VITA-E3009` `partial unpacked-array slice (v1: index every dimension)` |
@@ -555,7 +555,9 @@ Loud (`VITA-E3009`), and so is any unknown or kind-mismatched method. Reduction
 and ordering methods take no arguments — the `with` clause is the only key. The
 `with` iterator variable defaults to `item`, a named iterator
 (`find(x) with (x > 2)`) is supported, and `item.index` is the declared low
-index, so `int a[-1:1]` iterates -1, 0, 1.
+index, so `int a[-1:1]` iterates -1, 0, 1. Over an associative array it is the key,
+with the key's type, and the index locators give the keys (a `[string]` key in a
+`with` expression is Loud).
 
 On a fixed-size unpacked array the methods above work on 1-D receivers
 (`int a[4]`, `int a[3:0]`, `int a[-1:1]`). A multi-dimensional receiver, a
@@ -831,7 +833,7 @@ Measured values: `$bits(42)` is 32, `$bits('hFF)` is 32, `$bits('h1FFFFFFFF)` is
 | `if` / `else` | Supported | |
 | `case` / `casez` / `casex` … `endcase`, with `default` | Supported | |
 | `x inside { … }` | Supported | Desugared to an OR of comparisons and range tests; see the `inside` operator row for how an element with `x` / `z` bits compares. |
-| `case ( … ) inside`, with `unique` / `unique0` / `priority` | Partial | IEEE 1800 §12.5.4. Each item is compared with the `inside` operator: a constant item's `x` / `z` / `?` bits are don't-cares, a range `[lo:hi]` is `lo <= e && e <= hi` (a reversed range is empty), the first item answering `1'b1` takes its arm, and an `x` answer is no match. The case expression is evaluated once, before the items; the qualifiers behave as for `case`. Accepted only where the reference tools' sizing rules agree; every other statement is one `VITA-E3009` starting `` `case … inside` is not supported here: `` and naming the reason — items of mixed signedness under a signed case expression, a signed item narrower than the case and not a non-negative constant under an unsigned one, an operator narrower than the widest operand, a fill literal, a `$` bound, a `real` operand, a class handle or `null`, a `string` outside value items of a `string` case expression, a value item whose `x` / `z` bits exist only at run time (a 4-state variable, a queue element, a call), a call in an item, a call returning a signed type as the case expression, or a case expression a class-method body would read more than once — and every `case … inside` in a design that uses `inside` as a name anywhere (IEEE 1364 does not reserve it; `inside:` and `inside, …` after `case (x)` stay plain labels that read it). See Limitations §2.12. `casez` / `casex` have no `inside` form: the word is read as a label name, as before. |
+| `case ( … ) inside`, with `unique` / `unique0` / `priority` | Partial | IEEE 1800 §12.5.4. Each item is compared with the `inside` operator: a constant item's `x` / `z` / `?` bits are don't-cares, a range `[lo:hi]` is `lo <= e && e <= hi` (a reversed range is empty), the first item answering `1'b1` takes its arm, and an `x` answer is no match. The case expression is evaluated once, before the items; the qualifiers behave as for `case`. Accepted only where the reference tools' sizing rules agree; every other statement is one `VITA-E3009` starting `` `case … inside` is not supported here: `` and naming the reason — items of mixed signedness under a signed case expression, a signed item narrower than the case and not a non-negative constant under an unsigned one, an operator narrower than the widest operand, a fill literal, a `$` bound, a `real` operand, a class handle or `null`, a `string` outside value items of a `string` case expression, a value item whose `x` / `z` bits exist only at run time (a 4-state variable, a queue element, a call), a call in an item, or a call returning a signed type or a string as the case expression — and every `case … inside` in a design that uses `inside` as a name anywhere (IEEE 1364 does not reserve it; `inside:` and `inside, …` after `case (x)` stay plain labels that read it). See Limitations §2.12. `casez` / `casex` have no `inside` form: the word is read as a label name, as before. |
 | `for` | Supported | Exactly one init and one step; a comma list is a parse error. |
 | `while`, `repeat`, `forever` | Supported | |
 | `do … while ( … );` | Supported | A parse-time desugar. |
@@ -879,7 +881,7 @@ either side is `x` or `z`. Every remaining position compares 4-state exact. So
 
 | Construct | Status | Notes |
 |---|---|---|
-| `= #d rhs` / `<= #d rhs` | Supported | Intra-assignment delay with capture-now, write-later semantics. The right-hand side is held in the type of the destination — a `real`, a `string`, an element, a struct member or a hierarchical variable — so the delayed write equals `lhs = rhs` (IEEE 1800 §9.4.5). The same holds for `= @(ev)`, `= repeat(n) @(ev)`, the `$random` / `$dist_*` / `$cast` form and `$value$plusargs`. |
+| `= #d rhs` / `<= #d rhs` | Supported | Intra-assignment delay with capture-now, write-later semantics. The right-hand side is held in the type of the destination — a `real`, a `string`, an element, a struct member or a hierarchical variable — so the delayed write equals `lhs = rhs` (IEEE 1800 §9.4.5). In an `automatic` task each call holds its own value for the `=` forms. The same holds for `= @(ev)`, `= repeat(n) @(ev)`, the `$random` / `$dist_*` / `$cast` form and `$value$plusargs`. |
 | `= @(ev) rhs` / `<= @(ev) rhs` | Supported | On `=` the process blocks; on `<=` it does not, and a detached helper performs the non-blocking write. |
 | `= repeat(n) @(ev) rhs` | Supported | Unrolled; a count above 1024 is Loud, and a runtime (non-constant) count is Loud. |
 | Intra-assignment delay on an unpacked-array or assignment-pattern assignment, on a string concatenation, on `new`, or on any dynamic-storage operation | Loud | `VITA-E3009` |
@@ -892,8 +894,8 @@ either side is `x` or `z`. Every remaining position compares 4-state exact. So
 | `assign #d lhs = rhs;` | Supported | Inertial: a pulse narrower than the delay is absorbed. A change is decided on the value the left-hand side will hold (IEEE 1800 §10.3.3): an integral target compares only the bits it keeps (a right-hand side wider than the target, a `real` rounded to it, an `x` or `z` bit a 2-state target stores as 0), a `real` target compares real values (`+0.0` and `-0.0` are one value), and a new value equal to the one the target holds cancels the pending change (on a word of a `real` array too, at the constant indices such an assignment accepts: an unsized literal, a parameter, `+` / `-` of those; a sized literal, `$clog2`, `?:`, a cast, a constant function call or a negative bound is refused, `VITA-E3018`). A `#0` driver's time-0 value is that decision too, and a `release` restores the value that last landed. An element of a dynamic array (not a legal target, IEEE 1800 §6.21) still decides on the right-hand side. Two NaNs with identical bits count as one value (a known divergence: Icarus Verilog reschedules). |
 | `assign #(rise, fall[, turnoff])` | Supported | Distinct rise, fall and turnoff delays; turnoff defaults to `min(rise, fall)`. An integral target takes the largest delay among its changing bits, as Icarus Verilog does (Verilator applies §10.3.3's whole-vector rule). A `real` target falls when its value goes from nonzero to zero (either sign) and rises otherwise, an integral right-hand side converted first; it never takes the turnoff delay (a right-hand side going to `z` stores `0.0` and falls). |
 | Net-declaration delay `wire #3 w = a;`, `wire #(2,3) w = a;` | Supported | On a net kind at module-item scope only. |
-| Procedural `assign lv = e;` / `deassign lv;` | Supported | Lowered at a weaker rank than a plain procedural write. The target must be a whole variable. |
-| `force lv = e;` | Partial | Sample-once: the right side is evaluated when the statement executes, not re-evaluated continuously. |
+| Procedural `assign lv = e;` / `deassign lv;` | Supported | Lowered at a weaker rank than a plain procedural write. The target must be a whole variable. A right side that reads a dynamic array of an `automatic` task is Loud (`VITA-E3009`, IEEE 1800 §13.3.2), alone or together with anything else. |
+| `force lv = e;` | Partial | The right side is evaluated again when a net or variable it reads changes (IEEE 1800 §10.6.2), an element of a dynamic array excepted. A right side that reads a dynamic array of an `automatic` task together with anything outside the task, or with `$time`, `$stime`, `$realtime`, `$random`, `$urandom` or `$urandom_range`, is Loud (`VITA-E3009`, IEEE 1800 §13.3.2): copy what is needed into a module variable first. |
 | `release lv;` | Supported | |
 | Any of the four on a bit or part select | Loud | `VITA-E3009` — the target must be a whole net or variable. |
 | `assign` / `deassign` targeting a net | Loud | `E-ELAB-LVALUE-KIND` / `VITA-E3018` |
@@ -921,6 +923,7 @@ and are exempt.
 | 2-state return type | Supported | The return assignment coerces x/z to 0 (IEEE 1800 §6.11.3). |
 | Body-local declarations, including `typedef enum` | Supported | |
 | `automatic` on a function or task | Supported | Per-call frame storage; recursion works and the depth is capped loudly. |
+| An array declared in an `automatic` task that prints or waits, or that calls such a task | Partial | A fixed-size array of integers and a dynamic array of integers run. A queue, an associative array, a dynamic array of strings or an array of reals is Loud (`VITA-E3009`, "uses an unpacked ARRAY declared local to this task"); declare it in the module, or in the process that calls. A few such tasks that ran until batch 10 are refused now: `task automatic a(input int k); int q[$]; q = {k}; show(k); endtask`, where `show` prints. |
 | `automatic` / `static` per-declaration lifetime | Supported | On a frame subroutine's body declarations. |
 | `automatic` on a procedural block-local | Partial | Accepted where the flattening is indistinguishable from per-entry storage: a declaration initializer re-runs on each block entry, and a read that may precede the first write is Loud. |
 | Default argument values `f(int a, int b = 10)` | Supported | ANSI formals only. A default that references another formal is Loud. |
@@ -1118,6 +1121,7 @@ With `--obs-dir`, a design with at least one covergroup instance also writes
 | `fork … join` | Supported | |
 | `fork … join_any` | Supported | |
 | `fork … join_none` | Supported | |
+| A variable declared in the `fork`'s own block, in an automatic task (`fork automatic int a = k; … join`) | Partial | It takes its initial value where control enters the fork (IEEE 1800 §9.3.2) when it is no unpacked array, its name is declared once in the task, and the fork stands in no loop or is a plain `join`. Else the initial value is dropped with `VITA-W3056`. An initial value vitamin cannot lower there is Loud. |
 | `wait fork;` | Supported | |
 | `disable fork;` | Supported | At process level; inside a subroutine frame body it is Loud. |
 | Fork arm with block-local declarations | Partial | The declarations are hoisted into the enclosing scope, with a warning naming the simplification. |
@@ -1208,8 +1212,9 @@ any design unit.
 | Some modules with a timescale and some without | Supported | `W-PP-TIMESCALE-MIXED` / `VITA-W1018`. IEEE 1800 §3.14.2.2 makes this an error and other tools refuse it. |
 | Mixed timescales across modules | Supported | One global integer time axis, based on the finest precision in the design. |
 | `#delay` scaling | Supported | Two stages: round at the declaring module's own precision, then scale to the global tick base. |
-| `$time` | Supported | Scaled to the calling module's unit, per process. |
-| `$realtime` | Supported | Real-valued time in the calling module's unit. |
+| `$time` | Supported | Scaled to the unit of the module, interface, package or class whose text holds the call, which for a function or task is the scope that declares it, not the one that calls it (IEEE 1800 §3.14.2). |
+| `$realtime` | Supported | Real-valued time in the same unit as `$time`. |
+| Units of packages, interfaces and classes | Partial | Each has the unit of the `` `timescale `` before it. One exception: when any package, interface or class of the design uses a time literal as a VALUE (`localparam T = 5ns;`; a whole delay such as `#5ns` does not count), none of them has a unit of its own, and their delays and clock reads count in the unit of the module that uses them, where Icarus Verilog and Verilator keep the package's. Verilator counts an interface in its user's unit in every design. |
 
 Delay expressions follow one rule in every lane — a statement delay, a statement
 prefix, an intra-assignment `=` or `<=`, a task body, `always`, a `fork` arm,
