@@ -300,11 +300,11 @@ impl Elaborator<'_> {
         let saved_cm = self
             .lex
             .disp_class_method_swap(format!("{cname}.{}", method.name));
-        // A class method body reserves no span nets, so it must not inherit an
-        // enclosing frame's owner and answer from that frame's window.
-        let saved_cfo = self.cur_frame_owner.take();
-        // Return var (functions) = base_net + return_slot; None for a void task.
+        // The span nets this body reserved are keyed by its own frame's base, so it
+        // answers from its own window and never from an enclosing frame's.
         let m = self.func_metas[fid as usize];
+        let saved_cfo = self.cur_frame_owner.replace(m.base_net);
+        // Return var (functions) = base_net + return_slot; None for a void task.
         let retvar = method.func.as_ref().map(|_| m.base_net + m.return_slot);
         // SW2 (IEEE §8.13): a derived ctor that omits an explicit `super.new()`
         // gets one auto-inserted as its first statement, so the base constructor
@@ -353,8 +353,6 @@ impl Elaborator<'_> {
         self.lex.disp_restore_chain(saved_block_scope);
         self.lex.disp_restore_root(saved_root);
         self.lex.disp_restore_method(saved_cm);
-        // A class method body sets `in_frame_body` but reserves no span nets, so
-        // it must not inherit an enclosing frame's owner and hit that frame's net.
         self.cur_frame_owner = saved_cfo;
         self.formal_str.fr_unwind(fs_base);
         // Capture the block base AFTER the body closure (round-7): lowering the body may

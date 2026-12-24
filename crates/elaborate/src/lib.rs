@@ -996,8 +996,8 @@ struct Elaborator<'s> {
     /// write to a net outside its own window — E3009 on a design that merely
     /// IMPORTED the package, reported once per instance (P0, aes_top round-35).
     ///
-    /// `None` outside a frame body — a class method sets `in_frame_body` but
-    /// reserves nothing, so it must MISS rather than borrow a frame's net.
+    /// `None` outside a frame body. A class method is its own frame: it takes
+    /// its own base, so it never borrows an enclosing frame's net.
     cur_frame_owner: Option<u32>,
     /// §4.5.248: the per-entry (`automatic`) block-local NAMES currently in scope
     /// during the Nets-phase hoist walk, so a NESTED block's STATIC initializer can be

@@ -704,7 +704,6 @@ const OUTCOME: &[(&str, &str)] = &[
     ("vf1", "parse-error"),
     ("vf3", "elab-refused"),
     ("vf4", "elab-refused"),
-    ("w4q", "elab-refused"),
     ("w_hs", "elab-refused"),
     ("w_hs0", "elab-refused"),
     ("w_io", "elab-refused"),

@@ -189,9 +189,8 @@ impl Elaborator<'_> {
         let arms: Vec<BlockId> = arm_bodies.iter().map(|_| b.new_block()).collect();
         let cap = self.hoist_case_scrutinee(b, eid, scrutinee.span, case_span);
         // Clause 6, second half: a case expression the capture could not take (a
-        // class-method body reserves no case temp — f2: plain `case (g(n))` there
-        // runs `g` once per tested label where both oracles run it once; a string)
-        // is re-read by every test, so it must be repeatable.
+        // string, or a frame body whose reservation missed the `case`) is re-read
+        // by every test, so it must be repeatable.
         if cap == eid && !self.expr_is_repeatable(eid) {
             self.refuse_case_inside(Refusal {
                 span: scrutinee.span,

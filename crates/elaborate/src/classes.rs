@@ -716,6 +716,27 @@ impl Elaborator<'_> {
                     );
                 }
             }
+            // The same four reservations a function or task body makes after its
+            // declarations (`reserve_frame_func`), in the same order: the block
+            // locals (a `for (int i ...)` variable), the runtime `repeat` counters,
+            // and the `case` and concatenation-target temporaries. A body that
+            // meets one of them without its slot is refused (a loop variable) or
+            // re-evaluates the scrutinee of a `case` at every label.
+            let mbody = match (&method.func, &method.task) {
+                (Some(f), _) => Some(&f.body),
+                (_, Some(t)) => Some(&t.body),
+                _ => None,
+            };
+            if let Some(mbody) = mbody {
+                let view = crate::block_local::RoutineView {
+                    name: &mname,
+                    body: mbody,
+                };
+                s.reserve_frame_block_locals(&view, base_net);
+                s.reserve_frame_repeat_counters(mbody, base_net);
+                s.reserve_frame_case_tmps(mbody, base_net);
+                s.reserve_frame_concat_tmps(mbody, base_net);
+            }
             // A frame-local 64-bit scratch slot for discarding nested void-call
             // results inside this body (the write must land in-frame).
             let dn = s.nets.len() as u32;

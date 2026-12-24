@@ -650,13 +650,14 @@ fn l13_call_returning_signed_as_case_expression() {
     assert!(r.err.contains("t.sv:7:11:"), "{}", r.err);
 }
 
-/// f2: a class-method body reserves no capture slot, so a call as its case expression
-/// would run once per tested item (a plain `case (g(n))` there runs `g` four times;
-/// iverilog and verilator once — queued). verilator prints `g(3)` once and `meth m=4`;
-/// sv2v cannot parse the class.
+/// A call as the case expression of a class method is captured once, as in a module
+/// function: `g` runs once, not once per tested item. verilator prints `g(3)` once and
+/// `meth m=4`; sv2v cannot parse the class.
 #[test]
-fn l14_uncaptured_call_in_a_class_method() {
-    refused(L14, "evaluated exactly once");
+fn l14_call_in_a_class_method_runs_once() {
+    let r = run(L14);
+    assert_eq!(r.code, 0, "stderr:\n{}", r.err);
+    assert_eq!(r.lines(), ["g(3)", "meth m=4"], "stdout:\n{}", r.out);
 }
 
 /// A class handle / `null` case expression. verilator `m=1`; sv2v cannot parse it.

@@ -909,13 +909,12 @@ endmodule
     );
 }
 
-/// A CLASS method's sibling block-locals go through `classes.rs`'s own collector.
-/// Measured identical PRE and POST: still LOUD (`undeclared net/variable
-/// `$class$C$m.x``), while both oracles print `A=44 B=55`. Out of scope, filed as its
-/// own §2 row.
+/// A CLASS method's sibling block-locals are reserved with the method's frame, as a
+/// function's or task's are: each block's `x` is its own variable, and both oracles
+/// print `A=44 B=55`.
 #[test]
-fn a_class_method_is_unchanged_and_loud() {
-    loud(
+fn a_class_method_has_sibling_block_locals() {
+    lines(
         r#"module top;
   class C;
     function void m();
@@ -927,7 +926,7 @@ fn a_class_method_is_unchanged_and_loud() {
   initial begin c = new(); c.m(); #1 $finish; end
 endmodule
 "#,
-        &["undeclared net/variable `$class$C$m.x`"],
+        &["A=44", "B=55"],
     );
 }
 
