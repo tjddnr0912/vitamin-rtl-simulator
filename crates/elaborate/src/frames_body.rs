@@ -788,6 +788,11 @@ impl Elaborator<'_> {
             self.func_metas[fid as usize].is_automatic,
         );
         let saved_hoist = std::mem::take(&mut self.frame_hoisted_decls);
+        let fork_locals = match self.frame_body_auto {
+            true => fork_locals::started(task),
+            false => BTreeSet::new(),
+        };
+        let saved_fork_locals = std::mem::replace(&mut self.frame_fork_locals, fork_locals);
         let saved_nonh = std::mem::take(&mut self.frame_nonhoistable);
         let (body, entry) = self.with_func_scope(name, |s| {
             // Gap B: body-local enum labels → constants under `$func$<name>` (this
@@ -836,6 +841,7 @@ impl Elaborator<'_> {
         self.in_frame_body = saved_frame;
         self.frame_body_auto = saved_fauto;
         self.frame_hoisted_decls = saved_hoist;
+        self.frame_fork_locals = saved_fork_locals;
         self.frame_nonhoistable = saved_nonh;
         self.cur_frame_owner = saved_owner;
         self.formal_str.fr_unwind(fs_base);

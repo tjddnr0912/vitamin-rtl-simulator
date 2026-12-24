@@ -262,6 +262,7 @@ impl<'s> Elaborator<'s> {
             frame_body_auto: false,
             frame_static_guard: BTreeMap::new(),
             frame_hoisted_decls: BTreeSet::new(),
+            frame_fork_locals: BTreeSet::new(),
             inline_autos: BTreeMap::new(),
             auto_rules: BTreeMap::new(),
             runners: BTreeMap::new(),

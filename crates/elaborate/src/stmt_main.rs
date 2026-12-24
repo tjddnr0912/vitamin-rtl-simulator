@@ -1055,8 +1055,9 @@ impl Elaborator<'_> {
                     .is_some();
 
                 // fork-local decls share the enclosing scope in v1 (like begin-block
-                // decls); WARN-ignore them, matching Stmt::Block decl handling.
-                if !decls.is_empty() {
+                // decls): one variable for every entry, and what does not start with the
+                // entry is WARNed about.
+                if !self.start_fork_locals(b, decls) {
                     self.warn(
                         "fork-local decls ignored (v1 shared-scope); \
                          declared in enclosing scope",

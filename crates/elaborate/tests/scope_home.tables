@@ -2,7 +2,7 @@
 # `== NAME` opens it ; `#` lines are notes ; a table is tab-separated, its first line a header ;
 # a COUNTS section is one line compared verbatim. Read by `tables::get` (include_str!).
 == H2
-# H2: 62 rows by syntax + `blocks` (HAND: no `ast::Stmt` pattern of its own ; it
+# H2: 63 rows by syntax + `blocks` (HAND: no `ast::Stmt` pattern of its own ; it
 # reaches every nested block through `gather_nested_block_locals` and `actions`, the
 # calls the row pins ; T2 counted it). KIND g2b catchalls.tsv, MODEL g2b readers.tsv,
 # ROLE g3 askers.tsv (29) / DELTA D1 (9 LEXICAL) / BINDER (2).
@@ -46,6 +46,7 @@ decl_collide.rs	collect_item	WALKER-OWN	Block,Fork	n	n	-	-	Flat	COLLECTOR
 dynarr.rs	body_readonly_dyn_ok	WALKER-OWN	Block,Blocking,Null,Return	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	PREDICATE-DECLINE	Flat	MEMBERSHIP
 expr_ctx.rs	assign_needs_context_width	WALKER-OWN	Block,Blocking	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	GATED	FlatLastWins	MEMBERSHIP
 ff_timing.rs	ff_walk	WALKER-OWN	ALL	n	n	-	-	-	-
+fork_locals.rs	started::walk	WALKER-FENS	Block,Fork	_1 bind0 guarded0	y	If,Case,For,While,Repeat,Forever,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	-	-	-
 # R10-77: the unused array local is judged per scope (frames_body.rs forget_unused_array_locals, redeclaring_blocks)
 frames_body.rs	forget_unused_array_locals	WALKER-OWN	Block,Fork	n	n	-	-	-	-
 # R10-77: the unused array local is judged per scope (frames_body.rs forget_unused_array_locals, redeclaring_blocks)
@@ -97,7 +98,8 @@ sva_decl.rs	rewrite_sampled_stmt	WALKER-OWN	Block,Blocking,Case,If,NonBlocking,S
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 14, "WALKER-OWN": 49, "WALKER-VIA-HELPER": 1} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}] ; respell.rs visit, kept, select_guessed visit
 # R10-68: was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 17, "WALKER-OWN": 49, "WALKER-VIA-HELPER": 1} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}]
 # R10-77: was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 19, "WALKER-OWN": 51, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}] ; + frames_body.rs forget_unused_array_locals, redeclaring_blocks
-{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 20, "WALKER-OWN": 52, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
+# R10-84: was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 20, "WALKER-OWN": 52, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}] ; + fork_locals.rs started::walk
+{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 21, "WALKER-OWN": 52, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
 == H3
 # H3: the 25 sites of u0 T2.txt:281-315 (kinds in source order of the sites ;
 # DEFINITION = driver.rs run's per-definition census pass, T2 "definition context" ;
@@ -610,6 +612,8 @@ expr_size_hier.rs	child_env	1	bound
 expr_size_hier.rs	module_facts	1	seen
 expr_size_hier_exact.rs	env_exact	1	bound
 expr_size_hier_exact.rs	hier_leaf_width_exact	1	exact
+# R10-84: the names a task declares, for the fork variables that start (fork_locals.rs)
+fork_locals.rs	started	1	names
 frames_body.rs	lower_frame_body_inner_lower_frame_func_body	UNTYPED	declared=rtn_declared_names
 frames_body.rs	lower_frame_body_inner_lower_frame_task_body	UNTYPED	declared=rtn_declared_names
 frames_call/emit.rs	emit_frame_task_call	1	out_array_unpacks
@@ -754,7 +758,8 @@ block_local_class.rs	compute_timed_blocks	field:Acc	scoped
 # §5.2 Q-NAMERES S5.5 (2026-12-23) was [lets 160 fns 91 untyped 33 readers 26]
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [lets 162 fns 93 untyped 33 readers 26] ; + lexscope/body.rs block_leaks `uses`, respell.rs classify_respelled `out` and the untyped `scoped`, hidden `homes` and the untyped `own` x2, hidden_in's untyped `copied`
 # R10-68: was [lets 174 fns 98 untyped 38 readers 26]
-lets 178 fns 101 untyped 38 readers 26
+# R10-84: was [lets 178 fns 101 untyped 38 readers 26] ; + fork_locals.rs started `names`
+lets 179 fns 102 untyped 38 readers 26
 == HM
 # HM: the mints of scope-qualified text, by (file, fn, mint kind, name) with a count — g3 mints.tsv's rule
 # (census_g3.rs + link.py): `call` a call of a mint fn (MINT_CALLS), `fmt` / `fmt-tempname` a `format!` /

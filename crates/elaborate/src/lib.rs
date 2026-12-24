@@ -107,6 +107,7 @@ mod expr_size_ctx;
 mod expr_size_hier;
 mod expr_special;
 mod ff_timing;
+mod fork_locals;
 mod frames_blocal;
 mod frames_body;
 mod frames_call;
@@ -1382,6 +1383,10 @@ struct Elaborator<'s> {
     /// (`rtn_store.rs`) ; the others start at their block's entry (`start_auto_locals`), or at the first
     /// call (`first_call`).
     frame_hoisted_decls: BTreeSet<u32>,
+    /// The variables of the automatic frame task being lowered that a `fork` block of its own
+    /// declares and that start where control enters the fork, by declarator
+    /// (`fork_locals::started`).
+    frame_fork_locals: BTreeSet<u32>,
     /// The `automatic` locals of the static task whose body is being lowered into its caller, by the
     /// offset of the name (`inline_task_locals.rs`, `auto_locals`). Empty outside such a body.
     inline_autos: BTreeMap<u32, bool>,
