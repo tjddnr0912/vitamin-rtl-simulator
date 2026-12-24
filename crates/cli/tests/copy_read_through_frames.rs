@@ -121,8 +121,8 @@ fn a_read_inside_the_frame_body_reads_through() {
         &["D=a5"],
     );
     // review B-1: a nested task whose NAME sorts after its caller's (its body lowers
-    // later, so the caller's `Call` target was the reservation placeholder) — the
-    // walk resolves the callee through the sidecar, in either name order
+    // later, so the caller's `Call` target was the reservation placeholder until
+    // `settle_nested_call_targets`) — the walk follows the target, in either name order
     prints_all(
         &top(
             "task automatic zz(output logic [7:0] y); y = c; endtask\n  task automatic aa(output logic [7:0] y); zz(y); endtask",

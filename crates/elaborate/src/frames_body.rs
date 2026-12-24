@@ -326,6 +326,7 @@ impl Elaborator<'_> {
         }
         // B2: lower each frame TASK body (sorted) — task_frame_idx all reserved,
         // so self + mutual task recursion resolves.
+        let first_task_block = self.func_blocks.len() as u32;
         for name in task_set.iter().filter(|n| !adopted_tasks.contains(*n)) {
             let task = self
                 .task_table
@@ -336,7 +337,80 @@ impl Elaborator<'_> {
             let fid = self.task_frame_idx[name];
             self.with_rtn_decl_scope(name, |s| s.lower_frame_task_body(name, &task, fid));
         }
+        self.settle_nested_call_targets(first_task_block);
         self.resolve_frame_task_rejects();
+    }
+
+    /// An unsupported array local that the task's text names nowhere but in its declaration is
+    /// no reason to refuse the task: no access reaches its one-element stand-in. Asked of the
+    /// text, for a `$size` of it is folded and leaves no trace in the lowered body ; and by
+    /// spelling alone, so any other identifier of that name keeps the refusal.
+    fn forget_unused_array_locals(&mut self, task: &ast::TaskDef, base_net: u32, len: u32) {
+        let window = base_net..base_net + len;
+        if self
+            .frame_array_local
+            .range(window.clone())
+            .next()
+            .is_none()
+        {
+            return;
+        }
+        let mut nested = Vec::new();
+        block_local::collect_block_local_decls_spanned(&task.body, &mut Vec::new(), &mut nested);
+        let decls = || task.body_decls.iter().chain(nested.iter().map(|(_, d)| d));
+        let unused = |name: &str| {
+            let declared = decls().flat_map(|d| &d.names);
+            let declared = declared.filter(|n| n.name.name == name).count();
+            ast::number::times_spelled(task, name) == declared
+        };
+        self.frame_array_local
+            .retain(|net, name| !window.contains(net) || !unused(name));
+    }
+
+    /// Write the callee's entry into every nested `Terminator::Call` of the task bodies
+    /// lowered since `first_block`.
+    ///
+    /// Bodies are lowered in name order, so a call to a task whose name sorts after its
+    /// caller's was emitted while the callee's `FuncDef.entry` was still the reservation's 0:
+    /// the target named whichever routine owns block 0. `compute_suspendable_tasks` then
+    /// missed the edge, the caller ran on the synchronous executor, and that executor stops
+    /// at the callee's first `#`/`@`/`wait` — `task automatic v(input int k); w(k); endtask`
+    /// did nothing. Every body of this scope is in the arena here, and the classification
+    /// right after is the first reader of a target.
+    ///
+    /// A deferred hierarchical enable has no row yet; `install_deferred_hier_call` writes its
+    /// target. `debug_check_call_targets` holds the result at the end of elaboration.
+    fn settle_nested_call_targets(&mut self, first_block: u32) {
+        for (&block, info) in self.task_calls_func.range(first_block..) {
+            if let ir::Terminator::Call { target, .. } = &mut self.func_blocks[block as usize].term
+            {
+                *target = self.funcs[info.callee as usize].entry;
+            }
+        }
+    }
+
+    /// Each `Terminator::Call` that has a call-table row names its callee's final entry block:
+    /// a target copied from `FuncDef.entry` too early fails here.
+    #[cfg(debug_assertions)]
+    pub(crate) fn debug_check_call_targets(&self) {
+        let nested = self
+            .task_calls_func
+            .iter()
+            .map(|(b, info)| (self.func_blocks.get(*b as usize), info));
+        let top = self.task_calls_proc.iter().map(|((p, b), info)| {
+            let body = self.processes.get(*p as usize).map(|p| &p.body);
+            (body.and_then(|body| body.get(*b as usize)), info)
+        });
+        for (blk, info) in nested.chain(top) {
+            if let Some(ir::Terminator::Call { target, .. }) = blk.map(|b| &b.term) {
+                let entry = self.funcs[info.callee as usize].entry;
+                assert_eq!(
+                    *target, entry,
+                    "a call of routine {} targets a block that is not its entry",
+                    info.callee
+                );
+            }
+        }
     }
 
     /// Lower a frame function's body into the GLOBAL `func_blocks` arena: build a
@@ -733,6 +807,7 @@ impl Elaborator<'_> {
         // engine's suspendable-frame path, so its reject can only be decided once the full
         // transitive suspendable set is known.
         let unsafe_repeat = self.ast_has_repeat_with_timing(&task.body);
+        self.forget_unused_array_locals(task, m.base_net, m.locals_len);
         self.frame_task_pending
             .push((fid, name.clone(), m.base_net, m.locals_len, unsafe_repeat));
     }

@@ -3272,6 +3272,7 @@ const H1B: &[(&str, &str, &str, usize, &str)] = &[
     ("H1b:cont_assigns:&mut", "hier_defer/write.rs", "resolve_deferred_hier_write", 1, "before the view: patches a deferred hierarchical write chunk"),
     ("H1b:cont_assigns:&mut", "hier_defer/write.rs", "resolve_pending_fill_widths", 1, "before the view: a fill width once the chunk is decided"),
     ("H1b:cont_assigns:index=", "ca_delay_rt.rs", "demote_runtime_delay_on_resolved_nets", 1, "right before the view: a row's delay lane, not its chunks"),
+    ("H1b:func_blocks:&mut", "frames_body.rs", "settle_nested_call_targets", 1, "lowering: a call terminator's target"),
     ("H1b:func_blocks:get_mut", "hier_defer/func_call.rs", "install_deferred_hier_call", 2, "resolve_deferred_hier_call, before the view: a call terminator"),
     ("H1b:funcs:index=", "class_lower.rs", "lower_class_method_body", 1, "run, before the end phase: a frame's entry / sizes"),
     ("H1b:funcs:index=", "frames_body.rs", "lower_frame_body_inner_lower_frame_func_body", 1, "lowering: a frame's entry / sizes"),

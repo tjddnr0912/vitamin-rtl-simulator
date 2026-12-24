@@ -72,6 +72,17 @@ pub fn number_walk(u: &mut SourceUnit) -> Numbered {
     n
 }
 
+/// How many identifiers of `text` spell `name`, wherever they stand and whatever they name:
+/// a declaration, a member, a label, a segment of a path. The walk is the numbering's, so
+/// nothing is left out that a walker of statements or expressions may skip (an event's `iff`,
+/// an assertion's action, a cast's type). An escaped name counts as the name it spells
+/// (IEEE 1800-2017 5.6.1). It walks a clone: ask it rarely.
+pub fn times_spelled<T: UseWalk + Clone>(text: &T, name: &str) -> usize {
+    let mut n = 0;
+    (text.clone()).walk_ids(&mut |i: &mut Ident| n += usize::from(i.name == name));
+    n
+}
+
 /// What the walk hands over. A closure over `&mut Ident` is one.
 pub trait Visit {
     fn ident(&mut self, i: &mut Ident);

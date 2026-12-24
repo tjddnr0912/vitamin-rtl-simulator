@@ -1408,7 +1408,9 @@ struct Elaborator<'s> {
     // `mem[k]` select mis-lowers to a bit-select of that 1-elem net — `validate_frame_
     // body` must keep rejecting any such select/write (EXT2-H allows part-selects of a
     // genuine scalar, NOT a collapsed array). Elaborate-transient (not a Sidecar).
-    frame_array_local: std::collections::BTreeSet<u32>,
+    // The value is the declared name; a task that never uses it drops the entry
+    // (`forget_unused_array_locals`).
+    frame_array_local: std::collections::BTreeMap<u32, String>,
     // §13.3 UARR: nets that are an unpacked-array FUNCTION FORMAL lowered as an
     // md-packed frame slot (`input logic [63:0] words [0:7]` → `[7:0][63:0]`) → its
     // classified `ArrayFormal` shape. A WHOLE read of such a formal (`arr` not

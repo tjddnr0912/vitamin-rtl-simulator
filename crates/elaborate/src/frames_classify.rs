@@ -653,7 +653,7 @@ impl Elaborator<'_> {
         let (lo, hi) = (base_net, base_net + locals_len);
         let is_frame_local = |n: u32| n >= lo && n < hi;
         // (1) a frame-local unpacked array declared by this task.
-        if (lo..hi).any(|n| self.frame_array_local.contains(&n)) {
+        if self.frame_array_local.range(lo..hi).next().is_some() {
             return Some("an unpacked ARRAY declared local to this task");
         }
         let mut seen = std::collections::BTreeSet::new();

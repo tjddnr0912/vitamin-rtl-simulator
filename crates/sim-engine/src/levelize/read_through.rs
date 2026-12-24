@@ -220,21 +220,11 @@ fn callee_entries(
     let mut entries: BTreeSet<u32> = BTreeSet::new();
     let mut in_binds: Vec<u32> = Vec::new();
     let mut funcs: BTreeSet<u32> = BTreeSet::new();
-    // ⚠️ A `Terminator::Call`'s `target` is the callee's entry AS KNOWN WHEN THE
-    // CALLER LOWERED: a callee whose body lowers later still had its reservation
-    // placeholder (`entry: 0`), so a nested call to a task declared after its caller
-    // pointed at block 0 (review B-1: the walk was name-order dependent). The
-    // sidecar's `callee` FuncId is what the engine dispatches on; resolve through it
-    // and use `target` only where no sidecar row exists.
-    let entry_of = |target: u32, info: Option<&crate::TaskCallInfo>| -> u32 {
-        info.and_then(|i| ir.funcs.get(i.callee as usize))
-            .map_or(target, |d| d.entry)
-    };
     for (bi, block) in ir.processes[tmpl].body.iter().enumerate() {
         block_exprs(ir, block, &mut |e| expr_callees(ir, e, &mut funcs));
         let info = calls_proc.get(&(tmpl as u32, bi as u32));
         if let Terminator::Call { target, .. } = &block.term {
-            entries.insert(entry_of(*target, info));
+            entries.insert(*target);
         }
         if let Some(info) = info {
             for &(_, e) in &info.in_binds {
@@ -264,7 +254,7 @@ fn callee_entries(
             block_exprs(ir, blk, &mut |e| expr_callees(ir, e, &mut fs));
             let info = calls_func.get(&b);
             if let Terminator::Call { target, .. } = &blk.term {
-                stack.push(entry_of(*target, info));
+                stack.push(*target);
             }
             if let Some(info) = info {
                 for &(_, e) in &info.in_binds {

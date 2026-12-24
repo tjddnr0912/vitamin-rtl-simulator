@@ -456,7 +456,7 @@ impl Elaborator<'_> {
         // EXT2-H guard: an UNSUPPORTED unpacked-array local (1-elem net) — mark it so
         // its `mem[k]` select write stays loud, not mis-lowered as a bit-select.
         if !unpacked.is_empty() {
-            self.frame_array_local.insert(net);
+            self.frame_array_local.insert(net, name.to_string());
         }
         if net_kind_is_two_state(self.shape_kind(d.dtype.net(), &d.shape_param)) {
             self.intro_kind

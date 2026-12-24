@@ -266,7 +266,7 @@ impl<'s> Elaborator<'s> {
             frame_hoisted_decls: BTreeSet::new(),
             frame_nonhoistable: KeyedSet::default(),
             dyn_formal_call_ok: false,
-            frame_array_local: std::collections::BTreeSet::new(),
+            frame_array_local: std::collections::BTreeMap::new(),
             frame_arr_formal_meta: std::collections::BTreeMap::new(),
             class_handle_nets: std::collections::BTreeSet::new(),
             class_new_sites: std::collections::BTreeMap::new(),
@@ -1049,5 +1049,7 @@ impl<'s> Elaborator<'s> {
         // `cont_var.rs`).
         self.check_whole_array_sole_writer();
         self.check_var_cont_assign_sole_writer();
+        #[cfg(debug_assertions)]
+        self.debug_check_call_targets();
     }
 }

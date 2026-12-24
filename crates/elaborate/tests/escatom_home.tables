@@ -26,12 +26,14 @@ respell
 # moved from escatom_home.rs#HDP_DBG_OTHER (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
 # §5.2 Q-NAMERES S5.4 (2026-12-23)
 # §5.2 Q-NAMERES S5.5 (2026-12-23)
+# WRAPCALL (2026-12-25): the assertion that a call's target is its callee's entry (frames_body.rs, called by driver.rs)
 file	count
 block_local/certify.rs	1
 block_local_feed.rs	1
 const_fn.rs	5
-driver.rs	1
+driver.rs	2
 frame_dual.rs	15
+frames_body.rs	1
 frames_reserve.rs	1
 held.rs	1
 iface_inst.rs	1

@@ -64,7 +64,8 @@ impl Elaborator<'_> {
                 // mark the coalesced net so an element write `y[k]=v` stays loud,
                 // not a silent scalar bit-write.
                 if !decl.unpacked.is_empty() {
-                    self.frame_array_local.insert(existing);
+                    self.frame_array_local
+                        .insert(existing, decl.name.name.clone());
                 }
                 self.frame_coalesce(&Decl::of(&decl.name));
                 continue; // coalesce with an already-reserved formal/local

@@ -1339,6 +1339,7 @@ Elaborator	lib.rs	sva_inline_stack	Vec<String>	NOT	G	-
 Elaborator	lib.rs	class_table	BTreeMap<String, ClassInfo>	BINDING	T	-
 Elaborator	lib.rs	class_order	Vec<String>	NOT	I	-
 Elaborator	lib.rs	net_class	BTreeMap<u32, String>	NOT	I	-
+Elaborator	lib.rs	frame_array_local	std::collections::BTreeMap<u32, String>	NOT	CHK	-
 Elaborator	lib.rs	cur_this	Option<(u32, String)>	NOT	CTX	-
 Elaborator	lib.rs	frame_nonhoistable	KeyedSet	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	assert_control_calls	Vec<(String, ast::Span)>	NOT	D	-
@@ -1483,7 +1484,8 @@ ConstAt	bound/undo.rs	string	Option<String>	NOT	X	-
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [fields 203 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 9, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 32, "NOT:DEF": 6, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 138, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}] ; + Leaks.names
 # R10-42: was [fields 212 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 13, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 145, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 6}]
 # R10-42: was [fields 213 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 145, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}]
-fields 214 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 3} stores {"-": 146, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}
+# WRAPCALL (2026-12-25): was [fields 214 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 3} stores {"-": 146, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}] ; + Elaborator.frame_array_local
+fields 215 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 10, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 3} stores {"-": 147, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}
 == H5_V
 # H5_V: one row per H5 row of CODE V, with the door and `by` the H5 test computes from src (h5_v_check, the definitions
 # below) ; `owner` (hand) is read on an `open` row only: the row that owns the field, or `none yet` (`-` on every other door).
@@ -3138,7 +3140,8 @@ opq	target names in unread tokens	0
 verbatim	-	0
 # §5.2 Q-ESCATOM EA1 (probe P1'): 1 row(s) the test asked for ; changed: attr · allow [27] -> [28] ; changed: attr · derive [132] -> [146] ; changed: attr · inline [34] -> [35]
 # §5.2 Q-NAMERES S4.3 (2026-12-18, W2 / HREL v2): attr · cfg 2 -> 7: const_fn.rs's const_seed_read, const_seed_read_at and const_seed under cfg(debug_assertions) (the record const_seed_reads and its producer, read in a debug build only) and the cfg(not(debug_assertions)) twins of const_seed_read and const_seed
-attr	cfg	46
+# WRAPCALL (2026-12-25): cfg 46 -> 48 (debug_check_call_targets and its call)
+attr	cfg	48
 # §5.2 Q-ESCATOM EA1 (build): changed: attr · derive [146] -> [147]
 # §5.2 Q-NAMERES S4.4a (2026-12-18): changed: attr · derive [152] -> [155] ; changed: attr · inline [37] -> [38]
 # §5.2 Q-NAMERES S4.4b (2026-12-18): the frame record (SiteV's counts) -- allow 28 -> 37: 9 `#[allow(dead_code)]` on the release side of the debug-only record

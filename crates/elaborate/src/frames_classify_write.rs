@@ -71,7 +71,7 @@ impl Elaborator<'_> {
         // routed` — the SYNCHRONOUS frame executor genuinely cannot write a module net.
         // That is why the exemption is not here; the §3.b answer is a ROUTE to the other
         // executor, not a claim that this one can do it.
-        if whole || !(c.word.is_some() || self.frame_array_local.contains(&c.net)) {
+        if whole || !(c.word.is_some() || self.frame_array_local.contains_key(&c.net)) {
             FrameChunkSite::InFrame
         } else {
             FrameChunkSite::InFrameLoud
