@@ -834,7 +834,7 @@ impl Elaborator<'_> {
                     let saved = self.inline_ctx_ext.take();
                     let id = self.lower_wildcard_eq(lhs, rhs, matches!(op, WildNe));
                     self.inline_ctx_ext = saved;
-                    return id;
+                    return self.widen_self_det(id, ctx);
                 }
                 // ⚠️ NEITHER A STRING COMPARE NOR A HANDLE COMPARE HAS A BIT-WIDTH
                 // CONTEXT TO TAKE (IEEE §6.16 / §8.4) — the same shape as the `real`
@@ -847,7 +847,8 @@ impl Elaborator<'_> {
                 //   • `h == '1` printed a made-up 0 at exit 0, while the twin
                 //     `h == 1'b1` is E3009. That one is loud→silent.
                 if self.binary_stops_ctx(*op, lhs, rhs) {
-                    return self.lower_ungated_self_det(e);
+                    let id = self.lower_ungated_self_det(e);
+                    return self.widen_self_det(id, ctx);
                 }
                 let irop = map_binop(*op);
                 // logical &&/|| : operands self-determined (1-bit truth) — ctx stops.
@@ -855,13 +856,14 @@ impl Elaborator<'_> {
                     let l = self.lower_ctx_or_plain(lhs, 0);
                     let r = self.lower_ctx_or_plain(rhs, 0);
                     if let Some(id) = self.binary_real_operand_route(irop, l, r) {
-                        return id;
+                        return self.widen_self_det(id, ctx);
                     }
-                    return self.push_expr(ir::Expr::Binary {
+                    let id = self.push_expr(ir::Expr::Binary {
                         op: irop,
                         lhs: l,
                         rhs: r,
                     });
+                    return self.widen_self_det(id, ctx);
                 }
                 // shifts and `**`: LEFT operand context-determined, RIGHT
                 // self-determined (IEEE Table 11-21 puts a power's exponent in the
@@ -954,17 +956,26 @@ impl Elaborator<'_> {
                 // above); `None` is the `==` case, which continues as `Eq` below.
                 if matches!(op, InsideEq) {
                     if let Some(id) = self.inside_value_cmp(l, r) {
-                        return id;
+                        return self.widen_self_det(id, ctx);
                     }
                 }
                 if let Some(id) = self.binary_real_operand_route(irop, l, r) {
-                    return id;
+                    return if is_cmp {
+                        self.widen_self_det(id, ctx)
+                    } else {
+                        id
+                    };
                 }
-                self.push_expr(ir::Expr::Binary {
+                let id = self.push_expr(ir::Expr::Binary {
                     op: irop,
                     lhs: l,
                     rhs: r,
-                })
+                });
+                if is_cmp {
+                    self.widen_self_det(id, ctx)
+                } else {
+                    id
+                }
             }
             Unary { op, operand } => {
                 use ast::UnOp::*;
@@ -987,10 +998,15 @@ impl Elaborator<'_> {
                 // `real r` then printed 0 at exit 0 where the twin, and iverilog,
                 // refuse. An arm added to either walk needs this pairing checked.
                 self.check_unary_real_operand(irop, o);
-                self.push_expr(ir::Expr::Unary {
+                let id = self.push_expr(ir::Expr::Unary {
                     op: irop,
                     operand: o,
-                })
+                });
+                if self_det {
+                    self.widen_self_det(id, ctx)
+                } else {
+                    id
+                }
             }
             Ternary {
                 cond,

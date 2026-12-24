@@ -266,6 +266,13 @@ impl Elaborator<'_> {
             {
                 Some(false)
             }
+            // The three 1-bit predicates are unsigned bit values (§20.9): a leaf of
+            // the region like a comparison, not a reason to stand it down.
+            ast::ExprKind::SysCall { name, args }
+                if consts && args.len() == 1 && is_one_bit_predicate(&name.name) =>
+            {
+                Some(false)
+            }
             ast::ExprKind::Cast { target, expr } if consts => match target {
                 ast::CastTarget::Signing { signed } => Some(*signed),
                 ast::CastTarget::Size(_) => self.ctx_signed_impl(expr, consts),
@@ -647,6 +654,9 @@ impl Elaborator<'_> {
                 if matches!(name.name.as_str(), "$signed" | "$unsigned") && args.len() == 1 =>
             {
                 rec(&args[0])
+            }
+            K::SysCall { name, args } if args.len() == 1 && is_one_bit_predicate(&name.name) => {
+                Some(1)
             }
             // A HIERARCHICAL call reads as its callee's declared return width —
             // the one call shape whose lowered node (`Call{func: POISON_FID}`) has
@@ -1205,4 +1215,13 @@ impl Elaborator<'_> {
             resized
         }
     }
+}
+
+/// `$onehot` / `$onehot0` / `$isunknown`: the system functions whose result is one
+/// unsigned bit (§20.9), the same three `value_shape` answers 1 for.
+fn is_one_bit_predicate(name: &str) -> bool {
+    matches!(
+        ir::sysfunc_id(name),
+        Some(ir::SysFuncId::OneHot | ir::SysFuncId::OneHot0 | ir::SysFuncId::IsUnknown)
+    )
 }

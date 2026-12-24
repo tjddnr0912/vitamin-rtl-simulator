@@ -292,6 +292,20 @@ impl Elaborator<'_> {
         }
     }
 
+    /// A node whose RESULT is self-determined (a comparison, `&&`, `||`, `!`, a
+    /// reduction) inside an inline body's context walk: its operands stay
+    /// self-determined, but the value then enters the enclosing region at the
+    /// region's width (§11.6.1), as a leaf does. Without it the node stayed one
+    /// bit wide and a sum of such nodes was computed at one bit and extended
+    /// after the carry was gone. Outside the inline-body opt-in (`None`) the node
+    /// is returned as it was.
+    pub(crate) fn widen_self_det(&mut self, id: u32, ctx: u32) -> u32 {
+        match self.inline_ctx_ext {
+            Some(ext) => self.widen_inline_leaf(id, ctx, ext, None),
+            None => id,
+        }
+    }
+
     /// Extend `e` to `ctx` bits by the REGION's sign `ext` (not the leaf's own —
     /// see [`Self::lower_inline_assign_rhs`]). A signed region keeps its leaves
     /// signed through the widening: `extend_to` builds an unsigned `Concat`, so
