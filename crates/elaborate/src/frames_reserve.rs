@@ -993,6 +993,9 @@ impl Elaborator<'_> {
                     init: default_init(
                         if ret_is_real {
                             ast::NetVarKind::Real
+                        } else if func.ret_two_state {
+                            // Table 6-7: a 2-state variable starts as 0, not X.
+                            ast::NetVarKind::Bit
                         } else {
                             ast::NetVarKind::Reg
                         },
