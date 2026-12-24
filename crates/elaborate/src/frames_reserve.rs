@@ -173,7 +173,7 @@ impl Elaborator<'_> {
                     // flatten target is the shadowed module net, not a fresh one.
                     // It used to be a single bool carrying only the first of those,
                     // which is why a static shadow was dropped like a widening.
-                    let shadows_module = module_names.contains(&n.name.name);
+                    let shadows_module = module_names.contains(respell::source_name(&n.name.name));
                     // The fourth rule (ROADMAP §3.b `blocal-flatten`): a STATIC
                     // declarator carrying an initializer. Decl-ANY, not per-name,
                     // because `block_local_scope_seg` applies scoping per-DECL with a

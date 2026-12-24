@@ -99,6 +99,8 @@ NameMap	struct
 BlockNames	struct
 IterName	struct
 BodyDecls	struct
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): BlockLeaks of lexscope/body.rs, the occurrences that mean a leaking block-local (opaque: its answers are a bool and the caller's own table entry)
+BlockLeaks	struct
 ScopeKind	enum
 # §5.2 Q-ESCATOM EA1 (probe P1'): 5 row(s) the test asked for
 AmbigCounts	struct
@@ -244,7 +246,9 @@ present
 # §5.2 Q-NAMERES S5.3 (2026-12-22, the doors take the use): [present=present files=14 rows=528 out_types=60 e_fns=91 text_flows=83] -> [present=present files=14 rows=517 out_types=60 e_fns=92 text_flows=83]
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [present=present files=14 rows=517 out_types=60 e_fns=92 text_flows=83]
 # §5.2 Q-NAMERES S5.5 (2026-12-23) was [present=present files=15 rows=542 out_types=68 e_fns=92 text_flows=83]
-present=present files=15 rows=553 out_types=70 e_fns=92 text_flows=83
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [present=present files=15 rows=553 out_types=70 e_fns=92 text_flows=83] ; BlockLeaks
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [present=present files=15 rows=562 out_types=71 e_fns=92 text_flows=83] ; BodyDecls::uses_outer (IN names, RET)
+present=present files=15 rows=564 out_types=71 e_fns=92 text_flows=83
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -825,6 +829,18 @@ lexscope/decl.rs	K	FN	FrameKey::no_object	RET	bool	PASS	-
 lexscope/decl.rs	K	FN	Scopes::frame_key	RET	FrameKey	PASS	-
 lexscope/mod.rs	-	USE	decl::DeclTag	-	-	PASS	-
 lexscope/mod.rs	-	USE	decl::FrameKey	-	-	PASS	-
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): BlockLeaks and the question that fills it
+lexscope/body.rs	-	TYPE	BlockLeaks	-	-	PASS	-
+lexscope/body.rs	K	FN	BlockLeaks::holds	IN:i	ast::UseId	ENTER:index	-
+lexscope/body.rs	K	FN	BlockLeaks::holds	RET	bool	PASS	-
+lexscope/body.rs	K	FN	BlockLeaks::meant	IN:i	ast::UseId	ENTER:index	-
+lexscope/body.rs	K	FN	BlockLeaks::meant	IN:own	&BTreeMap<ast::UseId, V>	ENTER:index	-
+lexscope/body.rs	K	FN	BlockLeaks::meant	RET	Option<&V>	CARD:hit:the caller's entry at the occurrence that declares what the occurrence means (none: it means no leaking block-local, or one the caller has not listed)	REF
+lexscope/body.rs	K	FN	BodyDecls::block_leaks	ARG:out	BlockLeaks	PASS	-
+lexscope/body.rs	K	FN	BodyDecls::block_leaks	RET	bool	PASS	-
+lexscope/body.rs	K	FN	BodyDecls::uses_outer	IN:names	&BTreeSet<String>	ENTER:lookup	-
+lexscope/body.rs	K	FN	BodyDecls::uses_outer	RET	bool	PASS	-
+lexscope/mod.rs	-	USE	body::BlockLeaks	-	-	PASS	-
 == SURF_OUT_TYPES
 # SURF_OUT_TYPES, the closed list J1 asked for: the distinct normalised OUT types
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameStack<V> and FrDepth
@@ -909,6 +925,8 @@ DeclTag
 FrameKey
 MintClass
 super::ScopeKind
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24)
+BlockLeaks
 == SURF_LEAVE
 # LEAVE: text out, counted, each with its closing unit (DELTA10 L1: L0 BOUNDARY, L1-L5 ; DELTA13 D2: L6) — empty
 # until the module exists ; a row matching no failing position fails STALE
@@ -1060,6 +1078,8 @@ pkg_ans	pkg	lookup	TEXT str
 BodyDecls::declares_in	s	lookup	TEXT str
 BodyDecls::flat_exact_bodies	bodies	lookup	TEXT hdl_ast::Stmt::Block.label -> hdl_ast::Ident.name -> String
 BodyDecls::flat_exact_bodies	names	lookup	TEXT String
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): BodyDecls::uses_outer `names`, the caller's set, asked whether the outer name of a use is in it: lookup
+BodyDecls::uses_outer	names	lookup	TEXT String
 BodyDecls::flat_exact_rtn	body_decls	lookup	TEXT hdl_ast::NetVarDecl.class_type -> hdl_ast::Ident.name -> String
 BodyDecls::flat_exact_rtn	body_enums	lookup	TEXT hdl_ast::TypedefDecl.name -> hdl_ast::Ident.name -> String
 BodyDecls::flat_exact_rtn	name	lookup	TEXT hdl_ast::Ident.name -> String
@@ -1113,6 +1133,10 @@ Use::spelt	name	lookup	TEXT str
 # §5.2 Q-NAMERES S5.4 (2026-12-23): the binder reads the numbered unit once (lexscope/names.rs bind_names): `n`, how many occurrences it numbers, sizes the map ; the names in the tree are looked up in the scopes its walk opens
 bind_names	n	index	NUMBER u32
 bind_names	unit	lookup	TEXT hdl_ast::SourceUnit.items -> hdl_ast::TopItem::Module.0 -> hdl_ast::ModuleDecl.name -> hdl_ast::Ident.name -> String
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): BlockLeaks::holds / meant `i` (an occurrence) and `own` (the caller's table by occurrence)
+BlockLeaks::holds	i	index	NUMBER hdl_ast::UseId.0 -> u32
+BlockLeaks::meant	i	index	NUMBER hdl_ast::UseId.0 -> u32
+BlockLeaks::meant	own	index	NUMBER hdl_ast::UseId.0 -> u32
 == SURF_ENUMS
 # crate-visible enums allowed (payload-free): the mark selector at LS3
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind, the kind of a producer's entry (13 variants, payload-free)
@@ -1853,7 +1877,8 @@ Elaborator::error_at
 # §5.2 Q-NAMERES S5.3 (2026-12-22, the doors take the use): was [self=26 recv=2 free=2 rows=28 blind_names=1 blind_calls=51]
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [self=49 recv=2 free=2 rows=51 blind_names=1 blind_calls=51]
 # §5.2 Q-NAMERES S5.5 (2026-12-23) was [self=49 recv=2 free=4 rows=53 blind_names=1 blind_calls=54]
-self=49 recv=3 free=4 rows=54 blind_names=1 blind_calls=54
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [self=49 recv=3 free=4 rows=54 blind_names=1 blind_calls=54] ; the closure in BodyDecls::block_leaks
+self=49 recv=3 free=4 rows=54 blind_names=1 blind_calls=55
 == SURF_CARD
 # CARD (DELTA11 R2): an OUT position holding Option / Vec / a slice / an array / two or more
 # `bool`, with MEANS (hand): caller | hit:<question> | list:<what> ; a missing row FAILS CARD,
@@ -1933,6 +1958,8 @@ UseBinds::use_defer	RET	Option<DeferTo>	hit:why the binder gives the occurrence 
 UseBinds::value_uses	RET	Vec<UseKey>	list:the occurrences looked up as an object, by their number
 # §5.2 Q-NAMERES S5.5 (2026-12-23): the dual walks the frames in force
 Scopes::frame_chain	RET	Vec<FrameKey>	list:the active frame chain, the innermost first: the current object and its parents, then the current scope text and the texts around it
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): BlockLeaks::meant RET Option<&V> (the caller's own table entry, as Bindings::pkg_get)
+BlockLeaks::meant	RET	Option<&V>	hit:the caller's entry at the occurrence that declares what the occurrence means (none: it means no leaking block-local, or one the caller has not listed)
 == SURF_CB
 # CB (DELTA11 R2): a callback parameter of a surface item, kind Fn | FnMut | FnOnce | fn, its
 # argument types, CALLS (hand): once (FnOnce) | per:<what> | probe:<what>. First rows at LS2a.
@@ -2513,6 +2540,11 @@ lexscope/obj.rs	ObjId::raw	1e7c1e733228338213e5eb2c03ee8ada83462d7a0979e7a3ccef2
 lexscope/decl.rs	Outgoing for DeclTag::plain	4d65973ad0efd69422754d9e0a594ecd6af13297c40a213976824f307abf4225
 lexscope/decl.rs	Outgoing for FrameKey::plain	13d43e7106721a57f1981c12d0762af776f792d1805921ae63834f271a4fbec9
 lexscope/decl.rs	Scopes::frame_key	2b77e07c29fabbe87506d60c30fe20be56432cf9770fddf80a3aa66b9756fe8e
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24)
+lexscope/body.rs	BlockLeaks::holds	61b89650ec7e09dbc399d849307cae7471d8536dc35badb815c44dc6c851b10d
+lexscope/body.rs	BlockLeaks::meant	7863e289d68bdc6ffdb813c20e46f09279615f81de7b5ffbdb7acada832cc460
+lexscope/body.rs	BodyDecls::block_leaks	533ca55eb0c185b3df694a86a2ab64216335196083faac5d97306fd6279f077a
+lexscope/body.rs	BodyDecls::uses_outer	db2d375187b73cc4dedf775396eeb3adf33210a81b585aa5b3e4447e7981f0f8
 == SURF_INTERIOR
 # INTERIOR (LS1 part 6): the exemptions, each a counted, named row (as LEAVE / ENTER are):
 # item, position, the path of names INTERIOR follows to the carrier, why (hand). A row whose

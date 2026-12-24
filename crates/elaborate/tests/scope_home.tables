@@ -71,12 +71,17 @@ pkg_scoped_frames.rs	return_var_read_before_write	WALKER-OWN	Block	_0 bind1 guar
 pkg_scoped_frames.rs	static_local_read_before_write	WALKER-OWN	Block	_0 bind1 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	DESCEND	LEXICAL	LEX-COMPARER
 ports.rs	collect_vif_bindings	WALKER-OWN	Block,Blocking,Case,DelayCtrl,EventCtrl,For,Forever,Fork,If,Repeat,While	_1 bind0 guarded0	n	Wait,DeferredAssert,ConcurrentAssert	COLLECTOR-SKIP	Flat	COLLECTOR+ONE-DECL
 proc_builder.rs	stmt_disables_name	WALKER-OWN	Block,Case,Disable,For,Forever,Fork,If,Repeat,While	_1 bind0 guarded0	n	DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	PREDICATE-PERMISSIVE	Flat	ONE-DECL
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): respell.rs visit, the block-locals of a routine that leaks (by occurrence id ; it reads no name) ; kept, those a loop keeps (by declarator) ; select_guessed visit, the variables a select writes, asked of the routine's own declarations
+respell.rs	kept	WALKER-FENS	Block,Fork	n	y	-	-	-	-
+respell.rs	select_guessed::visit	WALKER-FENS	Block,Blocking,For	_1 bind0 guarded0	y	If,Case,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	-	-	-
+respell.rs	visit	WALKER-FENS	Block,Fork	n	y	-	-	-	-
 select_scope.rs	actions	WALKER-FENS	ConcurrentAssert,DeferredAssert	_1 bind0 guarded0	y	If,Case,For,While,Repeat,Forever,Block,Fork,DelayCtrl,EventCtrl,Wait	-	Flat	COLLECTOR
 select_scope.rs	blocks	HAND	gather_nested_block_locals,actions	-	-	-	-	Flat	COLLECTOR
 stmt_main.rs	lower_stmt_inner	WALKER-OWN	ALL	n	n	-	-	LEXICAL	LEX-PRODUCER
 sva_decl.rs	rewrite_sampled_stmt	WALKER-OWN	Block,Blocking,Case,If,NonBlocking,SysTaskCall,UserTaskCall	_0 bind1 guarded0	n	For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	COLLECTOR-SKIP	-	-
 == H2_COUNTS
-{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 14, "WALKER-OWN": 49, "WALKER-VIA-HELPER": 1} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 14, "WALKER-OWN": 49, "WALKER-VIA-HELPER": 1} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}] ; respell.rs visit, kept, select_guessed visit
+{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 17, "WALKER-OWN": 49, "WALKER-VIA-HELPER": 1} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
 == H3
 # H3: the 25 sites of u0 T2.txt:281-315 (kinds in source order of the sites ;
 # DEFINITION = driver.rs run's per-definition census pass, T2 "definition context" ;
@@ -614,6 +619,7 @@ lexscope/body.rs	agrees_nested	2	view,names
 lexscope/body.rs	agrees_rtn	1	mine
 lexscope/body.rs	agrees_total	2	mine,theirs
 lexscope/body.rs	agrees_uses	2	mine,theirs
+lexscope/body.rs	block_leaks	1	uses
 lexscope/disp.rs	display_of	1	out
 lexscope/elab.rs	alias_iface_port	1	aliases
 lexscope/elab.rs	assert_block_local_inits_drained	1	keys
@@ -647,6 +653,13 @@ ports.rs	elaborate_virtual_iface	1	bound
 ports.rs	elaborate_virtual_iface	UNTYPED	members=iface_member_names
 ports.rs	wire_ports	1	wildcard_conns
 ports.rs	wire_ports	UNTYPED	ports=port_list_dirs
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): respell.rs classify_respelled, the scoped names by block, each as the tree spells it now
+respell.rs	classify_respelled	1	out
+respell.rs	classify_respelled	UNTYPED	scoped=classify_scoped_block_locals
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): respell.rs hidden `homes`, in how many scopes a name is declared, and its untyped sets of declared names
+respell.rs	hidden	1	homes
+respell.rs	hidden	UNTYPED	own=declared_by,own=declared_by
+respell.rs	hidden_in	UNTYPED	copied=declared_by
 stmt_main.rs	lower_stmt_inner	UNTYPED	map=sva_formal_map
 sva_check.rs	synth_local_var_assert	2	captures,data_chain
 sva_clocking.rs	synth_crossclock	1	handoffs
@@ -697,7 +710,8 @@ block_local_class.rs	compute_timed_blocks	field:Acc	scoped
 # §5.2 Q-NAMERES S2 (2026-12-15): was [lets 158 fns 89 untyped 33 readers 26] ; + lexscope/bind.rs packages `seen`
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [lets 159 fns 90 untyped 33 readers 26]
 # §5.2 Q-NAMERES S5.5 (2026-12-23) was [lets 160 fns 91 untyped 33 readers 26]
-lets 162 fns 93 untyped 33 readers 26
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [lets 162 fns 93 untyped 33 readers 26] ; + lexscope/body.rs block_leaks `uses`, respell.rs classify_respelled `out` and the untyped `scoped`, hidden `homes` and the untyped `own` x2, hidden_in's untyped `copied`
+lets 165 fns 96 untyped 36 readers 26
 == HM
 # HM: the mints of scope-qualified text, by (file, fn, mint kind, name) with a count — g3 mints.tsv's rule
 # (census_g3.rs + link.py): `call` a call of a mint fn (MINT_CALLS), `fmt` / `fmt-tempname` a `format!` /
@@ -1143,6 +1157,8 @@ literal.rs	unescape_str_literal_reporting	strip_prefix	'"'	1	spelling	-
 params.rs	resolve_param_overrides	split_once	"$d"	1	spelling	-
 params.rs	resolve_param_overrides	split_once	"$p"	1	spelling	-
 params.rs	resolve_param_overrides	strip_suffix	"$w"	1	spelling	-
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): respell.rs hidden_in, a type parameter's width carrier (`T$w`)
+respell.rs	hidden_in	ends_with	"$w"	1	spelling	-
 scope.rs	lookup_net_scoped_pre	split	'.'	1	spelling	DK3
 stmt_main.rs	lower_stmt_inner	starts_with	"$f"	1	spelling	-
 stmt_main.rs	lower_stmt_inner	starts_with	'$'	2	spelling	-
@@ -1177,7 +1193,8 @@ lexscope/hier.rs	hier_resolve	split	'.'	1	scope	walk
 # §5.2 Q-ESCATOM EA1 (build): was [tests 100 tags {"display": 9, "key": 25, "scope": 38, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}]
 # §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): was [tests 101 tags {"display": 9, "key": 25, "scope": 38, "spelling": 29} units {"-": 42, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}]
 # §5.2 Q-SCOPEBIND B3k-off (owner R7-5, 2026-12-11): was [tests 100 tags {"display": 9, "key": 25, "scope": 38, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}]
-tests 106 tags {"display": 9, "key": 25, "scope": 44, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [tests 106 tags {"display": 9, "key": 25, "scope": 44, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}]
+tests 107 tags {"display": 9, "key": 25, "scope": 44, "spelling": 29} units {"-": 42, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}
 == H5
 # H5: the name-typed fields — census_fields.rs's rule: the structs reached from Elaborator and ConstFrame
 # through field types (aliases expanded), each field whose type names String / str / Symbol / Ident ; 215 =
@@ -1414,13 +1431,16 @@ PairRec	frame_dual.rs	texts	BTreeSet<String>	NOT	CHK	KEY
 NameDual	name_dual.rs	rows	RefCell<BTreeMap<Row, u64>>	NOT	CHK	-
 NameDual	name_dual.rs	verdicts	RefCell<BTreeMap<(Want, &str), u64>>	NOT	CHK	-
 NameDual	name_dual.rs	unbound	RefCell<BTreeSet<Unbound>>	NOT	CHK	-
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): respell.rs, a leaking declarator (its occurrence id) -> the spelling the second elaboration gives it
+Leaks	respell.rs	names	BTreeMap<ast::UseId, String>	NOT	I	-
 == H5_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [fields 193 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 11, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 4}]
 # §5.2 Q-NAMERES S2 (2026-12-15): was [fields 194 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}] ; + Bindings.pkgs (BINDING V, STORE -)
 # §5.2 Q-NAMERES S4.4b (2026-12-18): the frame record's 4 H5 rows -- fields 195 -> 199, NOT:CHK 2 -> 6, stores - 132 -> 134, KEY 4 -> 6
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [fields 199 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 6, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 134, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}]
 # §5.2 Q-NAMERES S5.5 (2026-12-23) was [fields 201 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 8, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 136, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}]
-fields 203 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 9, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 32, "NOT:DEF": 6, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 138, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [fields 203 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 9, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 32, "NOT:DEF": 6, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 138, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}] ; + Leaks.names
+fields 204 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 9, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 32, "NOT:DEF": 6, "NOT:G": 3, "NOT:I": 13, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 139, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}
 == H5_V
 # H5_V: one row per H5 row of CODE V, with the door and `by` the H5 test computes from src (h5_v_check, the definitions
 # below) ; `owner` (hand) is read on an `open` row only: the row that owns the field, or `none yet` (`-` on every other door).
@@ -1544,15 +1564,17 @@ ModuleFacts	expr_size_hier.rs	real_nets	private-closed	-	-
 ParamSlot	expr_size_hier.rs	name	private-closed	-	-
 TimedBlocks	block_local_class.rs	names	open	pub-field	none yet
 ScopedGather	block_local_feed.rs	per_name	open	pub-field	Q-LEXWALK
-SelectScope	select_scope.rs	names	private-closed	-	-
-SelectScope	select_scope.rs	vector_ports	private-closed	-	-
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): SelectScope lends its set of nested names (`nested_names`, one reader: respell.rs `hidden`, asked whether a name is declared below the module's top) ; was private-closed
+SelectScope	select_scope.rs	names	open	out:nested_names	Q-RTNBIND
+SelectScope	select_scope.rs	vector_ports	open	out:nested_names	Q-RTNBIND
 ConstFrame	bound/frame.rs	env	private-closed	-	-
 ConstFrame	bound/frame.rs	envw	open	out:widths	BIND-2's merged per-local record (not built)
 # §5.2 Q-NAMERES S2 (2026-12-15): Bindings.pkgs (CODE V) is inside (lexscope/bind.rs: its surface is HT-SURF's)
 Bindings	lexscope/bind.rs	pkgs	inside	-	-
 == H5_V_COUNTS
 # §5.2 Q-NAMERES S2 (2026-12-15): was [rows 70 doors {"carrier": 11, "carrier-lent": 4, "inside": 7, "keyed": 22, "open": 16, "private-closed": 9, "routine-key": 1}] ; + Bindings.pkgs inside
-rows 71 doors {"carrier": 11, "carrier-lent": 4, "inside": 8, "keyed": 22, "open": 16, "private-closed": 9, "routine-key": 1}
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [rows 71 doors {"carrier": 11, "carrier-lent": 4, "inside": 8, "keyed": 22, "open": 16, "private-closed": 9, "routine-key": 1}] ; SelectScope lends `nested_names`
+rows 71 doors {"carrier": 11, "carrier-lent": 4, "inside": 8, "keyed": 22, "open": 18, "private-closed": 7, "routine-key": 1}
 == HD
 # HD: the display-chain fields' accesses (DELTA6 F1) — every `.block_scope` / `.block_scope_root` /
 # `.cur_class_method` by (file, fn, field, access) with a count ; write = the place of `=` / `op=` / `&mut` or
@@ -1670,8 +1692,8 @@ cont_var.rs	check_var_cont_assign_sole_writer	1	scope_swap_empty	saved	-	body	s1
 cover_synth.rs	materialize_cover	1	scope_swap	saved_prefix	&cov.scope	s1/for	s0	e0	-	yes	-	end=r1	-	FIT	-
 dead_arm.rs	settle_dead_arm	1	scope_swap	prefix	&d.prefix	s4/for	s2	e0	-	yes	-	end=r1	-	FIT	-
 driver.rs	new	1	init	-	lexscope::Scopes::new()	-	-	-	-	-	-	-	-	CTOR	-
-driver.rs	run	1	scope_swap_def	saved	m.name.name.clone()	s13/for	s0	e0	-	yes	-	end=r1	-	FIT	-
-driver.rs	run	2	scope_swap_pkg	saved	&pm.name.name	s15/for/s1/then/s0/else	s0	e3	-	yes	-	end=r1	-	FIT	-
+driver.rs	run	1	scope_swap_def	saved	m.name.name.clone()	s14/for	s0	e0	-	yes	-	end=r1	-	FIT	-
+driver.rs	run	2	scope_swap_pkg	saved	&pm.name.name	s16/for/s1/then/s0/else	s0	e3	-	yes	-	end=r1	-	FIT	-
 edge_gate.rs	edge_backstop	1	scope_swap_empty	prefix	-	s3/then	s1	e0	-	yes	-	end=r1	-	FIT	-
 frames_reserve.rs	with_rtn_decl_scope	1	scope_swap	saved	&scope	body	s1	e1	-	yes	-	end=r1	dyn:f	FIT	dyn:f is the caller's closure: a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches ; the early `return f(self)` is before the opener
 lexscope/elab.rs	flush_block_local_inits	1	scope_reenter_init	saved	key	s15/for	s0	e0	-	yes	-	end=r1	-	FIT	-
@@ -2985,7 +3007,8 @@ attr	allow	46
 # §5.2 Q-NAMERES S1 (2026-12-14): attr · derive 148 -> 150: lexscope/bind.rs's private `Def` (Clone, Copy, PartialEq, Eq) and `Bindings` (Default: the empty record of an Elaborator that never ran)
 # §5.2 Q-NETBIND U1 (2026-12-16): attr · derive 150 -> 152: lexscope/obj.rs's private `ObjId` (Clone, Copy, PartialEq, Eq) and escatom.rs's `ObjOut` (Debug, Clone, Default, PartialEq, Eq: the drain's plain data, as DualOut)
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · derive 152 -> 155: lexscope/decl.rs's DeclId and MintClass (Clone, Copy, PartialEq, Eq, PartialOrd, Ord) and Decl (Clone, Copy)
-attr	derive	182
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [attr	derive	182] ; respell.rs Leaks, Uses and lexscope/body.rs BlockLeaks (Default), md_return.rs RoutineRef (Clone, Copy)
+attr	derive	186
 # §5.2 Q-NAMERES S4.3 (2026-12-18): attr · inline 35 -> 37: const_fn.rs's release twins of const_seed_read and const_seed (`#[cfg(not(debug_assertions))] #[inline(always)]` no-ops)
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · inline 37 -> 38: frame_dual.rs's frame_seen hook (`#[inline(always)]`, a no-op until S4.4b's record)
 attr	inline	43
@@ -3234,6 +3257,19 @@ name	scoped_gather	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	
 name	scoped_gather	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	alias-def saved_scoped_gather	-
 name	scoped_gather	elaborate/src/instance.rs	Elaborator<'_>::elaborate_instance	assign	-
 name	scoped_gather	elaborate/src/lib.rs		struct-field	-
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): block_local_feed.rs feed_method_blocks, the feed of the class methods: one body, classified alone, without the names that have no slot
+call	classify_scoped_block_locals	elaborate/src/block_local_feed.rs	Elaborator<'_>::feed_method_blocks	call	[
+call	gather_scoped_one	elaborate/src/block_local_feed.rs	Elaborator<'_>::feed_method_blocks	call	[
+name	ScopedGather	elaborate/src/block_local_feed.rs	Elaborator<'_>::feed_method_blocks	expr-path	-
+name	per_name	elaborate/src/block_local_feed.rs	Elaborator<'_>::feed_method_blocks	receiver-of .remove()	-
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): respell.rs classify_respelled, no feed of its own: the gather it is given, grouped by the source name, classified by the one classifier
+call	classify_scoped_block_locals	elaborate/src/respell.rs	Elaborator<'_>::classify_respelled	call	[
+name	ScopedGather	elaborate/src/respell.rs	Elaborator<'_>::classify_respelled	struct-literal	-
+name	ScopedGather	elaborate/src/respell.rs	Elaborator<'_>::classify_respelled	type	-
+name	per_name	elaborate/src/respell.rs	Elaborator<'_>::classify_respelled	alias-def all	-
+name	per_name	elaborate/src/respell.rs	Elaborator<'_>::classify_respelled	read	-
+name	per_name	elaborate/src/respell.rs	Elaborator<'_>::classify_respelled	read	-
+name	per_name	elaborate/src/respell.rs	Elaborator<'_>::classify_respelled	receiver-of .keys()	-
 
 == SB_GATHER_U0
 # the rows B1-0 u0 adds to g1 (its new certify fn in certify.rs ; the tokens handed to it at a compute site), written by the census.
@@ -3281,6 +3317,17 @@ token	scoped_gather	elaborate/src/instance.rs	.	,	-
 token	scoped_gather	elaborate/src/instance.rs	.	=	-
 token	scoped_gather	elaborate/src/instance.rs	.	=	-
 token	scoped_gather	elaborate/src/lib.rs	G[	:	-
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): the tokens of block_local_feed.rs feed_method_blocks
+token	ScopedGather	elaborate/src/block_local_feed.rs	=	:	-
+token	per_name	elaborate/src/block_local_feed.rs	.	.	-
+# §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): the tokens of respell.rs classify_respelled
+token	ScopedGather	elaborate/src/respell.rs	&	,	-
+token	ScopedGather	elaborate/src/respell.rs	.	:	-
+token	ScopedGather	elaborate/src/respell.rs	=	G{	-
+token	per_name	elaborate/src/respell.rs	.	.	-
+token	per_name	elaborate/src/respell.rs	.	.	-
+token	per_name	elaborate/src/respell.rs	.	G{	-
+token	per_name	elaborate/src/respell.rs	.	G{	-
 
 == SB_HANDED
 # HT-HAND c8: the calls of the certify.rs fns outside certify.rs, (callee, file, enclosing fn, handed tokens), each read.

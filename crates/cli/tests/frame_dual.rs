@@ -68,8 +68,10 @@ const CLK_ALIAS: &str = include_str!("frame_dual/t13_cbalias.sv");
 const K02_A: &str = include_str!("frame_dual/k02_a.sv");
 const K02_B: &str = include_str!("frame_dual/k02_b.sv");
 const DOWHILE: &str = include_str!("frame_dual/dowhile.sv");
-/// cli decl_name_collisions_review `a_nested_block_may_shadow_a_subroutine_body_local` (unnamed arm).
-const ITASK: &str = "module top;\n  task tk;\n    integer x;\n    begin\n      integer x;\n      x = 3;\n      $display(\"inner x=%0d\", x);\n    end\n  endtask\n  initial tk();\nendmodule\n";
+/// cli decl_name_collisions_review `a_nested_block_may_shadow_a_subroutine_body_local` (unnamed arm). A
+/// block in a loop reads its `x` before it writes it: §5.2 Q-PKGBLKLEAK leaves such a design as it is,
+/// where it gives the `x` of any other nested block a net of its own.
+const ITASK: &str = "module top;\n  task tk;\n    integer x;\n    repeat (1) begin\n      integer x;\n      if (x == 5) $display(\"no\");\n      x = 3;\n      $display(\"inner x=%0d\", x);\n    end\n  endtask\n  initial tk();\nendmodule\n";
 /// D3 (method B's row inline_task.rs:444): a static task with ports called three times, twice from
 /// one block ; its output formal is the net `__taskarg_<task>_<port>_<n>` (vita's spelling).
 const TASKARG: &str = include_str!("frame_dual/taskarg3.sv");

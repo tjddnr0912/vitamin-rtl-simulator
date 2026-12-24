@@ -326,6 +326,7 @@ impl Elaborator<'_> {
         func: &ast::FunctionDef,
         fid: u32,
     ) {
+        self.respell.lowered(&func.name, Some(fid));
         // §4.5.426: a frame body is its own `%m` scope (`module.func`, appended by the
         // engine from `func_names`) — no caller block chain leaks into it.
         let saved_block_scope = self.lex.disp_chain_take();
@@ -439,6 +440,7 @@ impl Elaborator<'_> {
             // inside a LOOP re-initializes each iteration (IEEE automatic lifetime,
             // §6.21). Frame-entry emission was a single-entry-only approximation.
             s.emit_frame_static_prologue(&mut b, &func.body_decls, &func.body, &func.ports, fid);
+            s.emit_return_start(&mut b, func, retvar);
             s.emit_frame_local_inits(&mut b, &func.body_decls);
             // The result variable of a call starts at its type's default (Table 6-7),
             // and a static function's frame keeps its slots between calls: an integral
@@ -541,6 +543,7 @@ impl Elaborator<'_> {
     /// registers into `pending_task_calls` (keyed by the process-LOCAL block),
     /// which is rebased by `+base` into `task_calls_func` on append.
     pub(crate) fn lower_frame_task_body(&mut self, name: &RtnKey, task: &ast::TaskDef, fid: u32) {
+        self.respell.lowered(&task.name, Some(fid));
         // §4.5.426: a frame body is its own `%m` scope (`module.func`, appended by the
         // engine from `func_names`) — no caller block chain leaks into it.
         let saved_block_scope = self.lex.disp_chain_take();

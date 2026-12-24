@@ -711,6 +711,7 @@ impl Elaborator<'_> {
         // return and local ranges are its own text (`decl_scope.rs`).
         hdr_win: &Option<std::rc::Rc<decl_scope::DeclWin>>,
     ) -> u32 {
+        self.respell.lowered(&func.name, None);
         // A multi-dim packed local element-select (`p[k]`) folds as a BIT-select on
         // the inline subst value (which carries no packed dims) — silently wrong.
         // A SELF-CONTAINED such function was routed to the (correct) frame path by
@@ -989,6 +990,9 @@ impl Elaborator<'_> {
             Some(eid) => eid,
             None => {
                 // body never assigned the return var → X (the function's default).
+                if !func.ret_two_state {
+                    self.respell.not_sure(); // the placeholder is a 0
+                }
                 self.warn(&format!(
                     "function `{fname}` never assigns its return value; X approximated"
                 ));

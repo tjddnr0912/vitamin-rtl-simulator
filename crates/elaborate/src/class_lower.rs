@@ -250,6 +250,11 @@ impl Elaborator<'_> {
         let (Some(fid), Some(this_net)) = (method.fid, method.this_net) else {
             return;
         };
+        if let Some(n) =
+            (method.func.as_ref().map(|f| &f.name)).or(method.task.as_ref().map(|t| &t.name))
+        {
+            self.respell.lowered(n, None);
+        }
         // `item`: the method's own span (§5.2 Q-WEXTPOS fix F1, V), never its body's.
         let (body, item) = match (&method.func, &method.task) {
             (Some(f), _) => (f.body.clone(), f.span),

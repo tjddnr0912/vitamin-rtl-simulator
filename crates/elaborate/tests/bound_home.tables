@@ -149,12 +149,12 @@ bind_value	crates/elaborate/src/const_fn.rs	eval_const_call_at	1
 bind_value	crates/elaborate/src/const_fn.rs	exec_const_select_write	1
 bind_value	crates/elaborate/src/const_fn.rs	exec_const_stmt	1
 seed_value	crates/elaborate/src/const_fn.rs	eval_const_call_at	2
-unbind_value	crates/elaborate/src/const_fn.rs	bind_const_decl	2
+unbind_value	crates/elaborate/src/const_fn.rs	bind_const_decl	3
 
 == F2_ORDER
 # moved from bound_home.rs#F2_ORDER (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
 fn	calls
-bind_const_decl	decl_enter,const_decl_wsign,decl_exit,const_redeclared,bind_shape,bind_value,const_seed,eval_const_assign,bind_value,const_written,unbind_value,const_seed,unbind_value
+bind_const_decl	decl_enter,const_decl_wsign,decl_exit,const_redeclared,bind_shape,unbind_value,bind_value,const_seed,eval_const_assign,bind_value,const_written,unbind_value,const_seed,unbind_value
 eval_const_call_at	const_decl_wsign,eval_const_assign,eval_const_assign,bind_shape,bind_value,seed_value,bind_const_decl,bind_shape,has_value,const_seed,seed_value,exec_const_stmt,decl_enter,decl_exit
 
 == F3_NEW

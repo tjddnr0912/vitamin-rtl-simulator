@@ -149,172 +149,174 @@ pub fn elaborate_located_params(
     resolver: Option<&dyn diag::SpanResolver>,
     top_params: &[(String, String)],
 ) -> (Option<ir::SimIr>, Sidecars) {
-    let mut el = Elaborator::new(sink);
-    el.span_resolver = resolver;
-    el.mod_unit_exp = mod_unit_exp.clone();
-    el.mod_prec_exp = mod_prec_exp.clone();
-    el.global_prec_exp = global_prec_exp;
-    el.units_differ = time_unit::scopes_differ(mod_unit_exp, mod_prec_exp);
-    el.enter_unit_scope(unit);
-    el.root_override = roots.map(<[String]>::to_vec);
-    el.top_param_overrides = top_params.to_vec();
-    el.run(unit);
-    el.assert_block_local_inits_drained();
-    el.finish_assert_item_gate();
-    el.edge_backstop();
-    let class_rand = el.class_rand_table();
-    let class_constraints = el.class_constraints_table();
-    let class_dist = el.class_dist_table();
-    let class_randc = el.class_randc_table();
-    let sc = Sidecars {
-        class_rand,
-        class_constraints,
-        class_dist,
-        class_randc,
-        fork_modes: std::mem::take(&mut el.fork_modes),
-        coverage_manifest: std::mem::take(&mut el.coverage_manifest),
-        proc_multipliers: std::mem::take(&mut el.proc_multipliers),
-        proc_prec_mults: std::mem::take(&mut el.proc_prec_mults),
-        severities: std::mem::take(&mut el.severities),
-        stmt_locs: std::mem::take(&mut el.stmt_locs)
-            .into_iter()
-            .map(|(sid, r)| {
-                let driver::StmtLocRow {
-                    file,
-                    line,
-                    col,
-                    byte_start,
-                    byte_end,
-                    instance,
-                } = r;
-                (
-                    sid,
-                    StmtLoc {
+    respell::elaborate_respelled(unit, sink, |unit, sink, uses| {
+        let mut el = Elaborator::new(sink);
+        el.span_resolver = resolver;
+        el.mod_unit_exp = mod_unit_exp.clone();
+        el.mod_prec_exp = mod_prec_exp.clone();
+        el.global_prec_exp = global_prec_exp;
+        el.units_differ = time_unit::scopes_differ(mod_unit_exp, mod_prec_exp);
+        el.enter_unit_scope(unit);
+        el.root_override = roots.map(<[String]>::to_vec);
+        el.top_param_overrides = top_params.to_vec();
+        el.respell = uses;
+        el.run(unit);
+        el.assert_block_local_inits_drained();
+        el.finish_assert_item_gate();
+        el.edge_backstop();
+        // The check of the call edges, when it comes, goes here: it asks each elaboration of its own design.
+        let class_rand = el.class_rand_table();
+        let class_constraints = el.class_constraints_table();
+        let class_dist = el.class_dist_table();
+        let class_randc = el.class_randc_table();
+        let sc = Sidecars {
+            class_rand,
+            class_constraints,
+            class_dist,
+            class_randc,
+            fork_modes: std::mem::take(&mut el.fork_modes),
+            coverage_manifest: std::mem::take(&mut el.coverage_manifest),
+            proc_multipliers: std::mem::take(&mut el.proc_multipliers),
+            proc_prec_mults: std::mem::take(&mut el.proc_prec_mults),
+            severities: std::mem::take(&mut el.severities),
+            stmt_locs: std::mem::take(&mut el.stmt_locs)
+                .into_iter()
+                .map(|(sid, r)| {
+                    let driver::StmtLocRow {
                         file,
                         line,
                         col,
                         byte_start,
                         byte_end,
-                        instance: scope_out(instance),
-                    },
-                )
-            })
-            .collect(),
-        stmt_scopes: std::mem::take(&mut el.stmt_scopes)
-            .into_iter()
-            .map(|(id, s)| (id, scope_out(s)))
-            .collect(),
-        expr_scopes: std::mem::take(&mut el.expr_scopes)
-            .into_iter()
-            .map(|(id, s)| (id, scope_out(s)))
-            .collect(),
-        stmt_units: std::mem::take(&mut el.stmt_units),
-        expr_units: std::mem::take(&mut el.expr_units),
-        timeformat_stmts: std::mem::take(&mut el.timeformat_stmts),
-        stage_stmts: std::mem::take(&mut el.stage_stmts),
-        handle_copy_stmts: std::mem::take(&mut el.handle_copy_stmts),
-        queue_slice_stmts: std::mem::take(&mut el.queue_slice_stmts),
-        radixes: std::mem::take(&mut el.radixes),
-        proc_scopes: std::mem::take(&mut el.proc_scopes)
-            .into_iter()
-            .map(scope_out)
-            .collect(),
-        proc_inst_scopes: std::mem::take(&mut el.proc_inst_scopes)
-            .into_iter()
-            .map(scope_out)
-            .collect(),
-        proc_idents: std::mem::take(&mut el.proc_idents)
-            .into_iter()
-            .map(|r| ProcIdent {
-                kind: r.kind,
-                file: r.file,
-                line: r.line,
-                col: r.col,
-                scope: scope_out(r.scope),
-            })
-            .collect(),
-        ca_idents: std::mem::take(&mut el.ca_idents)
-            .into_iter()
-            .map(|r| ProcIdent {
-                kind: r.kind,
-                file: r.file,
-                line: r.line,
-                col: r.col,
-                scope: scope_out(r.scope),
-            })
-            .collect(),
-        write_view: std::mem::take(&mut el.wext),
-        assign_ranks: std::mem::take(&mut el.assign_ranks),
-        queue_bounds: std::mem::take(&mut el.queue_bounds),
-        net_dims: el.array_dims.clone(), // the sparse decl map IS the table
-        net_decl_ranges: std::mem::take(&mut el.net_decl_range),
-        file_directed_stmts: std::mem::take(&mut el.file_directed_stmts),
-        init_procs: el.init_procs(),
-        final_procs: el.final_procs.clone(),
-        defer_marks: std::mem::take(&mut el.defer_marks),
-        defer_acts: std::mem::take(&mut el.defer_acts),
-        func_table: std::mem::take(&mut el.func_metas), // B1 (empty until frame funcs lower)
-        // N1 %m
-        func_names: std::mem::take(&mut el.frame_func_names)
-            .into_iter()
-            .map(scope_out)
-            .collect(),
-        func_decl_locs: std::mem::take(&mut el.frame_decl_locs), // R2 ⓒ
-        subroutines: std::mem::take(&mut el.subroutine_routes),  // R2 intermediate
-        task_calls_proc: std::mem::take(&mut el.task_calls_proc), // B2
-        task_calls_func: std::mem::take(&mut el.task_calls_func), // B2
-        // SVPART: 2-state net ids, derived from the decl-time kind map (reuses the
-        // $typename `intro_kind` table — no extra elaborate state).
-        wired_and_nets: std::mem::take(&mut el.wired_and_nets),
-        wired_or_nets: std::mem::take(&mut el.wired_or_nets),
-        two_state_nets: el
-            .intro_kind
-            .iter()
-            .filter(|(_, k)| net_kind_is_two_state(**k))
-            .map(|(&id, _)| id)
-            // Heap handles (dyn/queue/assoc) with 2-state elements skip
-            // `intro_kind` but still need the 2-state default (§7.5.2).
-            .chain(el.two_state_heap_handles.iter().copied())
-            .collect(),
-        // N3 Phase 2 heterogeneous-heap element-kind markers.
-        real_elem_dyn_nets: std::mem::take(&mut el.real_elem_dyn_nets),
-        string_elem_dyn_nets: std::mem::take(&mut el.string_elem_dyn_nets),
-        // N7 class/OOP sidecars.
-        class_handle_nets: std::mem::take(&mut el.class_handle_nets),
-        class_new_sites: std::mem::take(&mut el.class_new_sites),
-        class_layouts: el.class_layout_table(),
-        class_field_inits: el.class_field_inits(),
-        class_vtable: std::mem::take(&mut el.class_vtable),
-        class_calls: std::mem::take(&mut el.class_calls),
-        class_field_widths: std::mem::take(&mut el.class_field_widths),
-        randomize_with: std::mem::take(&mut el.randomize_with),
-        // SVA-REST assertion control.
-        assert_fire: std::mem::take(&mut el.assert_fire),
-        assert_ctl: std::mem::take(&mut el.assert_ctl),
-        clocking_inputs: std::mem::take(&mut el.clocking_inputs),
-        clocking_commit: std::mem::take(&mut el.clocking_commit),
-        clocking_outputs: std::mem::take(&mut el.clocking_outputs),
-        ca_delays: std::mem::take(&mut el.ca_delays),
-        ca_delay_exprs: std::mem::take(&mut el.ca_delay_exprs),
-        net_names: el.net_name_table().into_iter().map(scope_out).collect(), // BEFORE finish() consumes `el`
-        instances_info: std::mem::take(&mut el.instances_info)
-            .into_iter()
-            .map(|r| InstanceInfo {
-                path: scope_out(r.path),
-                module: r.module,
-                parent: r.parent,
-            })
-            .collect(),
-        escatom_dual: el.dual_drain(false),
-        bind_dual: el.dual_drain(true),
-        frame_dual: el.frame_drain(),
-        name_dual: el.name_drain(),
-        // Last: the class tables and the tables above can still run the interpreter.
-        const_seed_reads: el.const_seed_reads.take(),
-    };
-    if el.had_error {
-        (None, sc)
-    } else {
-        (Some(el.finish()), sc)
-    }
+                        instance,
+                    } = r;
+                    (
+                        sid,
+                        StmtLoc {
+                            file,
+                            line,
+                            col,
+                            byte_start,
+                            byte_end,
+                            instance: scope_out(instance),
+                        },
+                    )
+                })
+                .collect(),
+            stmt_scopes: std::mem::take(&mut el.stmt_scopes)
+                .into_iter()
+                .map(|(id, s)| (id, scope_out(s)))
+                .collect(),
+            expr_scopes: std::mem::take(&mut el.expr_scopes)
+                .into_iter()
+                .map(|(id, s)| (id, scope_out(s)))
+                .collect(),
+            stmt_units: std::mem::take(&mut el.stmt_units),
+            expr_units: std::mem::take(&mut el.expr_units),
+            timeformat_stmts: std::mem::take(&mut el.timeformat_stmts),
+            stage_stmts: std::mem::take(&mut el.stage_stmts),
+            handle_copy_stmts: std::mem::take(&mut el.handle_copy_stmts),
+            queue_slice_stmts: std::mem::take(&mut el.queue_slice_stmts),
+            radixes: std::mem::take(&mut el.radixes),
+            proc_scopes: std::mem::take(&mut el.proc_scopes)
+                .into_iter()
+                .map(scope_out)
+                .collect(),
+            proc_inst_scopes: std::mem::take(&mut el.proc_inst_scopes)
+                .into_iter()
+                .map(scope_out)
+                .collect(),
+            proc_idents: std::mem::take(&mut el.proc_idents)
+                .into_iter()
+                .map(|r| ProcIdent {
+                    kind: r.kind,
+                    file: r.file,
+                    line: r.line,
+                    col: r.col,
+                    scope: scope_out(r.scope),
+                })
+                .collect(),
+            ca_idents: std::mem::take(&mut el.ca_idents)
+                .into_iter()
+                .map(|r| ProcIdent {
+                    kind: r.kind,
+                    file: r.file,
+                    line: r.line,
+                    col: r.col,
+                    scope: scope_out(r.scope),
+                })
+                .collect(),
+            write_view: std::mem::take(&mut el.wext),
+            assign_ranks: std::mem::take(&mut el.assign_ranks),
+            queue_bounds: std::mem::take(&mut el.queue_bounds),
+            net_dims: el.array_dims.clone(), // the sparse decl map IS the table
+            net_decl_ranges: std::mem::take(&mut el.net_decl_range),
+            file_directed_stmts: std::mem::take(&mut el.file_directed_stmts),
+            init_procs: el.init_procs(),
+            final_procs: el.final_procs.clone(),
+            defer_marks: std::mem::take(&mut el.defer_marks),
+            defer_acts: std::mem::take(&mut el.defer_acts),
+            func_table: std::mem::take(&mut el.func_metas), // B1 (empty until frame funcs lower)
+            // N1 %m
+            func_names: std::mem::take(&mut el.frame_func_names)
+                .into_iter()
+                .map(scope_out)
+                .collect(),
+            func_decl_locs: std::mem::take(&mut el.frame_decl_locs), // R2 ⓒ
+            subroutines: std::mem::take(&mut el.subroutine_routes),  // R2 intermediate
+            task_calls_proc: std::mem::take(&mut el.task_calls_proc), // B2
+            task_calls_func: std::mem::take(&mut el.task_calls_func), // B2
+            // SVPART: 2-state net ids, derived from the decl-time kind map (reuses the
+            // $typename `intro_kind` table — no extra elaborate state).
+            wired_and_nets: std::mem::take(&mut el.wired_and_nets),
+            wired_or_nets: std::mem::take(&mut el.wired_or_nets),
+            two_state_nets: el
+                .intro_kind
+                .iter()
+                .filter(|(_, k)| net_kind_is_two_state(**k))
+                .map(|(&id, _)| id)
+                // Heap handles (dyn/queue/assoc) with 2-state elements skip
+                // `intro_kind` but still need the 2-state default (§7.5.2).
+                .chain(el.two_state_heap_handles.iter().copied())
+                .collect(),
+            // N3 Phase 2 heterogeneous-heap element-kind markers.
+            real_elem_dyn_nets: std::mem::take(&mut el.real_elem_dyn_nets),
+            string_elem_dyn_nets: std::mem::take(&mut el.string_elem_dyn_nets),
+            // N7 class/OOP sidecars.
+            class_handle_nets: std::mem::take(&mut el.class_handle_nets),
+            class_new_sites: std::mem::take(&mut el.class_new_sites),
+            class_layouts: el.class_layout_table(),
+            class_field_inits: el.class_field_inits(),
+            class_vtable: std::mem::take(&mut el.class_vtable),
+            class_calls: std::mem::take(&mut el.class_calls),
+            class_field_widths: std::mem::take(&mut el.class_field_widths),
+            randomize_with: std::mem::take(&mut el.randomize_with),
+            // SVA-REST assertion control.
+            assert_fire: std::mem::take(&mut el.assert_fire),
+            assert_ctl: std::mem::take(&mut el.assert_ctl),
+            clocking_inputs: std::mem::take(&mut el.clocking_inputs),
+            clocking_commit: std::mem::take(&mut el.clocking_commit),
+            clocking_outputs: std::mem::take(&mut el.clocking_outputs),
+            ca_delays: std::mem::take(&mut el.ca_delays),
+            ca_delay_exprs: std::mem::take(&mut el.ca_delay_exprs),
+            net_names: el.net_name_table().into_iter().map(scope_out).collect(), // BEFORE finish() consumes `el`
+            instances_info: std::mem::take(&mut el.instances_info)
+                .into_iter()
+                .map(|r| InstanceInfo {
+                    path: scope_out(r.path),
+                    module: r.module,
+                    parent: r.parent,
+                })
+                .collect(),
+            escatom_dual: el.dual_drain(false),
+            bind_dual: el.dual_drain(true),
+            frame_dual: el.frame_drain(),
+            name_dual: el.name_drain(),
+            // Last: the class tables and the tables above can still run the interpreter.
+            const_seed_reads: el.const_seed_reads.take(),
+        };
+        let uses = std::mem::take(&mut el.respell);
+        let ir = (!el.had_error).then(|| el.finish());
+        ((ir, sc), uses)
+    })
 }

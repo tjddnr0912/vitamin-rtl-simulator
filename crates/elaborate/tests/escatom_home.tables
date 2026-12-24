@@ -20,6 +20,7 @@ decl_wins
 dual
 frames
 name_uses
+respell
 
 == HDP_DBG_OTHER
 # moved from escatom_home.rs#HDP_DBG_OTHER (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)

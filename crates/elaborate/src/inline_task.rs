@@ -807,6 +807,7 @@ impl Elaborator<'_> {
         } else {
             read_set::MARK_TASK
         };
+        self.respell.lowered(&task.name, None);
         self.with_read_mark(body_mark, |s| {
             if tlocals.is_empty() {
                 s.inline_task_body(b, &task.body);

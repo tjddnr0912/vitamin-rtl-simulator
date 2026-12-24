@@ -24,14 +24,9 @@
 use super::*;
 use crate::block_local_class::{for_each_proc, for_each_subroutine_body};
 use crate::lexscope::BodyDecls;
+use crate::md_return::RoutineRef;
 use crate::pkg_body_scope::rtn_declared_names;
 use hdl_ast::walk::NameKind;
-
-/// A routine definition of a module.
-enum RoutineRef<'a> {
-    Function(&'a ast::FunctionDef),
-    Task(&'a ast::TaskDef),
-}
 
 /// The routine definitions of `items`, in the order `for_each_subroutine_body` yields their bodies:
 /// the items in order, a `generate` construct's items entered in place (C-ENUM's first operand).

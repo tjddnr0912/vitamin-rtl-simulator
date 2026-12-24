@@ -1956,3 +1956,101 @@ impl<'a> BodyDecls<'a> {
         self.flat_exact(&Header::Routine(ports, body_decls, body_enums, name))
     }
 }
+
+// ── §5.2 Q-PKGBLKLEAK: the block-locals whose name means something else in the routine too ──
+
+/// Every occurrence that means a block-local whose name leaks, with the occurrence that declares it.
+/// Opaque: it answers with a bool or with the caller's own entry.
+#[derive(Default)]
+pub(crate) struct BlockLeaks(BTreeMap<ast::UseId, ast::UseId>);
+
+impl BlockLeaks {
+    /// Does the occurrence `i` declare or mean one?
+    pub(crate) fn holds(&self, i: ast::UseId) -> bool {
+        self.0.contains_key(&i)
+    }
+
+    /// The caller's entry at the occurrence that declares what `i` means.
+    pub(crate) fn meant<'t, V>(
+        &self,
+        i: ast::UseId,
+        own: &'t BTreeMap<ast::UseId, V>,
+    ) -> Option<&'t V> {
+        own.get(self.0.get(&i)?)
+    }
+}
+
+impl BodyDecls<'_> {
+    /// Does this ROUTINE record use a constant, a variable or a routine that it does not declare and
+    /// whose name is one of `names` (`among`), or is none of them?
+    pub(crate) fn uses_outer(&self, names: &BTreeSet<String>, among: bool) -> bool {
+        (0u32..).zip(&self.uses).any(|(k, u)| {
+            let value = match pos_class(u.pos, u.seg) {
+                PosClass::Var | PosClass::CallHead => true,
+                PosClass::Other => u.pos == IdentPos::CastTargetNamed,
+                PosClass::Tail | PosClass::DeclName => false,
+            };
+            let own = match self.bind(&UseIx(k)) {
+                Binds::Decl(_) => true,
+                Binds::Outside | Binds::Unruled(_) => false,
+            };
+            value && !own && names.contains(&u.leaf.name) == among
+        })
+    }
+
+    /// Add to `out` the block-locals of this ROUTINE record whose name leaks in a flat table: the
+    /// routine itself (a formal, a body-top local, the return variable) or a block around it declares
+    /// the name too, or a variable's use of the name means something outside the record (a package's
+    /// constant). Every block-local of such a name is added. True: one of them is in doubt, an
+    /// occurrence is not bound with certainty (a label, §6.21's initializers).
+    pub(crate) fn block_leaks(&self, out: &mut BlockLeaks) -> bool {
+        // A cast's target, a type, a member and a call are not a variable's use: they stay as they are.
+        let mut uses: BTreeMap<&str, Vec<UseIx>> = BTreeMap::new();
+        for (k, u) in (0u32..).zip(&self.uses) {
+            if let PosClass::Var = pos_class(u.pos, u.seg) {
+                uses.entry(&u.leaf.name).or_default().push(UseIx(k));
+            }
+        }
+        let row = |d: &DeclIx| &self.names[d.0 as usize];
+        let around = |c: u32| self.ucarriers[c as usize].parent;
+        let mut any_doubt = false;
+        for (s, rows) in &self.index.named {
+            let (mut leaky, mut doubt) = (false, false);
+            // A block-local's row -> its declarator, then the uses that bind to it.
+            let mut mean: BTreeMap<u32, Vec<ast::UseId>> = BTreeMap::new();
+            for (d, r) in rows.iter().map(|d| (d, row(d))) {
+                let (true, Some((i, _))) = (is_decl_stmt(r.kind), r.leaf) else {
+                    continue;
+                };
+                mean.insert(d.0, vec![i.id]);
+                leaky |= std::iter::successors(r.at.and_then(around), |&c| around(c))
+                    .filter_map(|c| self.index.at.get(&(c, *s)))
+                    .any(|ds| ds.iter().any(|d| captures(row(d).kind) == Some(true)));
+            }
+            if mean.is_empty() {
+                continue;
+            }
+            for u in uses.get(s).into_iter().flatten() {
+                let i = &self.uses[u.0 as usize].leaf;
+                match self.bind(u) {
+                    Binds::Decl(d) => {
+                        if let Some(m) = mean.get_mut(&d.0) {
+                            m.push(i.id);
+                        }
+                    }
+                    Binds::Outside => leaky = true,
+                    Binds::Unruled(_) => {
+                        leaky = true;
+                        doubt = true;
+                    }
+                }
+            }
+            if leaky {
+                let all = mean.values().flat_map(|m| m.iter().map(|&i| (i, m[0])));
+                out.0.extend(all);
+                any_doubt |= doubt;
+            }
+        }
+        any_doubt
+    }
+}

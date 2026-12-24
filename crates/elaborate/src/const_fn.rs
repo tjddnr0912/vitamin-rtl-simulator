@@ -272,11 +272,12 @@ impl Elaborator<'_> {
                 // domain (`4'b110x ? a : b` takes `a` in both oracles; an ambiguous
                 // one declines).
                 let c = self.selfdet_truth_arm(ArmLane::Unlimited, cond, &ConstFrame::new(), 0)?;
-                if c {
+                let v = if c {
                     self.const_eval_in_scope(then_e)
                 } else {
                     self.const_eval_in_scope(else_e)
-                }
+                };
+                Some(self.operand_of(e, v?))
             }
             ast::ExprKind::SysCall { name, args } if name.name == "$clog2" && args.len() == 1 => {
                 // Self-determined, treated-as-unsigned argument — the unlimited
@@ -353,7 +354,7 @@ impl Elaborator<'_> {
                         .const_int_selfdet(e)
                         .or_else(|| self.selfdet_bits_i64(e));
                 }
-                let a = self.const_eval_in_scope(lhs)?;
+                let a = self.operand_of(e, self.const_eval_in_scope(lhs)?);
                 // The RIGHT operand of `**` and of every shift is a self-determined
                 // position (§11.6.1 Table 11-21) — the plain unlimited fold widens it
                 // instead. `**` was closed in §4.5.319; the four shifts were not, and
@@ -375,7 +376,7 @@ impl Elaborator<'_> {
                     ast::BinOp::Shl | ast::BinOp::Shr | ast::BinOp::AShl | ast::BinOp::AShr => {
                         self.eval_const_shift_count(rhs, &ConstFrame::new(), 0)?
                     }
-                    _ => self.const_eval_in_scope(rhs)?,
+                    _ => self.operand_of(e, self.const_eval_in_scope(rhs)?),
                 };
                 ast::value_rules::const_binop(*op, a, b)
             }
@@ -402,6 +403,19 @@ impl Elaborator<'_> {
             }
             _ => None,
         }
+    }
+
+    /// `v`, an operand of `e`. In the second elaboration (`respell.rs`) the first one stands where it
+    /// is no value of the type `e` gives it (§11.6.1, §11.8.1): this walk has neither width nor sign.
+    fn operand_of(&self, e: &ast::Expr, v: i64) -> i64 {
+        if self.respell.respelled() {
+            let w = self.const_self_width(e, &ConstWidths::new()).unwrap_or(64);
+            let signed = self.const_expr_signed(e);
+            if ast::value_rules::wrap_i128(v.into(), w, signed) != Some(v) {
+                self.respell.not_sure();
+            }
+        }
+        v
     }
 
     /// The `**` EXPONENT is a SELF-DETERMINED position (IEEE 1800-2017 §11.6.1
@@ -1137,6 +1151,9 @@ impl Elaborator<'_> {
             self.shape_signed(d.dtype.signed, &d.shape_param),
         );
         self.decl_exit(armed);
+        if self.respell.guesses_at(m) {
+            return None;
+        }
         let width = m.map_or(0, |x| x.0);
         let numbered = |n: &ast::DeclName| {
             d.dtype.packed_dims().is_empty()
@@ -1147,6 +1164,10 @@ impl Elaborator<'_> {
             self.const_redeclared(&n.name.name, n.name.span);
             fr.bind_shape(n.name.name.clone(), m);
             match &n.init {
+                // §6.8: x, and the interpreter has none.
+                None if !net_kind_is_two_state(kind) && self.respell.no_guess() => {
+                    fr.unbind_value(&n.name.name);
+                }
                 None => {
                     fr.bind_value(n.name.name.clone(), 0);
                     // A 2-state 0 is IEEE's own (§6.8).
@@ -1249,13 +1270,16 @@ impl Elaborator<'_> {
         // lowered (a cast width, a replication count, a select bound) is that
         // routine's text — PRE first, then its package's function where PRE answered
         // (`decl_scope.rs`).
-        if let Some(win) = self.decl_body_win() {
+        let r = if let Some(win) = self.decl_body_win() {
             let armed = self.decl_enter(&Some(win), false);
             let r = self.decl_split(|| self.eval_const_call_at(name, args, caller, depth));
             self.decl_exit(armed);
-            return r;
-        }
-        self.eval_const_call_at(name, args, caller, depth)
+            r
+        } else {
+            self.eval_const_call_at(name, args, caller, depth)
+        };
+        self.respell.const_ended(name, r.is_some());
+        r
     }
 
     fn eval_const_call_at(
@@ -1270,6 +1294,9 @@ impl Elaborator<'_> {
             return None;
         }
         let (f, pkg) = self.const_fn_def(name)?;
+        if !self.respell.run_const(f) {
+            return None;
+        }
         let name = name.segments.last()?.name.as_str();
         // §4.5.589: the callee's HEADER text — return range, formal ranges, formal
         // defaults — folds as its declaring package's text when that package declares
@@ -1277,6 +1304,9 @@ impl Elaborator<'_> {
         // arming is a header re-entered in a window half: decline.
         let win = self.decl_win(pkg.as_deref(), &f.name.name, decl_scope::RtnKind::Func);
         let (rw, rs) = self.with_decl_hdr(&win, |s| s.const_fn_ret_wsign(f))??;
+        if self.respell.guesses_at(Some((rw, rs))) {
+            return None;
+        }
         if args.len() > f.ports.len() {
             return None; // too many args
         }
@@ -1307,6 +1337,9 @@ impl Elaborator<'_> {
                     s.shape_signed(p.dtype.signed, &p.shape_param),
                 )
             })?;
+            if self.respell.guesses_at(tw) {
+                return None;
+            }
             // An explicit ARGUMENT folds at the CALLER's depth: it descends a
             // finite AST (`g(g(g(0)))` is three distinct nodes), so charging it
             // a level only shrinks how deep a legitimate design may nest —
@@ -1364,12 +1397,14 @@ impl Elaborator<'_> {
             }
             // The function-name return variable is itself a declared target.
             fr.bind_shape(name.to_string(), Some((rw, rs)));
-            if !fr.has_value(name) && !f.ret_two_state {
-                let numbered =
-                    f.ret_packed.is_empty() && const_range_numbered(f.dtype.range.as_ref());
-                self.const_seed(name, rw, f.name.span, numbered);
+            if f.ret_two_state || !self.respell.no_guess() {
+                if !fr.has_value(name) && !f.ret_two_state {
+                    let numbered =
+                        f.ret_packed.is_empty() && const_range_numbered(f.dtype.range.as_ref());
+                    self.const_seed(name, rw, f.name.span, numbered);
+                }
+                fr.seed_value(name.to_string(), 0);
             }
-            fr.seed_value(name.to_string(), 0);
             let mut steps: u64 = 0;
             let ret = match self.exec_const_stmt(
                 &f.body,
@@ -1460,7 +1495,11 @@ impl Elaborator<'_> {
         let v = self.eval_const_assign(rhs, fr, depth, Some((w, false)))?;
         let field = if w >= 64 { u64::MAX } else { (1u64 << w) - 1 };
         let mask = field << lo;
-        let cur = fr.value(name).copied().unwrap_or(0) as u64;
+        let cur = match fr.value(name) {
+            Some(v) => *v as u64,
+            None if self.respell.no_guess() => return None,
+            None => 0,
+        };
         let out = (cur & !mask) | (((v as u64) & field) << lo);
         fr.bind_value(name.clone(), out as i64);
         if self.const_unwritten_live.get() != 0 {

@@ -102,4 +102,24 @@ impl Elaborator<'_> {
         // post-block reference takes, not to key on the name — the same prerequisite the
         // inline-fold lane's context lookup needs.
     }
+
+    /// Give the blocks of a class method's `body` the scopes a function's have: two blocks of it that
+    /// declare one name have a slot each, of their own types. A name without a slot
+    /// ([`respell::Uses::no_slot`]) makes no scope. The entries stay
+    /// for the method's lowering, which comes when every method is reserved.
+    pub(crate) fn feed_method_blocks(&mut self, body: &ast::Stmt) {
+        let none = std::collections::BTreeSet::new();
+        let mut g = ScopedGather::default();
+        Self::gather_scoped_one(body, &Vec::new(), true, &none, &mut g);
+        let mut decls = Vec::new();
+        crate::block_local::collect_block_local_decls(body, &mut decls);
+        for n in decls.iter().flat_map(|d| &d.names) {
+            if self.respell.no_slot(&n.name) {
+                g.per_name.remove(&n.name.name);
+            }
+        }
+        for (lo, names) in Self::classify_scoped_block_locals(&g, &none) {
+            self.scoped_block_locals.fr_feed(lo, names);
+        }
+    }
 }

@@ -251,6 +251,12 @@ impl Elaborator<'_> {
         })
     }
 
+    /// The declared range of the package's constant that a bare `name` means there.
+    pub(crate) fn pkg_body_const_range(&self, name: &str) -> Option<DeclRange> {
+        let pkg = self.pkg_body_scope_for(name)?;
+        self.pkg_const_range.get(pkg)?.get(name).copied()
+    }
+
     /// IEEE 1800 §13.5.4: a formal's DEFAULT value is evaluated in the scope where
     /// the subroutine is DECLARED. Every lane fills an omitted actual with the
     /// declaration's default expression and lowers it beside the user's actuals in

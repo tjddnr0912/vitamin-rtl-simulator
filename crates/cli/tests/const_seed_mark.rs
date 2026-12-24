@@ -2955,11 +2955,11 @@ endmodule
     );
 }
 
-/// Non-claim, owner Q-PKGBLKLEAK: the flat env: the inner `logic [3:0] t` takes the outer's slot and width, and the outer's four bit writes clear the inner's record.
+/// Q-PKGBLKLEAK: the inner `logic [3:0] t` is a variable of its own (`respell.rs`), so the outer one keeps its value and its width. `00001111` before: the env holds one record per name.
 /// iverilog `V P=11111111`
 /// sv2v `V P=11111111`
 /// verilator `V P=11111111`
-/// vita `V P=00001111`
+/// vita `V P=11111111`
 #[test]
 fn unmarked_nonclaim_flat_env() {
     check(
@@ -2977,7 +2977,7 @@ module top;
 endmodule
 "#,
         0,
-        "V P=00001111",
+        "V P=11111111",
         &[],
     );
 }

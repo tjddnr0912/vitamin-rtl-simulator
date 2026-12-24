@@ -736,6 +736,7 @@ impl Elaborator<'_> {
                     name: &mname,
                     body: mbody,
                 };
+                s.feed_method_blocks(mbody);
                 s.reserve_frame_block_locals(&view, base_net);
                 s.reserve_frame_repeat_counters(mbody, base_net);
                 s.reserve_frame_case_tmps(mbody, base_net);

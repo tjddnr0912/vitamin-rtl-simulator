@@ -958,3 +958,27 @@ pub(crate) fn automatic_local_definitely_assigned(
     }
     Ok(())
 }
+
+/// The walk's questions, for a variable nobody else writes.
+const LONE: DaCtx<'static> = DaCtx {
+    out_writes: &|_, args, nm| {
+        if args.iter().all(|a| expr_no_ref(a, nm)) {
+            CallEffect::Inert
+        } else {
+            CallEffect::Unknown
+        }
+    },
+    suspends: &|_| false,
+    loop_once: &|_| false,
+    sole: true,
+};
+
+/// Can `stmts` read `name` before they have written it whole?
+pub(crate) fn may_read_unwritten(stmts: &[ast::Stmt], name: &str) -> bool {
+    automatic_local_definitely_assigned(stmts, name, &LONE, None, None).is_err()
+}
+
+/// Has `body` written `name` whole at each read of it and wherever it falls to its end?
+pub(crate) fn ends_written(body: &ast::Stmt, name: &str) -> bool {
+    da_stmt(body, false, name, &LONE).is_ok_and(DaOut::state)
+}

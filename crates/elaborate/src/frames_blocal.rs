@@ -54,6 +54,9 @@ impl Elaborator<'_> {
     fn reserve_block_local_decl(&mut self, d: &ast::NetVarDecl, base_net: u32) -> u64 {
         let mut auto_override = 0u64;
         for decl in &d.names {
+            if self.respell.no_slot(&decl.name) {
+                continue;
+            }
             let fq = self.lex.at_cur(&decl.name.name);
             if let Some(&existing) = self.symbols.get_at(&fq) {
                 // EXT2-H guard: a block-local UNPACKED ARRAY that shadows a

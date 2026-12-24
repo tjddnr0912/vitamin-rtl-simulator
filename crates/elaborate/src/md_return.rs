@@ -25,36 +25,51 @@ use super::*;
 /// the top level or inside a module.
 pub(crate) fn md_return_fn_names(unit: &ast::SourceUnit) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
+    each_routine(unit, &mut |_, r| {
+        if let RoutineRef::Function(f) = r {
+            if !f.ret_packed.is_empty() {
+                out.insert(f.name.name.clone());
+            }
+        }
+    });
+    out
+}
+
+/// A routine definition.
+#[derive(Clone, Copy)]
+pub(crate) enum RoutineRef<'a> {
+    Function(&'a ast::FunctionDef),
+    Task(&'a ast::TaskDef),
+}
+
+/// Every function and task of `unit`, wherever [`md_return_fn_names`] says one can sit ; `true`: a
+/// class's method.
+pub(crate) fn each_routine(unit: &ast::SourceUnit, note: &mut dyn FnMut(bool, RoutineRef<'_>)) {
     for it in &unit.items {
         match it {
             ast::TopItem::Module(m) | ast::TopItem::Interface(m) | ast::TopItem::Package(m) => {
-                module_items(&m.body, &mut out)
+                routines_of(&m.body, note)
             }
-            ast::TopItem::Class(c) => class_items(c, &mut out),
+            ast::TopItem::Class(c) => class_items(c, note),
             ast::TopItem::Import(_)
             | ast::TopItem::Bind(_)
             | ast::TopItem::Error(_)
             | ast::TopItem::InsideNameUse(_) => {}
         }
     }
-    out
-}
-
-fn note(f: &ast::FunctionDef, out: &mut BTreeSet<String>) {
-    if !f.ret_packed.is_empty() {
-        out.insert(f.name.name.clone());
-    }
 }
 
 // Every match below is exhaustive on purpose: a new container variant must be
 // decided here, not fall through a catch-all.
-fn module_items(items: &[ast::ModuleItem], out: &mut BTreeSet<String>) {
+/// Those of one module's, interface's or package's items.
+pub(crate) fn routines_of(items: &[ast::ModuleItem], note: &mut dyn FnMut(bool, RoutineRef<'_>)) {
     use ast::ModuleItem as M;
     for it in items {
         match it {
-            M::Func(f) => note(f, out),
-            M::Generate(g) => gen_items(&g.items, out),
-            M::Class(c) => class_items(c, out),
+            M::Func(f) => note(false, RoutineRef::Function(f)),
+            M::Task(t) => note(false, RoutineRef::Task(t)),
+            M::Generate(g) => gen_items(&g.items, note),
+            M::Class(c) => class_items(c, note),
             M::NetVar(_)
             | M::Param(_)
             | M::PortDecl(_)
@@ -62,7 +77,6 @@ fn module_items(items: &[ast::ModuleItem], out: &mut BTreeSet<String>) {
             | M::Proc(_)
             | M::Instance(_)
             | M::Genvar { .. }
-            | M::Task(_)
             | M::Defparam(_)
             | M::Typedef(_)
             | M::Import(_)
@@ -79,36 +93,36 @@ fn module_items(items: &[ast::ModuleItem], out: &mut BTreeSet<String>) {
     }
 }
 
-fn gen_items(items: &[ast::GenItem], out: &mut BTreeSet<String>) {
+fn gen_items(items: &[ast::GenItem], note: &mut dyn FnMut(bool, RoutineRef<'_>)) {
     for it in items {
         match it {
-            ast::GenItem::For { body, .. } => gen_items(body, out),
+            ast::GenItem::For { body, .. } => gen_items(body, note),
             ast::GenItem::If { then_b, else_b, .. } => {
-                gen_items(then_b, out);
-                gen_items(else_b, out);
+                gen_items(then_b, note);
+                gen_items(else_b, note);
             }
             ast::GenItem::Case { items, .. } => {
                 for ci in items {
                     match ci {
                         ast::GenCaseItem::Match { body, .. }
-                        | ast::GenCaseItem::Default { body, .. } => gen_items(body, out),
+                        | ast::GenCaseItem::Default { body, .. } => gen_items(body, note),
                     }
                 }
             }
-            ast::GenItem::Block { items, .. } => gen_items(items, out),
-            ast::GenItem::Item(mi) => module_items(std::slice::from_ref(&**mi), out),
+            ast::GenItem::Block { items, .. } => gen_items(items, note),
+            ast::GenItem::Item(mi) => routines_of(std::slice::from_ref(&**mi), note),
         }
     }
 }
 
-fn class_items(c: &ast::ClassDecl, out: &mut BTreeSet<String>) {
+fn class_items(c: &ast::ClassDecl, note: &mut dyn FnMut(bool, RoutineRef<'_>)) {
     for it in &c.items {
         match it {
-            ast::ClassItem::Func { def, .. } => note(def, out),
+            ast::ClassItem::Func { def, .. } => note(true, RoutineRef::Function(def)),
+            ast::ClassItem::Task { def, .. } => note(true, RoutineRef::Task(def)),
             ast::ClassItem::Property(..)
             | ast::ClassItem::RandProperty { .. }
             | ast::ClassItem::Constraint(_)
-            | ast::ClassItem::Task { .. }
             | ast::ClassItem::Error(_) => {}
         }
     }

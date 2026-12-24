@@ -551,10 +551,11 @@ module top; a ua(); b ub(); initial begin #1 $finish; end endmodule
     );
 }
 
-// ------------------------------- the nested scope-leak shape, and why it stays SILENT here
+// ------------------------------- the nested scope-leak shape, and why the gate does not run here
 
-/// The scoped spelling of the nested scope-leak shape stays SILENT — round 2 removed the
-/// scope-leak gate from the on-demand feed.
+/// The scoped spelling of the nested scope-leak shape reads the outer local: `Z=7`, both oracles.
+/// It was SILENT, `Z=14`, until Q-PKGBLKLEAK gave the inner declaration a name of its own
+/// (`elaborate/src/respell.rs`) ; the gate itself still does not run on this spelling:
 ///
 /// An earlier round ran `check_block_local_scope_leaks` there, which moved this cell
 /// SILENT -> LOUD and gave the scoped spelling parity with its module and import twins. That
@@ -567,12 +568,11 @@ module top; a ua(); b ub(); initial begin #1 $finish; end endmodule
 /// narrowing was reverted whole (CLAUDE.md D8) and the scoped spelling is left ungated, which
 /// is PRE byte for byte.
 ///
-/// The cost is this cell: the PRE value `Z=14` where both oracles print `Z=7`, a pre-existing
-/// SILENT on this spelling while the two twins below stay LOUD. ROADMAP §2 row — closing it
-/// needs the gate to resolve the BINDING instead of keying on the name, which is the same
-/// prerequisite the inline-fold lane needs (round-2 review S-R2-1).
+/// The two twins below stay LOUD: turning them needs the gate to resolve the BINDING instead of
+/// keying on the name, which is the same prerequisite the inline-fold lane needs (round-2 review
+/// S-R2-1).
 #[test]
-fn scoped_call_nested_scope_leak_stays_silent() {
+fn scoped_call_nested_scope_leak_reads_the_outer_local() {
     lines(
         r#"package pk;
   function int g;
@@ -586,7 +586,7 @@ module top; int z;
   initial begin z = pk::g(); $display("Z=%0d", z); $finish; end
 endmodule
 "#,
-        &["Z=14"],
+        &["Z=7"],
         &["VITA-E3009"],
     );
 }
@@ -1000,7 +1000,7 @@ endmodule
 }
 
 /// The SCOPED spelling of the same body is not gated at all (see
-/// `scoped_call_nested_scope_leak_stays_silent` for why), and its flatten happens to be
+/// `scoped_call_nested_scope_leak_reads_the_outer_local` for why), and its flatten happens to be
 /// byte-correct: `Z=7`, which is what both oracles print. Correct in PRE and after — this is
 /// the cell that shows the module and import rejections above are false.
 #[test]
@@ -1063,12 +1063,12 @@ endmodule
     );
 }
 
-/// RESIDUE, scoped lane: one reference to the name inside the block makes the inner
-/// declaration a real shadow, and the scoped spelling is ungated, so the flatten's value is
-/// what comes out — `Z=1` where both oracles print `Z=7`. Pinned as observed, ROADMAP §2.
+/// Scoped lane: one reference to the name inside the block makes the inner declaration a real
+/// shadow, and the scoped spelling is ungated. `Z=7`, as both oracles: the inner declaration has
+/// a name of its own (`elaborate/src/respell.rs`) ; `Z=1`, the flatten's value, before Q-PKGBLKLEAK.
 /// Its module-lane twin below is LOUD, which is the correct-or-loud answer for the shape.
 #[test]
-fn inner_decl_referenced_inside_its_block_scoped_lane_is_silent() {
+fn inner_decl_referenced_inside_its_block_scoped_lane_reads_the_outer_local() {
     lines(
         r#"package pk;
   function int g;
@@ -1082,7 +1082,7 @@ module top; int z;
   initial begin z = pk::g(); $display("Z=%0d", z); $finish; end
 endmodule
 "#,
-        &["Z=1"],
+        &["Z=7"],
         &["VITA-E3009"],
     );
 }

@@ -70,6 +70,7 @@ mod const_level_header;
 mod cont_array;
 mod cont_var;
 mod readmem_assoc;
+mod respell;
 mod struct_arm;
 pub use const_level_header::T0_PULSE_KIND;
 mod const_real;
@@ -616,6 +617,8 @@ struct Elaborator<'s> {
     /// variable's bits no statement has written, with its declaration. One Vec, a running
     /// call's records from `const_unwritten_base` up. Absent or a zero mask = nothing fabricated.
     const_unwritten: std::cell::RefCell<Vec<const_fn::ConstUnwritten>>,
+    /// §5.2 Q-PKGBLKLEAK: which routines with a leaking block-local this elaboration uses.
+    respell: respell::Uses,
     /// Where the running call's records start in `const_unwritten`.
     const_unwritten_base: std::cell::Cell<usize>,
     /// The running call's records with bits: 0 is all the read and write paths test.

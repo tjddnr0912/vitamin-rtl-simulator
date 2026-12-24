@@ -281,6 +281,12 @@ impl SelectScope {
         self.top_level(span) && !self.names.contains(root)
     }
 
+    /// The names that a nested scope declares, every routine's own name and every enum label of the
+    /// module among them.
+    pub(crate) fn nested_names(&self) -> &std::collections::BTreeSet<String> {
+        &self.names
+    }
+
     /// `root` is an ANSI port the census saw as a packed vector.
     pub(crate) fn vector_port(&self, root: &str) -> bool {
         self.vector_ports.contains(root)

@@ -85,6 +85,7 @@ impl<'s> Elaborator<'s> {
             pkg_func_home: BTreeMap::new(),
             const_call_fn: std::cell::RefCell::new(None),
             const_unwritten: std::cell::RefCell::new(Vec::new()),
+            respell: respell::Uses::default(),
             const_unwritten_base: std::cell::Cell::new(0),
             const_unwritten_live: std::cell::Cell::new(0),
             const_seed_reads: std::cell::RefCell::new(std::collections::BTreeSet::new()),
@@ -681,6 +682,7 @@ impl<'s> Elaborator<'s> {
         });
         // §3 ⑤ⓖ: before anything lowers (package bodies and class methods lower below).
         self.md_return_fns = md_return::md_return_fn_names(unit);
+        self.respell.note(unit);
         self.design_inout_port = struct_arm::design_has_inout_port(unit);
         let (map, order) = build_module_map(unit);
         // Per-module static facts for the §11.6.1 region walks' hierarchical

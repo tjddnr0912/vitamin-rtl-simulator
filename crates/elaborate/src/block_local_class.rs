@@ -558,6 +558,9 @@ impl Elaborator<'_> {
         fn contains(outer: (u32, u32), inner: (u32, u32)) -> bool {
             outer.0 <= inner.0 && inner.1 <= outer.1 && outer != inner
         }
+        if let Some(out) = Self::classify_respelled(g, module_names) {
+            return out;
+        }
         let per_name = &g.per_name;
         let branch_of = &g.branch_of;
         let coexist = |a: (u32, u32), b: (u32, u32)| match (branch_of.get(&a), branch_of.get(&b)) {

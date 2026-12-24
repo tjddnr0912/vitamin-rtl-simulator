@@ -796,10 +796,7 @@ impl Elaborator<'_> {
     /// refused for its count. The context-determined operands are still walked.
     pub(crate) fn const_ctx_within_i64_context(&self, e: &ast::Expr) -> bool {
         use ast::ExprKind as K;
-        if self
-            .const_self_width(e, &ConstWidths::new())
-            .is_some_and(|w| w > 64)
-        {
+        if self.is_wider_than_i64(e) {
             return false;
         }
         let ctx_children: Vec<&ast::Expr> = match &e.kind {
@@ -835,11 +832,14 @@ impl Elaborator<'_> {
             .all(|c| self.const_ctx_within_i64_context(c))
     }
 
-    pub(crate) fn const_ctx_within_i64(&self, e: &ast::Expr) -> bool {
-        if self
-            .const_self_width(e, &ConstWidths::new())
+    /// A KNOWN self width past 64 bits.
+    fn is_wider_than_i64(&self, e: &ast::Expr) -> bool {
+        self.const_self_width(e, &ConstWidths::new())
             .is_some_and(|w| w > 64)
-        {
+    }
+
+    pub(crate) fn const_ctx_within_i64(&self, e: &ast::Expr) -> bool {
+        if self.is_wider_than_i64(e) {
             return false;
         }
         // ⚠️ `const_fold_children` has NO `Concat` / `Replicate` arm — those answer their

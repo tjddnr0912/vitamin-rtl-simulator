@@ -927,6 +927,15 @@ impl Elaborator<'_> {
         if self.subst_lookup(seg).is_some() || self.out_subst_lookup(seg).is_some() {
             return None;
         }
+        // A package's own constant in its routine: its range is not looked up here, so a select of it is
+        // numbered from 0. In the second elaboration (`respell.rs`) the first one stands then.
+        if self.respell.respelled()
+            && self
+                .pkg_body_const_range(seg)
+                .is_some_and(|r| r.0 != 0 || r.2)
+        {
+            self.respell.not_sure();
+        }
         // Re-derive the SAME innermost binding key the VALUE resolves to — a shadowing
         // inner net/local (`symbols`) or generate/zero-LSB param (`params`) must WIN —
         // then use the declared range ONLY if that exact key is a recorded non-zero-LSB

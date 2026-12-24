@@ -1693,12 +1693,14 @@ endmodule
 
 /// The maps of an inlined task answer by text (13.5): a block's local of a formal's spelling is answered by the formal,
 /// and a free name of a task the body calls by the caller's formal. Both programs run wrong (3 for 40, 6 for 12) ; the
-/// verdict is `DISAGREE(SUBST)`, and the formal's own uses stay `SUBST`. Kills MD13 (such an answer counted as `SUBST`).
+/// verdict is `DISAGREE(SUBST)`, and the formal's own uses stay `SUBST`. The block is in a loop and reads its `x`
+/// before it writes it: §5.2 Q-PKGBLKLEAK leaves such a design as it is, where it gives any other block's `x` a name of its own.
+/// Kills MD13 (such an answer counted as `SUBST`).
 #[test]
 fn a_map_that_answers_for_another_declaration_is_a_subst_disagreement() {
     let local = "module t;
   task k(input int x, output int y);
-    begin : m int x; x = 40; y = x; end
+    repeat (1) begin : m int x; y = x; x = 40; y = x; end
   endtask
   int r;
   initial begin #1 k(3, r); $display(\"%0d\", r); $finish; end

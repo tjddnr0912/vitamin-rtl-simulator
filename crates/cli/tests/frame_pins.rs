@@ -299,9 +299,9 @@ errors=1 warnings=1 notes=0
     );
 }
 
-/// L5 flat (lane cell `g2b_block_local_named_fn`) -- a block local named like its function: one slot per name, the block declaration rewrites the return variable's shape.
-/// Owner line: BIND-2 filing F5, JOINS §2 block-local-named-function (pre-existing, PRE 12, iverilog refuses) ; structure only, no fix
-/// Oracles: iverilog 13.0 -g2012: compile rc=1, `t.sv:3: error: Unable to evaluate parameter P value: top.f(32'sd300)` / `1 error(s) during elaboration.` ; verilator 5.054 --lint-only -Wno-fatal: rc=0, `%Warning-WIDTHTRUNC: t.sv:2:65: Operator ASSIGN expects 4 bits on the Assign RHS, but Assign RHS's VARREF 'a' generates 32 bits.`.
+/// L5 flat (lane cell `g2b_block_local_named_fn`) -- a block local named like its function is a variable of its own (`respell.rs`): the return variable is never written, 0.
+/// Owner line: §2 block-local-named-function ; 12 before Q-PKGBLKLEAK, when the block declaration took the return variable's slot and rewrote its shape
+/// Oracles: iverilog 13.0 -g2012: compile rc=1, `t.sv:3: error: Unable to evaluate parameter P value: top.f(32'sd300)` / `1 error(s) during elaboration.` ; verilator 5.054 --binary: `A P=0`.
 #[test]
 fn g2b() {
     check(
@@ -312,7 +312,7 @@ fn g2b() {
   initial begin #1 $display("A P=%0d", P); $finish; end
 endmodule
 "##,
-        r##"A P=12
+        r##"A P=0
 simulation ended (Finish) at time 1
 "##,
         r##"warning[VITA-W1017] W-PP-TIMESCALE-DEFAULT: no `timescale in the design; assuming the 1ns/1ns base
