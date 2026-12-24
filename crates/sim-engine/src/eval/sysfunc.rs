@@ -214,11 +214,17 @@ impl<N: NetReader + ?Sized> EvalCtx<'_, N> {
                 {
                     Some(elems) if !elems.is_empty() => {
                         let saved = self.nets.swap_array_item(None);
+                        // §7.12.4: an associative array's index is its KEY.
+                        let keys = net.and_then(|n| self.nets.dyn_assoc_keys(n));
                         let mut acc: Option<Value> = None;
                         for (i, e) in elems.iter().enumerate() {
                             let v = match with_eid {
                                 Some(weid) => {
-                                    self.nets.swap_array_item(Some((e.clone(), i as u64)));
+                                    let ix = keys
+                                        .as_ref()
+                                        .and_then(|k| k.get(i))
+                                        .map_or(i as u64, |k| *k as u64);
+                                    self.nets.swap_array_item(Some((e.clone(), ix)));
                                     self.eval(weid)
                                 }
                                 None => {

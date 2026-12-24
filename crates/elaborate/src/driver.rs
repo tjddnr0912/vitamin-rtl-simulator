@@ -170,6 +170,7 @@ impl<'s> Elaborator<'s> {
             inside_name_use: None,
             array_iter: lexscope::IterName::fr_none(),
             array_iter_elem: None,
+            array_iter_key: None,
             array_iter_index_base: 0,
             ifaces: BTreeMap::new(),
             nr: lexscope::Bindings::default(),

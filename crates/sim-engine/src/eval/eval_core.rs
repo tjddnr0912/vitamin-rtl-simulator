@@ -323,8 +323,15 @@ pub trait NetReader {
     fn dyn_values(&self, _net: u32) -> Option<Vec<Value>> {
         None
     }
+    /// IEEE §7.12.4: the KEYS of an `[integral]` associative array, in the order
+    /// `dyn_values` lists its elements (the i64 key domain, sign kept). `None` for
+    /// every other handle and non-engine readers (the fold then counts positions).
+    fn dyn_assoc_keys(&self, _net: u32) -> Option<Vec<i64>> {
+        None
+    }
     /// ⓑ-breadth (v17): read the current `with`-clause iterator. `index=false`
-    /// → the element value; `index=true` → the 0-based position (32-bit signed).
+    /// → the element value; `index=true` → the index as a 64-bit signed value:
+    /// the 0-based position, or the KEY of an associative array (IEEE §7.12.4).
     /// Outside a fold the scratch is empty → X (defensive). Default X keeps
     /// non-engine readers unchanged.
     fn array_item(&self, _index: bool) -> Value {
@@ -635,8 +642,21 @@ impl<N: NetReader + ?Sized> EvalCtx<'_, N> {
             }
 
             // ⓑ-breadth (v17): with-clause iterator — read the engine scratch.
-            Expr::ArrayItem { index, .. } => {
-                self.nets.array_item(*index).resize_keep_sign(w, eff_signed)
+            // The index is handed over as a 64-bit signed value (a position or an
+            // associative key, §7.12.4); the node's own type -- `int`, or the array's
+            // key type -- says what of it is the index: cut to that width first, so
+            // that the context extends it by the key's sign, not by the 64-bit one.
+            Expr::ArrayItem {
+                index,
+                width,
+                signed,
+            } => {
+                let mut v = self.nets.array_item(*index);
+                if *index {
+                    v = v.resize(*width);
+                    v.signed = *signed;
+                }
+                v.resize_keep_sign(w, eff_signed)
             }
 
             // ── unary ──────────────────────────────────────────────────────

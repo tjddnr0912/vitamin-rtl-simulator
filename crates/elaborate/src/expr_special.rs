@@ -113,8 +113,9 @@ impl Elaborator<'_> {
         &mut self,
         amw: &ast::ArrayMethodWithExpr,
         elem: Option<(u32, bool)>,
+        key: Option<(u32, bool)>,
     ) -> u32 {
-        self.lower_with_expr_based(amw, elem, 0)
+        self.lower_with_expr_based(amw, elem, 0, key)
     }
 
     /// [`Self::lower_with_expr`] plus the DECLARED low index of the iterated
@@ -127,6 +128,7 @@ impl Elaborator<'_> {
         amw: &ast::ArrayMethodWithExpr,
         elem: Option<(u32, bool)>,
         idx_base: i64,
+        key: Option<(u32, bool)>,
     ) -> u32 {
         let name = amw
             .iter_var
@@ -138,10 +140,12 @@ impl Elaborator<'_> {
         let saved_base = self.array_iter_index_base;
         self.array_iter_elem = elem;
         self.array_iter_index_base = idx_base;
+        let saved_key = std::mem::replace(&mut self.array_iter_key, key);
         let eid = self.lower_expr(&amw.with_expr);
         self.array_iter = saved;
         self.array_iter_elem = saved_elem;
         self.array_iter_index_base = saved_base;
+        self.array_iter_key = saved_key;
         eid
     }
 
@@ -222,7 +226,8 @@ impl Elaborator<'_> {
         let elem = self.handle_elem_type(net);
         let handle = self.push_expr(ir::Expr::Signal { net, word: None });
         let start = self.exprs.len();
-        let with_eid = self.lower_with_expr_based(amw, elem, idx_base);
+        let key = self.assoc_index_type(net);
+        let with_eid = self.lower_with_expr_based(amw, elem, idx_base, key);
         if self.assoc_index_read_refused(net, start, false) {
             return self.placeholder_expr();
         }
@@ -308,14 +313,45 @@ impl Elaborator<'_> {
         let elem = self.handle_elem_type(src_net);
         let kc = self.const_u32_expr(code, 32);
         let mut args = vec![dst_h, src_h, kc];
-        // §5.2 row 20: the index locators answer a position (code 4, 7, 8, 9).
-        if self.assoc_index_read_refused(src_net, self.exprs.len(), matches!(code, 4 | 7 | 8 | 9)) {
+        // §7.12.4: the index locators (code 4, 7, 8, 9) answer a position, or the key
+        // of an associative array, which the result queue must hold whole.
+        let index_locator = matches!(code, 4 | 7 | 8 | 9);
+        if self.assoc_index_read_refused(src_net, self.exprs.len(), index_locator) {
             return true;
+        }
+        // A `[string]` array's index locator answers its keys: the queue is a string's.
+        if index_locator
+            && src_kind == ir::NetKind::AssocStr
+            && self
+                .nets
+                .get(dst_net as usize)
+                .is_some_and(|n| n.width != 0)
+        {
+            self.error(
+                MsgCode::ElabUnsupported,
+                "an index locator over an associative array keyed by `string` answers its \
+                 keys: the result must be a `string` queue",
+            );
+            return true;
+        }
+        if let (true, Some((kw, _))) = (index_locator, self.assoc_index_type(src_net)) {
+            if self
+                .handle_elem_type(dst_net)
+                .is_some_and(|(dw, _)| dw < kw)
+            {
+                self.error(
+                    MsgCode::ElabUnsupported,
+                    "an index locator over an associative array answers its keys: the result \
+                     queue's element type is narrower than the key type",
+                );
+                return true;
+            }
         }
         if let Some(amw) = amw {
             if needs_pred {
                 let start = self.exprs.len();
-                let pred = self.lower_with_expr(amw, elem);
+                let key = self.assoc_index_type(src_net);
+                let pred = self.lower_with_expr(amw, elem, key);
                 if self.assoc_index_read_refused(src_net, start, false) {
                     return true;
                 }

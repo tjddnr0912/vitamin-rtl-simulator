@@ -292,21 +292,35 @@ impl Elaborator<'_> {
         true
     }
 
+    /// IEEE §7.12.4: the type of `item.index` over assoc handle `net` — its key's
+    /// (width, signed). An `[integral]` key carries its folded shape; `[time]` (no
+    /// folded shape, ROADMAP §2) is 64-bit unsigned, as `$readmem` reads it.
+    /// `None` for every other handle.
+    pub(crate) fn assoc_index_type(&self, net: u32) -> Option<(u32, bool)> {
+        if self.nets.get(net as usize)?.kind != ir::NetKind::Assoc {
+            return None;
+        }
+        Some(
+            self.assoc_key_shapes
+                .get(&net)
+                .map_or((64, false), |k| (k.width, k.signed)),
+        )
+    }
+
     /// A `with` clause over assoc handle `net` whose lowered expression (every node
     /// pushed from `start`) reads `item.index`, or an index-returning locator: the
-    /// engine hands both the FLAT position, not the key. Refused for a typed key
-    /// other than the keyword atoms (whose positional reading predates row 20;
-    /// ROADMAP §2). `true` = refused (reported).
+    /// engine hands both the KEY (IEEE §7.12.4), and `item.index` has the key's
+    /// type (`assoc_index_type`). Refused where the key is not an integral one the
+    /// engine holds with its type: a `[string]` key in a `with` expression (the
+    /// result of an index locator is its string). `true` = refused (reported).
     pub(crate) fn assoc_index_read_refused(
         &mut self,
         net: u32,
         start: usize,
         index_locator: bool,
     ) -> bool {
-        let Some(shape) = self.assoc_key_shapes.get(&net).copied() else {
-            return false;
-        };
-        if shape.legacy {
+        let kind = self.nets.get(net as usize).map(|n| n.kind);
+        if !matches!(kind, Some(ir::NetKind::Assoc | ir::NetKind::AssocStr)) {
             return false;
         }
         let reads_index = self.exprs[start.min(self.exprs.len())..]
@@ -315,12 +329,18 @@ impl Elaborator<'_> {
         if !(index_locator || reads_index) {
             return false;
         }
-        self.error(
-            MsgCode::ElabUnsupported,
-            "an index-returning locator or `item.index` over an associative array keyed \
-             by a typed key: v1 answers the element's position, not its key",
-        );
-        true
+        if kind == Some(ir::NetKind::AssocStr) {
+            if !reads_index {
+                return false;
+            }
+            self.error(
+                MsgCode::ElabUnsupported,
+                "`item.index` over an associative array keyed by `string`: v1 does not \
+                 read the string key in a `with` expression",
+            );
+            return true;
+        }
+        false
     }
 
     /// Whole-handle copy `dst = src` between two assoc handles: the keys are

@@ -832,6 +832,10 @@ struct Elaborator<'s> {
     // The (width, signed) of the iterated array's ELEMENT type, so a bare `item`
     // is sized correctly in the with-expr. `None` ⇒ default int (32, signed).
     array_iter_elem: Option<(u32, bool)>,
+    // IEEE §7.12.4: the (width, signed) of an `[integral]` associative array's KEY,
+    // the type of its `item.index`. `None` ⇒ `int` (a queue, a dynamic array, a
+    // fixed array).
+    array_iter_key: Option<(u32, bool)>,
     // V34-4: the DECLARED low index of the array currently being iterated. The
     // engine's `ArrayItem{index:true}` is the FLAT slot number, which equals the
     // §7.12.3 index only for a 0-based array; a non-zero base emits one `Add` so

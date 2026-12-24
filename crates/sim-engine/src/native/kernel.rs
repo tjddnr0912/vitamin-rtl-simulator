@@ -1897,6 +1897,9 @@ impl crate::eval::NetReader for NativeKernel<'_, '_, '_> {
     fn dyn_values(&self, net: u32) -> Option<Vec<Value>> {
         self.sched.st.dyn_values(net)
     }
+    fn dyn_assoc_keys(&self, net: u32) -> Option<Vec<i64>> {
+        self.sched.st.dyn_assoc_keys(net)
+    }
     fn dyn_warn(&self, net: u32, msg: &str) {
         self.sched.st.dyn_warn(net, msg)
     }

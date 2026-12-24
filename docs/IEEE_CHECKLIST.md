@@ -417,7 +417,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 7.12.2 Array ordering methods sort, rsort, reverse
 - [ ] 7.12.2 Shuffle() — status not recorded
 - [ ] 7.12.3 Array reduction methods — real `with` typing; §5.2 Q-WITHREAL, §5.2 Q-INLITEM
-- [ ] 7.12.4 Iterator index querying — position, not key; §2 assoc-index-locators
+- [x] 7.12.4 Iterator index querying — the key over an integral-keyed associative array (a `[string]` key in a `with` expression stays refused)
 
 ## 8 Classes
 

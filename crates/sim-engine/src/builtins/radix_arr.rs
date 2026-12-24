@@ -252,10 +252,31 @@ pub(crate) fn arr_locator<N: crate::eval::NetReader + ?Sized>(
         .map(|nv| (nv.width.max(1), nv.signed))
         .unwrap_or((32, true));
     let elems = sched.st.dyn_values(src_net).unwrap_or_default();
-    let idx_val = |i: usize| {
-        let mut v = Value::zeros(32, true);
-        v.val[0] = (i as u64).min(i32::MAX as u64);
-        v
+    // IEEE §7.12.4: the index of an element is its 0-based position in a queue or
+    // a dynamic array, its KEY in an associative array (`elems` is in key order).
+    let keys: Option<Vec<i64>> = sched.st.dyn_assoc_keys(src_net);
+    let str_keys: Option<Vec<Vec<u8>>> = match sched
+        .st
+        .dyn_heap
+        .borrow()
+        .get(src_net as usize)
+        .and_then(|o| o.as_ref())
+    {
+        Some(crate::state::DynObj::AssocStr { map }) => Some(map.keys().cloned().collect()),
+        _ => None,
+    };
+    let idx_val = |i: usize| match (&keys, &str_keys) {
+        (Some(k), _) if i < k.len() => {
+            let mut v = Value::zeros(64, true);
+            v.val[0] = k[i] as u64;
+            v
+        }
+        (_, Some(k)) if i < k.len() => Value::from_str_bytes(&k[i]),
+        _ => {
+            let mut v = Value::zeros(32, true);
+            v.val[0] = (i as u64).min(i32::MAX as u64);
+            v
+        }
     };
     let mut result: Vec<Value> = Vec::new();
     match code {
@@ -291,7 +312,11 @@ pub(crate) fn arr_locator<N: crate::eval::NetReader + ?Sized>(
                 let saved = sched.st.swap_array_item(None);
                 let mut matches: Vec<(usize, Value)> = Vec::new();
                 for (i, e) in elems.iter().enumerate() {
-                    sched.st.swap_array_item(Some((e.clone(), i as u64)));
+                    let ix = keys
+                        .as_ref()
+                        .and_then(|k| k.get(i))
+                        .map_or(i as u64, |k| *k as u64);
+                    sched.st.swap_array_item(Some((e.clone(), ix)));
                     if sched.st.truthy_with_opt(nets, pred) {
                         matches.push((i, e.clone()));
                     }

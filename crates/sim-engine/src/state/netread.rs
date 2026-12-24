@@ -92,12 +92,25 @@ impl NetReader for SimState<'_> {
             _ => None,
         }
     }
+    fn dyn_assoc_keys(&self, net: u32) -> Option<Vec<i64>> {
+        match self
+            .dyn_heap
+            .borrow()
+            .get(net as usize)
+            .and_then(|o| o.as_ref())
+        {
+            Some(DynObj::Assoc { map }) => Some(map.keys().copied().collect()),
+            _ => None,
+        }
+    }
     fn array_item(&self, index: bool) -> Value {
         match &*self.array_item_scratch.borrow() {
             Some((val, idx)) => {
                 if index {
-                    let mut v = Value::zeros(32, true);
-                    v.val[0] = (*idx).min(i32::MAX as u64);
+                    // 64-bit signed: the position, or an associative key as its
+                    // i64 bit pattern (`ArrayItem`'s own width cuts it to the type).
+                    let mut v = Value::zeros(64, true);
+                    v.val[0] = *idx;
                     v
                 } else {
                     val.clone()

@@ -24,8 +24,8 @@
 //!
 //! A key type the engine's signed 64-bit domain cannot hold exactly is refused by
 //! name, as are the consumers a typed key would reach wrongly (a `foreach` whose
-//! `integer` index cannot hold the key, an iteration variable of another type, an
-//! index locator or `item.index`, a copy between two key types).
+//! `integer` index cannot hold the key, an iteration variable of another type, a
+//! copy between two key types).
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -565,17 +565,15 @@ fn an_iteration_variable_of_another_type_is_refused() {
 }
 
 #[test]
-fn an_index_locator_or_item_index_is_refused() {
-    refused(
-        "module t; bit [7:0] m [bit [7:0]]; bit [7:0] q[$]; initial begin m[5] = 1; \
-         q = m.find_index() with (item == 1); end endmodule\n",
-        "index-returning locator",
-    );
-    refused(
-        "module t; bit [7:0] m [bit [7:0]]; int s; initial begin m[5] = 1; \
-         s = m.sum() with (int'(item.index)); end endmodule\n",
-        "`item.index`",
-    );
+fn an_index_locator_or_item_index_answers_the_key() {
+    // 7.12.4: the index of an associative array's element is its KEY, of the key's
+    // type (`assoc_index_is_the_key.rs` has the wider matrix). verilator 5.052:
+    // `q='{'h5, 'hc8}` and `s=205`.
+    let (out, err, code) = run("module t; bit [7:0] m [bit [7:0]]; bit [7:0] q[$]; int s; \
+         initial begin m[5] = 1; m[200] = 1; q = m.find_index() with (item == 1); \
+         s = m.sum() with (int'(item.index)); $display(\"q=%p s=%0d\", q, s); end endmodule\n");
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(lines(&out), ["q='{'h5, 'hc8} s=205"]);
     // A value locator and a value reduction read no key. verilator: `v='{'h2, 'h2}`
     // and `t=5`.
     let (out, err, code) = run("module t; bit [7:0] m [bit [7:0]]; bit [7:0] v[$]; int t; \

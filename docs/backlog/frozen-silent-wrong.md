@@ -1152,11 +1152,11 @@
 * not reachable today (library mode loads neither a package nor a `$unit` routine from another unit; a child module in another unit is claimed right) (row 65 review round 2, differential N2)
 * RECORD
 
-#### `assoc-index-locators` — `item.index` and the index locators answer the position, not the key · **OPEN**
-* `item.index` and the index locators (`find_index`, `find_first_index`, `find_last_index`, `unique_index`) over an `[int]` / `[integer]` / `[byte]` / `[shortint]` / `[longint]` associative array answer the element's 0-based position, not its key (p_locator `q='{'h1, 'h2}`, verilator `q='{'h7, 'hc8}`; `netread.rs` `array_item`)
-* a typed key refuses them since §4.5.616
+#### `assoc-index-locators` — `item.index` and the index locators answer the position, not the key · **FIXED**
+* FIXED (Q-AAIDX, `sim-engine` `radix_arr.rs` `arr_locator`, `eval/sysfunc.rs` reductions, `NetReader::dyn_assoc_keys`; `elaborate` `assoc_key.rs` `assoc_index_type`): over an integral-keyed associative array (every spelling, typed keys too) `item.index` and `find_index` / `find_first_index` / `find_last_index` / `unique_index` answer the KEY, with its sign, and `item.index` has the key's type (IEEE 1800-2017 7.12.4: `int` for every other array); a queue and a dynamic array keep the position. A `[string]` array's index locators answer the key into a `string` queue (verilator); `[time]` answers a 64-bit unsigned key; `item.index` over a `[string]` key and a result queue narrower than the key stay refused (E3009). `[*]` is refused by the parser (7.12.4: not allowed). `assoc_index_is_the_key.rs`
+* symptom was: p_locator `q='{'h1, 'h2}`, verilator `q='{'h7, 'hc8}`
 * verilator
-* OPEN
+* FIXED
 
 #### `foreach-assoc-index-type` — `foreach` over a byte/longint/time-keyed array types its index `integer` · **OPEN**
 * A `foreach` over a `[byte]` / `[shortint]` / `[longint]` / `[time]` associative array declares its index `integer` (`stmt_ctl.rs` foreach desugar): `%h` of a `byte` key -128 prints `ffffff80` (k_byte, verilator `80`), and a key an `integer` cannot hold stops the walk with W4020 (`[longint]` 2^40, verilator walks it)

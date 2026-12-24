@@ -270,10 +270,11 @@ impl Elaborator<'_> {
                             });
                         }
                         [s, ix] if self.array_iter.fr_is(&s.name) && ix.name == "index" => {
+                            let (kw, ks) = self.array_iter_key.unwrap_or((32, true));
                             let slot = self.push_expr(ir::Expr::ArrayItem {
                                 index: true,
-                                width: 32,
-                                signed: true,
+                                width: kw,
+                                signed: ks,
                             });
                             // V34-4: `ArrayItem{index:true}` is the FLAT slot
                             // number. For a fixed-size array declared with a
