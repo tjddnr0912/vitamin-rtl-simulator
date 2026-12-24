@@ -118,9 +118,12 @@ lexscope/elab.rs	with_gen_loop_scope	scope_enter_seg=1,scope_restore=1	1	SCOPE-E
 lexscope/elab.rs	with_gen_singleton_scope	scope_enter_seg=1,scope_restore=1	1	SCOPE-ENTRY
 lexscope/rtn.rs	reach	scope_restore=1,swap_to_mark=1	1	LOOKUP
 rtn_store.rs	with_home_scope	scope_restore=1,swap_to_mark=1	1	SCOPE-ENTRY
+# R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
+lexscope/rtn.rs	with_task_scope	scope_restore=1,swap_to_mark=1	1	SCOPE-ENTRY
 == H3_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [sites 27 {"CONSTRUCTOR": 1, "DEFINITION": 1, "DIAGNOSTIC": 7, "LOOKUP": 2, "PARENT-SIDE": 4, "RE-ENTRY": 4, "SCOPE-ENTRY": 8}]
-sites 30 {"CONSTRUCTOR": 1, "DEFINITION": 1, "DIAGNOSTIC": 6, "LOOKUP": 3, "PARENT-SIDE": 4, "RE-ENTRY": 4, "SCOPE-ENTRY": 11}
+# R10-42: was [sites 30 {"CONSTRUCTOR": 1, "DEFINITION": 1, "DIAGNOSTIC": 6, "LOOKUP": 3, "PARENT-SIDE": 4, "RE-ENTRY": 4, "SCOPE-ENTRY": 11}]
+sites 31 {"CONSTRUCTOR": 1, "DEFINITION": 1, "DIAGNOSTIC": 6, "LOOKUP": 3, "PARENT-SIDE": 4, "RE-ENTRY": 4, "SCOPE-ENTRY": 12}
 == H6
 # H6: SITE = plan3/walk_sites.txt's 51 (= g2a m_hits_calls.tsv less scope.rs:35 :77
 # :145) ; HIER / RTN / PROBE = the three the 51 lack (g3 REPORT K5 N1) ; INTERNAL =
@@ -980,6 +983,9 @@ lexscope/hier.rs	hier_resolve	fmt	format	1	key
 lexscope/hier.rs	hier_resolve	join	join	2	scope
 # §5.2 Q-NAMERES S5.4 (2026-12-23): show_use forms an occurrence's display text, its source span or its number (it leaves as Shown)
 lexscope/names.rs	show_use	fmt	format	1	display
+# R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
+lexscope/rtn.rs	with_call_scope	fmt	format	1	segment
+lexscope/rtn.rs	with_task_scope	fmt-tempname	format	1	segment
 == HM_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [mints 276 kinds {"call": 101, "curp": 5, "derived-fn": 9, "fmt": 43, "fmt-tempname": 25, "join": 85, "push": 8} tags {"display": 21, "key": 120, "scope": 17, "segment": 12, "spelling": 106}]
 # §5.2 Q-ESCATOM EA1 (build): was [mints 281 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 46, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 21, "segment": 12, "spelling": 106}]
@@ -987,7 +993,8 @@ lexscope/names.rs	show_use	fmt	format	1	display
 # §5.2 Q-NETBIND U1 (2026-12-16): was [mints 278 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 43, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 18, "segment": 12, "spelling": 106}] (+ lexscope/obj.rs out's label text, display)
 # §5.2 Q-NAMERES S5.1 (2026-12-22, F-WALKKEY (a): walk_out_from and decl_probe_key push their key's pieces, no `write!`): was [mints 279 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 44, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 22, "key": 121, "scope": 18, "segment": 12, "spelling": 106}]
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [mints 281 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 42, "fmt-tempname": 26, "join": 85, "push": 12} tags {"display": 22, "key": 123, "scope": 18, "segment": 12, "spelling": 106}]
-mints 287 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 46, "fmt-tempname": 26, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 12, "spelling": 106}
+# R10-42: was [mints 287 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 46, "fmt-tempname": 26, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 12, "spelling": 106}]
+mints 289 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 47, "fmt-tempname": 27, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 14, "spelling": 106}
 == HS_STORES
 # HS: the store set — every `Elaborator` field whose type is a map / set keyed by `String`
 # (through Option / RefCell / Rc / Box / Bound) ; g3 name_keyed_fields.txt's 86 less its
@@ -1462,6 +1469,8 @@ Meaning	lexscope/rtn.rs	0	Vec<(String, Means)>	NOT	D	-
 RtnStore	rtn_store.rs	locals	BTreeMap<LocalDecl, (u32, lexscope::AtKey)>	BINDING	V	-
 StaticInits	rtn_store.rs	decls	Vec<(Vec<String>, ast::NetVarDecl)>	NOT	COPY	-
 StaticInits	rtn_store.rs	rtn	RtnKey	NOT	I	-
+# R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
+Scopes	lexscope/mod.rs	call_tag	String	NOT	CTX	SCOPE
 == H5_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [fields 193 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 11, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 4}]
 # §5.2 Q-NAMERES S2 (2026-12-15): was [fields 194 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}] ; + Bindings.pkgs (BINDING V, STORE -)
@@ -1469,7 +1478,8 @@ StaticInits	rtn_store.rs	rtn	RtnKey	NOT	I	-
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [fields 199 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 6, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 134, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}]
 # §5.2 Q-NAMERES S5.5 (2026-12-23) was [fields 201 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 8, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 136, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}]
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [fields 203 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 9, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 32, "NOT:DEF": 6, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 138, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}] ; + Leaks.names
-fields 212 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 13, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 145, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 6}
+# R10-42: was [fields 212 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 13, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 145, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 6}]
+fields 213 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 145, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}
 == H5_V
 # H5_V: one row per H5 row of CODE V, with the door and `by` the H5 test computes from src (h5_v_check, the definitions
 # below) ; `owner` (hand) is read on an `open` row only: the row that owns the field, or `none yet` (`-` on every other door).
@@ -1684,7 +1694,6 @@ frames_body.rs	lower_frame_body_inner_lower_frame_task_body	with_func_scope	1	FR
 frames_reserve.rs	reserve_frame_func	with_func_scope	1	FRAME-ROUTINE
 frames_reserve.rs	reserve_frame_task	with_func_scope	1	FRAME-ROUTINE
 lexscope/rtn.rs	with_func_scope	with_scope	1	FRAME-ROUTINE
-inline_task.rs	inline_static_task	with_itask_scope	1	INLINE-TASK
 lexscope/rtn.rs	with_itask_scope	with_scope	1	INLINE-TASK
 lexscope/rtn.rs	reach	cur_prefix	1	RECORDED
 # §5.2 Q-ESCATOM EA1 (probe P1'): 2 row(s) the test asked for ; gone: generate.rs · elaborate_gen_item · with_scope ; gone: generate.rs · elaborate_gen_scoped · with_scope
@@ -1698,10 +1707,14 @@ rtn_store.rs	lower_static_inits_here	with_scope_chain	1	BLOCK-CHAIN
 rtn_store.rs	make_home_locals	with_itask_scope	1	INLINE-TASK
 rtn_store.rs	make_home_locals	with_scope_chain	1	BLOCK-CHAIN
 rtn_store.rs	with_home_scope	cur_prefix	1	RECORDED
+# R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
+lexscope/rtn.rs	with_call_scope	with_scope	1	INLINE-TASK
+lexscope/rtn.rs	with_task_scope	cur_prefix	1	RECORDED
 == HK_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [{"cur_prefix:BY-CALLER": 3, "cur_prefix:DEFINITION": 1, "cur_prefix:EMPTY": 2, "cur_prefix:INTERFACE-INSTANCE": 2, "cur_prefix:PACKAGE": 2, "cur_prefix:RECORDED": 17, "elaborate_instance:INSTANCE": 1, "elaborate_instance:INSTANCE-ARRAY-ELEM": 1, "elaborate_instance:ROOT-INSTANCE": 1, "with_func_scope:FRAME-ROUTINE": 4, "with_itask_scope:INLINE-TASK": 1, "with_scope:BLOCK": 3, "with_scope:CLASS-METHOD": 2, "with_scope:FRAME-ROUTINE": 1, "with_scope:GEN-LOOP": 1, "with_scope:GEN-SINGLETON": 1, "with_scope:INLINE-TASK": 1, "with_scope_chain:BLOCK-CHAIN": 9}]
 # §5.2 Q-ESCATOM EA1 (build): was [{"cur_prefix:BY-CALLER": 5, "cur_prefix:DEFINITION": 1, "cur_prefix:EMPTY": 2, "cur_prefix:INTERFACE-INSTANCE": 2, "cur_prefix:PACKAGE": 2, "cur_prefix:RECORDED": 17, "elaborate_instance:INSTANCE": 1, "elaborate_instance:INSTANCE-ARRAY-ELEM": 1, "elaborate_instance:ROOT-INSTANCE": 1, "with_func_scope:FRAME-ROUTINE": 4, "with_itask_scope:INLINE-TASK": 1, "with_scope:BLOCK": 3, "with_scope:CLASS-METHOD": 2, "with_scope:FRAME-ROUTINE": 1, "with_scope:INLINE-TASK": 1, "with_scope_chain:BLOCK-CHAIN": 9}]
-{"cur_prefix:BY-CALLER": 3, "cur_prefix:DEFINITION": 1, "cur_prefix:EMPTY": 2, "cur_prefix:GEN-LOOP": 1, "cur_prefix:GEN-SINGLETON": 1, "cur_prefix:INTERFACE-INSTANCE": 2, "cur_prefix:PACKAGE": 2, "cur_prefix:RECORDED": 18, "elaborate_instance:INSTANCE": 1, "elaborate_instance:INSTANCE-ARRAY-ELEM": 1, "elaborate_instance:ROOT-INSTANCE": 1, "with_func_scope:FRAME-ROUTINE": 4, "with_itask_scope:INLINE-TASK": 3, "with_scope:BLOCK": 3, "with_scope:CLASS-METHOD": 2, "with_scope:FRAME-ROUTINE": 1, "with_scope:INLINE-TASK": 1, "with_scope_chain:BLOCK-CHAIN": 13}
+# R10-42: was [{"cur_prefix:BY-CALLER": 3, "cur_prefix:DEFINITION": 1, "cur_prefix:EMPTY": 2, "cur_prefix:GEN-LOOP": 1, "cur_prefix:GEN-SINGLETON": 1, "cur_prefix:INTERFACE-INSTANCE": 2, "cur_prefix:PACKAGE": 2, "cur_prefix:RECORDED": 18, "elaborate_instance:INSTANCE": 1, "elaborate_instance:INSTANCE-ARRAY-ELEM": 1, "elaborate_instance:ROOT-INSTANCE": 1, "with_func_scope:FRAME-ROUTINE": 4, "with_itask_scope:INLINE-TASK": 3, "with_scope:BLOCK": 3, "with_scope:CLASS-METHOD": 2, "with_scope:FRAME-ROUTINE": 1, "with_scope:INLINE-TASK": 1, "with_scope_chain:BLOCK-CHAIN": 13}]
+{"cur_prefix:BY-CALLER": 3, "cur_prefix:DEFINITION": 1, "cur_prefix:EMPTY": 2, "cur_prefix:GEN-LOOP": 1, "cur_prefix:GEN-SINGLETON": 1, "cur_prefix:INTERFACE-INSTANCE": 2, "cur_prefix:PACKAGE": 2, "cur_prefix:RECORDED": 19, "elaborate_instance:INSTANCE": 1, "elaborate_instance:INSTANCE-ARRAY-ELEM": 1, "elaborate_instance:ROOT-INSTANCE": 1, "with_func_scope:FRAME-ROUTINE": 4, "with_itask_scope:INLINE-TASK": 2, "with_scope:BLOCK": 3, "with_scope:CLASS-METHOD": 2, "with_scope:FRAME-ROUTINE": 1, "with_scope:INLINE-TASK": 2, "with_scope_chain:BLOCK-CHAIN": 13}
 == HF
 # HF: the shape of each write site of `cur_prefix` (H3's 25), by (file, fn, site = the site's ordinal in the fn in
 # source order). A site is a `mem::replace` / `take` / `swap` opener, a clone save (`let b = <recv>.cur_prefix.clone()`
@@ -1755,11 +1768,14 @@ lexscope/elab.rs	with_gen_loop_scope	1	scope_enter_seg	saved	crate::ScopeKind::G
 lexscope/elab.rs	with_gen_singleton_scope	1	scope_enter_seg	saved	crate::ScopeKind::GenSingleton	body	s0	e1	-	yes	-	end=r1	dyn:f	FIT	dyn:f is the caller's closure, as with_scope's: a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches ; scope_enter_seg is scope_enter with the producer's segment record (SegIn::GenIdx), its Saved restored by scope_restore at the fn's end (§5.2 Q-ESCATOM EA1, LEX_OPENERS)
 lexscope/rtn.rs	reach	1	swap_to_mark	saved	super::Mark::Inst	body	s2	e2	-	yes	-	end=r1	-	FIT	-
 rtn_store.rs	with_home_scope	1	swap_to_mark	saved	lexscope::Mark::Inst	body	s0	e1	-	yes	-	end=r1	with_rtn_decl_scope	FIT	with_rtn_decl_scope's call of f: f is the caller's closure, a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches
+# R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
+lexscope/rtn.rs	with_task_scope	1	swap_to_mark	caller	super::Mark::Inst	body	s1	e1	-	yes	-	end=r1	dyn:f,with_rtn_decl_scope	FIT	f is the caller's closure, as with_scope's: a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches ; the early return stands before the swap
 == HF_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [sites 27 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 1, "calls:with_scope": 9, "calls:with_scope_chain": 9, "every-path-once:-": 1, "every-path-once:yes": 26, "exit-between:-": 1, "exit-between:local": 6, "exit-between:none": 19, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 22, "plan8:NOT-FIT": 4, "same-block:-": 1, "same-block:no": 1, "same-block:yes": 25}]
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [sites 29 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 1, "calls:with_scope": 9, "calls:with_scope_chain": 9, "every-path-once:-": 1, "every-path-once:yes": 26, "exit-between:-": 1, "exit-between:local": 6, "exit-between:none": 19, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 22, "plan8:NOT-FIT": 4, "same-block:-": 1, "same-block:no": 1, "same-block:yes": 25}]
 # §5.2 Q-ESCATOM EA1 (build b, LEX_OPENERS takes scope_enter_seg: with_gen_loop_scope's / with_gen_singleton_scope's stray rows are paired sites): was [sites 29 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 1, "calls:with_scope": 7, "calls:with_scope_chain": 9, "every-path-once:-": 1, "every-path-once:no": 2, "every-path-once:yes": 26, "exit-between:-": 1, "exit-between:local": 6, "exit-between:none": 21, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 24, "plan8:NOT-FIT": 4, "same-block:-": 3, "same-block:no": 1, "same-block:yes": 25}]
-sites 30 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 3, "calls:with_scope": 7, "calls:with_scope_chain": 13, "every-path-once:-": 1, "every-path-once:yes": 29, "exit-between:-": 1, "exit-between:local": 5, "exit-between:none": 23, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 26, "plan8:NOT-FIT": 3, "same-block:-": 1, "same-block:no": 1, "same-block:yes": 28}
+# R10-42: was [sites 30 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 3, "calls:with_scope": 7, "calls:with_scope_chain": 13, "every-path-once:-": 1, "every-path-once:yes": 29, "exit-between:-": 1, "exit-between:local": 5, "exit-between:none": 23, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 26, "plan8:NOT-FIT": 3, "same-block:-": 1, "same-block:no": 1, "same-block:yes": 28}]
+sites 31 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 2, "calls:with_scope": 8, "calls:with_scope_chain": 13, "every-path-once:-": 1, "every-path-once:yes": 30, "exit-between:-": 1, "exit-between:local": 5, "exit-between:none": 24, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 27, "plan8:NOT-FIT": 3, "same-block:-": 1, "same-block:no": 1, "same-block:yes": 29}
 == HF_CALLS
 # HF_CALLS: the `with_scope` / `elaborate_instance` calls (HK's 21 + 3 lines) by (file, fn, callee, ARG = the
 # scope argument's tokens: with_scope's first, elaborate_instance's second), with a count. The 9 chain lines are HK's
@@ -1784,7 +1800,6 @@ frames_body.rs	lower_frame_body_inner_lower_frame_func_body	with_func_scope	name
 frames_body.rs	lower_frame_body_inner_lower_frame_task_body	with_func_scope	name	1
 frames_reserve.rs	reserve_frame_func	with_func_scope	name	1
 frames_reserve.rs	reserve_frame_task	with_func_scope	name	1
-inline_task.rs	inline_static_task	with_itask_scope	&tname	1
 lexscope/rtn.rs	with_func_scope	with_scope	&format!("$func${}", key.0)	1
 lexscope/rtn.rs	with_itask_scope	with_scope	&format!("$itask${}$L", key.0)	1
 rtn_store.rs	bind_home_locals	with_scope_chain	segs	1
@@ -1793,6 +1808,8 @@ rtn_store.rs	lower_static_inits_here	with_scope_chain	segs	1
 rtn_store.rs	make_home_locals	with_itask_scope	tname	1
 rtn_store.rs	make_home_locals	with_scope_chain	segs	1
 # §5.2 Q-ESCATOM EA1 (probe P1'): gone: generate.rs · elaborate_gen_item · with_scope · &block_prefix ; gone: generate.rs · elaborate_gen_scoped · with_scope · &seg
+# R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
+lexscope/rtn.rs	with_call_scope	with_scope	&seg	1
 == HOUT
 # HOUT: where display / child-prefix text goes (LS1 part 4 ; DELTA9 J4 + DELTA10 L5) — by (file, fn, what,
 # arg, sink) with a count: every call of display_prefix / display_of / scope_chain_abs / frame_path /
@@ -2231,11 +2248,14 @@ lexscope/hier.rs	hier_resolve	scope_text	prefix	1
 rtn_store.rs	bind_home_locals	with_scope_chain	segs	1
 rtn_store.rs	lower_static_inits_here	with_scope_chain	segs	1
 rtn_store.rs	make_home_locals	with_scope_chain	segs	1
+# R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
+lexscope/rtn.rs	with_call_scope	with_scope	&seg	1
 == HC_ARGS_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [{"entry_under_cur": 1, "hier_resolve": 10, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "push_block_local_init": 3, "put_at": 2, "report_at": 2, "scope_child": 4, "scope_is_pkg": 1, "scope_reenter_init": 1, "scope_repoint": 4, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_scope": 9, "with_scope_chain": 9}]
 # §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): was [{"entry_under_cur": 1, "hier_resolve": 10, "hier_resolve_text": 1, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "pre_hier_commit": 1, "push_block_local_init": 3, "put_at": 2, "rec_hier_commit": 1, "report_at": 2, "scope_child": 3, "scope_child_idx": 1, "scope_is_pkg": 2, "scope_reenter_init": 1, "scope_repoint": 4, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_gen_loop_scope": 1, "with_gen_singleton_scope": 1, "with_scope": 7, "with_scope_chain": 9}]
 # §5.2 Q-NAMERES S5.3 (2026-12-22, the doors take the use): was [{"entry_under_cur": 1, "hier_resolve": 10, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "push_block_local_init": 3, "put_at": 2, "report_at": 2, "scope_child": 3, "scope_child_idx": 1, "scope_is_pkg": 1, "scope_reenter_init": 1, "scope_repoint": 4, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_gen_loop_scope": 1, "with_gen_singleton_scope": 1, "with_scope": 7, "with_scope_chain": 9}]
-{"entry_under_cur": 1, "hier_resolve": 10, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "push_block_local_init": 3, "put_at": 2, "report_at": 2, "resolve_use": 23, "scope_child": 3, "scope_child_idx": 1, "scope_is_pkg": 1, "scope_reenter_init": 1, "scope_repoint": 3, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_gen_loop_scope": 1, "with_gen_singleton_scope": 1, "with_scope": 7, "with_scope_chain": 13}
+# R10-42: was [{"entry_under_cur": 1, "hier_resolve": 10, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "push_block_local_init": 3, "put_at": 2, "report_at": 2, "resolve_use": 23, "scope_child": 3, "scope_child_idx": 1, "scope_is_pkg": 1, "scope_reenter_init": 1, "scope_repoint": 3, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_gen_loop_scope": 1, "with_gen_singleton_scope": 1, "with_scope": 7, "with_scope_chain": 13}]
+{"entry_under_cur": 1, "hier_resolve": 10, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "push_block_local_init": 3, "put_at": 2, "report_at": 2, "resolve_use": 23, "scope_child": 3, "scope_child_idx": 1, "scope_is_pkg": 1, "scope_reenter_init": 1, "scope_repoint": 3, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_gen_loop_scope": 1, "with_gen_singleton_scope": 1, "with_scope": 8, "with_scope_chain": 13}
 == HC_LOCAL
 # HC (LS2-d ; DELTA9 J1 (2), DELTA11 N-2 (a)): the LOCAL sinks of `scope_out` (summed over HOUT's
 # scope_out rows) are the five `context` locals ; `plain`, the exit's trait method, is called
@@ -2802,7 +2822,6 @@ inline_fn.rs	inline_function	rtn_show	1
 inline_fn.rs	inline_pkg_function	rtn_key_scoped	1
 inline_fn.rs	inline_resolved_func_in_pkg	with_default_arg_scope	1
 inline_task.rs	inline_static_task	rtn_show	8
-inline_task.rs	inline_static_task	with_itask_scope	1
 inline_task.rs	inline_task	resolve_rtn_key	1
 inline_task.rs	inline_task	rtn_show	3
 lib.rs	matches_key	rtn_spells	1
@@ -2890,11 +2909,15 @@ rtn_store.rs	lower_static_inits_here	count_as_home	1
 scope.rs	out_subst_lookup	formal_is_hidden	1
 scope.rs	resolve_net	has	1
 scope.rs	subst_lookup	formal_is_hidden	1
+# R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
+inline_task.rs	inline_static_task	with_call_scope	1
+inline_task.rs	inline_static_task	with_task_scope	1
 == HRK_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [entries=25 sites=79]
 # §5.2 Q-ESCATOM EA1 (build): was [entries=33 sites=128]
 # §5.2 Q-NAMERES S4.4a (2026-12-18): sites 129 -> 128 (reserve_frame_func / _task's two new_key_of_rtn calls -> mint_key_of_rtn's one)
-entries=46 sites=156
+# R10-42: was [entries=46 sites=156]
+entries=48 sites=157
 == HRK_UNWALKED
 # HRK_UNWALKED (§5.2 Q-RTNSCOPE RS1 u9): the sites per unwalked entry (a spelling taken as a routine key without the scope
 # walk: b5 rtn_key_unwalked / rtn_key_unwalked_owned, the text head with_default_arg_scope, the index's get_unwalked) — may
@@ -3011,10 +3034,16 @@ LEX	lexscope/elab.rs	with_gen_loop_scope	scope_enter_seg	1	PINNED-BY:HC_ARGS
 LEX	lexscope/elab.rs	with_gen_loop_scope	scope_restore	1	PINNED-BY:HC_ARGS
 LEX	lexscope/elab.rs	with_gen_singleton_scope	scope_enter_seg	1	PINNED-BY:HC_ARGS
 LEX	lexscope/elab.rs	with_gen_singleton_scope	scope_restore	1	PINNED-BY:HC_ARGS
+# R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
+HC_ARGS	lexscope/rtn.rs	with_call_scope	with_scope	1	PINNED-BY:HRK
+HK	lexscope/rtn.rs	with_call_scope	with_scope	1	PINNED-BY:HRK
+LEX	lexscope/rtn.rs	with_task_scope	scope_restore	1	PINNED-BY:HRK
+LEX	lexscope/rtn.rs	with_task_scope	swap_to_mark	1	PINNED-BY:HRK
 == HWRAP_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [groups=13 rows=18 calls=18]
 # §5.2 Q-NAMERES S5.3 (2026-12-22, the doors take the use): was [groups=13 rows=23 calls=23]
-groups=13 rows=46 calls=47
+# R10-42: was [groups=13 rows=46 calls=47]
+groups=13 rows=50 calls=51
 == SITE_FIXTURE_VARIANTS
 # SITE_FIXTURE_VARIANTS (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21J J1.3): the syn version Cargo.lock holds and the Expr variants of
 # SITE-ALL's fixture's RefV trace — a HAND list, called one: a syn update or a fixture edit fails here, and the step is to re-run

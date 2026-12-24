@@ -542,8 +542,9 @@ impl Leaks {
         // module declares: a copied routine that uses such a name finds the module's
         // (docs/backlog/frozen-silent-wrong.md AF).
         let copied = declared_by(&m.body, |s| outside(m, s));
-        // A static task is expanded where it is called, and a name it does not declare is looked up
-        // there: a local or a constant of the caller's scope answers (`inlined-body-free-name`).
+        // A static task is expanded where it is called, and one of a package or of `$unit` looks up
+        // there a name it does not declare: a local or a constant of the caller's scope answers
+        // (`inlined-body-free-name`). The module's own tasks do not, and are held back with them.
         let mut routines = BTreeSet::new();
         routines_of(&m.body, &mut |_, r| {
             routines.insert(name_of(r).name.clone());

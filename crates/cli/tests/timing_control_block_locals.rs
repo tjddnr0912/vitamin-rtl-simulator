@@ -2673,12 +2673,12 @@ endmodule
     );
 }
 
-/// The same capture in a block with NO timing control above it is pre-existing (it was
-/// wrong before row 72 too; ROADMAP §2): pinned as known-wrong, the oracle text beside.
-/// The callee lanes that do not capture run right.
+/// The same calls in a block with NO timing control above it: the body reads the module's
+/// variable (IEEE 1800-2017 23.9), the oracle text beside. The callee lanes that have a frame
+/// of their own run right too.
 #[test]
 fn static_task_free_name_capture_without_a_timing_control_and_the_lanes_that_run() {
-    // KNOWN-WRONG b7_task_free_modvar_plain, b7 without the timing control: iverilog `a=5 b=9 mz=5`; sv2v → iverilog `a=5 b=9 mz=5`; verilator `a=5 b=9 mz=5`
+    // b7_task_free_modvar_plain, b7 without the timing control: iverilog `a=5 b=9 mz=5`; sv2v → iverilog `a=5 b=9 mz=5`; verilator `a=5 b=9 mz=5`
     exactly(
         r#"module t;
   int z = 5;
@@ -2698,9 +2698,9 @@ fn static_task_free_name_capture_without_a_timing_control_and_the_lanes_that_run
   end
 endmodule
 "#,
-        &[r#"R a=9 b=9 mz=5"#],
+        &[r#"R a=5 b=9 mz=5"#],
     );
-    // KNOWN-WRONG b7d_task_delay_modvar_plain, b7d without the timing control: iverilog `a=5 b=2 mz=5`; sv2v → iverilog `a=5 b=2 mz=5`; verilator `a=5 b=2 mz=5`
+    // b7d_task_delay_modvar_plain, b7d without the timing control: iverilog `a=5 b=2 mz=5`; sv2v → iverilog `a=5 b=2 mz=5`; verilator `a=5 b=2 mz=5`
     exactly(
         r#"module t;
   int z = 5;
@@ -2720,9 +2720,9 @@ endmodule
   end
 endmodule
 "#,
-        &[r#"R a=2 b=2 mz=5"#],
+        &[r#"R a=5 b=2 mz=5"#],
     );
-    // KNOWN-WRONG b7w_task_write_modvar_plain, b7w without the timing control: iverilog `b=9 mz=7`; sv2v → iverilog `b=9 mz=7`; verilator `b=9 mz=7`
+    // b7w_task_write_modvar_plain, b7w without the timing control: iverilog `b=9 mz=7`; sv2v → iverilog `b=9 mz=7`; verilator `b=9 mz=7`
     exactly(
         r#"module t;
   int z = 5;
@@ -2742,9 +2742,9 @@ endmodule
   end
 endmodule
 "#,
-        &[r#"R b=7 mz=5"#],
+        &[r#"R b=9 mz=7"#],
     );
-    // KNOWN-WRONG b7n_task_free_modvar_noread_plain, b7n without the timing control: iverilog `a=5 b=9`; sv2v → iverilog `a=5 b=9`; verilator `a=5 b=9`
+    // b7n_task_free_modvar_noread_plain, b7n without the timing control: iverilog `a=5 b=9`; sv2v → iverilog `a=5 b=9`; verilator `a=5 b=9`
     exactly(
         r#"module t;
   int z = 5;
@@ -2764,9 +2764,9 @@ endmodule
   end
 endmodule
 "#,
-        &[r#"R a=9 b=9"#],
+        &[r#"R a=5 b=9"#],
     );
-    // KNOWN-WRONG b7g_always, `always @(posedge clk) begin int z;` (the process top block): iverilog `a=5 b=9 mz=5`; sv2v → iverilog `a=5 b=9 mz=5`; verilator `a=5 b=9 mz=5`
+    // b7g_always, `always @(posedge clk) begin int z;` (the process top block): iverilog `a=5 b=9 mz=5`; sv2v → iverilog `a=5 b=9 mz=5`; verilator `a=5 b=9 mz=5`
     exactly(
         r#"module t;
   int z = 5;
@@ -2784,9 +2784,9 @@ endmodule
   initial begin #1 clk = 1; #1 $display("R a=%0d b=%0d mz=%0d", a, b, z); $finish; end
 endmodule
 "#,
-        &[r#"R a=9 b=9 mz=5"#],
+        &[r#"R a=5 b=9 mz=5"#],
     );
-    // KNOWN-WRONG b6_task_free_pv_plain, b6 without the timing control: iverilog `no run`; sv2v → iverilog `a=5 b=9 pv=5`; verilator `a=5 b=9 pv=5`
+    // b6_task_free_pv_plain, b6 without the timing control: iverilog `no run`; sv2v → iverilog `a=5 b=9 pv=5`; verilator `a=5 b=9 pv=5`
     exactly(
         r#"package p;
   int V = 5;
@@ -2811,7 +2811,7 @@ module t;
   end
 endmodule
 "#,
-        &[r#"R a=9 b=9 pv=5"#],
+        &[r#"R a=5 b=9 pv=5"#],
     );
     // b7_task_free_modvar_none, b7 with the local named `w`: iverilog `a=5 b=9 mz=5`; sv2v → iverilog `a=5 b=9 mz=5`; verilator `a=5 b=9 mz=5`
     exactly(
@@ -4034,7 +4034,7 @@ endmodule
 }
 
 /// The untimed twins of F1 / F2 are pre-existing (wrong before row 72 too; ROADMAP §2):
-/// known-wrong, the oracle text beside. A hierarchical call into a child that uses a
+/// known-wrong where the text says so, the oracle text beside. A hierarchical call into a child that uses a
 /// `let` (an allow-listed lane) runs.
 #[test]
 fn package_and_let_capture_without_a_timing_control_and_the_hierarchical_lane() {
@@ -4142,7 +4142,7 @@ endmodule
 "#,
         &[r#"R a=9 b=9 mz=5"#],
     );
-    // KNOWN-WRONG l1b_plain, l1b without the timing control: iverilog `no run`; sv2v → iverilog `no run`; verilator `a=5 b=9 mz=5`
+    // l1b_plain, l1b without the timing control: iverilog `no run`; sv2v → iverilog `no run`; verilator `a=5 b=9 mz=5`
     exactly(
         r#"module t;
   int z = 5;
@@ -4164,7 +4164,7 @@ endmodule
   initial #40 begin $display("R timeout"); $finish; end
 endmodule
 "#,
-        &[r#"R a=9 b=9 mz=5"#],
+        &[r#"R a=5 b=9 mz=5"#],
     );
     // A9_hier_child_uses_let, a hierarchical call of a child task that uses the child's `let`: iverilog `no run`; sv2v → iverilog `no run`; verilator `a=5 b=9`
     exactly(

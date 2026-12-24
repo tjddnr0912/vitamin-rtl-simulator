@@ -276,7 +276,8 @@ present
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [present=present files=15 rows=553 out_types=70 e_fns=92 text_flows=83] ; BlockLeaks
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [present=present files=15 rows=562 out_types=71 e_fns=92 text_flows=83] ; BodyDecls::uses_outer (IN names, RET)
 # batch 10 group 1, hierarchical scopes (2026-12-24, Elaborator::names_under, the table half of is_hier_scope): was [present=present files=15 rows=590 out_types=75 e_fns=114 text_flows=83]
-present=present files=15 rows=590 out_types=75 e_fns=115 text_flows=83
+# R10-42 (a static task's body is lowered in the scope that declares it): was [present=present files=15 rows=590 out_types=75 e_fns=115 text_flows=83]
+present=present files=15 rows=596 out_types=75 e_fns=117 text_flows=83
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -895,6 +896,13 @@ lexscope/mod.rs	-	USE	rtn::BodyFormals	-	-	PASS	-
 lexscope/mod.rs	-	USE	rtn::FormalVar	-	-	PASS	-
 lexscope/mod.rs	-	USE	rtn::Reach	-	-	PASS	-
 lexscope/mod.rs	-	USE	rtn::RtnHome	-	-	PASS	-
+# R10-42 (a static task's body is lowered in the scope that declares it, its per-call locals in a scope of the call)
+lexscope/rtn.rs	E	FN	Elaborator::with_task_scope	RET	R	PASS	-
+lexscope/rtn.rs	E	FN	Elaborator::with_task_scope	CB:f	impl FnOnce(&mut Self) -> R	CB:once	-
+lexscope/rtn.rs	E	FN	Elaborator::with_task_scope	IN:f	impl FnOnce(&mut Self) -> R	INTERIOR:the receiver lent to its callback	-
+lexscope/rtn.rs	E	FN	Elaborator::with_call_scope	RET	R	PASS	-
+lexscope/rtn.rs	E	FN	Elaborator::with_call_scope	CB:f	impl FnOnce(&mut Self) -> R	CB:once	-
+lexscope/rtn.rs	E	FN	Elaborator::with_call_scope	IN:f	impl FnOnce(&mut Self) -> R	INTERIOR:the receiver lent to its callback	-
 == SURF_OUT_TYPES
 # SURF_OUT_TYPES, the closed list J1 asked for: the distinct normalised OUT types
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameStack<V> and FrDepth
@@ -1975,6 +1983,19 @@ Elaborator::names_under	OUT-F	hier_params	1	in
 Elaborator::names_under	OUT-F	symbols	1	in
 Elaborator::names_under	OUT-F	wide_param_bits	1	in
 Elaborator::names_under	OUT-M	format	1	in
+Elaborator::with_call_scope	FN	-	-	-
+Elaborator::with_call_scope	OUT-M	format	1	in
+Elaborator::with_task_scope	FN	-	-	-
+Elaborator::with_task_scope	OUT-C	.len	1	in
+Elaborator::with_task_scope	OUT-C	.outside_instances	1	in
+Elaborator::with_task_scope	OUT-C	.push_str	1	in
+Elaborator::with_task_scope	OUT-C	.scope_restore	1	in
+Elaborator::with_task_scope	OUT-C	.swap_to_mark	1	in
+Elaborator::with_task_scope	OUT-C	.truncate	1	in
+Elaborator::with_task_scope	OUT-C	.with_rtn_decl_scope	1	in
+Elaborator::with_task_scope	OUT-C	.without_callers_genvars	1	in
+Elaborator::with_task_scope	OUT-C	f	2	in
+Elaborator::with_task_scope	OUT-M	format	1	in
 == SURF_OUTCALL
 # OUTCALL (§5.2 Q-DECLKEY DK1-6, 2026-11-25 ; DELTA18 G2.4 E1-E3, R-J3, as corrected by R-J7 (a)): every call from a fn of the module's
 # file set to a fn of the crate defined OUTSIDE it, by (item, callee) with a count ; a call with no row or a moved count FAILS OUTCALL,
@@ -2100,6 +2121,9 @@ Scopes::reads_nodes_ambiguous	.count	1	none	-
 Scopes::reads_rtns_marked	.count	1	none	-
 BodyDecls::called_through	call	1	in	-
 Elaborator::count_as_home	Elaborator::restore_unit	1	none	-
+# R10-42 (a static task's body is lowered in the scope that declares it, its per-call locals in a scope of the call)
+Elaborator::with_task_scope	.with_rtn_decl_scope	1	none	-
+Elaborator::with_task_scope	Elaborator::without_callers_genvars	1	none	-
 == SURF_OUTCALL_BLIND
 # OUTCALL's blind list (§5.2 Q-DECLKEY DK1-6): a method name both a std type and a fn defined outside the file set carry — a call
 # `<expr>.<name>(..)` on a receiver other than the Elaborator's `self` is NOT resolved (syntax does not know the receiver's type) ;
@@ -2135,7 +2159,8 @@ Elaborator::error_at
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [self=49 recv=2 free=2 rows=51 blind_names=1 blind_calls=51]
 # §5.2 Q-NAMERES S5.5 (2026-12-23) was [self=49 recv=2 free=4 rows=53 blind_names=1 blind_calls=54]
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [self=49 recv=3 free=4 rows=54 blind_names=1 blind_calls=54] ; the closure in BodyDecls::block_leaks
-self=58 recv=5 free=12 rows=72 blind_names=1 blind_calls=59
+# R10-42: was [self=58 recv=5 free=12 rows=72 blind_names=1 blind_calls=59]
+self=59 recv=6 free=12 rows=74 blind_names=1 blind_calls=59
 == SURF_CARD
 # CARD (DELTA11 R2): an OUT position holding Option / Vec / a slice / an array / two or more
 # `bool`, with MEANS (hand): caller | hit:<question> | list:<what> ; a missing row FAILS CARD,
@@ -2236,6 +2261,9 @@ Elaborator::with_itask_scope	f	FnOnce	&mut Self	once
 Elaborator::with_gen_loop_scope	f	FnOnce	&mut Self	once
 Elaborator::with_gen_singleton_scope	f	FnOnce	&mut Self	once
 Elaborator::with_body_formals	f	FnOnce	&mut Self	once
+# R10-42 (a static task's body is lowered in the scope that declares it, its per-call locals in a scope of the call)
+Elaborator::with_task_scope	f	FnOnce	&mut Self	once
+Elaborator::with_call_scope	f	FnOnce	&mut Self	once
 == SURF_BODY
 # BODY-ALL (DELTA11 R2, R4 N-5): the sha256 of the body tokens of every fn of the file set.
 # First rows at LS2a ; each unit's verify prints the rows that changed.
@@ -2414,7 +2442,7 @@ lexscope/mod.rs	Scopes::mark_slot	683627baa3317595c969b42a170698e5cdc5d27d87cc2a
 lexscope/mod.rs	Scopes::mark_swap	5bc8716feaa3fba262db4b730254fe6d204481285e9214d23da7769dc157f7a4
 lexscope/mod.rs	Scopes::mark_swap_here	5981eeaddf63713e3fc800c1df27a12e1bd94dae7e3de1f786d4d96d2980302c
 lexscope/mod.rs	Scopes::mark_text	a06654b82b4831950b0b8e882d0d0bdb591c3f74bd52b51e0b9bdb7870478eac
-lexscope/mod.rs	Scopes::new	21b83c1859a85762e49c14928719a55a64fd439749ab044b02e712b9f40e35fa
+lexscope/mod.rs	Scopes::new	b7a0fea5969f6b84fbba71ae17e9f3c16930e469ea8c0f82de1869385cc507e9
 lexscope/mod.rs	Scopes::scope_carry	37eeb2352b1321982961e4feb895776616ea604b053885912d17b4e327a0ae50
 lexscope/mod.rs	Scopes::scope_child	faeca44856af4d90e655214553e611a693691d6dbbda0794e7bfedd1eab908a0
 lexscope/mod.rs	Scopes::scope_enter	43cf700188939518fa73d96ca0f0f51b83a1b09e2af9e4a910fb08de6d5590a8
@@ -2744,6 +2772,8 @@ lexscope/rtn.rs	RtnHome::callers_unit	0e8b5226085d547ab99db3e14d6218a78e96e0c309
 lexscope/rtn.rs	RtnHome::of_formals	d77a8cddb5de11d5dd585e53d34dc286501ae6a6178d7df5a0a062efc5a3073a
 lexscope/rtn.rs	RtnHome::outside_instances	c7fdd1b716cf469f8b1dc0554e0e718d0e996353ab2d44b343618b9bd9c122a4
 lexscope/rtn.rs	Elaborator::count_as_home	3254a160a3b6bb2d7030cffe84623d61a0156a6121e776956bb162435d749a5d
+lexscope/rtn.rs	Elaborator::with_call_scope	5c10314f33d32681b18840a40a9e645a3ae74e1dee29425627d0f002c9c44d47
+lexscope/rtn.rs	Elaborator::with_task_scope	ab0440d1ca62d993f6f0f92f94af45ceb3b97dbdaa298e43d35ab5ab5a72adcf
 lexscope/mod.rs	name_ans	505d7bae0335d46502115c63b5ec77fffaa8ef503f95f0b8c1ffb1b570f6436c
 lexscope/mod.rs	pkg_ans	44c96667f3bb285be7d8177df96354f73e6d80d717a0207409eabd27e8f5e2d3
 # §5.2 Q-ESCATOM EA1 (build): 1 row(s) the test asked for
@@ -2859,6 +2889,9 @@ Elaborator::with_itask_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn 
 Elaborator::with_gen_loop_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn -> RefCell	the receiver lent to its callback
 Elaborator::with_gen_singleton_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn -> RefCell	the receiver lent to its callback
 Elaborator::with_body_formals	IN:f	Self = Elaborator -> Elaborator.const_call_fn -> RefCell	the receiver lent to its callback
+# R10-42 (a static task's body is lowered in the scope that declares it, its per-call locals in a scope of the call)
+Elaborator::with_task_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn -> RefCell	the receiver lent to its callback
+Elaborator::with_call_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn -> RefCell	the receiver lent to its callback
 == SURF_PLAN
 # SURF-PLAN: the 30 fns of plan10/g/moved.tsv (DELTA10 L2), judged by I-SURF on today's signature
 # (vis, tier, the normalised signature, verdict, the failing positions, the text IN parameters) ;

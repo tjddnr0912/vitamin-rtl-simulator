@@ -3370,7 +3370,7 @@ endmodule
 }
 
 // ---- a name that another scope answers: an item of `$unit` finds the module's declaration of the
-// name (backlog AF), and a static task or a package's finds its caller's (`inlined-body-free-name`)
+// name (backlog AF), and a package's routine finds its caller's (`inlined-body-free-name`)
 
 /// A task of `$unit` that reads its constant, beside the module's own of that name.
 /// Wrong: 11 is right (AF of docs/backlog/frozen-silent-wrong.md). The block's own `o` had that very value and wrote
@@ -3569,8 +3569,7 @@ endmodule
 }
 
 /// A static task that reads the module's variable, called where a local has that name.
-/// Wrong: 11 is right (`inlined-body-free-name`). The block's own `o` had that very value and wrote
-/// it over the argument until the block had a variable of its own.
+/// `W` is the one of the scope that declares the task, not the caller's (IEEE 1800-2017 23.9).
 #[test]
 fn static_task_reads_a_module_variable() {
     prints(
@@ -3581,13 +3580,12 @@ fn static_task_reads_a_module_variable() {
   initial begin : b int W; W = 4; v = 3; #1 t(v, o); $display("R=%0d", o); end
 endmodule
 "#,
-        &["R=7"],
+        &["R=11"],
     );
 }
 
 /// The same in an interface.
-/// Wrong: 11 is right (`inlined-body-free-name`). The block's own `o` had that very value and wrote
-/// it over the argument until the block had a variable of its own.
+/// `W` is the one of the scope that declares the task, not the caller's (IEEE 1800-2017 23.9).
 #[test]
 fn interface_static_task() {
     prints(
@@ -3599,7 +3597,7 @@ fn interface_static_task() {
 endinterface
 module top; I i(); endmodule
 "#,
-        &["R=7"],
+        &["R=11"],
     );
 }
 

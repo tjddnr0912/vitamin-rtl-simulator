@@ -13,8 +13,8 @@
 //! that declares the routine). The first call that is lowered makes the nets, in the scope that
 //! declares the routine: a range and an initial value are the declaration's text, not the call's.
 //! Every later call finds them here, whatever scope it stands in, and binds the local's name to the
-//! recorded net. The name LOOKUP of the body stays where the call stands ; only the storage is the
-//! home's.
+//! recorded net. The body's names are looked up in the home too ([`Elaborator::with_task_scope`]),
+//! but for a package's or a compilation unit's routine: there the lookup stays where the call stands.
 
 use super::*;
 use crate::lexscope::{FormalVar, RtnHome};

@@ -909,6 +909,49 @@ impl Elaborator<'_> {
         )
     }
 
+    /// Run `f`, the lowering of a call's copy of the body of the static task filed under `key`, in the
+    /// scope that declares the task (IEEE 1800-2017 23.9, 13.3): the instance, or the generate block in
+    /// it with its genvars, wherever the call stands. A package's or a `$unit`'s task (`home`) stays
+    /// where the call stands: its names are looked up there ([`Meaning`]).
+    pub(crate) fn with_task_scope<R>(
+        &mut self,
+        key: &RtnKey,
+        home: &RtnHome,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        if home.outside_instances() {
+            return f(self);
+        }
+        let caller = self.lex.swap_to_mark(super::Mark::Inst);
+        let r = self.without_callers_genvars(key, |s| {
+            s.with_rtn_decl_scope(key, |s| {
+                let outer = s.lex.call_tag.len();
+                if s.lex.cur != caller.id {
+                    s.lex.call_tag.push_str(&format!("${}", caller.id.0));
+                }
+                let r = f(s);
+                s.lex.call_tag.truncate(outer);
+                r
+            })
+        });
+        self.lex.scope_restore(caller);
+        r
+    }
+
+    /// Run `f` in the scope of an inlined body's locals. `per_call`: some are variables of the call
+    /// (declared `automatic`, a loop variable), and two processes that call the task from two scopes
+    /// must not share them. The scope is then one for each such place.
+    pub(crate) fn with_call_scope<R>(
+        &mut self,
+        key: &RtnKey,
+        per_call: bool,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let tag = if per_call { &*self.lex.call_tag } else { "" };
+        let seg = format!("$itask${}$L{tag}", key.0);
+        self.with_scope(crate::ScopeKind::InlineTask, &seg, f)
+    }
+
     /// D2: run `f` inside the `$itask${key}$L` scope segment of an inlined task body's locals.
     pub(crate) fn with_itask_scope<R>(
         &mut self,

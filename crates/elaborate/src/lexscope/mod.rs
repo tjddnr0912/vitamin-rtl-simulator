@@ -267,6 +267,9 @@ pub(crate) struct Scopes {
     /// zero-width claim ([`Self::gen_binding_encloses`]), to tell whether a name binds
     /// where the select's own text does.
     gen_text: Vec<(ScopeId, hdl_ast::Span, Option<NewKey>)>,
+    /// Where the inlined bodies around the text that is being lowered were called from: one `$<id>` for
+    /// each call that did not stand in the scope declaring its task ([`Elaborator::with_task_scope`]).
+    call_tag: String,
     /// EA1: how many times a producer's record disagreed with a stored one (a node marked ambiguous).
     ambig_marks: u32,
     /// EA1: how many routine-table records the birth door marked ambiguous (`rtn.rs`).
@@ -555,6 +558,7 @@ impl Scopes {
             mark_decl_pos: ScopeRef(ScopeId(0), Some(obj::ROOT)),
             gen_text: Vec::new(),
             nodes: Vec::new(),
+            call_tag: String::new(),
             hier_level: Vec::new(),
             ambig_marks: 0,
             rtn_ambig_marks: 0,

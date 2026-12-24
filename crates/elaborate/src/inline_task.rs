@@ -754,61 +754,67 @@ impl Elaborator<'_> {
             }
         }
         self.inline_stack.push(InlineEntry::Key(tname.clone()));
-        // Gap B: body-local enum labels → constants under the CALLER prefix, bounded
-        // to this inlining. The `$itask$<name>$L` locals scope (when present) is
-        // transparent in `walk_scopes_key`, so a label at `caller.LABEL` is still
-        // found from inside it; restored after so it does not leak past the call.
-        let (saved_labels, saved_meta) = self.push_body_enum_labels(&task.body_enums, &task.body);
-        // §4.5.426: `%m` inside a task body is `module.task` (IEEE §21.2.1), not the
-        // caller's block chain — the inlined body lowers under `[task]`.
-        // §4.5.435: rooted at the DECLARING instance, not the caller's generate scope.
-        let (saved_scope, saved_root) = self.disp_swap_inlined(&tname);
-        // A package task's body resolves in its own package (`pkg_body_scope.rs`) —
-        // the fourth lane to push this scope; without it `import pk::ts;` left a
-        // STATIC task's read of its package's constant `C` as `undeclared
-        // net/variable t.C` (both oracles run it), and its read of a package
-        // variable bound to the caller's same-named net.
-        let pushed_pkg = self.rtn_key_pkg(&tname);
-        if let Some(pk) = pushed_pkg.clone() {
-            let declared = pkg_body_scope::rtn_declared_names(
-                &task.ports,
-                &task.body_decls,
-                &task.body_enums,
-                &task.body,
-                None,
-            );
-            self.push_rtn_pkg_scope(pk, &task.name.name, decl_scope::RtnKind::Task, declared);
-        }
-        self.respell.lowered(&task.name, None);
         // Every use of a formal's name that is no plain read goes through the names of the body's
         // scope: a write of any form, an output argument of a further call.
         let names: Vec<(String, lexscope::FormalVar)> = (task.ports.iter().zip(formals))
             .map(|(p, (_, v))| (p.name.name.clone(), v))
             .collect();
-        self.with_read_mark(body_mark, |s| {
-            if tlocals.is_empty() {
-                s.with_body_formals(names, hidden, |s| s.inline_task_body(b, &task.body));
-            } else {
-                s.with_itask_scope(&tname, |s| {
-                    s.with_body_formals(names, hidden, |s| {
-                        s.hoist_inline_task_locals(b, &home, &tname, &task, &tlocals);
-                        // Inside a frame a block's initializers run at the block's entry: not a
-                        // static local's, which ran before any process started.
-                        let done = Self::static_decl_offsets(&tlocals);
-                        let outer = std::mem::replace(&mut s.frame_hoisted_decls, done);
-                        s.inline_task_body(b, &task.body);
-                        s.frame_hoisted_decls = outer;
-                    });
-                });
+        // The body is lowered where the task is declared: a name it does not declare is that scope's
+        // (23.9), never the caller's.
+        self.with_task_scope(&tname, &home, |s| {
+            // Gap B: body-local enum labels -> constants of the scope the body stands in, bounded to
+            // this inlining: the `$itask$<name>$L` locals scope (when present) is transparent in
+            // `walk_scopes_key`, so a label is found from inside it.
+            let (saved_labels, saved_meta) = s.push_body_enum_labels(&task.body_enums, &task.body);
+            // §4.5.426: `%m` inside a task body is `module.task` (IEEE §21.2.1), not the
+            // caller's block chain — the inlined body lowers under `[task]`.
+            // §4.5.435: rooted at the DECLARING instance, not the caller's generate scope.
+            let (saved_scope, saved_root) = s.disp_swap_inlined(&tname);
+            // A package task's body resolves in its own package (`pkg_body_scope.rs`) —
+            // the fourth lane to push this scope; without it `import pk::ts;` left a
+            // STATIC task's read of its package's constant `C` as `undeclared
+            // net/variable t.C` (both oracles run it), and its read of a package
+            // variable bound to the caller's same-named net.
+            let pushed_pkg = s.rtn_key_pkg(&tname);
+            if let Some(pk) = pushed_pkg.clone() {
+                let declared = pkg_body_scope::rtn_declared_names(
+                    &task.ports,
+                    &task.body_decls,
+                    &task.body_enums,
+                    &task.body,
+                    None,
+                );
+                s.push_rtn_pkg_scope(pk, &task.name.name, decl_scope::RtnKind::Task, declared);
             }
+            s.respell.lowered(&task.name, None);
+            // A static local is found in the scope the task's own variables stand in. One that is not
+            // static is a variable of the call.
+            let per_call = tlocals.iter().any(|(_, d)| !rtn_store::is_static_item(d));
+            s.with_read_mark(body_mark, |s| {
+                if tlocals.is_empty() {
+                    s.with_body_formals(names, hidden, |s| s.inline_task_body(b, &task.body));
+                } else {
+                    s.with_call_scope(&tname, per_call, |s| {
+                        s.with_body_formals(names, hidden, |s| {
+                            s.hoist_inline_task_locals(b, &home, &tname, &task, &tlocals);
+                            // Inside a frame a block's initializers run at the block's entry: not a
+                            // static local's, which ran before any process started.
+                            let done = Self::static_decl_offsets(&tlocals);
+                            let outer = std::mem::replace(&mut s.frame_hoisted_decls, done);
+                            s.inline_task_body(b, &task.body);
+                            s.frame_hoisted_decls = outer;
+                        });
+                    });
+                }
+            });
+            if pushed_pkg.is_some() {
+                s.pop_rtn_pkg_scope();
+            }
+            s.lex.disp_restore_chain(saved_scope);
+            s.lex.disp_restore_root(saved_root);
+            s.restore_params(saved_labels);
+            s.restore_param_meta(saved_meta);
         });
-        if pushed_pkg.is_some() {
-            self.pop_rtn_pkg_scope();
-        }
-        self.lex.disp_restore_chain(saved_scope);
-        self.lex.disp_restore_root(saved_root);
-        self.restore_params(saved_labels);
-        self.restore_param_meta(saved_meta);
         self.inline_stack.pop();
 
         // Copy-OUT each output/inout formal to its caller net AFTER the body. A

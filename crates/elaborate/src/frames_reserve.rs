@@ -1076,7 +1076,9 @@ impl Elaborator<'_> {
                 (k.clone(), old, old_meta)
             })
             .collect();
+        let open = std::mem::replace(&mut self.gen_genvars, gvs);
         let r = f(self);
+        self.gen_genvars = open;
         for (k, old, old_meta) in saved_gv.into_iter().rev() {
             match old {
                 Some(v) => {
@@ -1089,6 +1091,36 @@ impl Elaborator<'_> {
             self.put_back_meta(k, old_meta);
         }
         self.lex.scope_restore(saved);
+        r
+    }
+
+    /// Run `f`, the lowering of an inlined body of the task filed under `name`, without the genvars of
+    /// the generate loops around the call that do not enclose the task: a genvar is a name of its loop
+    /// (IEEE 1800-2017 27.4), and its value stands at the loop's own scope, where the task looks up
+    /// the module's variable of that name.
+    pub(crate) fn without_callers_genvars<R>(
+        &mut self,
+        name: &RtnKey,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let own = self.rtn_decl_genvars.get(name).map_or(0, Vec::len);
+        let hidden: Vec<_> = (self.gen_genvars.iter().skip(own))
+            .map(|(k, _)| k.clone())
+            .collect();
+        let hidden: Vec<_> = hidden
+            .into_iter()
+            .filter_map(|k| {
+                let v = self.unbind_param(&k)?;
+                let meta = self.clear_meta(&k);
+                Some((k, v, meta))
+            })
+            .collect();
+        let r = f(self);
+        for (k, v, meta) in hidden {
+            self.bind_param_value(k.clone(), v);
+            self.bind_param_range(&k, Some((0, 32, false)));
+            self.put_back_meta(k, meta);
+        }
         r
     }
 

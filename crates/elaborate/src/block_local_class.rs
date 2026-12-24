@@ -113,8 +113,9 @@ enum Lane {
     /// Fs, Fa, Fn, f_in_init, f_in_delay, f_voidcast, f_via_task).
     ModuleFunction,
     /// A module static task (or `function void`, which reaches elaborate as a task):
-    /// lowered inside the calling block (P1, b7). Capturing unless reached only through
-    /// a [`Lane::ModuleAutomaticTask`].
+    /// lowered at the call (P1, b7). Counted as capturing unless reached only through a
+    /// [`Lane::ModuleAutomaticTask`] ; that refuses more than it has to, since the body's names
+    /// are looked up where the task is declared ([`Elaborator::with_task_scope`]).
     ModuleStaticTask,
     /// Everything else: a package task or function (F1, r8), a `let` (F2, l2), a class,
     /// a sequence, a property, a covergroup. Capturing by default (row 72 round 7).

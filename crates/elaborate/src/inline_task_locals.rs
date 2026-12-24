@@ -31,8 +31,8 @@ impl Elaborator<'_> {
         let timed = crate::block_local::timing_nested_decls(view.body);
         // A static local belongs to the task's home (`rtn_store.rs`): its net is made there, once,
         // and its initializer runs once, before any process starts. The others (declared
-        // `automatic`, a loop variable) stay the calling scope's: a second call from that scope
-        // finds them bound, and `first_call` gates their initializers.
+        // `automatic`, a loop variable) are the calling scope's ([`Self::with_call_scope`]): a second
+        // call from that scope finds them bound, and `first_call` gates their initializers.
         let mut first_call = false;
         let mut statics: Vec<(Vec<String>, &ast::NetVarDecl)> = Vec::new();
         // §3.13: the names THIS inlining hoisted, keyed by the SV SCOPE that declared them

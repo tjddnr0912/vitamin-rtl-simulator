@@ -14,9 +14,10 @@
 //! - 27.6: an unnamed generate block is named `genblk<n>` even where an explicit `genblk<n>`
 //!   exists (IEEE: `genblk0<n>`), so the two blocks are one object (cells k1_genblk27_6,
 //!   k2_genblk_loop27_6, k3_genblk_silent ; filed F-G276 to U3 HIER).
-//! - 13.3: an inlined task's locals scope `$itask$..` is opened under each CALL SITE's
-//!   scope, so one task's locals are one object per calling scope (cells k12_task_sites,
-//!   k13_task_static ; U4 RTN's input).
+//! - 13.3: an inlined task's locals scope `$itask$..` stands in the scope that declares the task, but
+//!   it is one object per calling scope where the task has variables of the call, and a package's or a
+//!   `$unit`'s task has it under each CALL SITE's scope (cells k12_task_sites, k13_task_static ;
+//!   U4 RTN's input).
 //! - a construct the elaborator refuses records nothing (cell k7_iface_nest).
 
 use super::{Atom, ScopeId, ScopeKind, SegKind};
