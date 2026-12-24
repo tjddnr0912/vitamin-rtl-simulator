@@ -440,7 +440,7 @@ impl Elaborator<'_> {
             // inside a LOOP re-initializes each iteration (IEEE automatic lifetime,
             // §6.21). Frame-entry emission was a single-entry-only approximation.
             s.emit_frame_static_prologue(&mut b, &func.body_decls, &func.body, &func.ports, fid);
-            s.emit_return_start(&mut b, func, retvar);
+            s.emit_return_start(&mut b, retvar);
             s.emit_frame_local_inits(&mut b, &func.body_decls);
             // The result variable of a call starts at its type's default (Table 6-7),
             // and a static function's frame keeps its slots between calls: an integral

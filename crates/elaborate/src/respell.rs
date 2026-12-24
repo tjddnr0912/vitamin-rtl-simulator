@@ -182,19 +182,11 @@ impl Uses {
 }
 
 impl Elaborator<'_> {
-    /// In the second elaboration the return variable `net` of a static `f` starts a call at its first
+    /// In the second elaboration the return variable `net` of a static function starts a call at its first
     /// value, as both oracles have it, not at what the last call left there.
-    pub(crate) fn emit_return_start(
-        &mut self,
-        b: &mut ProcessBuilder,
-        f: &ast::FunctionDef,
-        net: u32,
-    ) {
+    pub(crate) fn emit_return_start(&mut self, b: &mut ProcessBuilder, net: u32) {
         if !self.respell.respelled {
             return;
-        }
-        if returns_enum(f) && !da::ends_written(&f.body, &f.name.name) {
-            self.respell.not_sure(); // an x, where it may have two states
         }
         if self.frame_body_auto {
             return;
@@ -369,18 +361,6 @@ fn select_guessed(r: RoutineRef<'_>) -> bool {
     !odd.is_disjoint(&written)
 }
 
-/// May the type of `name` be an `enum bit [7:0]`? The parser keeps one as a 4-state vector, so its first
-/// value is an x (docs/backlog/frozen-silent-wrong.md `enum-bit-four-state`), and only the place of its
-/// range, before the declaration at `lo`, tells it from a `logic [7:0]` (`cont_array::inline_elem_type`).
-fn maybe_enum(two_state: bool, ty: &ast::DataType, lo: u32, name: &ast::Ident) -> bool {
-    let elsewhere = |r: &ast::Range| r.span.lo < lo || name.span.lo < r.span.hi;
-    !two_state && ty.range.as_ref().is_some_and(elsewhere)
-}
-
-fn returns_enum(f: &ast::FunctionDef) -> bool {
-    maybe_enum(f.ret_two_state, &f.dtype, f.span.lo, &f.name)
-}
-
 /// Does a block of `r` declare anything?
 fn declares(r: RoutineRef<'_>) -> bool {
     let mut decls = Vec::new();
@@ -396,22 +376,12 @@ struct Blocks<'a> {
     slots: usize,
     /// Some declaration says `automatic` or `static`.
     lifetime: bool,
-    /// The names the routine gives a [`maybe_enum`].
-    enums: BTreeSet<String>,
 }
 
 impl Blocks<'_> {
-    fn typed(&mut self, d: &ast::NetVarDecl) {
-        let sure = d.integral_typedef || net_kind_is_two_state(d.dtype.net());
-        let names = d.names.iter().map(|n| &n.name);
-        let odd = names.filter(|n| maybe_enum(sure, &d.dtype, d.span.lo, n));
-        self.enums.extend(odd.map(|n| n.name.clone()));
-    }
-
     fn visit(&mut self, s: &ast::Stmt) {
         if let ast::Stmt::Block { decls, .. } | ast::Stmt::Fork { decls, .. } = s {
             for d in decls {
-                self.typed(d);
                 self.lifetime |= d.lifetime.is_some();
                 self.slots += d.names.len();
                 for n in d.names.iter().filter(|n| self.uses.holds(n.name.id)) {
@@ -460,31 +430,17 @@ impl Leaks {
             names: BTreeMap::new(),
             slots: 2 + ports.len() + body_decls.iter().map(|d| d.names.len()).sum::<usize>(),
             lifetime: body_decls.iter().any(|d| d.lifetime.is_some()),
-            enums: BTreeSet::new(),
         };
         b.visit(body_of(r));
         if b.names.is_empty() {
             return;
         }
-        body_decls.iter().for_each(|d| b.typed(d));
-        for p in ports {
-            let two = p.dtype.port().is_some_and(net_kind_is_two_state);
-            if maybe_enum(two, &p.dtype, p.span.lo, &p.name) {
-                b.enums.insert(p.name.name.clone());
-            }
-        }
-        if matches!(r, RoutineRef::Function(f) if returns_enum(f)) {
-            b.enums.insert(name.name.clone());
-        }
-        let is_enum = |new: &String| b.enums.contains(source_name(new));
         let left = doubt
             // A lifetime of its own is a bit of the frame, and only the first 64 slots have one.
             || b.lifetime && b.slots >= 64
             // The interpreter gives such a variable its first value at each turn, a frame does not (a
             // static routine keeps it between two calls at run time, and only there: §13.4.3).
-            || in_loops.iter().any(|n| b.uses.holds(n.id))
-            // An x of it may stand for a 0.
-            || b.names.values().any(is_enum);
+            || in_loops.iter().any(|n| b.uses.holds(n.id));
         self.routines.insert(name.id.0, left);
         if !left {
             self.names.append(&mut b.names);

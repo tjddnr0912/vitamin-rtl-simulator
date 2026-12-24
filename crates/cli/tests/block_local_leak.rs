@@ -2398,8 +2398,8 @@ endmodule
     );
 }
 
-/// An unwritten variable of an `enum bit [2:0]` type is 0, the enum's first name here ; vita holds an
-/// x. Right today, by the leaked 0.
+/// An unwritten variable of an `enum bit [2:0]` type is 0, the enum's first name here (6.8). Right
+/// before too, by the leaked 0.
 #[test]
 fn enum_two_state_local() {
     prints(
@@ -2464,8 +2464,7 @@ endmodule
     );
 }
 
-/// One that returns the cast of an unknown value: a type of two states makes it a 0 (6.11.2), vita
-/// keeps the x.
+/// One that returns the cast of an unknown value: a type of two states makes it a 0 (6.11.2).
 #[test]
 fn enum_two_state_return_unknown() {
     prints(
@@ -2527,6 +2526,28 @@ module top;
 endmodule
 "#,
         &["R=7"],
+    );
+}
+
+/// Such a variable that is written first. 0 2 before.
+#[test]
+fn enum_two_state_written() {
+    prints(
+        r#"package pk;
+  typedef enum bit [2:0] {BA, BB, BC} e_t;
+  function automatic e_t f(input int n);
+    e_t x;
+    x = BB;
+    begin e_t x; x = BC; end
+    if (n > 0) f = x; else f = BA;
+  endfunction
+endpackage
+module top;
+  int v0 = 0, v6 = 6;
+  initial begin $display("R=%0d", pk::f(v0)); $display("R=%0d", pk::f(v6)); end
+endmodule
+"#,
+        &["R=0", "R=1"],
     );
 }
 
@@ -2741,29 +2762,6 @@ endmodule
     );
 }
 
-/// Such a variable that is written first is left as well: iverilog and verilator say 0 and 1. The
-/// parser does not tell `enum bit [2:0]` from `enum logic [2:0]`.
-#[test]
-fn enum_two_state_written() {
-    prints(
-        r#"package pk;
-  typedef enum bit [2:0] {BA, BB, BC} e_t;
-  function automatic e_t f(input int n);
-    e_t x;
-    x = BB;
-    begin e_t x; x = BC; end
-    if (n > 0) f = x; else f = BA;
-  endfunction
-endpackage
-module top;
-  int v0 = 0, v6 = 6;
-  initial begin $display("R=%0d", pk::f(v0)); $display("R=%0d", pk::f(v6)); end
-endmodule
-"#,
-        &["R=0", "R=2"],
-    );
-}
-
 /// A routine in doubt that such a caller calls is used as well. Right today, for its leak and the
 /// other task's take 3 off both sides.
 #[test]
@@ -2820,8 +2818,8 @@ module top; class C; function int g(input int n); int x; x = n; begin int x; x =
     );
 }
 
-/// An unknown value for a formal of such a type is 0 (6.3.1). The parser keeps the x, and the 0 the
-/// block writes into the formal hides that.
+/// An unknown value for a formal of such a type is 0 (6.3.1). The 0 that the block wrote into the
+/// formal said so too.
 #[test]
 fn enum_two_state_formal_cleared() {
     prints(
