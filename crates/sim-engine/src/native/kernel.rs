@@ -1616,7 +1616,11 @@ impl<'i, 'a, 'b> NativeKernel<'i, 'a, 'b> {
                 && (!self.is_heap_net(c.net)
                     || self.ir.nets[c.net as usize].kind == sim_ir::NetKind::String)
             {
-                self.sched.st.frame_write_lvalue(lhs, value);
+                // Through THIS kernel's reader: the index is evaluated in there, and
+                // `SimState`'s own nets are never written by a native run.
+                self.sched
+                    .st
+                    .frame_write_lvalue_with(Some(&*self), lhs, value);
                 return false;
             }
             if self.is_heap_net(c.net) {

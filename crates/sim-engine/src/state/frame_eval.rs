@@ -524,6 +524,11 @@ impl<'a> SimState<'a> {
     /// INDEX expressions. The destination is a frame slot either way — that is
     /// what this funnel is for — but `local[i]` reads `i` from wherever the
     /// caller's nets live.
+    ///
+    /// ⚠️ The index is evaluated HERE although both write funnels hold it resolved
+    /// (`Offsets`), and theirs may not be used: they resolve it before a statement
+    /// effect runs, and this evaluation comes after it. `a[q.size()] = q.pop_front()`
+    /// needs the later one. So an index with a side effect runs twice.
     pub(crate) fn frame_write_lvalue_with<N: crate::eval::NetReader + ?Sized>(
         &self,
         nets: Option<&N>,
@@ -709,11 +714,8 @@ impl<'a> SimState<'a> {
     /// (`this.f = v` / `obj.f = v`) to the heap (`class_field_write`) and every
     /// other (whole frame-local net) write to `frame_write_lvalue`. `&self` —
     /// both targets are interior-mutable (the `RefCell` heap / the frame arena).
-    pub(crate) fn frame_or_class_write(&self, lhs: &Lvalue, v: Value) {
-        self.frame_or_class_write_with::<crate::state::SimState>(None, lhs, v)
-    }
-
-    /// A3-iii: [`SimState::frame_or_class_write`] with the caller's store.
+    ///
+    /// A3-iii: `nets` is the caller's store, for the index and the handle read.
     ///
     /// ⚠️ THIRD write-side site, and the one a discriminator found rather than a
     /// reading of the code. `loc[sel] = …` inside a delegated body — a
@@ -1138,7 +1140,14 @@ impl<'a> SimState<'a> {
     /// `__st` lhs. The `foreach` desugar's key is always a BODY-LOCAL, so the key net is
     /// frame-local; a direct `st = aa.first(module_net)` in a function would need a `&mut`
     /// module-net write we cannot do here → those fall back to the fatal (correct-or-loud).
-    pub(crate) fn frame_assoc_iter(&self, lhs: &Lvalue, rhs: u32) {
+    ///
+    /// `nets` is the caller's store: the status lhs may carry an index.
+    pub(crate) fn frame_assoc_iter<N: crate::eval::NetReader + ?Sized>(
+        &self,
+        nets: Option<&N>,
+        lhs: &Lvalue,
+        rhs: u32,
+    ) {
         let cur = self.assoc_iter_cur_key_value(rhs);
         let (key_write, status) = self.assoc_iter_compute(rhs, cur);
         if let Some((knet, kval)) = key_write {
@@ -1162,7 +1171,7 @@ impl<'a> SimState<'a> {
                     kind: sim_ir::SelKind::Bit,
                 }],
             };
-            self.frame_or_class_write(&klv, kval);
+            self.frame_or_class_write_with(nets, &klv, kval);
         }
         // Write the int status to `__st` (mirror `Scheduler::k_assoc_iter`: 32-bit signed,
         // resized to the lhs / rhs self-width context).
@@ -1171,7 +1180,7 @@ impl<'a> SimState<'a> {
         let mut sv = Value::zeros(32, true);
         sv.val[0] = (status as u32) as u64;
         let sv = sv.resize_keep_sign(lw.max(sw.width), sw.signed);
-        self.frame_or_class_write(lhs, sv);
+        self.frame_or_class_write_with(nets, lhs, sv);
     }
 
     /// §4.5.176 fallback: a `foreach`/iteration step whose key is NOT frame-local (a
@@ -1362,8 +1371,11 @@ impl<'a> SimState<'a> {
     /// usable in a frame body (and any explicit severity call there). A severity in a
     /// SUSPENDABLE task runs on the `run_process` path and is handled by `dispatch`, not
     /// here.
-    pub(crate) fn frame_emit_severity(
+    ///
+    /// `nets` is the caller's store, for the message's arguments.
+    pub(crate) fn frame_emit_severity<N: crate::eval::NetReader + ?Sized>(
         &self,
+        nets: Option<&N>,
         sev: crate::SeverityKind,
         fmt: Option<u32>,
         args: &[u32],
@@ -1372,7 +1384,10 @@ impl<'a> SimState<'a> {
         use crate::SeverityKind as K;
         // §4.5.426: `%m` inside a named block of this frame body (`stmt_scopes`).
         let saved = self.enter_stmt_render(sid);
-        let message = crate::builtins::format_args_str(self, fmt, args, None);
+        let message = match nets {
+            Some(n) => crate::builtins::format_args_str_with(self, n, fmt, args, None),
+            None => crate::builtins::format_args_str(self, fmt, args, None),
+        };
         self.leave_render(saved);
         // #10: same sid-keyed lookup as `emit_severity_message` — the two
         // paths must report the same place for the same statement. The message is
@@ -1641,7 +1656,7 @@ impl<'a> SimState<'a> {
                         // it through the frame-aware path (writes the frame-local key via the
                         // interior-mutable window) instead of a plain eval that would stall at 0.
                         if self.rhs_is_assoc_iter(*rhs) {
-                            self.frame_assoc_iter(lhs, *rhs);
+                            self.frame_assoc_iter(nets, lhs, *rhs);
                             continue;
                         }
                         // OWNED Value FIRST — its nested Calls may recurse into
@@ -1708,7 +1723,7 @@ impl<'a> SimState<'a> {
                             // empty builtin table — the "profile silently omits
                             // the thing you are hunting" failure.
                             let f = self.builtin_prof.as_ref().map(|p| p.enter());
-                            self.frame_emit_severity(sev, *fmt, args, sid);
+                            self.frame_emit_severity(nets, sev, *fmt, args, sid);
                             if let (Some(p), Some(f)) = (self.builtin_prof.as_ref(), f) {
                                 p.leave(crate::profile::severity_builtin_name(sev), f);
                             }

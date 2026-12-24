@@ -207,7 +207,7 @@ impl SimState<'_> {
                         // §4.5.176: a dyn/queue/assoc `foreach` step advances its key via the
                         // frame-aware path in this `&self` subset-task executor (was a stall/0).
                         if self.rhs_is_assoc_iter(*rhs) {
-                            self.frame_assoc_iter(lhs, *rhs);
+                            self.frame_assoc_iter(nets, lhs, *rhs);
                             continue;
                         }
                         // N1: `$sformatf` renders through the shared formatter here.
@@ -259,7 +259,7 @@ impl SimState<'_> {
                         args,
                     } if self.severities.contains_key(&sid) => {
                         if let Some(&sev) = self.severities.get(&sid) {
-                            self.frame_emit_severity(sev, *fmt, args, sid);
+                            self.frame_emit_severity(nets, sev, *fmt, args, sid);
                         }
                     }
                     // §3 ⑧: a REACHED `$finish`/`$stop` — parity with run_frame_call,
@@ -388,7 +388,7 @@ impl SimState<'_> {
                         if self.frame_dyn_out_bind(info.callee, *s, lval) {
                             continue;
                         }
-                        self.frame_write_lvalue(lval, val);
+                        self.frame_write_lvalue_with(nets, lval, val);
                     }
                     self.frame_dyn_exit(nested_stash);
                     self.frame_dyn_install_formals(outs_dyn);
