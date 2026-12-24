@@ -254,3 +254,119 @@ fn an_unsupported_array_local_counts_only_where_it_is_used() {
         }
     }
 }
+
+/// R10-77: `src` (caller `X`, callee `Y`) is refused as a task with an unsupported array
+/// local, in both orders of the names.
+fn refused_both_orders(src: &str) {
+    for (x, y) in [("v", "w"), ("w", "v")] {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let d = std::env::temp_dir().join(format!("vita_twcf_{}_{n}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let text = src.replace('X', x).replace('Y', y);
+        std::fs::write(d.join("t.sv"), format!("`timescale 1ns/1ns\n{text}\n")).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_vita"))
+            .arg("t.sv")
+            .current_dir(&d)
+            .output()
+            .expect("run vita");
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(
+            !out.status.success() && err.contains("unpacked ARRAY declared local"),
+            "{x} calls {y}: {err}"
+        );
+        std::fs::remove_dir_all(&d).ok();
+    }
+}
+
+/// The module around a caller `X` of a callee `Y` that waits for a call with `k = 1`.
+fn wrap(body: &str, extra: &str) -> String {
+    format!(
+        "module top; typedef struct {{ int q; int z; }} st; {extra} \
+         task automatic Y(input int k, output int r); if (k > 100) #5; r = k + 1; endtask \
+         task automatic X(input int k, output int r); {body} endtask \
+         int r; initial begin X(1, r); $display(\"%0t %0d\", $time, r); end endmodule"
+    )
+}
+
+/// R10-77: an array local the task never uses is no reason to refuse it because a block
+/// inside declares another variable of the same name: what stands in that block is the inner
+/// one's. ORACLE: Verilator 5.054 prints each text (Icarus 13.0 has no unpacked structs).
+#[test]
+fn an_inner_declaration_of_the_array_name_is_not_a_use_of_the_array() {
+    let head = "int q[$]; int t; Y(k, t); r = t;";
+    for (inner, want) in [
+        ("begin int q; q = 3; r += q; end", "0 5"),
+        ("begin : blk int q; q = 3; r += q; end", "0 5"),
+        ("fork int q; q = 3; r += q; join", "0 5"),
+        ("for (int q = 0; q < 3; q++) r += q;", "0 5"),
+        ("begin byte q; q = 3; r += q; end", "0 5"),
+        ("begin logic [7:0] q; q = 3; r += q; end", "0 5"),
+        (
+            "begin int q; q = 3; r += q; end begin int q; q = 4; r += q; end",
+            "0 9",
+        ),
+        // the field of a struct variable (the parser flattens it, no `q` is spelled), the
+        // formal of a named argument
+        ("begin st s; s.q = 2; r += s.q; end", "0 4"),
+        ("xx(.q(t), .o(r));", "0 3"),
+    ] {
+        let xx = "task automatic xx(input int q, output int o); o = q + 1; endtask";
+        both_orders(&wrap(&format!("{head} {inner}"), xx), want);
+    }
+}
+
+/// R10-77: the array itself named once beside the inner declaration keeps the refusal: a use
+/// between two inner blocks, an initializer that reads the outer one, a hierarchical name
+/// after the inner block, an inner array that is used.
+#[test]
+fn the_array_named_beside_the_inner_declaration_stays_refused() {
+    let head = "int q[$]; int t; Y(k, t); r = t;";
+    for body in [
+        "begin int q; q = 3; r += q; end r += $size(q); begin int q; q = 3; r += q; end",
+        "begin int q = q.size(); q = 3; r += q; end",
+        "begin int q; q = 3; r += q; end r += X.q.size();",
+        "begin int q[$]; q.push_back(1); r += q.size(); end",
+    ] {
+        refused_both_orders(&wrap(&format!("{head} {body}"), ""));
+    }
+}
+
+/// R10-77 guards (review round, s5/a_hier.sv, s5/w_window.sv). A callee named by a path
+/// through an instance is one that can wait ; and the check of one task does not let go of
+/// another task's array (`b` never names `q`, `a` does). ORACLE for the first: Verilator
+/// 5.054 (Icarus 13.0 refuses a static task's `automatic` local).
+#[test]
+fn a_callee_named_by_a_path_waits_and_one_tasks_check_stays_in_its_window() {
+    let d = std::env::temp_dir().join(format!("vita_twcg_{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(
+        d.join("a.sv"),
+        "module sub; task automatic w(input int d); #d; endtask endmodule \
+         module top; sub u(); \
+         task automatic t(input int id, input int n); automatic int c = 0; \
+         repeat (n) begin u.w(10); c++; end $display(\"%0t t%0d %0d\", $time, id, c); endtask \
+         initial t(0, 4); initial #5 t(1, 2); endmodule",
+    )
+    .unwrap();
+    let vita = env!("CARGO_BIN_EXE_vita");
+    assert_eq!(tool(vita, &d, &["a.sv"]), "25 t1 2|40 t0 4");
+    std::fs::write(
+        d.join("w.sv"),
+        "module top; task automatic a(input int k); int q[$]; w($size(q)); endtask \
+         task automatic b(input int k); int z[$]; w(k); endtask \
+         task automatic w(input int k); #1 $display(\"%0t %0d\", $time, k); endtask \
+         initial begin a(4); b(5); end endmodule",
+    )
+    .unwrap();
+    let out = Command::new(vita)
+        .arg("w.sv")
+        .current_dir(&d)
+        .output()
+        .expect("run vita");
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(
+        !out.status.success() && err.contains("frame task `a` body uses an unpacked ARRAY"),
+        "{err}"
+    );
+    std::fs::remove_dir_all(&d).ok();
+}

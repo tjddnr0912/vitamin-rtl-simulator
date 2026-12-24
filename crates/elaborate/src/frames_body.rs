@@ -344,7 +344,11 @@ impl Elaborator<'_> {
     /// An unsupported array local that the task's text names nowhere but in its declaration is
     /// no reason to refuse the task: no access reaches its one-element stand-in. Asked of the
     /// text, for a `$size` of it is folded and leaves no trace in the lowered body ; and by
-    /// spelling alone, so any other identifier of that name keeps the refusal.
+    /// spelling alone, so any other identifier of that name keeps the refusal -- bar two
+    /// (R10-77): what stands in the statements of a block that declares the name again is that
+    /// block's (its declarations, an initializer included, stay the outer scope's), and the
+    /// formal of a named argument of a task-call statement (`x(.q(t))`) names no variable.
+    /// An unpacked array among the inner declarators takes nothing: the refusal stays.
     fn forget_unused_array_locals(&mut self, task: &ast::TaskDef, base_net: u32, len: u32) {
         let window = base_net..base_net + len;
         if self
@@ -358,10 +362,35 @@ impl Elaborator<'_> {
         let mut nested = Vec::new();
         block_local::collect_block_local_decls_spanned(&task.body, &mut Vec::new(), &mut nested);
         let decls = || task.body_decls.iter().chain(nested.iter().map(|(_, d)| d));
+        let count = |ds: &mut dyn Iterator<Item = &ast::NetVarDecl>, name: &str| {
+            ds.flat_map(|d| &d.names)
+                .filter(|n| n.name.name == name)
+                .count()
+        };
         let unused = |name: &str| {
-            let declared = decls().flat_map(|d| &d.names);
-            let declared = declared.filter(|n| n.name.name == name).count();
-            ast::number::times_spelled(task, name) == declared
+            let (mut kids, mut formals) = (Vec::new(), 0);
+            redeclaring_blocks(&task.body, name, true, &mut kids, &mut formals);
+            let inner_names = nested.iter().flat_map(|(_, d)| &d.names);
+            let (mut taken, mut deeper) = (0, 0);
+            for k in &kids {
+                let (ast::Stmt::Block { stmts, .. } | ast::Stmt::Fork { stmts, .. }) = k else {
+                    continue;
+                };
+                if inner_names
+                    .clone()
+                    .any(|n| n.name.name == name && !n.unpacked.is_empty())
+                {
+                    break;
+                }
+                taken += ast::number::times_spelled(stmts, name);
+                let mut inner = Vec::new();
+                stmts
+                    .iter()
+                    .for_each(|s| block_local::collect_block_local_decls(s, &mut inner));
+                deeper += count(&mut inner.iter(), name);
+            }
+            let declared = count(&mut decls(), name) - deeper;
+            ast::number::times_spelled(task, name) - taken - formals == declared
         };
         self.frame_array_local
             .retain(|net, name| !window.contains(net) || !unused(name));
@@ -1099,4 +1128,30 @@ fn result_written_first(func: &ast::FunctionDef) -> bool {
             _ => return false,
         }
     }
+}
+
+/// R10-77: the outermost nested blocks of `s` that declare `name` again, and how many formals
+/// of that name the named arguments of the task-call statements outside them spell.
+fn redeclaring_blocks<'a>(
+    s: &'a ast::Stmt,
+    name: &str,
+    top: bool,
+    kids: &mut Vec<&'a ast::Stmt>,
+    formals: &mut usize,
+) {
+    if let ast::Stmt::Block { decls, .. } | ast::Stmt::Fork { decls, .. } = s {
+        if !top
+            && decls
+                .iter()
+                .flat_map(|d| &d.names)
+                .any(|n| n.name.name == name)
+        {
+            return kids.push(s);
+        }
+    }
+    if let ast::Stmt::UserTaskCall { args, .. } = s {
+        let named = |a: &&ast::Expr| matches!(&a.kind, ast::ExprKind::NamedArg { formal, .. } if formal.name == name);
+        *formals += args.iter().filter(named).count();
+    }
+    block_local::for_each_nested_stmt(s, |c, _| redeclaring_blocks(c, name, false, kids, formals));
 }
