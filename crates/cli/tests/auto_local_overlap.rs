@@ -463,3 +463,21 @@ fn two_files_with_a_task_at_one_offset() {
         .collect();
     assert_eq!(got, ["a 2", "a 3", "b 2", "b 3"]);
 }
+
+/// A static task that waits in a callee named by a path through an instance (`u.w`): that call can
+/// wait, so the two calls of `t` are alive together and each keeps its own `c` (2 and 4). The
+/// formal `n` is static and the second call's 2 does not reach the first call's loop.
+/// Verilator 5.054 prints this ; iverilog 13.0 refuses the lifetime in a static task.
+#[test]
+fn a_call_through_a_path_is_taken_for_one_that_can_wait() {
+    check(&[(
+        "a static task that calls a task of an instance",
+        "module sub; task automatic w(input int d); #d; endtask endmodule
+module top; sub u();
+ task t(input int n); automatic int c = 0; repeat (n) begin u.w(10); c++; end $display(\"%0t %0d\", $time, c); endtask
+ initial t(4);
+ initial #5 t(2);
+endmodule",
+        &["25 2", "40 4"],
+    )]);
+}

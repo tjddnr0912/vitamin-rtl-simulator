@@ -370,3 +370,55 @@ fn a_callee_named_by_a_path_waits_and_one_tasks_check_stays_in_its_window() {
     );
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// R10-77: the check of one task stays in that task's own window: `a` declares an array it never
+/// names, `b` declares one and names it. The refusal is `b`'s ; `a`'s unused array is no reason to
+/// let `b`'s go. Both simulators run this (Verilator 5.054 prints `1 4|2 0`, Icarus 13.0 aborts):
+/// vita refuses it: an array local of a task that waits is not supported, and where it was let
+/// through `$size` of an empty queue printed 32.
+#[test]
+fn the_unused_array_of_one_task_does_not_let_go_of_the_used_array_of_another() {
+    let src = "module top; \
+         task automatic a(input int k); int z[$]; w(k); endtask \
+         task automatic b(input int k); int q[$]; w($size(q)); endtask \
+         task automatic w(input int k); #1 $display(\"%0t %0d\", $time, k); endtask \
+         initial begin a(4); b(5); end endmodule";
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let d = std::env::temp_dir().join(format!("vita_twcw_{}_{n}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("t.sv"), format!("`timescale 1ns/1ns\n{src}\n")).unwrap();
+    let vita = env!("CARGO_BIN_EXE_vita");
+    let refused = |args: &[&str]| {
+        let out = Command::new(vita)
+            .args(args)
+            .current_dir(&d)
+            .output()
+            .expect("run vita");
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(
+            !out.status.success() && err.contains("frame task `b` body uses an unpacked ARRAY"),
+            "{args:?}: {err}"
+        );
+    };
+    for b in ["native", "vm", "interp"] {
+        refused(&["--backend", b, "t.sv"]);
+    }
+    tool(vita, &d, &["vcmp", "t.sv", "-o", "t.vu"]);
+    refused(&["velab", "t.vu", "-o", "t.velab"]);
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// R10-77: a block inside a block that declares the array's name again: what each of them
+/// declares is taken off the count of the names, so the task's own array is named nowhere and the
+/// task runs (the inner block's `q` is the one read).
+#[test]
+fn an_array_name_declared_in_two_nested_blocks_is_no_use_of_the_array() {
+    let head = "int q[$]; int t; Y(k, t); r = t;";
+    both_orders(
+        &wrap(
+            &format!("{head} begin int q; begin int q; q = 3; r += q; end end"),
+            "",
+        ),
+        "0 5",
+    );
+}

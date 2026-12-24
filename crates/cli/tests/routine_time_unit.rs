@@ -643,3 +643,52 @@ endmodule
         &["in 3 3000", "rt 0.0300", "own 5.25", "rt 1.0300"],
     );
 }
+
+/// A design that uses a time literal as a value in a package counts every scope in ticks, and a
+/// task of a MODULE called from another module counts its `#3` in the caller's unit: `3 3` here.
+/// Both simulators print `3 3000`, the 3 ns of the task's own unit. The text is the released
+/// build's, kept because giving the modules their own unit back here lost answers that the
+/// released build gets right for the packages, interfaces and classes of such a design.
+#[test]
+fn a_module_task_beside_a_time_literal_in_a_package_counts_in_the_callers_unit_known_wrong() {
+    let src = r#"
+`timescale 1ns/1ns
+package p;
+  localparam time LT = 5ns;
+endpackage
+`timescale 1ns/1ps
+module sub;
+  task automatic wait3(output int t); #3; t = $time; endtask
+endmodule
+`timescale 1ps/1ps
+module top;
+  sub s();
+  int t;
+  initial begin s.wait3(t); $display("> %0d %0t", t, $time); end
+endmodule
+"#;
+    check("module_task_ticks", src, &["3 3"]);
+}
+
+/// A class at file scope is one more place for the time literal that turns the design to ticks:
+/// the package's 1 ps does not make the tick, and `%0t` of 3 ns prints 3. Verilator 5.054 prints
+/// `5 3000` (Icarus 13.0 `0 3000`). The text is the released build's, kept because counting a
+/// class, a package and an interface in their own unit lost answers the released build gets right.
+#[test]
+fn a_time_literal_in_a_class_at_file_scope_counts_in_ticks_known_wrong() {
+    let src = r#"
+`timescale 1ns/1ps
+package p;
+  localparam int K = 1;
+endpackage
+`timescale 1ns/1ns
+class C;
+  function int val(); return int'(5ns); endfunction
+endclass
+module top;
+  C c;
+  initial begin c = new; #3 $display("> %0d %0t", c.val(), $time); end
+endmodule
+"#;
+    check("file_class_ticks", src, &["5 3"]);
+}
