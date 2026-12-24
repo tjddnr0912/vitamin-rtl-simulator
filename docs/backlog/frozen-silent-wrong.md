@@ -1485,10 +1485,28 @@
 * 2 oracles
 * OPEN
 
-#### `static-task-auto-local` — a static task's `automatic` block-local is one copy for every call · **OPEN**
-* A static task's `automatic` block-local is one copy for every call: its initializer runs once, at the first call (`inline_task_locals.rs` `first_call`; no per-entry lane for subroutine bodies): lt17_ctl `c=6 7 8`, lt2b_ctl `y=10 10 10`, lt13_ctl package task, lt15_ctl generate-block task (sv2v → iverilog and verilator `6 6 6`, `10 20 30`; iverilog refuses the lifetime), and a read before its write sees the previous call's value (lt11_ctl `c=0 5`, verilator `0 0`)
-* the module lane refuses the same shapes (E3009)
-* oracles: 2 oracles
+#### `static-task-auto-local` — a static task that can wait and is called from a place that can run twice at once keeps one set of `automatic` locals, set at the first call · **OPEN (part)**
+* symptom: vita lowers a static task (or void function) into its callers, so its `automatic` locals are nets that every call uses again. For a task without a rule (`auto_calls.rs`) an initial value runs at the first call that was lowered and nowhere else, and calls that are alive at the same time share the locals: `task t(input int n); automatic int c = 0; repeat (n) #10 c++; $display("%0d", c); endtask initial begin fork t(3); join_none #40 t(2); end` prints 3, 5, verilator 5.054 3, 2
+* a task has no rule where it can wait or starts a process, and
+  * one of its calls in the design stands in an arm of `join_any` or `join_none`, in an automatic task, a class method, a function with a value, a task with an unpacked array for a formal, the action block of an assertion or a `final` block, or has a dotted name (`u.t(..)`), or in a static task that is itself called from such a place. ONE such call makes all calls of the task as they were before batch 10
+  * or its name stands anywhere else in the design (a variable, another module's task of the same name that is called from such a place)
+* a task has no rule either, whether it can wait or not, where something that outlives a call uses one of the locals: an arm of its own `join_any` or `join_none` (`task t(input int d); automatic int k = d; fork #(d) $display("k %0d", k); join_none endtask initial begin t(5); t(9); end` prints `k 5`, `k 5`, verilator `k 5`, `k 9`), a `$strobe`, `$monitor`, `force`, procedural `assign` or a deferred or concurrent assertion
+* a task that can wait has none where it calls, at any depth, a static task with `automatic` locals and no rule: that one's nets would else be made once for each runner
+* a method of a queue, a string or a mailbox counts as waiting (`body_advances_time` does not know the callee): a void function with a `q.push_back(..)` that is called from an automatic task has no rule
+* an array of more than 16 elements (`ENTRY_ELEMENTS`) stays as it was: no statement writes a whole array, a loop at each entry takes steps of the run (200,000 calls with a 256-element array stopped at F4027), and an initial value is a statement for each element at each call place (150 calls with 4096 elements: 568 MB for 14). Without an initial value, in a task that takes no time, the array alone keeps what the last call left. With one, or in a task that can wait, the whole task has no rule ; a bound that is no literal counts as more than 16 there. `task t(input int n); automatic int m [0:16]; m[16] += n; $display("%0d", m[16]); endtask initial begin t(1); t(2); end` prints 1, 3, verilator 5.054 1, 2
+* why not more: which of two activations in one place may start a local anew is not known when the call is lowered. A count of the live calls at run time was built and taken back (batch 10): it lost programs that are right without it (an initial value in a nested block of a second runner's call ; `automatic int c = $fgetc(fd)`, run twice)
+* cause: the nets are made while the call is lowered ; a frame's slots are fixed before its body is lowered (`frames_reserve.rs`), and an arm has no variables of its own (batch 11, FORK)
+* closed in part (batch 10), for a task that takes no time and starts no process: each `automatic` local starts anew each time control enters its block (IEEE 1800-2017 6.21): its initial value, or its type's default (Table 6-7) where the block can read it before it writes it (`inline_task_locals.rs` `start_auto_locals`)
+* closed in part (batch 10), for one that can wait and is called from safe places only (`auto_calls.rs`): the same, and each process and each arm of a `fork .. join` that calls has its own locals (`lexscope/rtn.rs` `with_call_scope`): `task t(input int id, input int n); automatic int c = 0; repeat (n) begin #10 c++; end $display("t%0t %0d", $time, c); endtask initial t(0, 4); initial #5 t(1, 4);` prints `t40 4`, `t45 4` (7 and 8 before)
+* oracles: verilator alone (iverilog 13.0 refuses the lifetime in a static task) ; the same task declared `automatic` agrees in both
+* status: OPEN
+
+#### `block-local-disable-over-write` — in a process, a `disable` that jumps over the write of a block's `automatic` local leaves the last turn's value in it · **OPEN**
+* witness (d5): `module top; initial begin for (int i = 0; i < 4; i++) begin automatic int x; begin : b if (i[0]) disable b; x = i + 10; end $display("%0d x %0d", i, x); end end endmodule`: vita `1 x 10`, `3 x 12`, verilator 5.054 `1 x 0`, `3 x 0`
+* IEEE 1800-2017 §6.21, §9.6.2
+* cause: the test that a local is written before it is read (`block_local/gate.rs` `block_local_definitely_assigned`) takes a `disable` of a named block as running on (`leaves: None`). With the jumps counted the test would REFUSE the local (E3009), the right ones too: the repair is a write of the default at the block's entry, as `start_auto_locals` does it for a static task (closed there in batch 10, with `break`, `continue` and `return`)
+* pre-existing: the same on every build
+* oracles: verilator
 * status: OPEN
 
 #### `static-local-folded-read-first` — a static function folded at its call, reading its own local before it writes it, reads the calling module's variable of that name · **OPEN**

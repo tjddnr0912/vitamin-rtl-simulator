@@ -663,7 +663,6 @@ impl Elaborator<'_> {
                 // outermost body block has empty `decls` (parser), so the top-level
                 // body_decls go through the frame-entry call instead.
                 // MODULE-process block-locals keep their static (once-at-t0) init.
-                let emit_block_inits = self.in_frame_body;
                 // §4.5.426: a USER label (a synthetic `$break$…` is not a scope) joins
                 // the `%m` chain for every system task lowered inside.
                 let pushed_scope = label
@@ -682,21 +681,13 @@ impl Elaborator<'_> {
                 let span_lo = span.lo;
                 if let Some(seg) = self.block_wrap_seg(span.lo) {
                     self.with_scope(crate::ScopeKind::Block, &seg, |s| {
-                        if emit_block_inits {
-                            s.emit_frame_local_inits(b, decls);
-                        } else {
-                            s.emit_per_entry_block_inits(b, decls, span_lo);
-                        }
+                        s.enter_block_locals(b, decls, stmts, span_lo);
                         for st in stmts {
                             s.lower_parsed(b, st);
                         }
                     });
                 } else {
-                    if emit_block_inits {
-                        self.emit_frame_local_inits(b, decls);
-                    } else {
-                        self.emit_per_entry_block_inits(b, decls, span_lo);
-                    }
+                    self.enter_block_locals(b, decls, stmts, span_lo);
                     for st in stmts {
                         self.lower_parsed(b, st);
                     }
@@ -1073,6 +1064,7 @@ impl Elaborator<'_> {
                         "fork-local decls ignored (v1 shared-scope); \
                          declared in enclosing scope",
                     );
+                    self.start_auto_locals(b, decls, None);
                 }
 
                 // INV-2: allocate EVERY named block BEFORE building the Fork
@@ -1104,9 +1096,9 @@ impl Elaborator<'_> {
                 // inside its OWN body (floor), never across the join barrier.
                 let prev_floor = self.disable_fork_floor;
                 self.disable_fork_floor = self.disable_stack.len();
-                for (child_entry, st) in child_entries.iter().zip(stmts.iter()) {
+                for (nth, (child_entry, st)) in child_entries.iter().zip(stmts.iter()).enumerate() {
                     b.start_block(*child_entry);
-                    self.lower_parsed(b, st);
+                    self.in_arm(span.lo, nth, |s| s.lower_parsed(b, st));
                     b.goto(join_bb);
                 }
                 self.disable_fork_floor = prev_floor;

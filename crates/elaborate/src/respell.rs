@@ -400,7 +400,7 @@ fn kept<'a>(s: &'a ast::Stmt, in_loop: bool, out: &mut Vec<&'a ast::Ident>) {
         let names = decls.iter().flat_map(|d| &d.names).filter(|_| in_loop);
         let read = names.filter(|n| match &n.init {
             Some(e) => !da::expr_no_ref(e, &n.name.name),
-            None => da::may_read_unwritten(stmts, &n.name.name),
+            None => da::may_read_unwritten(stmts, &n.name.name, false),
         });
         out.extend(read.map(|n| &n.name));
     }

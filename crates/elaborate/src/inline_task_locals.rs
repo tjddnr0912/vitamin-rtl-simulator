@@ -1,9 +1,10 @@
 //! The inline-task lane's BODY-LOCAL reservation — split out of `inline_task.rs` at
 //! the repo's 1000-line policy.
 //!
-//! One unit because the three functions are one decision: which nets a static task's
+//! One unit because its functions are one decision: which nets a static task's
 //! body-locals get (`hoist_inline_task_locals`), how each declaration is reserved
-//! (`hoist_one_inline_local`), and when their initializers run (`emit_inline_local_inits`).
+//! (`hoist_one_inline_local`), and when an automatic one starts: at each entry of its block
+//! (`start_auto_locals`), or at the first call that is lowered (`emit_inline_local_inits`).
 //! The §3.13 per-SV-scope duplicate test lives with them for the same reason.
 
 use super::*;
@@ -13,6 +14,9 @@ impl Elaborator<'_> {
     /// (unique per-call) scope and run their declaration initializers at entry. A name
     /// already bound in this scope is skipped; 2-state locals register for X/Z→0
     /// coercion, mirroring the formal-local path.
+    ///
+    /// `anew`: the automatic locals start at each entry of their block (`auto_calls.rs`). Else they take
+    /// their initial values here, at the first call that is lowered.
     pub(crate) fn hoist_inline_task_locals(
         &mut self,
         b: &mut ProcessBuilder,
@@ -20,6 +24,7 @@ impl Elaborator<'_> {
         tname: &RtnKey,
         task: &ast::TaskDef,
         decls: &[(Vec<ast::Span>, ast::NetVarDecl)],
+        anew: bool,
     ) {
         let view = &crate::block_local::RoutineView {
             name: &task.name.name,
@@ -107,7 +112,10 @@ impl Elaborator<'_> {
         for (segs, d) in &statics {
             self.bind_home_locals(home, segs, d);
         }
-        if first_call {
+        if anew {
+            let stmts = std::slice::from_ref(&*task.body);
+            self.start_auto_locals(b, &task.body_decls, Some(stmts));
+        } else if first_call {
             // The inline route owns its own once-gating (`first_call`) for these and needs no
             // guard against the frame prologue's skip: that skip is membership in
             // `frame_hoisted_decls`, keyed by the DECLARATOR's own source offset, and an
@@ -257,4 +265,173 @@ impl Elaborator<'_> {
             }
         }
     }
+
+    /// Start the automatic locals `decls` of a block of an inlined static task, where control enters
+    /// the block: IEEE 1800-2017 6.21, "automatic variables [...] are initialized on each entry to the"
+    /// block. A local with an initial value takes it, one without takes its type's default (Table 6-7).
+    /// `stmts` are the block's statements ; `None` where their order is not known (a fork).
+    ///
+    /// A static local has its value since before any process started (`rtn_store.rs`), and a loop
+    /// variable is set by its loop. A block that is no such task's holds none of
+    /// [`Elaborator::inline_autos`].
+    pub(crate) fn start_auto_locals(
+        &mut self,
+        b: &mut ProcessBuilder,
+        decls: &[ast::NetVarDecl],
+        stmts: Option<&[ast::Stmt]>,
+    ) {
+        for d in decls {
+            let mut mine = false;
+            for n in &d.names {
+                let Some(&shared) = self.inline_autos.get(&n.name.span.lo) else {
+                    continue;
+                };
+                mine = true;
+                if shared || stmts.is_none_or(|st| reads_before_write(decls, st, n)) {
+                    self.default_auto_local(b, n);
+                }
+            }
+            if mine {
+                self.emit_frame_local_inits(b, std::slice::from_ref(d));
+            }
+        }
+    }
+
+    /// What the declarations of the `begin..end` block at `block_lo` do where control enters it. In an
+    /// inlined static task its automatic locals start ; else a frame's locals run their initial values
+    /// (`emit_frame_local_inits`), and a process those that belong to each entry.
+    pub(crate) fn enter_block_locals(
+        &mut self,
+        b: &mut ProcessBuilder,
+        decls: &[ast::NetVarDecl],
+        stmts: &[ast::Stmt],
+        block_lo: u32,
+    ) {
+        let mut names = decls.iter().flat_map(|d| &d.names);
+        if names.any(|n| self.inline_autos.contains_key(&n.name.span.lo)) {
+            self.start_auto_locals(b, decls, Some(stmts));
+        } else if self.in_frame_body {
+            self.emit_frame_local_inits(b, decls);
+        } else {
+            self.emit_per_entry_block_inits(b, decls, block_lo);
+        }
+    }
+
+    /// The write that gives the automatic local `n` the default of its type, the value its net was
+    /// made with. An array of more than [`ENTRY_ELEMENTS`] elements is left as it is: no statement writes a
+    /// whole array, and a loop would take a step of the run for each element (`static-task-auto-local`).
+    fn default_auto_local(&mut self, b: &mut ProcessBuilder, n: &ast::DeclName) {
+        let Some(net) = self.lookup_net_scoped(&crate::lexscope::Use::of(&n.name)) else {
+            return;
+        };
+        let nv = &self.nets[net as usize];
+        let (kind, width, signed, len) = (nv.kind, nv.width, nv.signed, nv.array_len);
+        let bits = nv.init.clone();
+        if kind != ir::NetKind::String && len > ENTRY_ELEMENTS {
+            return;
+        }
+        let saved = self.cur_span.replace(n.name.span);
+        if kind == ir::NetKind::String {
+            // The elements of a string array are made anew with its length
+            // (`emit_frame_local_inits`).
+            if len <= 1 {
+                let empty = ast::Expr {
+                    kind: ast::ExprKind::StrLit {
+                        raw: "\"\"".to_string(),
+                    },
+                    span: n.name.span,
+                };
+                let rhs = self.lower_expr(&empty);
+                self.push_whole_write(b, net, None, rhs);
+            }
+            self.cur_span = saved;
+            return;
+        }
+        let repr = match kind {
+            ir::NetKind::Real => ir::ConstRepr::Real,
+            _ => ir::ConstRepr::Numeric,
+        };
+        let val = self.intern_const(ir::ConstVal {
+            width,
+            signed,
+            repr,
+            bits,
+        });
+        let dflt = self.push_expr(ir::Expr::Const { val });
+        if n.unpacked.is_empty() {
+            self.push_whole_write(b, net, None, dflt);
+        } else {
+            for i in 0..len {
+                let word = self.const_u32_expr(i, 32);
+                self.push_whole_write(b, net, Some(word), dflt);
+            }
+        }
+        self.cur_span = saved;
+    }
+
+    /// `net = rhs`, or `net[word] = rhs` for an element of its storage.
+    pub(crate) fn push_whole_write(
+        &mut self,
+        b: &mut ProcessBuilder,
+        net: u32,
+        word: Option<u32>,
+        rhs: u32,
+    ) {
+        let mut lhs = whole_net_lvalue(net);
+        lhs.chunks[0].word = word;
+        let sid = self.push_stmt(ir::Stmt::BlockingAssign { lhs, rhs });
+        b.push_stmt_id(sid);
+    }
+}
+
+/// The elements of an array that an entry gives the default of their type, one by one.
+pub(crate) const ENTRY_ELEMENTS: u32 = 16;
+
+/// The automatic locals among the declarations `decls` of a static task's body, by the offset of the
+/// name. `true`: the body declares the name more than once, so that its net may be another block's
+/// too, or a read of it may mean another variable.
+pub(crate) fn auto_locals(decls: &[(Vec<ast::Span>, ast::NetVarDecl)]) -> BTreeMap<u32, bool> {
+    let auto = |d: &ast::NetVarDecl| d.lifetime == Some(true) && !rtn_store::is_static_item(d);
+    if !decls.iter().any(|(_, d)| auto(d)) {
+        return BTreeMap::new();
+    }
+    let mut seen: BTreeMap<&str, u32> = BTreeMap::new();
+    for n in decls.iter().flat_map(|(_, d)| &d.names) {
+        *seen.entry(&n.name.name).or_default() += 1;
+    }
+    (decls.iter().filter(|(_, d)| auto(d)))
+        .flat_map(|(_, d)| &d.names)
+        .map(|n| (n.name.span.lo, seen[n.name.name.as_str()] > 1))
+        .collect()
+}
+
+/// Can the block with the declarations `decls` and the statements `stmts` see what its local `n` holds
+/// when control enters: a read that no write of the whole local comes before ? An initial value is
+/// such a write, but where it reads the local itself.
+fn reads_before_write(decls: &[ast::NetVarDecl], stmts: &[ast::Stmt], n: &ast::DeclName) -> bool {
+    let name = n.name.name.as_str();
+    let reads = |e: &ast::Expr| !crate::da::expr_no_ref(e, name);
+    if let Some(e) = &n.init {
+        return reads(e);
+    }
+    (decls.iter().flat_map(|d| &d.names)).any(|n| n.init.as_ref().is_some_and(reads))
+        || crate::da::may_read_unwritten(stmts, name, true)
+        || stmts.iter().any(|st| iff_reads(st, name))
+}
+
+/// Does the `iff` of an event in `st` read `name` ? `da` looks at the event alone. A write of the default
+/// that was not needed does no harm, so the order of the two is not asked.
+fn iff_reads(st: &ast::Stmt, name: &str) -> bool {
+    auto_calls::any_stmt(st, &mut |s| {
+        let ctrl = match s {
+            ast::Stmt::EventCtrl { ctrl, .. } => ctrl,
+            ast::Stmt::Blocking { event: Some(e), .. }
+            | ast::Stmt::NonBlocking { event: Some(e), .. } => &e.ctrl,
+            _ => return false,
+        };
+        let ast::Sensitivity::List(evs) = ctrl else {
+            return false;
+        };
+        (evs.iter().filter_map(|e| e.iff.as_ref())).any(|g| !crate::da::expr_no_ref(g, name))
+    })
 }

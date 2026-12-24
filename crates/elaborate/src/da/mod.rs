@@ -983,7 +983,9 @@ pub(crate) fn automatic_local_definitely_assigned(
 }
 
 /// Can `stmts` read `name`, a variable nobody else writes, before they have written it whole?
-pub(crate) fn may_read_unwritten(stmts: &[ast::Stmt], name: &str) -> bool {
+/// `jumps`: a `disable`, or a `return`, that jumps over the write counts as a way to the read.
+pub(crate) fn may_read_unwritten(stmts: &[ast::Stmt], name: &str, jumps: bool) -> bool {
+    let leaves = Leaves::default();
     let lone = DaCtx {
         out_writes: &|_, args, nm| {
             if args.iter().all(|a| expr_no_ref(a, nm)) {
@@ -995,7 +997,7 @@ pub(crate) fn may_read_unwritten(stmts: &[ast::Stmt], name: &str) -> bool {
         suspends: &|_| false,
         loop_once: &|_| false,
         sole: true,
-        leaves: None,
+        leaves: jumps.then_some(&leaves),
     };
     automatic_local_definitely_assigned(stmts, name, &lone, None, None).is_err()
 }

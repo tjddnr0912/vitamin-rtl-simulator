@@ -42,3 +42,5 @@ hdl-parser	type_param_shape.rs	names_a_type_param_carrier	1
 elaborate	lexscope/elab.rs	cur_gen_rtn_key_text	1 # §5.2 Q-ESCATOM EA1 (probe P1'): PRE body moved from cur_gen_rtn_key (dual wrapper), same cuts
 elaborate	lexscope/elab.rs	walk_rtn_scopes_text	2 # §5.2 Q-ESCATOM EA1 (probe P1'): PRE body moved from walk_rtn_scopes (dual wrapper), same cuts
 elaborate	lexscope/rtn.rs	birth_r2	3 # §5.2 Q-ESCATOM EA1 (probe P1'): R2's door cuts (R2(a) split_once("::"), R2(b) find('[') find('$'))
+# R10-68 (2026-12-25): the scan of a static task's calls (auto_calls.rs) runs before the routines have keys:
+elaborate	auto_calls.rs	tail_name	1 # the last segment of a name the parser joined with its package's

@@ -443,6 +443,7 @@ impl Elaborator<'_> {
         // Reset the nesting guard at every top-level body entry (a process body is
         // never lowered while already inside a fork child of another process).
         self.in_fork = false;
+        self.enter_runner(p.span.lo);
 
         // P2-E `final`: zero-time one-shot — ANY timing control in the body
         // (#/@/wait, anywhere, fork branches included) is illegal (§9.2.3).

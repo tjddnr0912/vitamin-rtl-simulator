@@ -45,8 +45,8 @@ impl Elaborator<'_> {
     /// Emit this frame's STATIC declaration initializers ONCE, at the top of the body,
     /// behind the frame's own `$sinit$` flag (`reserve_frame_static_guard`).
     ///
-    /// The frame twin of `hoist_inline_task_locals`' `first_call` gate — which is why the
-    /// INLINE route was already correct for this shape and the frame route was not. The
+    /// The frame twin of an inlined task's static locals, whose initializers run once before
+    /// any process starts (`rtn_store.rs`). The
     /// flag and every static local live in the frame's persistent static slab, so the
     /// initializers run on the first activation and never again:
     ///

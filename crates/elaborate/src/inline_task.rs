@@ -708,8 +708,11 @@ impl Elaborator<'_> {
         // block-locals) are static: ONE net each for the scope that declares the task, kept
         // between calls and shared by every call site (`rtn_store.rs`). Their initializers run
         // ONCE, before any process starts (6.21), so `task t; static int c = 0; c = c + 1;` called
-        // 3x prints 1,2,3. A local declared `automatic` and a loop variable stay with the scope of
-        // the call (an automatic or recursive TASK takes the per-call frame path). A task with NO
+        // 3x prints 1,2,3. A local declared `automatic` starts anew each time control enters its
+        // block (`start_auto_locals`) ; it and a loop variable stay with the scope of the call, and with
+        // the process or fork arm that calls where the task can wait. Both hold for the tasks that have a
+        // rule (`auto_calls.rs`) ; the locals of another one start at the first call that is lowered. An
+        // automatic or recursive TASK takes the per-call frame path. A task with NO
         // body-locals takes the exact prior path (no scope).
         // V2A: activate the input dyn-array aliases for the body's read paths
         // (`b[i]`/`b.size()` resolve `b` to the caller net via `dyn_subst_lookup`),
@@ -794,15 +797,22 @@ impl Elaborator<'_> {
                 if tlocals.is_empty() {
                     s.with_body_formals(names, hidden, |s| s.inline_task_body(b, &task.body));
                 } else {
-                    s.with_call_scope(&tname, per_call, |s| {
+                    let rule = s.auto_rule(&task);
+                    let each_runner = rule == Some(auto_calls::Rule::EachRunner);
+                    s.with_call_scope(&tname, per_call, each_runner, |s| {
                         s.with_body_formals(names, hidden, |s| {
-                            s.hoist_inline_task_locals(b, &home, &tname, &task, &tlocals);
+                            let autos = rule.map(|_| inline_task_locals::auto_locals(&tlocals));
+                            let autos = autos.unwrap_or_default();
+                            let outer_autos = std::mem::replace(&mut s.inline_autos, autos);
+                            let anew = rule.is_some();
+                            s.hoist_inline_task_locals(b, &home, &tname, &task, &tlocals, anew);
                             // Inside a frame a block's initializers run at the block's entry: not a
                             // static local's, which ran before any process started.
                             let done = Self::static_decl_offsets(&tlocals);
                             let outer = std::mem::replace(&mut s.frame_hoisted_decls, done);
                             s.inline_task_body(b, &task.body);
                             s.frame_hoisted_decls = outer;
+                            s.inline_autos = outer_autos;
                         });
                     });
                 }

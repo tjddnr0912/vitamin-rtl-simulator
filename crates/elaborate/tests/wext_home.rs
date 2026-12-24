@@ -1853,8 +1853,8 @@ fn h15f_the_statement_fields() {
     let n = |c: &str| H15F.iter().filter(|r| r.4 == c).map(|r| r.3).sum::<usize>();
     assert_eq!(
         (n("OWNED"), n("REF")),
-        (17, 15),
-        "L3: 17 owned, 15 references (§5.2 Q-SCOPEBIND B1-0: + RoutineRef's two ; Q-NAMERES S1: the ModuleMap alias is a struct of two fields, + 1 ; S5.4b: the binder's Branch, + 1 ; Q-TASKARGINST: Def, a borrowed definition of either kind, + 2)"
+        (17, 18),
+        "L3: 17 owned, 18 references (§5.2 Q-SCOPEBIND B1-0: + RoutineRef's two ; Q-NAMERES S1: the ModuleMap alias is a struct of two fields, + 1 ; S5.4b: the binder's Branch, + 1 ; Q-TASKARGINST: Def, a borrowed definition of either kind, + 2 ; R10-68: the scan of a static task's calls, + 3)"
     );
 }
 
@@ -3187,6 +3187,7 @@ const R4: &[(&str, &str, &str, usize, &str)] = &[
 /// class OWNED (the value is held) or REF (a borrow of one held elsewhere).
 #[rustfmt::skip]
 const H15F: &[(&str, &str, &str, usize, &str, &str)] = &[
+    ("H15f:Book.autos:TaskDef", "auto_calls.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
     ("H15f:ClassMethod.func:FunctionDef", "classes.rs", "-", 1, "OWNED", "a class method's parsed routine (classes.rs: a parsed clone)"),
     ("H15f:ClassMethod.task:TaskDef", "classes.rs", "-", 1, "OWNED", "a class method's parsed routine (classes.rs: a parsed clone)"),
     ("H15f:Elaborator.const_func_table:FunctionDef", "lib.rs", "-", 1, "OWNED", "the routine / interface tables: parsed definitions inserted (generate.rs, rtn_decl.rs, package.rs: parsed clones)"),
@@ -3204,6 +3205,8 @@ const H15F: &[(&str, &str, &str, usize, &str, &str)] = &[
     ("H15f:Def::Task.0:TaskDef", "lexscope/rtn.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader): the walk of what a package's or `$unit`'s routine reaches borrows the filed definitions"),
     ("H15f:LoopRunsOnce:Stmt", "da/mod.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
     ("H15f:ModuleFacts.body_write_funcs:FunctionDef", "expr_size_hier.rs", "-", 1, "OWNED", "a module's body-writing functions: parsed definitions"),
+    ("H15f:Rtn::Func.0:FunctionDef", "auto_calls.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
+    ("H15f:Rtn::Task.0:TaskDef", "auto_calls.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
     // Q-NAMERES S1: ModuleMap is a struct (by_name = the old alias's map ; order = the declaration order a record answer picks from)
     ("H15f:ModuleMap.by_name:ModuleDecl", "toplevel.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
     ("H15f:ModuleMap.order:ModuleDecl", "toplevel.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),

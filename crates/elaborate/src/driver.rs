@@ -264,6 +264,10 @@ impl<'s> Elaborator<'s> {
             frame_body_auto: false,
             frame_static_guard: BTreeMap::new(),
             frame_hoisted_decls: BTreeSet::new(),
+            inline_autos: BTreeMap::new(),
+            auto_rules: BTreeMap::new(),
+            runners: BTreeMap::new(),
+            runner: Default::default(),
             frame_nonhoistable: KeyedSet::default(),
             dyn_formal_call_ok: false,
             frame_array_local: std::collections::BTreeMap::new(),
@@ -679,6 +683,7 @@ impl<'s> Elaborator<'s> {
         // (velab maxrss +51..59 %) (COSTATTR Q3). The ids are off the wire and out of
         // every compare, so numbering the caller's unit moves no output.
         let n = hdl_ast::number::number_walk(unit);
+        self.auto_rules = auto_calls::rules(unit);
         self.nr = lexscope::bind_unit(unit, n.uses, cfg!(debug_assertions));
         let unit: &ast::SourceUnit = unit;
         self.keep_name_binds(unit, n.uses);

@@ -53,6 +53,7 @@ mod array_geom;
 mod arrays;
 mod assoc_key;
 mod ast_query;
+mod auto_calls;
 mod block_local;
 mod block_local_class;
 mod block_local_feed;
@@ -1386,8 +1387,18 @@ struct Elaborator<'s> {
     ///
     /// Empty outside a frame body. While an INLINED static task's body is lowered it holds that
     /// task's static declarators, whose initializers ran before any process started
-    /// (`rtn_store.rs`) ; the task's other declarators keep their own `first_call` gate.
+    /// (`rtn_store.rs`) ; the others start at their block's entry (`start_auto_locals`), or at the first
+    /// call (`first_call`).
     frame_hoisted_decls: BTreeSet<u32>,
+    /// The `automatic` locals of the static task whose body is being lowered into its caller, by the
+    /// offset of the name (`inline_task_locals.rs`, `auto_locals`). Empty outside such a body.
+    inline_autos: BTreeMap<u32, bool>,
+    /// The static tasks whose automatic locals start anew at each entry (`auto_calls.rs`).
+    auto_rules: auto_calls::Rules,
+    /// What runs the calls of such a task from one place ([`Self::runner_number`]).
+    runners: BTreeMap<(u32, String), Vec<auto_calls::Runner>>,
+    /// What runs the statement that is being lowered.
+    runner: auto_calls::Runner,
     /// Resolved symbol keys, inside the frame being lowered, that a STATIC initializer
     /// may NOT read if it is to be hoisted to the once-only prologue: every FORMAL
     /// argument of this frame, plus (transitively) every frame local whose own

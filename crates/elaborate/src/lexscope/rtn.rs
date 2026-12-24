@@ -938,15 +938,23 @@ impl Elaborator<'_> {
 
     /// Run `f` in the scope of an inlined body's locals. `per_call`: some are variables of the call
     /// (declared `automatic`, a loop variable), and two processes that call the task from two scopes
-    /// must not share them. The scope is then one for each such place.
+    /// must not share them. The scope is then one for each such place. `each_runner`: and one for each
+    /// process, or arm of a fork, that calls from there (`auto_calls.rs`) ; the first has the plain name.
     pub(crate) fn with_call_scope<R>(
         &mut self,
         key: &RtnKey,
         per_call: bool,
+        each_runner: bool,
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
         let tag = if per_call { &*self.lex.call_tag } else { "" };
-        let seg = format!("$itask${}$L{tag}", key.0);
+        let mut seg = format!("$itask${}$L{tag}", key.0);
+        if each_runner {
+            let nth = self.runner_number(self.lex.cur.0, &seg);
+            if nth > 0 {
+                seg = format!("{seg}$p{nth}");
+            }
+        }
         self.with_scope(crate::ScopeKind::InlineTask, &seg, f)
     }
 

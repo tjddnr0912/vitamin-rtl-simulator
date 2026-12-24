@@ -10,6 +10,14 @@
 # §5.2 Q-NAMERES S5.4 (2026-12-23): block_labels, the labelled blocks of a process that are names of the scope around it (26.3 a, 9.3.4): the descent is for_each_nested_stmt's ; a labelled block or one with a declaration ends it, being a scope itself
 file	fn	class	arms	catch_all	calls_FENS	carriers_to_catch_all	KIND	MODEL	ROLE
 ast_query.rs	collect_callee_stmt	WALKER-OWN	Block,Blocking,Case,DelayCtrl,EventCtrl,For,Forever,Fork,If,NonBlocking,Repeat,Return,SysTaskCall,UserTaskCall,Wait,While	_1 bind0 guarded0	n	DeferredAssert,ConcurrentAssert	COLLECTOR-SKIP	Flat	COLLECTOR
+# R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
+auto_calls.rs	any_stmt	WALKER-FENS		n	y	-	-	-	-
+# R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
+auto_calls.rs	can_overlap	WALKER-OWN	Fork	n	n	-	-	-	-
+# R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
+auto_calls.rs	note_stmt	WALKER-FENS	Fork,If,UserTaskCall	_1 bind0 guarded0	y	Case,For,While,Repeat,Forever,Block,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	-	-	-
+# R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
+auto_calls.rs	outlives	WALKER-OWN	Fork	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Block,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	-	-	-
 block_local/hoist.rs	hoist_block_local_nets	WALKER-FENS	Block,Fork	_1 bind0 guarded0	y	If,Case,For,While,Repeat,Forever,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	-	LEXICAL	LEX-PRODUCER
 block_local/mod.rs	collect_block_local_decls_outside_timing	WALKER-FENS	Block,Fork	n	y	-	-	Flat	COLLECTOR
 block_local/mod.rs	collect_block_local_decls_spanned	WALKER-FENS	Block,Fork	_1 bind0 guarded0	y	If,Case,For,While,Repeat,Forever,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	-	LEXICAL	LEX-COLLECTOR
@@ -59,6 +67,8 @@ hoist/mod.rs	stmt_has_observable_effect	WALKER-OWN	Block,Case,DelayCtrl,EventCtr
 inline_fold.rs	fold_straight_line	WALKER-OWN	Block,Blocking,Null,Return	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	PREDICATE-DECLINE	Flat	BINDER
 inline_ret_select.rs	body_writes_ret_select	WALKER-OWN	Block,Blocking	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	GATED	Flat	ONE-DECL
 inline_ret_select.rs	stmt	WALKER-OWN	Block,Blocking,Null	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	PREDICATE-DECLINE	LEXICAL	LEX-COMPARER
+# R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
+inline_task_locals.rs	iff_reads	WALKER-VIA-HELPER(any_stmt)	Blocking,EventCtrl,NonBlocking	_1 bind0 guarded0	n	If,Case,For,While,Repeat,Forever,Block,Fork,DelayCtrl,Wait,DeferredAssert,ConcurrentAssert	-	-	-
 lexscope/body.rs	descend	WALKER-OWN	ALL	n	n	-	-	-	-
 lexscope/names.rs	block_labels	WALKER-FENS	Block,Fork	n	y	-	-	LEXICAL	LEX-COLLECTOR
 multidriver.rs	declares_local_named	WALKER-FENS	Block,ConcurrentAssert,DeferredAssert,Fork	_2 bind0 guarded0	y	If,Case,For,While,Repeat,Forever,DelayCtrl,EventCtrl,Wait	-	Flat	ONE-DECL
@@ -81,7 +91,8 @@ stmt_main.rs	lower_stmt_inner	WALKER-OWN	ALL	n	n	-	-	LEXICAL	LEX-PRODUCER
 sva_decl.rs	rewrite_sampled_stmt	WALKER-OWN	Block,Blocking,Case,If,NonBlocking,SysTaskCall,UserTaskCall	_0 bind1 guarded0	n	For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	COLLECTOR-SKIP	-	-
 == H2_COUNTS
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 14, "WALKER-OWN": 49, "WALKER-VIA-HELPER": 1} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}] ; respell.rs visit, kept, select_guessed visit
-{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 17, "WALKER-OWN": 49, "WALKER-VIA-HELPER": 1} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
+# R10-68: was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 17, "WALKER-OWN": 49, "WALKER-VIA-HELPER": 1} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}]
+{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 19, "WALKER-OWN": 51, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
 == H3
 # H3: the 25 sites of u0 T2.txt:281-315 (kinds in source order of the sites ;
 # DEFINITION = driver.rs run's per-definition census pass, T2 "definition context" ;
@@ -550,6 +561,10 @@ root
 # §5.2 Q-NAMERES S5.4 (2026-12-23)
 # §5.2 Q-NAMERES S5.5 (2026-12-23)
 file	fn	lets	bindings
+# R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
+auto_calls.rs	of	1	more
+# R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
+auto_calls.rs	rules	2	all,without
 block_local/certify.rs	certify_body	2	empty,auto_rows
 block_local/certify.rs	certify_body	UNTYPED	rows=count_decls,uses=count_names
 block_local/certify.rs	certify_function	UNTYPED	uses=count_names,want=rtn_declared_names
@@ -621,6 +636,8 @@ inline_ret_select.rs	body_binding_hazard	2	owner,formals
 inline_ret_select.rs	expr_bound	1	names
 inline_task.rs	inline_static_task	4	dyn_binds,in_binds,out_binds,names
 inline_task.rs	inline_static_task	UNTYPED	declared=rtn_declared_names
+# R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
+inline_task_locals.rs	auto_locals	1	seen
 inline_task_locals.rs	hoist_inline_task_locals	2	statics,hoisted_here
 inline_task_locals.rs	hoist_inline_task_locals	UNTYPED	seg=block_local_scope_prefix
 instance.rs	elaborate_instance	6	conflict_names,local_const_funcs,wc_const_fn,explicit_const_fn,wc_rtn,explicit_rtn
@@ -728,7 +745,8 @@ block_local_class.rs	compute_timed_blocks	field:Acc	scoped
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [lets 159 fns 90 untyped 33 readers 26]
 # §5.2 Q-NAMERES S5.5 (2026-12-23) was [lets 160 fns 91 untyped 33 readers 26]
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [lets 162 fns 93 untyped 33 readers 26] ; + lexscope/body.rs block_leaks `uses`, respell.rs classify_respelled `out` and the untyped `scoped`, hidden `homes` and the untyped `own` x2, hidden_in's untyped `copied`
-lets 174 fns 98 untyped 38 readers 26
+# R10-68: was [lets 174 fns 98 untyped 38 readers 26]
+lets 178 fns 101 untyped 38 readers 26
 == HM
 # HM: the mints of scope-qualified text, by (file, fn, mint kind, name) with a count — g3 mints.tsv's rule
 # (census_g3.rs + link.py): `call` a call of a mint fn (MINT_CALLS), `fmt` / `fmt-tempname` a `format!` /
@@ -918,6 +936,8 @@ lexscope/mod.rs	scope_child	call	child_prefix	1	scope
 lexscope/mod.rs	scope_swap_pkg	fmt	format	1	scope
 # §5.2 Q-NETBIND U1 (2026-12-16): the drain's label text (parent object's scope text + the label's name), shown by escatom_dual's LABEL_PIN only
 lexscope/obj.rs	out	fmt	format	1	display
+# R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
+lexscope/rtn.rs	with_call_scope	fmt-tempname	format	1	segment
 lexscope/walk.rs	decl_probe_key	push	push	1	key
 lexscope/walk.rs	resolve_use	call	scoped_key_at_or_above	3	key
 lexscope/walk.rs	resolve_use	call	walk_scopes_key	17	key
@@ -995,7 +1015,8 @@ lexscope/rtn.rs	with_task_scope	fmt-tempname	format	1	segment
 # §5.2 Q-NAMERES S5.1 (2026-12-22, F-WALKKEY (a): walk_out_from and decl_probe_key push their key's pieces, no `write!`): was [mints 279 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 44, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 22, "key": 121, "scope": 18, "segment": 12, "spelling": 106}]
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [mints 281 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 42, "fmt-tempname": 26, "join": 85, "push": 12} tags {"display": 22, "key": 123, "scope": 18, "segment": 12, "spelling": 106}]
 # R10-42: was [mints 287 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 46, "fmt-tempname": 26, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 12, "spelling": 106}]
-mints 289 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 47, "fmt-tempname": 27, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 14, "spelling": 106}
+# R10-68: was [mints 289 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 47, "fmt-tempname": 27, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 14, "spelling": 106}]
+mints 290 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 47, "fmt-tempname": 28, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 15, "spelling": 106}
 == HS_STORES
 # HS: the store set — every `Elaborator` field whose type is a map / set keyed by `String`
 # (through Option / RefCell / Rc / Box / Bound) ; g3 name_keyed_fields.txt's 86 less its
@@ -1108,6 +1129,8 @@ reads 42 roles {"composite": 4, "whole": 38} stores {"array_param_overrides": 1,
 # §5.2 Q-SCOPEBIND B3k (2026-12-01, PLAN-B3K1 3.1 (d), M1): the 33 rows of the record's other text readers (W4 cur_gen_rtn_key gen_rtn_key walk_rtn_scopes, W6 flush_block_local_inits, W7 the six scope questions, W8 cur_context display_of scope_chain_abs) are re-tagged UNIT B3k -> B3r, the unit that switches them to the record and deletes them ; the 7 rows of dot_blocks and scope_reenter_init keep UNIT B3k = the unit that OWNS them (the record's entry, kept: the old walk test applied once to the producer's own segment, R-K4 ; C4's absent key), not a deleting unit
 # §5.2 Q-SCOPEBIND B3k-off (2026-12-11, owner R7-5: B3k's walk off, the record built and not read): walk_out_from takes the text step again — its five segment tests back as 0e33da12 had them (is_gen_scope_segment 1, rfind '.' 2, starts_with "$blk$" / "$func$" / "$itask$" 1 each ; scope, walk) ; dot_blocks' six and scope_reenter_init's one stay (the record's entry)
 file	fn	method	arg	count	TAG	UNIT
+# R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
+auto_calls.rs	tail_name	rsplit	"::"	1	spelling	-
 lexscope/body.rs	agrees_kinds	split_once	"::"	1	key	-
 lexscope/body.rs	agrees_kinds	split_once	'.'	1	key	-
 block_local/gate.rs	actual_is_record_of	starts_with	'$'	1	spelling	-
@@ -1223,7 +1246,8 @@ lexscope/hier.rs	hier_resolve	split	'.'	1	scope	walk
 # §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): was [tests 101 tags {"display": 9, "key": 25, "scope": 38, "spelling": 29} units {"-": 42, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}]
 # §5.2 Q-SCOPEBIND B3k-off (owner R7-5, 2026-12-11): was [tests 100 tags {"display": 9, "key": 25, "scope": 38, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}]
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [tests 106 tags {"display": 9, "key": 25, "scope": 44, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}]
-tests 107 tags {"display": 9, "key": 25, "scope": 44, "spelling": 29} units {"-": 42, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}
+# R10-68: was [tests 107 tags {"display": 9, "key": 25, "scope": 44, "spelling": 29} units {"-": 42, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}]
+tests 108 tags {"display": 9, "key": 25, "scope": 44, "spelling": 30} units {"-": 43, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}
 == H5
 # H5: the name-typed fields — census_fields.rs's rule: the structs reached from Elaborator and ConstFrame
 # through field types (aliases expanded), each field whose type names String / str / Symbol / Ident ; 215 =
@@ -1249,6 +1273,10 @@ tests 107 tags {"display": 9, "key": 25, "scope": 44, "spelling": 29} units {"-"
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): module_facts and cond_census are NameMap carriers of lexscope/frames.rs (H5 reads FRAME_KEYED as name-typed: their rows keep
 # CLASS / CODE / STORE, the type column is the carrier's) ; decl_wins is a `decl_scope::DeclWins` (its row left: the type names no text) and DeclWins.0 enters with decl_wins' cells
 struct	file	field	type	CLASS	CODE	STORE
+# R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
+Elaborator	lib.rs	auto_rules	auto_calls::Rules	NOT	I	-
+# R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
+Elaborator	lib.rs	runners	BTreeMap<(u32, String), Vec<auto_calls::Runner>>	NOT	I	-
 Elaborator	lib.rs	symbols	Keyed<u32>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	bind_targets	BTreeMap<String, Vec<ast::ModuleInstance>>	NOT	DEF	-
 Elaborator	lib.rs	bits_prescan	lexscope::NameMap<(u64, Vec<u64>, bool, bool)>	BINDING	V	-
@@ -1485,7 +1513,8 @@ ConstAt	bound/undo.rs	string	Option<String>	NOT	X	-
 # R10-42: was [fields 212 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 13, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 145, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 6}]
 # R10-42: was [fields 213 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 145, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}]
 # WRAPCALL (2026-12-25): was [fields 214 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 3} stores {"-": 146, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}] ; + Elaborator.frame_array_local
-fields 215 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 10, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 3} stores {"-": 147, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}
+# R10-68: was [fields 215 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 10, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 3} stores {"-": 147, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}]
+fields 217 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 10, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 17, "NOT:INPUT": 9, "NOT:X": 3} stores {"-": 149, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}
 == H5_V
 # H5_V: one row per H5 row of CODE V, with the door and `by` the H5 test computes from src (h5_v_check, the definitions
 # below) ; `owner` (hand) is read on an `open` row only: the row that owns the field, or `none yet` (`-` on every other door).
@@ -1748,8 +1777,9 @@ cont_var.rs	check_var_cont_assign_sole_writer	1	scope_swap_empty	saved	-	body	s1
 cover_synth.rs	materialize_cover	1	scope_swap	saved_prefix	&cov.scope	s1/for	s0	e0	-	yes	-	end=r1	-	FIT	-
 dead_arm.rs	settle_dead_arm	1	scope_swap	prefix	&d.prefix	s4/for	s2	e0	-	yes	-	end=r1	-	FIT	-
 driver.rs	new	1	init	-	lexscope::Scopes::new()	-	-	-	-	-	-	-	-	CTOR	-
-driver.rs	run	1	scope_swap_def	saved	m.name.name.clone()	s15/for	s0	e0	-	yes	-	end=r1	-	FIT	-
-driver.rs	run	2	scope_swap_pkg	saved	&pm.name.name	s17/for/s1/then/s0/else	s0	e3	-	yes	-	end=r1	-	FIT	-
+# R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
+driver.rs	run	1	scope_swap_def	saved	m.name.name.clone()	s16/for	s0	e0	-	yes	-	end=r1	-	FIT	-
+driver.rs	run	2	scope_swap_pkg	saved	&pm.name.name	s18/for/s1/then/s0/else	s0	e3	-	yes	-	end=r1	-	FIT	-
 edge_gate.rs	edge_backstop	1	scope_swap_empty	prefix	-	s3/then	s1	e0	-	yes	-	end=r1	-	FIT	-
 # R10-42: what stands under a genvar or a body label is taken out whole and given back whole (take_const_at, put_const_at), for a loop, a routine's own genvars and a caller's hidden ones (with_genvars_of)
 frames_reserve.rs	with_rtn_decl_scope	1	scope_swap	saved	&scope	body	s1	e1	-	yes	-	end=r1	-	FIT	f is the caller's closure, handed to with_genvars_of (its call of f): a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches ; the early return is before the opener
@@ -3130,7 +3160,8 @@ attr	allow	46
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · derive 152 -> 155: lexscope/decl.rs's DeclId and MintClass (Clone, Copy, PartialEq, Eq, PartialOrd, Ord) and Decl (Clone, Copy)
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [attr	derive	182] ; respell.rs Leaks, Uses and lexscope/body.rs BlockLeaks (Default), md_return.rs RoutineRef (Clone, Copy)
 # R10-42: was [attr	derive	197] ; ConstAt (Default)
-attr	derive	198
+# R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
+attr	derive	202
 # §5.2 Q-NAMERES S4.3 (2026-12-18): attr · inline 35 -> 37: const_fn.rs's release twins of const_seed_read and const_seed (`#[cfg(not(debug_assertions))] #[inline(always)]` no-ops)
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · inline 37 -> 38: frame_dual.rs's frame_seen hook (`#[inline(always)]`, a no-op until S4.4b's record)
 attr	inline	43

@@ -489,8 +489,8 @@ impl Elaborator<'_> {
     ///
     /// §6.21/§13.4.1: a static declarator's initializer runs once. The frame's static
     /// slab already retains across calls (`frame_slot_auto`), so the once-ness is a
-    /// guard the body tests on entry — the frame twin of `hoist_inline_task_locals`'s
-    /// `first_call`. The flag is a STATIC slot itself (no `automatic` override bit), so
+    /// guard the body tests on entry (an inlined task's run before any process starts,
+    /// `rtn_store.rs`). The flag is a STATIC slot itself (no `automatic` override bit), so
     /// it survives between calls, and it starts at the 4-state default X, which the
     /// prologue's `=== 1` test reads as "not yet run".
     ///

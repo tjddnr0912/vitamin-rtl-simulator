@@ -5116,3 +5116,29 @@ endmodule
         &["R=12"],
     );
 }
+
+/// A `disable` that can jump over the write of a loop's block-local, and never does: the question whether
+/// the block can read the last turn's value takes a `disable` as running on, so the local is respelled.
+#[test]
+fn a_jump_over_the_write_keeps_the_respelling() {
+    prints(
+        r#"class C;
+  int x = 1000;
+  function int f(input int n, input int lim);
+    f = 0;
+    for (int i = 0; i < n; i++) begin
+      int x;
+      begin : b if (i > lim) disable b; x = i + 1; end
+      f = f + x;
+    end
+    f = f + x;
+  endfunction
+endclass
+module top;
+  C c;
+  initial begin c = new; $display("R=%0d", c.f(4, 9)); $display("R=%0d", c.f(3, 9)); $display("X=%0d", c.x); end
+endmodule
+"#,
+        &["R=1010", "R=1006", "X=1000"],
+    );
+}

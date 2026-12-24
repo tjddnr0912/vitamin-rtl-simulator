@@ -32,8 +32,8 @@
 //! is hoisted into `emit_frame_static_prologue`: a once-only region at the top of the
 //! body behind a new frame-local flag slot (`reserve_frame_static_guard`'s `$sinit$`),
 //! which lives in the same persistent static slab as the locals it guards. That is the
-//! frame twin of the INLINE route's `first_call` gate in `hoist_inline_task_locals` —
-//! which is exactly why the inline route was already right for this shape.
+//! frame twin of the INLINE route's rule: a static local's initializer runs once, before any
+//! process starts (`rtn_store.rs`).
 //!
 //! An initializer that reads a net OUTSIDE the frame is NOT hoisted and keeps the
 //! pre-slice per-activation emission, because the two oracles disagree about when a
@@ -443,9 +443,9 @@ fn an_automatic_loop_body_initializer_still_re_runs_every_iteration() {
 }
 
 #[test]
-fn the_inlined_task_route_keeps_its_own_first_call_gate() {
-    // both oracles: #45 #46 #47 — a same-module task call inlines, and
-    // `hoist_inline_task_locals`' `first_call` already emitted the init once.
+fn an_inlined_task_runs_its_static_initializer_once() {
+    // both oracles: #45 #46 #47 — a same-module task call inlines, and `rtn_store.rs`
+    // runs the initializer once, before any process starts.
     seq(
         "module m;\n\
            task t; int a = 45; $display(\"#%0d\", a); a = a + 1; endtask\n\
