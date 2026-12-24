@@ -592,7 +592,7 @@ _Section notes:_
 * a struct laid out per instance (both `r=01011`)
 * a replicated `T'{N{e}}` (both `r=1010`, the untyped form is loud too)
 * a `T` whose newest registration where the pattern stands — every typedef, unpacked record, type parameter and import of the name draws one number — is another kind of type, or an alias of such a name (x09 verilator and sv2v → iverilog `o=0003fffe b=17`; h01 `bits=16`, o46 `a=9 b=7`; the layout maps stay name-keyed, §2 struct-binding-by-name)
-* a nested `'{…}` for a packed-union member (verilator and sv2v → iverilog `w=067`; §2 union-member-pattern)
+* a nested `'{…}` for a packed-union member (verilator and sv2v → iverilog `w=067`; §K7 union-member-pattern)
 * a select after the pattern (`T'{…}[7:4]`, both refuse)
 * oracles: iverilog has no typed-pattern syntax
 * status: OPEN
@@ -2326,6 +2326,55 @@ _Section notes:_
 * pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
 * source: found while checking the wait entries on the group-1 build (round 2 docs)
 * status: OPEN
+
+#### `wide-tree-low-bits` — a declined >64-bit tree binds its low 64 bits · **OPEN**
+* A declined >64-bit tree binds its low 64 bits (`const_wide_num.rs` zero-divisor arm)
+* 2 oracles
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 59): the program is refused now and was silent before, so it is a loud refusal of a legal program: REFUSED error[VITA-E3009]: the `/` operation divides by zero, which is `x` and not a constant (n59a, n59c, n59f) ; override of parameter `P` is not a constant (n59b); main and g1a stop with the same refusal (first program run again on both)
+
+#### `fill-in-replication` — a fill in a constant replication's value list declines the concat · **OPEN**
+* A fill in a constant replication's value list declines the concatenation: `localparam int I = 3; localparam logic [15:0] L = { 4'hA, {(4-I){'1}}, 8'h5C };` is E3009 "the concatenation `{…}` has no constant-fold arm", iverilog 13.0 = sv2v = verilator 5.052 `A v=155c` (b_fill_n; b_fill_z the zero-count twin, `0a5c`)
+* loud (row 40 plan, local run log)
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 103): the program is refused now and was silent before, so it is a loud refusal of a legal program: REFUSED error[VITA-E3009] E-ELAB-UNSUPPORTED: parameter `L` value is not a constant: the concatenation `{…}` has no constant-fold arm [in top]; main and g1a stop with the same refusal (first program run again on both)
+
+#### `param-select-member-width` — a parameter select as a struct member or class property width is refused · **OPEN**
+* A parameter select as a struct member (E2002) or class property (E3009) width
+* corpus witness row-9 V3: a package typedef member `[pt.W-1:0]` over a member of a 2294-bit struct-typed parameter (EL2 `el2_lockstep_pkg.sv:47`; verilator and sv2v `bits=8`, iverilog a syntax error; a plain `parameter int W` works)
+* 2 oracles
+* status: OPEN (§5.2 row 52)
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 105): the program is refused now and was silent before, so it is a loud refusal of a legal program: REFUSED E2002 struct member width must be a named integer type or a constant-literal range in v1 (105_mem, 105_sel, 105_wide) ; REFUSED E3009 undefined name `P` is not allowed in a constant range boun; main and g1a stop with the same refusal (first program run again on both)
+
+#### `negative-ascending-index` — an index into an ascending negative packed dimension is loud · **OPEN**
+* `x[-3]` on `logic [-3:0][1:0] x` is loud (`dim_coord` ascending arm)
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 138): the program is refused now and was silent before, so it is a loud refusal of a legal program: error[VITA-E3009] E-ELAB-UNSUPPORTED: a bit/part select of a packed dimension declared with a negative low bound (`logic [-3:0][1:0] x; x[-3]`) is not yet supported; main and g1a stop with the same refusal (first program run again on both)
+
+#### `timed-block-local-task` — a block-local under a timing control in a task or function body is E3009 · **OPEN**
+* symptom: A block-local declared under a timing control in a task or function body is E3009 since §4.5.611 (row 72's re-plan, option (b)).
+* evidence: Before, the declaration was dropped and its name bound the task's or the caller's same-named variable (T27: a module `integer i` loop driving a task whose `@(posedge clk) begin integer i; …` loops: `n=4 i=5`, iverilog, sv2v → iverilog and verilator `n=12 i=3`; T04 `x=3` for `x=7`, T07 `outer=000000aa`, T19 `mc=9` for `3`, T21 `a=0b` for `ab`, k10 `cnt=1`, k20 `t=23` for `t=6`) or was E3010.
+* Refused also where that binding happened to give the right value — ruled (re-plan S0) as right only by accident, each one edit from a wrong value on PRE: T03, T05, T09, T11, T14, T15, T24, T30, k01, k02, k03, t_later_m, v6 (twins T04, T06, T09b, T12, T14b, T15b, T24b, t_later_mc, s6)
+* ruled after round 5's differential review: t01, t02, o16, X8_formal_auto_emu, X8_sib_auto_emu, X8_sib_static_emu (twins t01w `outer=aa`, t02w `b=4`, o16w and o16v `i=2`, X8_formal_static_emu `s=1 proc i=3`, X8_sib_auto_w and X8_sib_static_w `s=5`; all three oracles `outer=11`, `b=0`, `i=7`, `s=3 proc i=50`, `s=1`)
+* and from earlier rounds pk9, pk13, pk28, au_in, fs1.
+* Prerequisite: §5.2 row 72b
+* four review rounds on the name axis (r1 F5, r2 G1, r3 K1/K2, r4 M1/M3/N1; local run log)
+* oracles: 3 oracles
+* status: OPEN (§5.2 row 72b)
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 161): the program is refused now and was silent before, so it is a loud refusal of a legal program: E3009 declaration under a timing control in subroutine tk (n161a, n161b, n161c); main and g1a stop with the same refusal (first program run again on both)
+
+#### `do-while-parsed-twice` — a `do … while` body is parsed twice · **OPEN**
+* A `do … while` body is parsed twice (`hdl-parser` `parse_do_while` clones it with one span), so a body whose local shadows a module variable is E3009 `redeclared (duplicate declaration)` (dw01, dw06, dw08, and under a timing control dw05, which ran right by accident before §4.5.611 and is refused now) and another body takes a wrong value (dw09 before §4.5.611)
+* 3 oracles
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 173): the program is refused now and was silent before, so it is a loud refusal of a legal program: E3009 top.$blk$60.x redeclared (n173a) ; E3009 top.$blk$63.x redeclared (n173b) ; E3009 top.$blk$48.y redeclared (n173d) ; y=a0 | y=a1 (n173e); main and g1a stop with the same refusal (first program run again on both)
+
+#### `local-shadow-formal-after` — a block-local shadowing a formal is read after its block · **OPEN (part)**
+* A block-local shadowing a formal is read after its block
+* 2 oracles
+* closed in part (batch 10, Q-PKGBLKLEAK): a package's routine reads the formal (`named_like_a_formal`, `formal_never_used`: 5 5 before, both oracles 300 300). A module's stays the E3009 of the block-local gate
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 179): the program is refused now and was silent before, so it is a loud refusal of a legal program: E3009 block-local a is referenced outside its begin...end block (n179a, n179b, n179c); main and g1a stop with the same refusal (first program run again on both)
 
 ### 3.c Intentionally loud (not gaps)
 

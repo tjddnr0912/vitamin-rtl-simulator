@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | 1 | Q-TYPEOVERVAL | prerequisite | OPEN | it holds row 33, PARKED 2026-11-04 behind it, and through 33 R08 on every OpenTitan page; in the parser, census first (`Q-TYPEOVERVAL`) |
 | 2 | 33 | design | PARKED Q-TYPEOVERVAL | R08: the lines each page holds come from ONE function body, prim_assert's static-assert frame, elaborated though uncalled (`33`, local run log) |
-| 3 | Q-PKGDUPNAME | prerequisite | OPEN when G-PATTGEN is current (O3) | row 23's RE-e: §2 duplicate-value-name-accepted's package-body pairs, which row 23 would route onto (O3; owner Q4 (a) of the roadmap review, 2026-11-17) |
+| 3 | Q-PKGDUPNAME | prerequisite | OPEN when G-PATTGEN is current (O3) | row 23's RE-e: §K7 duplicate-value-name-accepted's package-body pairs, which row 23 would route onto (O3; owner Q4 (a) of the roadmap review, 2026-11-17) |
 | 4 | 23 | design | PARKED Q-PKGDUPNAME | the parser's shift and power fold: `tlul_pkg`'s member widths stop all 19 OpenTitan originals; its reader declines on a Parser-origin leaf (PARSE-1's provenance piece) (`23`) |
 | 5 | Q-NETSHAPE (first commit) | record | OPEN | its declaration-side first commit records who wrote `DataType.range` (in place, a named typedef with its declaring scope, or parser-folded), read by 46 and later 71 (structure review 2's C, `Q-NETSHAPE`); a SchemaHash bump, so it starts a batch alone (O5); written under Q-NETSHAPE's id, not filed as a row of its own; the rest of Q-NETSHAPE goes to G-OT9 |
 | 6 | Q-RTNTEXT | record | OPEN | the F25 caller-scope answer row 46 reads (owner, 2026-11-12, option (B)); its slot line's "after 68 + 23" is the record-first order's: 68 is DORMANT (K2) and 23 stands earlier on this chain (`Q-RTNTEXT`) |

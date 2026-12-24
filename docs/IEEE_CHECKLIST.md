@@ -82,7 +82,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 3.12.1 Compilation-unit and module imports — one import scope; §2 unit-module-import-scope
 
 **3.13 Name spaces**
-- [ ] 3.13 Declaration name collisions in one scope — some pairs accepted; §2 duplicate-value-name-accepted, §5.2 Q-TDREDECL
+- [ ] 3.13 Declaration name collisions in one scope — some pairs accepted; §K7 duplicate-value-name-accepted, §5.2 Q-TDREDECL
 
 **3.14 Simulation time units and precision**
 - [ ] 3.14.1 Time value rounding — rounding precision across timescales; §2 multi-timescale-rounding
@@ -231,9 +231,9 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **6.12 Real, shortreal, and realtime data types**
 - [x] 6.12 `real` and `realtime` variables
 - [ ] 6.12 `shortreal` — §5.2 Q-SHORTREAL
-- [ ] 6.12 `real unsigned` — accepted; §2 real-unsigned-accepted
+- [ ] 6.12 `real unsigned` — accepted; §K7 real-unsigned-accepted
 - [ ] 6.12 Part-select write to a scalar `real` — ignored silently; §3.b real-part-write
-- [ ] 6.12.1 Operators and real numbers — `$signed` of a real accepted; §2 signed-of-real-accepted
+- [ ] 6.12.1 Operators and real numbers — `$signed` of a real accepted; §K7 signed-of-real-accepted
 - [ ] 6.12.2 Conversion — integral to real at a wrong width; §5.2 Q-CAREALCTX, §5.2 Q-RDYNELEM, §5.2 Q-FRAMEREAL
 
 **6.13–6.15 Void, chandle, class**
@@ -276,7 +276,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 6.19.1 Enum with the default base type
 - [ ] 6.19.1 Enum with an explicit 4-state base — a label with an x / z digit refused; §3.b enum-label-domain
 - [x] 6.19.1 Enum with a 2-state base — recorded `bit`: starts at 0, an x written into it reads 0; its layout is still never recorded exact (§2 enum-bit-four-state)
-- [ ] 6.19.1 Enum base wider than 2^64 bits — runs with a wrapped width; §2 enum-base-overflow-silent
+- [ ] 6.19.1 Enum base wider than 2^64 bits — runs with a wrapped width; §K7 enum-base-overflow-silent
 - [ ] 6.19.1 Label wider than its base — §3.b enum-label, §5.2 49
 - [ ] 6.19.2 Enumerated type ranges (`name[N]`) — status not recorded
 - [ ] 6.19.3 Type checking — implicit conversion to an enum accepted; §5.2 Q-ENUMCONV
@@ -301,18 +301,18 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 6.20.3 Type parameters — integral subset; §3.a ⑤ⓠ, §3.a ⑤ⓟ, §5.2 Q-TPCARRIER
 - [ ] 6.20.4 `localparam` at module and package scope — typed of unfolded width unconverted; §5.2 Q-TLPCONV
 - [ ] 6.20.4 `localparam` in a procedural block or task body — refused at parse; §2 🆕 Q, §3.b tf-localparam
-- [ ] 6.20.5 Specify parameters — parsed as localparam anywhere; §2 specparam-data-type
+- [ ] 6.20.5 Specify parameters — parsed as localparam anywhere; §K7 specparam-data-type
 - [ ] 6.20.6 Const constants — a module-level `const` refused; §3.b module-const-decl
 
 **6.21 Scope and lifetime**
 - [x] 6.21 Static variables at module scope
-- [ ] 6.21 Static variables in subroutines — run-time initializers; §2 static-local-runtime-init, §2 static-frame-init-net
+- [ ] 6.21 Static variables in subroutines — run-time initializers; §K7 static-local-runtime-init, §K7 static-frame-init-net
 - [ ] 6.21 Automatic variables in subroutines — §2 auto-local-fork-delay, §2 auto-local-input-slot
 - [ ] 6.21 Automatic variables in procedural blocks — one flattened net; §3.b blk-automatic-lifetime
 
 **6.22 Type compatibility**
 - [ ] 6.22.1 Matching types — status not recorded
-- [ ] 6.22.2 Equivalent types — associative copy across key types accepted; §2 assoc-copy-key-types
+- [ ] 6.22.2 Equivalent types — associative copy across key types accepted; §K7 assoc-copy-key-types
 - [ ] 6.22.3 Assignment compatible — implicit enum conversion accepted; §5.2 Q-ENUMCONV
 - [ ] 6.22.4 Cast compatible — class down-casts refused; §4 class-static-cast
 - [ ] 6.22.5 Type incompatible — status not recorded
@@ -321,9 +321,9 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **6.23–6.25 Type operator, casting, parameterized types**
 - [ ] 6.23 Type operator `type(…)` — `var type(x)` declaration refused; §3.b var-type-op-decl
 - [ ] 6.24.1 Primitive type casts (`int'`, `byte'`, …) — constant folds; §5.2 Q-PRIMCAST, §2 byte-cast-type-width
-- [ ] 6.24.1 Size casts `N'(e)` — §2 Call-leaf sign, §2 Double call, §2 Nested cast
+- [ ] 6.24.1 Size casts `N'(e)` — §2 Double call
 - [x] 6.24.1 Signedness casts `signed'`, `unsigned'`
-- [ ] 6.24.1 Narrowing 4-state cast — drops x; §2 narrowing-cast-drops-x
+- [x] 6.24.1 Narrowing 4-state cast
 - [ ] 6.24.1 Typedef casts — atom and `bit` typedefs refused; §3.b typedef-atom-cast
 - [ ] 6.24.1 `string'(…)` cast — literal lowers bare; §5.2 Q-STRCASTLIT
 - [ ] 6.24.2 `$cast` dynamic casting — direct right side only, integral; §4 class-static-cast
@@ -345,7 +345,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 
 **7.3 Unions**
 - [x] 7.3.1 Packed unions: declare, read, write
-- [ ] 7.3.1 Untyped pattern into a packed-union member — §2 union-member-pattern
+- [ ] 7.3.1 Untyped pattern into a packed-union member — §K7 union-member-pattern
 - [ ] 7.3 Unpacked unions — refused at parse; not filed
 - [ ] 7.3.2 Tagged unions — absent; not filed
 
@@ -392,7 +392,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 7.9.6 Next() — direct right side only; §2 iter-var-type-mismatch
 - [ ] 7.9.7 Prev() — direct right side only; §2 iter-var-type-mismatch
 - [ ] 7.9.8 Arguments to traversal methods — §2 iter-var-type-mismatch
-- [ ] 7.9.9 Associative array assignment — §2 assoc-copy-key-types
+- [ ] 7.9.9 Associative array assignment — §K7 assoc-copy-key-types
 - [ ] 7.9.10 Associative array arguments — status not recorded
 - [ ] 7.9.11 Associative array literals — keyed `'{0: a}` refused; not filed
 
@@ -435,7 +435,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 8.12 Shallow copy (`new h`) — status not recorded
 
 **8.13–8.24 Inheritance and access**
-- [ ] 8.13 Inheritance and subclasses — base from another module accepted; §2 extends-other-module
+- [ ] 8.13 Inheritance and subclasses — base from another module accepted; §K7 extends-other-module
 - [ ] 8.14 Overridden members — status not recorded
 - [x] 8.15 Super
 - [ ] 8.16 Casting — down-casts refused; §4 class-static-cast
@@ -487,7 +487,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **9.4 Procedural timing controls**
 - [ ] 9.4.1 Delay control — negative and over-u32 delays; §2 negative-delay-fires, §5.b DELAY-CLAMP
 - [x] 9.4.2 Edge event control in a process header
-- [ ] 9.4.2 In-body edge wait — sees an earlier edge of its batch; §2 edge-wait-earlier-edge
+- [x] 9.4.2 In-body edge wait
 - [ ] 9.4.2 `edge` keyword — refused at parse; §3.b edge-event
 - [x] 9.4.2 Level event control on a whole net or variable
 - [ ] 9.4.2 Level event on a variable-index select — refused; §3.b level-select-var-index
@@ -523,7 +523,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **10.3 Continuous assignments**
 - [x] 10.3.1 The net declaration assignment
 - [x] 10.3.2 Continuous assignment to a whole net or a constant select
-- [ ] 10.3.2 Target with a non-constant select — accepted; §5.2 Q-CALHSEL, §2 net-variable-select-assign
+- [ ] 10.3.2 Target with a non-constant select — accepted; §5.2 Q-CALHSEL, §K7 net-variable-select-assign
 - [ ] 10.3.2 Right side calling a function — re-evaluated per settle; §2 ca-function-reruns, §3.b real-cont-assign
 - [ ] 10.3.2 Continuous assignment to a variable — partly; §3.b cont-var-partial, §3.b cont-var-gate, §3.b ustruct-cont-assign
 - [ ] 10.3.3 Continuous assignment delays — §5.2 Q-DCASETTLE, §5.2 Q-DCAPARTX, §5.2 N-R01, §2 multidriven-delay-dropped
@@ -535,7 +535,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 
 **10.5 Variable declaration assignment**
 - [x] 10.5 Initializer of a module-scope variable
-- [ ] 10.5 Initializer in a subroutine or block — §2 static-local-runtime-init, §5.2 Q-PKGBLKLEAK (an initializer that reads its own variable, as a constant or in a loop)
+- [ ] 10.5 Initializer in a subroutine or block — §K7 static-local-runtime-init, §5.2 Q-PKGBLKLEAK (an initializer that reads its own variable, as a constant or in a loop)
 
 **10.6 Procedural continuous assignments**
 - [ ] 10.6.1 `assign` and `deassign` — deassign over a continuous assign accepted; a concatenation target refused; §5.2 Q-DEASSIGNCA, §3.b deep
@@ -566,7 +566,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 11.2.2 Aggregate expressions — whole unpacked arrays have no value; not filed
 
 **11.3 Operators**
-- [ ] 11.3.1 Operators with real operands — a `real` concatenation target accepted; §2 signed-of-real-accepted, §0 8ⓔ, §5.2 Q-CAREALCAT
+- [ ] 11.3.1 Operators with real operands — a `real` concatenation target accepted; §K7 signed-of-real-accepted, §0 8ⓔ, §5.2 Q-CAREALCAT
 - [x] 11.3.2 Operator precedence
 - [x] 11.3.3 Using integer literals in expressions
 - [x] 11.3.4 Operations on 4-state and 2-state types
@@ -590,8 +590,8 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 11.4.10 Shift operators
 - [x] 11.4.11 Conditional operator over integral operands
 - [ ] 11.4.11 Conditional operator over string, real or aggregate arms — §5.2 Q-XNONINT, §5.2 Q-STRTERN
-- [ ] 11.4.12 Concatenation operators — unsized operand accepted; a fill into hierarchical pieces; §2 unsized-concat-operand, §2 hier-concat-fill, §2 concat-unsized-literal
-- [ ] 11.4.12.1 Replication operator — zero-count rule; §5.2 Q-ZEROREPL, §2 nested-zero-replication
+- [ ] 11.4.12 Concatenation operators — unsized operand accepted; a fill into hierarchical pieces; §K7 unsized-concat-operand, §2 hier-concat-fill, §2 concat-unsized-literal
+- [ ] 11.4.12.1 Replication operator — zero-count rule; §5.2 Q-ZEROREPL, §K7 nested-zero-replication
 - [ ] 11.4.12.2 String concatenation — §5.2 Q-NESTCAT, §5.2 Q-STRCATSEL
 - [x] 11.4.13 Set membership `inside` at run time with constant elements
 - [ ] 11.4.13 `inside` in a constant expression — compares at the left width; §2 🆕 S
@@ -606,16 +606,16 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 11.5.1 Constant bit-select and part-select in range
 - [x] 11.5.1 Indexed part-select `+:` `-:`
 - [ ] 11.5.1 Select partly or wholly out of range — refused or wrong; §5.2 Q-PSELOOR, §5.2 Q-VMSELSHIFT, §2 packed-element-overhang, §5.2 Q-LITLANE, §2 fill-over-u32-width
-- [ ] 11.5.1 Indexed width 0, negative or over 2^20 — §2 zero-width-part-select, §2 dead-arm-zero-width, §3.b over-max-width
+- [ ] 11.5.1 Indexed width 0, negative or over 2^20 — §2 zero-width-part-select, §K7 dead-arm-zero-width, §3.b over-max-width
 - [ ] 11.5.1 Bit-select of a scalar — folds; §5.2 Q-SCALARSEL
 - [ ] 11.5.1 Nested selects in a write target — refused; §5.2 29
-- [ ] 11.5.1 Nested part-select read of a bit-select — accepted; §2 nested-select-of-bit
+- [ ] 11.5.1 Nested part-select read of a bit-select — accepted; §K7 nested-select-of-bit
 - [ ] 11.5.2 Array and memory addressing — wide index truncated; §5.2 Q-IDX64TRUNC, §5.2 Q-IDXSIGNCTX
 - [ ] 11.5.3 Longest static prefix — §5.2 ENG-3
 
 **11.6–11.8 Bit lengths, signedness, evaluation**
 - [ ] 11.6.1 Rules for expression bit lengths — §5.2 74, §2 late-sibling-operand-width
-- [ ] 11.7 Signed expressions — §2 Call-leaf sign, §2 🆕 AI
+- [ ] 11.7 Signed expressions — §2 🆕 AI
 - [ ] 11.8.1 Rules for expression types — §5.2 74
 - [ ] 11.8.2 Steps for evaluating an expression — §2 🆕 AI
 - [x] 11.8.3 Steps for evaluating an assignment
@@ -654,14 +654,14 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **12.7 Loop statements**
 - [x] 12.7.1 The for-loop with one init and one step
 - [ ] 12.7.1 Comma-separated for-init or step, or an empty step — refused at parse; §3.b for-header-lists
-- [ ] 12.7.1 Loop variable shadowing a constant — §2 loop-var-const-shadow
+- [ ] 12.7.1 Loop variable shadowing a constant — §K7 loop-var-const-shadow
 - [x] 12.7.2 The repeat loop
 - [x] 12.7.3 The foreach-loop over fixed, dynamic and queue arrays
 - [ ] 12.7.3 The foreach-loop over associative arrays — index typed `integer`; §2 foreach-assoc-index-type
 - [ ] 12.7.3 Foreach over packed vectors, empty leading index — refused; §3.b foreach-packed-array-refused, not filed for the empty index
 - [ ] 12.7.3 Foreach over a package-scoped array `p::A[k]` — refused; §3.b foreach-package-scoped-array-refused
 - [x] 12.7.4 The while-loop
-- [ ] 12.7.5 The do…while-loop — body parsed twice; §2 do-while-parsed-twice
+- [ ] 12.7.5 The do…while-loop — body parsed twice; §3.b do-while-parsed-twice
 - [x] 12.7.6 The forever-loop
 
 **12.8 Jump statements**
@@ -739,7 +739,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 16.3 Immediate `cover` — refused at parse; §3.b cover-immediate, §3.b immediate-cover
 - [ ] 16.4.1 Deferred assertion reporting — non-print action runs at reach; §3.b deferred-inline-action
 - [x] 16.4.2 Deferred assertion flush points
-- [ ] 16.4.3 Deferred assertions outside procedural code — declaring action block; §2 deferred-assert-block
+- [ ] 16.4.3 Deferred assertions outside procedural code — declaring action block; §K7 deferred-assert-block
 - [ ] 16.4.4 Disabling deferred assertions — refused beside assertion control; not filed
 - [ ] 16.4.5 Deferred assertions and multiple processes — status not recorded
 
@@ -928,8 +928,8 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **20.5–20.7 Conversion and queries**
 - [ ] 20.5 `$rtoi` — inside a constant-function body; §0 8ⓖ
 - [ ] 20.5 `$itor` — no constant fold; §3.b itor-const-fold
-- [ ] 20.5 `$realtobits`, `$bitstoreal` — any width accepted; §2 realtobits-width
-- [ ] 20.5 `$signed`, `$unsigned` — real and string arguments accepted; §2 signed-of-real-accepted, §2 signed-string-arg-accepted
+- [x] 20.5 `$realtobits`, `$bitstoreal`
+- [ ] 20.5 `$signed`, `$unsigned` — real and string arguments accepted; §K7 signed-of-real-accepted, §K7 signed-string-arg-accepted
 - [ ] 20.6.1 `$typename` — enums and structs as their base; §3.b $typename
 - [ ] 20.6.2 `$bits` — sized from a folded value; §5.2 Q-BITSTYPE, §3.b dyn-bits-count
 - [x] 20.6.3 `$isunbounded`
@@ -1079,7 +1079,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 23.7.1 Package or class scope prefixes — §3.b pkg-scoped-task, §5.2 Q-PKGPMEMB
 - [x] 23.8 Upwards name referencing
 - [ ] 23.8.1 Task and function name resolution — status not recorded
-- [ ] 23.9 Scope rules — names bound in the wrong scope; §2 declaration-order-accept, §2 struct-binding-by-name, §5.2 Q-SCOPEBIND
+- [ ] 23.9 Scope rules — names bound in the wrong scope; §K7 declaration-order-accept, §2 struct-binding-by-name, §5.2 Q-SCOPEBIND
 
 **23.10–23.11 Overriding parameters, bind**
 - [ ] 23.10.1 `defparam` — direct child, constant only; §8 defparam-depth, §0 14-b, §3.b defparam-iface
@@ -1132,9 +1132,9 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 26.2 Duplicate names in a package body — accepted; §5.2 Q-PKGDUPNAME
 - [x] 26.3 `pkg::name` of a parameter, enum label or variable
 - [ ] 26.3 `pkg::t()` task enable — refused at parse; §3.b pkg-scoped-task
-- [ ] 26.3 Explicit import — two of one type or function name take the second; §2 explicit-import-conflict
+- [ ] 26.3 Explicit import — two of one type or function name take the second; §K7 explicit-import-conflict
 - [ ] 26.3 Wildcard import — ambiguity by adjacency; §2 import-ambiguity-adjacency, §5.2 Q-AMBIMPORT
-- [ ] 26.3 Imported routines — free names bind the caller; §2 imported-routine-free-name, §2 reimported-routine-binding
+- [ ] 26.3 Imported routines — free names bind the caller; §K7 imported-routine-free-name, §2 reimported-routine-binding
 - [x] 26.4 Using packages in module headers
 - [ ] 26.5 Search order rules — §2 unit-module-import-scope
 - [ ] 26.6 Exporting imported names from packages — refused at parse; §5.2 39

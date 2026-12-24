@@ -1876,7 +1876,7 @@
 * n7_prop_typed_width: PRE `FAIL pw t=5 | FAIL pb t=5 | P-PASS pu t=5`, verilator `P-PASS pw t=5 | P-PASS pb t=5 | P-PASS pu t=5`
 * IEEE 1800-2017 §16.8.1 (ieee1800-2017.txt:17366–17370); K2 Q-LETCAST's line "are E3010 today and stay" is corrected there
 
-## K7 — Accepted though IEEE forbids & driver checks (38)
+## K7 — Accepted though IEEE forbids & driver checks (81)
 
 ### `Q-HIERE3001` — a hierarchical call over an initialized variable is a false multi-driver error (`①`)
 * slot: after 75
@@ -2187,6 +2187,386 @@
 * note: the same class as `nested-inline-subst` (a nested inline callee sees the outer formal's substitution), here with no declaration to hide
 * pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
 * source: batch 10's S5b review (F15); the S5b addenda's row R21
+
+### `signed-of-real-accepted` — `$signed` over a real is accepted in 7 of 22 positions (`—` · state: `filed`)
+* `$signed(real)` accepted in 7 of 22 positions (iverilog refuses all)
+* make loud
+* 2 oracles
+* OPEN
+* witness (2026-12-13, batch 8's differential lens, re-sighted; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): g27 `$signed(r)` rc 0 `-3`; iverilog 13.0 `t.sv:5: error: The argument to $signed must be a vector type.`; verilator 5.054 `%Error: t.sv:5:29: Expected integral input to SIGNED`
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 12): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `specparam-data-type` — a `specparam` with a data type, or outside a module, is accepted (`—` · state: `filed`)
+* symptom: `hdl-parser/src/params.rs` parses `specparam` as a localparam (`parse_param_prefix`, `:198`), so a data type on it, and a `specparam` in a package, an interface or a generate block, are accepted with a value where the three tools refuse
+* IEEE 1800-2017 A.2.1.1 `specparam_declaration::= specparam [ packed_dimension ] list_of_specparam_assignments;` (ieee1800-2017.txt:52085-52086): no data type, no signing; A.1.4 `non_port_module_item` (:51826-51830) and A.7.1 `specify_item` (:53212-53216) are its only homes
+* witness: i01_spec_int_uns `specparam int unsigned X = -1;` PRE vita-main 8c970e9b and S1v-Q `A x=4294967295` at exit 0; i02_spec_int `specparam int X = -1;` `A x=-1`; i03_spec_logic_sgn `specparam logic signed [3:0] X = 4'hF;` `A x=-1`
+* oracles: iverilog `t.sv:2: syntax error` `t.sv:2: error: Invalid module item.`, sv2v `` t.sv:2:3: Parse error: missing expected `endmodule` ``, verilator `%Error: t.sv:2:13: syntax error, unexpected int, expecting IDENTIFIER or IDENTIFIER-for-pathpulse or randomize` (`unexpected logic` on i03)
+* witness: s_pkg_spec_legal `package p; specparam [3:0] X = 4'hF; endpackage`, s_ifc_spec_legal (an interface) and s_gen_spec_legal (an if-generate): PRE = S1v-Q rc 0 `A x=15`
+* oracles: iverilog `t.sv:1: syntax error` / `t.sv:1: error: specparam declarations are not allowed in interfaces.` / `t.sv:2: error: specparam declaration is not allowed in generate block.`, sv2v a parse error on each, verilator `%Error: t.sv:1:12: syntax error, unexpected specparam` on each
+* note: with a leading signing S1v-Q refuses all of them at the signing token (§5.2 Q-PARAM2STATE, k7_specparam, sp_gen_R5, sp_ifc_R5, p_spec_pkg); `docs/manual/003_language-reference.md:141` says only that a specparam is not restricted to a `specify` block
+* witness (row 23's premise judge 2, local run log): `package p; specparam int N = 4; typedef struct packed { logic [N-1:0] a; } t_t; endpackage` read as `p::t_t v;`: PRE 4d1d84bb rc 0 `A b=4`
+  * oracles: iverilog `t.sv:2: syntax error`, verilator `%Error: t.sv:2:3: syntax error, unexpected specparam`
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 21): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `typeparam-value-signing` — a type-parameter value with a second or misplaced signing is accepted (`—` · state: `filed`)
+* symptom: a type-parameter value with two signings, or a signing after its packed range, is accepted, the first signing winning (`hdl-parser/src/type_params.rs:457` `:462` `:483`)
+* IEEE 1800-2017 A.2.2.1 `data_type::= integer_vector_type [ signing ] { packed_dimension } | integer_atom_type [ signing ]` (ieee1800-2017.txt:52141-52143): one signing, before the dims
+* witness: i08_tpval_dbl `module c #(parameter type T = int signed unsigned);` `T v;` `v = -1;` `$display("A vlt=%0d b=%0d", v < 0, $bits(v));` PRE vita-main 8c970e9b and S1v-Q `A vlt=1 b=32` at exit 0
+* witness: i09_tpval_trail `parameter type T = logic [3:0] signed` with `v = 4'hF;` PRE `A vlt=1 b=4`
+* oracles: iverilog `t.sv:1: syntax error` `I give up.`, sv2v `sv2v: t.sv:1:42: Parse error: expected comma or end of declarations` (`:43` on i09), verilator `%Error: t.sv:1:42: syntax error, unexpected unsigned` (`t.sv:1:43: syntax error, unexpected signed` on i09)
+* note: S1v-Q refuses a leading signing only, and a type-parameter value does not route through `parse_param_prefix`
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 22): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `negative-replication-count` — a negative replication count is accepted (`—` · state: `filed`)
+* A negative replication count is accepted (`fold_count`, `const_eval_u32`)
+* 2 oracles
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 37): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `enum-base-overflow-silent` — an enum base wider than 2^64 bits runs with a wrapped width (`—` · state: `filed`)
+* symptom: an enum base range whose bound overflows 64 bits folds to a wrapped width and the design runs, where both oracles refuse it
+* witness: b_base_ovf `typedef enum logic [4611686018427387904*4+3:0] {A = 20, B} e_t;` `v = B;` `$display("L n=%s v=%0d", v.name, v);`: PRE 56c997be `L n= v=1` rc 0
+* oracles: iverilog `warning: verinum::as_long truncated 66 bits to 63, returns 3` and `t.sv:2: error: Enumeration name A has a value that is too large 32'sd20.`; verilator `%Error-ENUMITEMWIDTH: t.sv:2:55: Enum value exceeds width of enum type (IEEE 1800-2023 6.19)`
+* note: PARSE-1 premise E2, kept byte-equal by PARSE-1
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 44): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `enum-label-wrong-size` — a sized enum label whose size differs from the base is accepted and mis-read (`—` · state: `filed`)
+* witness: c8_wide_u64lit (`typedef enum logic [69:0] {A = 64'h8000_0000_0000_0000, B}`; PRE = batch 7's binary `7b472bd3`, POST = §4.5.657's tip `c6115da5`, re-run at batch 8's landing): PRE = POST `H8 f=18000000000000000 l=8000000000000001`
+* oracles: iverilog 13.0 `Enumeration name A has an incorrectly sized constant.`; verilator 5.054 `H8 f=008000000000000000 l=008000000000000001`; 1 oracle refuses + IEEE, verilator accepts
+* IEEE 1800-2017 §6.19: "If the integer value expression is a sized literal constant, it shall be an error if the size is different from the enum base type, even if the value is within the representable range."
+* note: k03h_label_signed_hand (`typedef enum logic signed [3:0] {Q0 = 2'h2, Q1}`, re-run at batch 8's landing): PRE = POST `K3 q=2 n=-2` (the label table reads `2'h2` at its own 2 bits by the base sign, `hdl-parser/src/const_fold.rs` `const_lit_enum`, while the stored value is 2), iverilog `t.sv:5: error: Enumeration name Q0 has an incorrectly sized constant.`, verilator `K3 q=2 n=3`; fix: refuse as iverilog (correct-or-loud), a K7 neighbour (accepted though IEEE forbids); cause home K3 `Q-PARSEFOLD` (the label cast, §6.19)
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 52): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `md-param-reversed-sized-select` — a reversed sized select of a multi-dimensional packed parameter reads x digits (`—` · state: `filed`)
+* cause: `hdl-parser/src/packed_md.rs:332` reads the bounds with `const_lit` (Decimal only) and declines the sized form, so the reversed-select refusal never fires and the lowering embeds the raw bounds
+* witness: r04_md_rev_h (`parameter logic [2:0][3:0] P = 12'h321`, `$display("R4 v=%h", P[2'h0:2'h2])`; PRE = batch 7's binary `7b472bd3`, POST = §4.5.657's tip `c6115da5`, re-run at batch 8's landing, whole output files equal): PRE = POST `R4 v=` and 4194304 hex digits, 4194303 `x` then `3` (counted at batch 8's landing; c-ENUM's filing text said "4194304 x digits")
+* oracles: no oracle on the sized form: verilator 5.054 `R4 v=xx3` on the method form `P[x.first:x.last]`, iverilog 13.0 no line (packed array parameters unsupported); IEEE
+* IEEE 1800-2017 §11.5.1: "The first expression shall address a more significant bit than the second expression."
+* note: the decimal form `P[0:2]` is refused (E2002 "a range select in the dimension's own direction ...", r04_md_rev_dec), and so is the method form (r04_md_rev_m); c-ENUM's plan 2 fixed it in its slice S1b, plan 3 has none; cause home K3 `Q-PARSEFOLD`
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 53): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `signed-string-arg-accepted` — `$signed` of a string and two-argument `$unsigned` are accepted (`—` · state: `filed`)
+* `$signed(<string>)` and `$unsigned(a, b)` are accepted
+* make loud
+* 2 oracles
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 70): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `signed-real-fn-body` — `$signed` over a real in a function body is accepted (`—` · state: `filed`)
+* `$signed(<real>)` in a function body is accepted
+* 2 oracles
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 85): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `real-unsigned-accepted` — `real unsigned r;` is accepted (`—` · state: `filed`)
+* `real unsigned r;` is accepted
+* 2 oracles
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 86): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `nested-zero-replication` — a zero-count replication nested in a concatenation operand runs (`—` · state: `filed`)
+* A zero-count replication nested inside a concatenation that is itself a concatenation operand (`{8'hA5, {{(Z){1'b1}}}}`, `Z = 0`) runs at exit 0 (`r=0000014a`; `{{(Z){1'b1}}, {(Z){1'b0}}}` `r=00000000`) where iverilog refuses ("Concatenation/replication may not have zero width in this context") and verilator errors (`ZEROREPL`; sv2v reads `a5`): the zero-count rule (IEEE §11.4.12.1, `expr_main.rs`) admits a zero count whose parent is a concatenation without asking whether that concatenation is itself empty
+* pre-existing (PRE = R2 = R3, §4.5.601 round-3 differential review)
+* oracles: 2 oracles
+* status: OPEN (filed as §5.2 Q-ZEROREPL with the run-time arm's other zero shapes)
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 100): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `negative-signed-count` — a negative two-bit signed replication count reads unsigned (`—` · state: `filed`)
+* A negative signed replication count of two bits is read unsigned in a constant: `localparam logic [15:0] L = { 4'hA, {2'sb11{4'hF}}, 8'h5C };` is `ff5c` at exit 0, where iverilog 13.0 and sv2v refuse ("Concatenation repeat may not be negative (-1).") and verilator 5.052 reports "Replication value of < 0 or X/Z not legal"
+* IEEE 1800-2017 §11.4.12.1
+* silent
+* pre-existing (row 40 plan b_negnarrow, local run log)
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 101): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `unsized-concat-operand` — an unsized constant concatenation operand is accepted (`—` · state: `filed`)
+* An unsized constant operand of a concatenation is accepted: `localparam logic [47:0] L = { 4'hA, 1 };` is `000a00000001`, = sv2v and verilator 5.052, where iverilog 13.0 refuses ("Concatenation operand \"'sd1\" has indefinite width."), IEEE 1800-2017 §11.4.12 (ieee1800-2017.txt:11976) makes it illegal
+* leniency, recorded (row 40 plan b_unsz_ctl; the string twin is §3 string-concat-unsized)
+* OPEN
+* witness (2026-12-13, batch 8's differential lens, re-sighted; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): b02 `b = {1, 2'b01}` rc 0 `00000101`; iverilog 13.0 `t.sv:4: error: Concatenation operand "'sd1" has indefinite width.`; verilator 5.054 `%Warning-WIDTHCONCAT` and `00000101`
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 102): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `dead-arm-zero-width` — a zero-or-negative indexed width in a dead `?:` arm runs the live arm (`—` · state: `filed`)
+* A zero-or-negative indexed width that only the constant domain reads in the UNSELECTED arm of a constant `?:` runs on the live arm: a parameter value (z.lp_tern_dead `localparam logic [7:0] X = (N > 0) ? P[0 +: N]: 8'h33`, `N = 0`: `X=33`; y.lp_tern_int `X=51`), a declaration bound (y.decl_range_tern `b=4`), a generate condition (y.genif_tern `o=22`), an enum value (y.enum_val `e=7`), an override (y.override_tern `W=4`), a package localparam (y.pkg_lp_tern `X=33`), a generate-block or genvar-dependent one (w.gen_lp_dead_tern, w.genvar_dead_tern `X=33`)
+* every oracle that parses them refuses (IEEE 1800-2017 §11.5.1; sv2v prints the package one)
+* the constant domain's `Ternary` arms never fold the dead arm (`const_eval_in_scope`, the wide fold, the constant-function interpreter), so a fix is the shared fold or every constant consumer (row 65 left it; F tier)
+* an undefined name there binds the same way (Q-XFALLBACK lens D D-3: `localparam int P = 1'b1 ? 2: NOSUCH;` `P=2` and a declaration bound `[(1'b1 ? 3: NOSUCH):0]` `b=4` on PRE 719e37d2, the taken-arm twin E3009 "undefined name `NOSUCH`"; iverilog 13.0 "Unable to bind parameter", verilator 5.052 "Can't find definition of variable", sv2v → iverilog `P=2` / `b=4`; IEEE 1800-2017 §6.5, ieee1800-2017.txt:3544: data shall be declared before they are used)
+* oracles: 3 oracles
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 110): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `unreferenced-pkg-zero-width` — a zero indexed width in an unreferenced package's routine runs (`—` · state: `filed`)
+* A zero indexed width in a routine of a package nothing references runs, because vita elaborates only a referenced package's routines (z.pkg_fn_unc, y.pkg_fn_lit, y.pkg_task_unc: `v=a5`)
+* iverilog and verilator refuse, sv2v drops the package (an imported or called one is refused, §4.5.601)
+* 2 oracles
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 111): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `signed-negative-width` — a signed parameter holding a negative indexed width reads unsigned (`—` · state: `filed`)
+* A signed parameter holding a negative indexed width reads as its unsigned bit pattern in a constant position: `P[0 +: N]` with `localparam logic signed [3:0] N = 4'sb1000` sizes `logic [P[0 +: N]:0]` from width 8 (`b=4`, = iverilog and sv2v; verilator refuses) where the run-time select refuses it as negative (§4.5.601) and a negative sized literal width is refused (§4.5.607): `const_param_select` declines the signed width and the wide fold's `IndexedPart` arm (`const_wide.rs`, `fold_count`) reads it unsigned, in every constant consumer (row 65 review round 1, sound N2)
+* hand-IEEE (verilator answers the sign axis two ways, row 65 F2 ruling)
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 112): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `assoc-copy-key-types` — a copy between associative arrays of different key types is accepted (`—` · state: `filed`)
+* A whole-array copy between two keyword-atom associative arrays of different key types is accepted and copies the keys as stored (q6_copy_leg `[int]` to `[byte]`: `A n=2 b5=1 b300=2 b44=0 ex300=1`, the `[byte]` array holding key 300)
+* verilator refuses the assignment at compile (`no viable overloaded '='`), IEEE 1800-2017 §7.9.9 wants one index type
+* a typed key refuses it since §4.5.616
+* verilator + hand-IEEE
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 122): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `nested-select-of-bit` — a nested part-select read of a bit-select is accepted (`—` · state: `filed`)
+* A nested part-select READ of a bit-select is accepted: `logic [1:0][15:2] b; … b[1][9][0:0]` (rd_b1p_c) reads `R 0` on PRE 719e37d2, where iverilog 13.0 ("the number of indices (3) is greater than the number of dimensions (2)"), sv2v → iverilog and verilator 5.052 ("Illegal bit or array select; type does not have a bit range") refuse the select (a part-select of a scalar)
+* row 29 plan, PRE = r1–r3
+* lenient accept
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 129): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `net-variable-select-assign` — a continuous assign to a net through a variable select runs, sticky (`—` · state: `filed`)
+* A continuous `assign` to a NET with a variable select runs with sticky drivers: `wire [7:0] w; assign w[i +: 4] = a;` (a = 4'h5, i = 0 then 4) prints `R zzzz0101` / `R 01010101` on PRE 719e37d2 (verilator 5.052 `R 00000101` / `R 01010101`), where iverilog 13.0 and sv2v → iverilog refuse ("Indexed part select base expression must be a constant integral value in this context.") and IEEE 1800-2017 A.8.5 `net_lvalue` takes a constant select only
+* lenient accept
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 130): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `xz-range-lsb` — an x / z or zero-divisor lsb of a declared range folds to 0 (`—` · state: `filed`)
+* symptom: a net's declared range whose lsb holds x or z bits, or divides by a zero parameter, folds the lsb to 0 at exit 0
+* IEEE 1800-2017 §6.9.1 (ieee1800-2017.txt:4259-4260): "It shall be illegal for them to contain any unknown (x) or high-impedance bits"
+* witness: hand/xlsb `module top #(parameter N = 3, parameter Z = 0);` `logic [9: N + 'z] n;` `logic [9: N + 'x] m;` `logic [9: N / Z] k;` `logic [9: N + 4'b00x1] j;` `logic [9: N - 5'd8] w;` with `$bits` of each
+  * PRE vita-main 8c970e9b `A bn=10 bm=10 bk=10 bj=10 bw=15` at exit 0
+  * oracles: verilator refuses n, m, k and j, each `right side of bit range isn't a two-state constant (IEEE 1800-2023 6.9.1)` (t.sv:2:16 to t.sv:5:16), `%Error: Exiting due to 4 error(s)`
+  * oracles: iverilog `A bn=10 bm=10 bk=10 bj=10 bw=-13`, sv2v → iverilog `A bn=x bm=x bk=x bj=x bw=4294967283`
+* note: the w lane (`N - 5'd8`, folded as i64 -5, `bw=15`) has no two oracles that agree: iverilog `bw=-13`, sv2v → iverilog `bw=4294967283`, verilator stops at the four errors
+* note: the same class as Q-PARAM2STATE's both_xz (`logic [4'bx: 4'bz] y;` `A b=1`), whose refusals are S1v's R1x and C1 (§5.2 Q-PARAM2STATE)
+* note: found by the Q-SYMMIX re-entry plan, outside Q-SYMMIX: its gate admits only an lsb that folds to 0 at parse
+* witness (VAL-1 F1): an msb whose `?:` condition is ambiguous, `logic [(4'b0x00 ? 5: 6):0] w;`, PRE d5ac3b05 `bw=1` rc 0, no diagnostic: the fold declines and the range takes its default; R6.2's refusal reads it
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 132): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `xz-decimal-bound` — a malformed decimal x / z literal in a range bound is accepted (`—` · state: `filed`)
+* symptom: a decimal literal that mixes an x or z with digits is accepted in a range bound and folds silently
+* witness: c1_dmal `logic [4'd1x: 0] w;` PRE vita-main 8c970e9b rc 0 `A bw=1`
+* oracles: iverilog `t.sv:2: syntax error`, sv2v `t.sv:2:14: Parse error: unexpected token 'x' (Id_simple)`, verilator `%Error: t.sv:2:10: Mixing X/Z/? with digits not legal in decimal constant: 1x`
+* note: the S1v-R prototype pR2 refused it with a false C1 cause (x / z bits of a literal), and pRp kept PRE's value
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 133): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `unpacked-size-div0-dropped` — an unpacked size dimension that divides by zero is dropped (`—` · state: `filed`)
+* symptom: SILENT: an unpacked size dimension `[8/0]` or `[0/0]` is dropped at rc 0, so `$size` and `$bits` read the element alone
+* witness: g12_size_x `logic [1:0] b [8/0]; int c [0/0];` `$display("A %0d %0d %0d", $size(b), $bits(b), $size(c));`: PRE = POST `A 2 2 32` rc 0; f36_md_shared_span `A 48 2` the same way
+* oracles: iverilog `t.sv:2: error: Dimension size must be greater than zero.`, verilator `%Error: t.sv:2:19: right side of bit range isn't a two-state constant (IEEE 1800-2023 6.9.1)`, sv2v → iverilog `A x x x`
+* note: batch 3 lens-diff G12, PRE = POST, not batch 3's; main's re-measure on the frozen binaries confirmed it (R4)
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 136): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `extends-other-module` — a class extending a class declared in another module is accepted (`—` · state: `filed`)
+* A class extending a class declared in another module is accepted (q2.two_modules: `ga=0d a=5`; verilator `Class for 'extends' not found`)
+* accept-invalid
+* verilator
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 143): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `class-field-x-actual` — a class field's range over an x parameter actual is silent (`—` · state: `filed`)
+* symptom: a parameterized class field's range over an x actual folds silently: `monomorph.rs:20` substitutes the actual at the name's span, and a class field is not a `DeclSite::Module` site
+* witness: c1_class `class C #(parameter W = 4); logic [W: 0] f; endclass` `C #(4'bx1) h;` PRE vita-main 8c970e9b rc 0 `A bf=1` (the S1v-R' prototype pRp the same)
+* oracles: verilator `%Error: t.sv:3:12: left side of bit range isn't a two-state constant`; iverilog and sv2v cannot parse the class
+* note: an under-report: a range bound shall not hold x or z (IEEE 1800-2017 §6.9.1), the class of §K7 xz-range-lsb
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 144): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `declaration-order-accept` — a type name used before a later same-name declaration binds the earlier one (`—` · state: `filed`)
+* a type name used before the same scope declares or imports another type of that name binds the earlier declaration (IEEE 1800-2017 §26.3; §4.5.592 takes Icarus Verilog as the oracle on this axis), which IEEE 1800-2023 §6.18 makes illegal: verilator 5.052 refuses each (`Reference to 'st' before declaration (IEEE 1800-2023 6.18)`) and vita accepts it at exit 0 — u.mod_redecl_after `a=5` (iverilog `a=5`, sv2v → iverilog `a=16`), u.mod_redecl_after_pat `s=34` (iverilog and sv2v → iverilog `34`), u.mod_redecl_after_kpat `s=34` (hand-IEEE; sv2v → iverilog `03`, iverilog refuses the keyed pattern), rv.q3b `w=05`, rv.q3c `w=05` (iverilog `05`, sv2v → iverilog `16`), rv.q3d `q=05` (iverilog), g.cls_then_mod_redecl `ga=16 ta=d` (PRE the same) and g.cls_then_mod_redecl_derived `ga=16` (E3010 before §4.5.614; iverilog and sv2v refuse the classes)
+* accept-invalid under 2023 only
+* refusing it would descend under 1800-2017
+* a wildcard-bound name that the package later declares or imports by name is accepted, which IEEE 1800-2017 §26.3 makes illegal (ieee1800-2017.txt:35868 "any later locally visible declaration of the same name in that scope shall be illegal"; row 33 r3, PLAN4 F3; local run log, p6; PRE 79814020 and main's e0888973 alike): w_lbrefnf `R 5`, sv2v → iverilog and verilator `R 6`, iverilog ``'T' has already been imported into this scope from package 'q'.``
+* w_prefgnf `R ok 4` as sv2v → iverilog and verilator, iverilog ``'V' has already been imported into this scope from package 'q'.``
+* v_impconf (`import s::*;`, a read, then `import s2::Y;`) prints only row 33's refusal, iverilog ``'Y' has already been imported into this scope from package 's'.``, sv2v `import of s2::Y conflicts with prior import of s::Y`
+* vita reports an explicit import against a declaration or an import itself (w_impdecl, w_declimp, w_impimp: E3009 `… has already been imported into this scope …`)
+* cv_ib1 `R 15 15` (all three `R 4294967295 255`) and cv_lb1 `R 1` (all three `R -1`), listed beside these in PLAN4, hold no conflict: each is a `parameter signed` read unsigned (the `parameter signed A = 4'd10` line)
+* and illegal sources row 33's lenses met, accepted on PRE and on main alike (lens2-diff N1, lens4-diff n2): two labels of one value, f1_dupval (iverilog `Enumeration name G and T have the same value: 4'd6`, verilator ``Overlapping enumeration value: 'G'``, §6.19), a sized label of another size than its base, f1_l3in4, f1_l8in4, f1_Wunit8 (iverilog `Enumeration name T has an incorrectly sized constant.`, §6.19, ieee1800-2017.txt:4835–4836; sv2v → iverilog and verilator `R ok`), an implicit conversion to an enum, h_tdenum (verilator ``%Error-ENUMVALUE: … Implicit conversion to enum 'enum{}p::e_t' from 'bit[3:0]'``, §6.19.3), each printing only row 33's refusal on main and `R ok` with the assert function deleted, and an import in a package header, `package p import q::*;` (e_hdrc_T's twin, its function's `u[0] = 1'b0;` form, `R ok`; iverilog `syntax error`, sv2v ``Parse error: unexpected token 'import' (KW_import)``, verilator ``syntax error, unexpected import, expecting ';'``; A.1.2, ieee1800-2017.txt:35715–35718, has none)
+* lens3-diff N1 n38_2p_dup (a package declared twice) and lens4-diff n1 d_lbl_expl_T (an enum label `MT` and `import q::MT;` in one package) are refused on main (E2001 ``design unit `r` declared more than once``; E3009 `` `MT` has already been imported into this scope (explicit import from package `q`) and is also declared locally — IEEE 1800 §26.3 forbids both ``), row 33's r3 and r4 dropped only their own line beside them
+* oracles: verilator
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 149): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `union-member-pattern` — an untyped nested pattern for a packed-union member concatenates all members (`—` · state: `filed`)
+* an untyped nested `'{…}` for a packed-union member concatenates every member of the overlay and is right only where the target truncates the surplus away: b11gu `'{c: 4'h7, u: '{4'h5, 4'h6}}` `r=56`, verilator and sv2v → iverilog `r=76`
+* n01_u `r=57` (sv2v → iverilog `57`, iverilog `67`)
+* b11u `r=67`, b11f `r=57` and r8a's array initializer are right by truncation (= verilator and sv2v → iverilog)
+* PRE = POST
+* the typed pattern refuses it (§4.5.609)
+* fix: lower the nested value against the member's own width
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 150): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `typed-pattern-class-name` — a typed pattern over a class name shadowing a struct is accepted (`—` · state: `filed`)
+* a module-local `class s_t` shadowing a unit packed struct `s_t` leaves the struct's typedef entry under the name (a class name is registered by a prescan that runs before every typedef and never overrides one), so `s_t'{4'h3, 4'h1}` is accepted (k06 `w=31`) where verilator rejects the source (`Assignment pattern applies against non-struct/union data type: 'class{}s_t'`)
+* accept-invalid
+* fix: give a class declaration a registration where it is declared (`TypeInfo::bind`, §4.5.609) so the newest-registration rule refuses it
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 151): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `gen-event-shadow-param` — a generate block's `event` shadowing an outer parameter runs silently (`—` · state: `filed`)
+* A generate block's `event N` shadowing an outer `localparam int N = 0` read as a constant width runs silently (t.event_blk: `case (3) P[0 +: N]:` takes `default`, `o=22`) where all three oracles refuse
+* the constant fold reads the outer parameter (`lookup_scoped`)
+* pre-existing (PRE = row 65)
+* 3 oracles
+* witness (batch 4 lens-diff S1): a generate `logic` variable shadowing an outer parameter runs with the outer value too: b01_net_shadow_repl `localparam int N = 3;` and in `g` `logic [1:0] N = 2; wire [5:0] w = {N{1'b1}};`: PRE = POST `A 000111` rc 0 (main's re-run on the frozen binaries)
+* b01: iverilog and sv2v → iverilog ``A reference to a net or variable (`N') is not allowed in a constant expression.``, verilator `%Error: t.sv:5:22: Replication value isn't a constant.`
+* witness: b11_indexed_width_shadow_net (`v[0 +: W]` under `logic [2:0] W = 3'd2`, outer `W = 4`) `A 4`, probe q6 (`logic [2:0] N = 3'd5; localparam int R = N + 1; logic [R:0] x;`) `A R=5 bx=6`, and D4 cells e02, e21, each PRE = POST at rc 0
+* b11, q6: iverilog ``A reference to a net or variable (`W') is not allowed in a constant expression.`` (`N` for q6), verilator `%Error: t.sv:6:40: Expecting expression to be constant, but variable isn't const: 'W'` (q6 `t.sv:5:24`, `'N'`)
+* the consumers seen: a replication count, an indexed width, a range bound, a localparam's value; this line named an `event` only, PRE = POST, not batch 4's
+* witness (batch 10's S5a differential review, lens-d P5; a consumer not in the line above): kb40, `localparam int K = 2;` in `t` and `if (1) begin : g int K; initial begin K = 8; $display("%0d", K'(255)); end end`: main (`132563c1`) = pre (`9fdcdba7`) `-1` rc 0; iverilog 13.0 `A reference to a net or variable (`K') is not allowed in a constant expression.`, verilator 5.054 `Expecting expression to be constant, but variable isn't const: 'K'`; the replication kb02 / kb39 and the declared range s21 (`logic [N-1:0] bad;` under `logic [3:0] N;`, `s21 bits=8 N=4`, both oracles refuse) read the outer constant as listed
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 153): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `deferred-assert-block` — a declaring block in a deferred assertion's action is not hoisted (`—` · state: `filed`)
+* A declaring block in a procedural deferred assertion's action (`assert #0 (c) else begin logic [7:0] x; … end`) is accepted and not hoisted (`block_local::for_each_nested_stmt` does not enter assertion actions): its writes land on the module's `x` (x_dassert_ctl `inner=000000aa outer=000000aa`; verilator `inner=aa outer=11111111`; IEEE 1800-2017 §16.4 allows each action of a deferred assertion one subroutine call; iverilog rejects `assert #0`, sv2v drops it)
+* oracles: verilator + hand-IEEE
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 159): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `static-local-runtime-init` — a static task's static local from a run-time value initialises at first call (`—` · state: `filed`)
+* A static task's static block-local initialised from a run-time value (an argument, a module variable) runs the initializer at the first call, not once before time 0 (lt10_ctl `y=10 11 12`, iverilog `0 1 2`; si_mod_ctl `y=50 51`, verilator `10 11`, iverilog `0 1`)
+* the frame lane's twin runs it at each call (rec_si_ctl `y=20 10 0`, iverilog `0 1 2`; the HELD line `frame_static_init_t0_safe` below)
+* 2 oracles
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 165): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `pkg-const-whole-write` — a whole-name write to a package constant in its function is accepted (`—` · state: `filed`)
+* A whole-name write to a package constant in its function is accepted
+* 2 oracles
+* witness (BIND-2 plan F1): c18 `package p; localparam logic [3:0] C = 3; function automatic int g(input int a); C = C + a; return C; endfunction endpackage` `localparam int P = p::g(10);`: PRE `A P=13` rc 0; g7 (the same write, then `C[0] = 1'b0;`) is E3009
+* c18: iverilog ```t.sv:3: error: Could not find variable ``C'' in ``p.g''```, verilator `%Error: t.sv:3:42: Storing to parameter variable 'C' in a context that is determined only at runtime`
+* the plan's lane L3 (W8 seeds `env`, W12 has no declared target); pinned as PRE prints (`frame_pins.rs` c18), PRE = POST
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 175): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `imported-routine-free-name` — a free name in an imported package routine binds the caller's net (`—` · state: `filed`)
+* A free name in an imported package routine binds the caller's net
+* 2 oracles
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 176): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `const-domain-shadow` — the constant domain is not shadow-aware (`—` · state: `filed`)
+* The constant domain is not shadow-aware (`const_eval.rs` → `walk_scopes(params)`)
+* 2 oracles
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 181): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `static-frame-init-net` — a static frame local initialised from a module net is not kept across calls (`—` · state: `filed`)
+* A static frame local initialised from a module net is not retained across calls
+* 2 oracles
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 182): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `call-block-label-routine` — a call naming a nested block label that is also a routine is silent (`—` · state: `filed`)
+* A call naming a nested block label that is also a routine is silent
+* 2 oracles
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 189): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `wildcard-string-candidate` — a wildcard string or real package constant is no import candidate (`—` · state: `filed`)
+* A wildcard string or real package constant is no import candidate (`apply_import_consts` writes no `str_param_raw` / `real_param_val`; §3 ⑨), so another wildcard's integral constant of that name binds without the §26.3 ambiguity (Iasn, Iarn `P=3`; c04 `sa P=5`, c05 `ra P=5`; iverilog `Ambiguous use of 'P'. It is exported by both 'pa' and by 'pb'.`, sv2v `identifier "P" ambiguously refers to the definitions in any of pa, pb`)
+* record the candidate in `wc_origin`
+* 2 oracles
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 194): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `explicit-import-conflict` — two explicit imports of one type or function name take the second (`—` · state: `filed`)
+* Two explicit imports of one type or function name from two packages take the second in silence (D19 `import pa::t; import pb::t;` `d19 b=8`, D20 `d20 f=5`; iverilog `'t' has already been imported into this scope from package 'pa'.`, sv2v `import of pb::t conflicts with prior import of pa::t`; verilator the first, `b=4`, `f=3`)
+* §4.5.591 refuses only a name that carries a value (`package.rs` `offers_value`)
+* 2 oracles
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 195): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `gen-param-self-ref-refold` — a generate parameter naming an outer one of its name reads its own value (`—` · state: `filed`)
+* symptom: SILENT as measured: a generate-scope parameter whose value or range names an outer parameter of its own name is re-folded each phase and reads its own earlier value, at rc 0, where iverilog and verilator refuse
+* witness: p02_gen_selfref `localparam X = 1;` and in `g` `localparam X = X + 1; logic [X:0] w;` `$display("A X=%0d bw=%0d", X, $bits(w));`: PRE 66617835 `A X=4 bw=3` rc 0
+* witness: p18_selfref_range `localparam logic [7:0] P = 8'd5;` and in `g` `localparam logic [P:0] P = 3;`: PRE `A 3 4` rc 0; j10_t2_window_nets2, in `g` `localparam logic [P:0] P = 8'hFF; localparam int Z = P[5:2] + 1;`: PRE `A 255 256 16 17` rc 0, oracles not run
+* oracles: p02 iverilog `t.sv:4: error: Recursive parameter reference found involving X.`, verilator `%Error: t.sv:4:16: Variable's initial value is circular: 'X'`
+* oracles: p18 iverilog ``t.sv:4: error: Circular type definition found involving `[P:'sd0]`.``, verilator `%Error: t.sv:4:28: Variable's initial value is circular: 'P'`
+* note: the range fold of DECL-ORDER runs between the meta write and the value write (`bind_decl`, §5.2 BIND-1); a built mutant that moves it after the value write (M1) moves j09 to E3009
+* note: BIND-1 plan F-a and; p02, p18 and j09 are pinned as PRE prints (`bind_pins.rs`); PRE = POST
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 200): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `const-fn-range-formal-shadow` — a local's range naming a formal or local reads the module parameter (`—` · state: `filed`)
+* symptom: SILENT as measured: a constant-function local's range that names a formal (c20b) or another local (c38) reads the module parameter of that name, at rc 0, where the oracles refuse
+* witness: c20b `localparam int n = 9; function automatic int f(input int n); logic [n-1:0] t; t = '1; return t; endfunction localparam int P = f(4);`: PRE `A P=511` rc 0; without the module `n` PRE is E3009 (c20a)
+* oracles: c20b iverilog ``t.sv:3: error: A reference to a net or variable (`n') is not allowed in a constant expression.`` / `Dimensions must be constant.`, verilator `%Error: t.sv:3:49: Expecting expression to be constant, but variable isn't const: 'n'`
+* witness: c38_local_shadow_param_in_range `localparam int N = 5;` and in `f` `int N; logic [N-1:0] t; N = 3; t = '1; return t;`, `localparam int P = f(1);`: PRE = POST `A P=31` rc 0 (main's re-run on the frozen binaries)
+* oracles: c38 iverilog and sv2v → iverilog ``A reference to a net or variable (`N') is not allowed in a constant expression.`` / `Dimensions must be constant.`, verilator `%Error: t.sv:3:56: Expecting expression to be constant, but variable isn't const: 'N'`
+* cause: the plan's lane L8: a local's range folds at module scope, never in the frame; near §K7 const-domain-shadow
+* note: BIND-2 plan F2, amended by batch 4 lens-diff S2 with the function-local variant; c20b is pinned as PRE prints (`frame_pins.rs`); PRE = POST
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 201): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `duplicate-value-name-accepted` — 32 measured same-name pairs holding an enum label or a `typedef` are accepted (`—` · state: `filed`)
+* symptom: rc 0 where both oracles refuse: 32 of the 150 cells of a same-name matrix, one name declared twice in a package body (18), a static function body (7) or a static task body (7)
+* IEEE 1800-2017 §3.13, ieee1800-2017.txt:2222: "Within a name space, it shall be illegal to redeclare a name already declared by a prior declaration."
+* matrix: kinds L enum label, Pi `localparam int`, Pr `localparam real`, Pg `localparam logic [11:4]`, V variable `logic [7:0]`, T `typedef`, F function, K task; a cell `<ctx>_<first>_<second>`; pk a package body (every ordered pair of the 8 kinds, 64 cells), fn and tk a static function and task body in a module (every ordered pair of L, Pi, Pr, Pg, V, T, 36 cells each)
+  * controls mo and if (module and interface body: L_L, L_Pi, Pi_L, L_V, V_L, 5 cells each), fn1 and tk1 (one declaration: L_only, Pi_only, 2 cells each)
+* count: the table's accepted-invalid class holds 35 cells (pk 19, fn 8, tk 8); its 3 type / type cells pk_T_T, fn_T_T, tk_T_T are §5.2 Q-TDREDECL's (a pointer), so this entry holds 32 (pk 18, fn 7, tk 7)
+* cells, package (18): pk_L_L pk_L_Pi pk_L_Pr pk_L_Pg pk_L_T pk_L_V pk_Pi_L pk_Pr_L pk_Pg_L pk_Pi_T pk_Pr_T pk_Pg_T pk_T_L pk_T_Pi pk_T_Pr pk_T_Pg pk_T_V pk_V_T
+* cells, static function body (7): fn_L_L fn_L_T fn_L_V fn_T_L fn_T_V fn_V_L fn_V_T; static task body (7): tk_L_L tk_L_T tk_L_V tk_T_L tk_T_V tk_V_L tk_V_T
+* not measured: a routine-body pair holding a `localparam` (27 fn and 27 tk cells): vita refuses a routine-body `localparam` at parse, alone as well (fn1_Pi_only, tk1_Pi_only), ``error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected statement, found keyword 'localparam'`` (§3.b tf-localparam)
+* witness: pk_L_L, two `typedef enum logic [7:0] {X = 8'h35}` in p beside `localparam int Z = 7;`, `$display("A %0d", p::Z)`: PRE = POST rc 0 `A 7`; iverilog rc 1 `t.sv:4: error: 'X' has already been declared in this scope.`; verilator rc 1 `%Error: t.sv:4:29: Duplicate declaration of enum value: X`
+* witness: pk_Pi_L rc 0 `A 7`; iverilog rc 1 `t.sv:4: error: 'X' has already been declared in this scope.`; verilator rc 1 `%Error: t.sv:4:29: Duplicate declaration of enum value: X`
+* witness: pk_V_T rc 0 `A 7`; iverilog rc 1 `t.sv:4: error: 'X' has already been declared in this scope.`; verilator rc 1 `%Error: t.sv:4:23: Unsupported in C: TYPEDEF 'X' has the same name as variable: 'X'`
+* witness: fn_L_V (a static function body) rc 0 `A 2`; iverilog rc 1 `t.sv:4: error: 'X' has already been declared in this scope.`; verilator rc 1 `%Error: t.sv:3:31: Duplicate declaration of enum value: X`
+* witness (outside the matrix; local run log): blk_T_V, a module's `initial begin: b` holding `typedef logic [3:0] X;` then `logic [7:0] X;` and `r = 2;`: PRE = POST rc 0 `A 2`; iverilog rc 2 `t.sv:5: syntax error` / `t.sv:1: error: Syntax error in variable list.`; verilator rc 1 `%Error: t.sv:5:17: Unsupported in C: Variable has same name as TYPEDEF 'X': 'X'`
+* witness (outside the matrix; row 23's premise judge 2 J2, local run log): j2_redecl_enum_lit, in package p `localparam int N = 2 ** 2;` then `typedef enum logic [3:0] { N = 8, M } e_t;` and `typedef struct packed { logic [4-1:0] a; } t_t;`, `$display("A b=%0d", $bits(v))` over a `p::t_t v`: PRE 4d1d84bb rc 0 `A b=4`
+  * iverilog rc 1 `t.sv:3: error: 'N' has already been declared in this scope.`; verilator rc 1 `%Error: t.sv:3:30: Duplicate declaration of enum value: N`
+* witness (j2_redecl_enum_after_lit, the enum after the struct typedef): PRE rc 0 `A b=4`; iverilog rc 1 `t.sv:4: error: 'N' has already been declared in this scope.`; verilator rc 1 `%Error: t.sv:4:30: Duplicate declaration of enum value: N`
+* witness (j2_redecl_typedef_lit, `typedef logic [2:0] N;` in place of the enum): PRE rc 0 `A b=4`; iverilog rc 1 `t.sv:3: error: 'N' has already been declared in this scope.`; verilator rc 1 `%Error: t.sv:3:23: Unsupported in C: TYPEDEF 'N' has the same name as local parameter: 'N'`
+  * the matrix's pk_Pi_L and pk_Pi_T pairs with `2 ** 2` as the initializer
+* oracle lines over the table's 35, per cell in TABLE.txt: iverilog rc 1 on 26 and rc 2 (`syntax error`) on 9, `has already been declared in this scope.` on 23 and `Type identifier` on the 3 type / type cells; verilator rc 1 on 35, `Duplicate declaration of` on 16 and `Unsupported in C:` on 19
+* source (f17a0ff6): the collision walk runs on a package body, driver.rs:781 `self.check_decl_name_collisions(pm, UnitKind::Package);`, and its pair test answers false for every pair with no routine in it, decl_collide.rs:245-247 `if unit == UnitKind::Package && !matches!((ca, cb), (C::Routine, _) | (_, C::Routine)) {` `return false;` `}`
+* source: E-DUP-UNIT's text ``package symbol `{}` declared more than once`` is emitted at 3 sites (``git grep -n 'package symbol `' f17a0ff6 -- crates``, count 3), guarded: P after V package.rs:769 `if vars.contains_key(&p.name.name) {`; V after P package.rs:1257 `if param_names.contains(&decl.name.name) {`; L after V package.rs:933 `if vars.contains_key(&l.name.name) {`
+* source: V after L is accepted (pk_L_V rc 0 `A 7`)::1257's set `param_names` holds no label (its 1 insert site is the Param arm's package.rs:780 `param_names.insert(p.name.name.clone);`)
+* pins: `bind_pins.rs` n15_pkg_dup_label_label, n16_pkg_dup_param_label, n17_pkg_dup_meta_clear, n22_fn_dup_label_order hold PRE's text (f77e7989)
+* source: local run log a); local run log, SUMMARY.txt
+* prerequisite of §5.2 23's RE-e, joined here 2026-11-16 (§4.5.646), not opened as a row (owner, 2026-11-16): row 23's re-entry plan named this entry's package-body pairs a new row ahead of row 23 at R9.1 (working name Q-PKGDUPNAME); the class is this entry's, so it is filed here
+  * home: elaborate's pair gate, `decl_collide.rs:245-247` at bf891ed8 (the line quoted above, unchanged); `DeclKind` already has `Typedef` and `EnumLabel` (`elaborate/src/decl_collide.rs:161`, `:163`) and `DeclClass` `Type` and `EnumItem` (`:214`, `:215`), so the record exists and no parser field is needed
+  * the plan's fix: explicit arms of `collides` for the pairs the matrix measured accepted, no catch-all, one report per defect kept for the pairs `package.rs` and `param_dup.rs` already refuse; the 18 pk cells and j2_redecl_enum_lit, j2_redecl_enum_after_lit and j2_redecl_typedef_lit rc 0 → rc 1, n15, n16 and n17 re-pinned, n22, the fn and tk cells and Q-TDREDECL's 3 unchanged
+  * size UNMEASURED: the plan's "1 gate site and the arms of `collides`" is its estimate
+  * NOT measured (PLAN.txt §1, the fix's own grounding): whether the package walk sees an EnumLabel or Typedef DeclSite for every spelling (an anonymous enum in a variable, a label in a struct member's enum, a parser-minted name such as `T$w` in a package), the new refusal against the corpus and the 51 real designs, and the kinds outside the matrix's 8
+  * row 23's RE-e waits on this fix: the parser records no second declaration of a package name (§5.2 23, the 2026-11-16 re-entry)
+* note (2026-11-17, owner Q4 (a)): the package-body pairs open as §5.2 Q-PKGDUPNAME (the plan's working name kept for the same item), held until goal G-PATTGEN starts; the routine-body pairs stay in this entry
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 202): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `loop-var-const-shadow` — a loop variable does not shadow a parse-time constant in a range (`—` · state: `filed`)
+* symptom: a `for` or `foreach` loop variable named like a module `localparam` leaves the parser's constant table bound, so a typedef range in the loop body that names it folds with the localparam's value, where both oracles refuse a variable in a constant expression
+* witness (row 68 + 23 plan pass 2, local run log): `localparam int N = 4;` and `for (int N = 2; N < 3; N++) begin typedef struct packed { logic [N-1:0] a; } s_t; s_t v; $display("A b=%0d", $bits(v)); end`: PRE 4d1d84bb rc 0 `A b=4`
+  * oracles: iverilog ``t.sv:5: error: A reference to a net or variable (`N') is not allowed in a constant expression.`` ``t.sv:5: error: Dimensions must be constant.``
+  * verilator ``%Error: t.sv:5:38: Expecting expression to be constant, but variable isn't const: 'N'`` ``%Error: t.sv:5:39: left side of bit range isn't a two-state constant (IEEE 1800-2023 6.9.1)``
+* witness (b_foreach_dec): `foreach (arr[N])` over `logic [7:0] arr [3];` with a member `logic [N:0] a;`: PRE rc 0 `A b=5`
+  * oracles: the same lines, iverilog at t.sv:6, verilator at t.sv:6:38
+* note: pre-existing for every decimal table entry, and a new entry inherits it as loud → accepts-illegal
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 203): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `collide-inst-genfor-accept` — an instance `\u[1] ` beside a gen-for `\u ` reads the parent's variable (`—` · state: `filed`)
+* symptom: an instance named with the escaped identifier `\u[1] ` beside a generate-for block labelled `\u ` makes the same scope text as the loop's iteration 1, and the child module's bare name `w` binds the parent's `w`; IEEE forbids a variable search past a module boundary, so this is an illegal accept at rc 0
+* witness: f16 (the instance first) and f17 (the loop first), `module sub; initial #1 $display("%m w=%0d", w); endmodule` instantiated as `sub \u[1] ();` in a `top` with `int w = 7;` and `for (genvar i = 0; i < 2; i++) begin : \u … end`: PRE = POST (§4.5.656's tip) `top.\u[1] w=7` rc 0 in both orders
+* oracles: iverilog 13.0 `t.sv:2: error: Unable to bind wire/reg/memory `w' in `top.u[1]'`; verilator 5.054 `%Error: t.sv:2:45: Can't find definition of variable: 'w'`
+* IEEE 1800-2017 §23.9 ("If the item is a variable, it shall stop at a module boundary")
+* note (2026-12-11, batch 7's differential lens N6 and NB-1, local run log): the same root as §5.2 Q-SCOPEBIND's B3k park (one scope text for two scopes); the same design without the loop is refused
+* status: OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 209): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `ca-lhs-runtime-index` — a non-constant continuous-assign target index is accepted (`—` · state: `filed`)
+* A non-constant CA LHS index is accepted (`delayed_cont_assign_heap_read.rs`)
+* verilator
+* OPEN
+* moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 223): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
 
 ## K8 — Hygiene, hardening & performance (12)
 

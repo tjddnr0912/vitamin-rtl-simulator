@@ -401,32 +401,9 @@
 * iverilog + hand-IEEE (§6.19: the base is `int`)
 * status: OPEN (§5.2 row 8)
 
-#### `narrowing-cast-drops-x` — a 4-state narrowing cast drops x · **OPEN**
-* 4-state narrowing drops x (`2'(a+1)` over `8'bxxxx_0011`)
-* iverilog
-* OPEN
-
-#### `Call-leaf sign` — a sized cast over a call minus a constant zero-extends · **OPEN**
-* `64'(f(1) - 40)` zero-extends
-* give `expr_self_signed`'s `_ => false` the return type
-* 2 oracles
-* OPEN
-
 #### `Real × fill` — a cast over a real and a fill literal skips the sign funnel · **WALL**
 * `4'(RP ^ '0)` skips the funnel (`ast_ctx_signed`, `expr_is_real`)
 * WALL
-
-#### `signed-of-real-accepted` — `$signed` over a real is accepted in 7 of 22 positions · **OPEN**
-* `$signed(real)` accepted in 7 of 22 positions (iverilog refuses all)
-* make loud
-* 2 oracles
-* OPEN
-* witness (2026-12-13, batch 8's differential lens, re-sighted; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): g27 `$signed(r)` rc 0 `-3`; iverilog 13.0 `t.sv:5: error: The argument to $signed must be a vector type.`; verilator 5.054 `%Error: t.sv:5:29: Expected integral input to SIGNED`
-
-#### `Nested cast` — an outer cast's context stops at an inner node · **OPEN**
-* context stops at an inner node (`64'(-16'(u16))`)
-* 2 oracles
-* OPEN
 
 #### `Fabricated width` — a cast over a method call or array reduction zero-extends · **BLOCKED**
 * `40'(u1.f(0))`, `longint'(q.sum)` zero-extend
@@ -438,11 +415,6 @@
 * `40'(sf(1) + 8'sd0)` calls `sf` twice
 * `expr_size_ctx.rs` `lower_size_leaf` → `extend_signed_once`
 * 2 oracles
-* OPEN
-
-#### `Element sign` — an unpacked element's sign is read for single-segment names only · **OPEN**
-* `unpacked_elem_signed` takes single-segment idents only (`pk::pm[0]` zero-extends)
-* iverilog
 * OPEN
 
 #### `type-param-array-sign` — a constant array typed by a type parameter keeps the default type's sign · **OPEN**
@@ -501,27 +473,6 @@
   * PRE vita-main 8c970e9b `A f=20` at exit 0
   * oracles: iverilog = verilator `A f=4`, sv2v `` t.sv:3:5: Parse error: missing expected `endfunction` ``
 * note: every minted candidate kept PRE's bytes here (TK5: no ticket for a body typedef, h13 and n07), so it waits on Q-SYMMIX's re-entry with spelling (C) (§5.2 Q-SYMMIX)
-* status: OPEN
-
-#### `specparam-data-type` — a `specparam` with a data type, or outside a module, is accepted · **OPEN**
-* symptom: `hdl-parser/src/params.rs` parses `specparam` as a localparam (`parse_param_prefix`, `:198`), so a data type on it, and a `specparam` in a package, an interface or a generate block, are accepted with a value where the three tools refuse
-* IEEE 1800-2017 A.2.1.1 `specparam_declaration::= specparam [ packed_dimension ] list_of_specparam_assignments;` (ieee1800-2017.txt:52085-52086): no data type, no signing; A.1.4 `non_port_module_item` (:51826-51830) and A.7.1 `specify_item` (:53212-53216) are its only homes
-* witness: i01_spec_int_uns `specparam int unsigned X = -1;` PRE vita-main 8c970e9b and S1v-Q `A x=4294967295` at exit 0; i02_spec_int `specparam int X = -1;` `A x=-1`; i03_spec_logic_sgn `specparam logic signed [3:0] X = 4'hF;` `A x=-1`
-* oracles: iverilog `t.sv:2: syntax error` `t.sv:2: error: Invalid module item.`, sv2v `` t.sv:2:3: Parse error: missing expected `endmodule` ``, verilator `%Error: t.sv:2:13: syntax error, unexpected int, expecting IDENTIFIER or IDENTIFIER-for-pathpulse or randomize` (`unexpected logic` on i03)
-* witness: s_pkg_spec_legal `package p; specparam [3:0] X = 4'hF; endpackage`, s_ifc_spec_legal (an interface) and s_gen_spec_legal (an if-generate): PRE = S1v-Q rc 0 `A x=15`
-* oracles: iverilog `t.sv:1: syntax error` / `t.sv:1: error: specparam declarations are not allowed in interfaces.` / `t.sv:2: error: specparam declaration is not allowed in generate block.`, sv2v a parse error on each, verilator `%Error: t.sv:1:12: syntax error, unexpected specparam` on each
-* note: with a leading signing S1v-Q refuses all of them at the signing token (§5.2 Q-PARAM2STATE, k7_specparam, sp_gen_R5, sp_ifc_R5, p_spec_pkg); `docs/manual/003_language-reference.md:141` says only that a specparam is not restricted to a `specify` block
-* witness (row 23's premise judge 2, local run log): `package p; specparam int N = 4; typedef struct packed { logic [N-1:0] a; } t_t; endpackage` read as `p::t_t v;`: PRE 4d1d84bb rc 0 `A b=4`
-  * oracles: iverilog `t.sv:2: syntax error`, verilator `%Error: t.sv:2:3: syntax error, unexpected specparam`
-* status: OPEN
-
-#### `typeparam-value-signing` — a type-parameter value with a second or misplaced signing is accepted · **OPEN**
-* symptom: a type-parameter value with two signings, or a signing after its packed range, is accepted, the first signing winning (`hdl-parser/src/type_params.rs:457` `:462` `:483`)
-* IEEE 1800-2017 A.2.2.1 `data_type::= integer_vector_type [ signing ] { packed_dimension } | integer_atom_type [ signing ]` (ieee1800-2017.txt:52141-52143): one signing, before the dims
-* witness: i08_tpval_dbl `module c #(parameter type T = int signed unsigned);` `T v;` `v = -1;` `$display("A vlt=%0d b=%0d", v < 0, $bits(v));` PRE vita-main 8c970e9b and S1v-Q `A vlt=1 b=32` at exit 0
-* witness: i09_tpval_trail `parameter type T = logic [3:0] signed` with `v = 4'hF;` PRE `A vlt=1 b=4`
-* oracles: iverilog `t.sv:1: syntax error` `I give up.`, sv2v `sv2v: t.sv:1:42: Parse error: expected comma or end of declarations` (`:43` on i09), verilator `%Error: t.sv:1:42: syntax error, unexpected unsigned` (`t.sv:1:43: syntax error, unexpected signed` on i09)
-* note: S1v-Q refuses a leading signing only, and a type-parameter value does not route through `parse_param_prefix`
 * status: OPEN
 
 #### `let-fill` — a fill as a whole `let` body or a `let` argument loses its context width · **OPEN**
@@ -685,11 +636,6 @@
 * 2 oracles
 * OPEN
 
-#### `negative-replication-count` — a negative replication count is accepted · **OPEN**
-* A negative replication count is accepted (`fold_count`, `const_eval_u32`)
-* 2 oracles
-* OPEN
-
 #### `call-count-replication-width` — a replication counted by a constant call has no width · **BLOCKED**
 * cause: A replication counted by a constant call has no width (`fold_count` has no call arm by design, §4.5.371 ⓸; `const_eval_u32` folds literals only), so a signed neighbour folds sign-extended where the count is not evaluated (Rfn_t_s `(C ? X: {f2(2){1'b0}}) == 8'hFC` `L=0`, `GI=else`, `vb=4`; iverilog, sv2v, verilator `L=1`, `then`, `vb=5`), a bound takes 🆕 AC's fallback (Rfn_a_s_rb `vb=1`, 3 oracles `vb=5`) and a value position is E3009 (Rfn_a_s_lp; 3 oracles `L=1`)
 * §4.5.594's cut left it
@@ -760,13 +706,6 @@
 * note: PARSE-1 (§4.5.638) kept each verbatim (lanes L4, L14, L15; local run log D5); the fix is a value row's decision (§5.2 VAL-1's cast arm)
 * status: RECORD
 
-#### `enum-base-overflow-silent` — an enum base wider than 2^64 bits runs with a wrapped width · **OPEN**
-* symptom: an enum base range whose bound overflows 64 bits folds to a wrapped width and the design runs, where both oracles refuse it
-* witness: b_base_ovf `typedef enum logic [4611686018427387904*4+3:0] {A = 20, B} e_t;` `v = B;` `$display("L n=%s v=%0d", v.name, v);`: PRE 56c997be `L n= v=1` rc 0
-* oracles: iverilog `warning: verinum::as_long truncated 66 bits to 63, returns 3` and `t.sv:2: error: Enumeration name A has a value that is too large 32'sd20.`; verilator `%Error-ENUMITEMWIDTH: t.sv:2:55: Enum value exceeds width of enum type (IEEE 1800-2023 6.19)`
-* note: PARSE-1 premise E2, kept byte-equal by PARSE-1
-* status: OPEN
-
 #### `const-atoi-underscore` — a constant-folded `atoi` stops at an underscore · **OPEN**
 * symptom: the constant-folded string method `atoi` stops at the first `_`, where the run-time method skips it (`const_str.rs`, out O5 of §5.2 PARSE-1)
 * witness: atoi_us `localparam string S = "1_0"; localparam int A = S.atoi;` beside `string s = "1_0";`, `$display("L a=%0d r=%0d", A, s.atoi);`: PRE 56c997be `L a=1 r=10` rc 0
@@ -790,7 +729,7 @@
 * note (Q-PKGBLKLEAK): the class: a parameter's initializer or override that holds a call is folded by the walk that has no width and no sign (`ctx_width_names_are_evident`, const_fn_width.rs, has no arm for a call), so it is wrong wherever a negative value stands beside an unsigned operand or a value leaves its 32 bits before `/ % >>`: `pk::t(171) / pk::f(5)` (byte, unsigned vector) -17, both oracles 34 ; `(w(3) - w(5)) % w(5)` -2 for 4. The second elaboration of `elaborate/src/respell.rs` counts each of them as unsure
 * status: OPEN
 
-#### `const-fn-redecl-init-reads-prior` — a constant-function local's initializer that names the local itself · **OPEN**
+#### `const-fn-redecl-init-reads-prior` — a constant-function local's initializer that names the local itself · **SPLIT**
 * symptom: a block declaration's initializer that names its own local reads the last loop iteration's value (g5, rc 0), and on a first pass, or beside a module parameter of that name, is E3009 (c29, k1: LOUD)
 * witness: g5 `for (int i = 0; i < n; i++) begin int t = t + 1; if (i == 0) t = 10; s = s + t; end`, `f(3)`: PRE `A P=33` rc 0
 * oracles: g5 iverilog `A P=12`; verilator lint accepts, its value not run: one value oracle, so no severity word
@@ -799,7 +738,8 @@
 * cause: the plan's lanes L2 (a declared, unbound local's read is loud), L5 and L9
 * note: BIND-2 plan F4 and batch 4 lens-sound N-S4b (c29, k1 pinned as PRE prints in `frame_pins.rs`; k1 is BIND-2a's named killer of M2); PRE = POST, not batch 4's
 * note (batch 10, Q-PKGBLKLEAK): at run time, beside an outer variable of the name, the block's variable is its own (`own_initializer_run` 7 4 -> 1 1, both oracles). As a constant and in a loop such a design keeps today's answer (`own_initializer`, `own_initializer_in_a_loop`)
-* status: OPEN
+* note: iverilog 13.0 `A P=12` and verilator 5.054 = vita `A P=33` on g5 (the loop-local initializer that names its own local); c29 and k1 stay loud (E3009), the oracles giving `P=15` / `P=30` and `P=1`; recorded as a difference between simulators, not a defect (batch 10's triage map, row 48)
+* status: SPLIT
 
 #### `enum-step-negative` — a decimal `next(-1)` / `prev(-1)` steps one label back · **OPEN**
 * cause: `x.next(-1)` / `x.prev(-1)` with a decimal step: the parse-time step is read as a signed i64 (`hdl-parser/src/expr_primary.rs:269` `const_lit`) and wrapped by `rem_euclid` (`enums.rs:164-168`), so −1 steps one label back
@@ -823,21 +763,6 @@
 * oracles: verilator 5.054 `C5 p=0`; iverilog 13.0 `t.sv:2: sorry: packed array parameters are not supported yet.`; 1 oracle + IEEE
 * IEEE 1800-2017 §11.5.1: "Each of these expressions shall be evaluated in a self-determined context."; §11.8.1: "The sign and size of any self-determined operand are determined by the operand itself and independent of the remainder of the expression."
 * note: the same embedding sits under `remap_pv_idx` (`scope.rs:162-184`), `struct_sel.rs:695` and `guarded_offset` (`structs/member_array.rs:677-695`): narrow run-time arithmetic indexes there UNVERIFIED; elaborate twin K3 `Q-IDXSIGNCTX`; cause home K3 `Q-PARSEFOLD`
-* status: OPEN
-
-#### `enum-label-wrong-size` — a sized enum label whose size differs from the base is accepted and mis-read · **OPEN**
-* witness: c8_wide_u64lit (`typedef enum logic [69:0] {A = 64'h8000_0000_0000_0000, B}`; PRE = batch 7's binary `7b472bd3`, POST = §4.5.657's tip `c6115da5`, re-run at batch 8's landing): PRE = POST `H8 f=18000000000000000 l=8000000000000001`
-* oracles: iverilog 13.0 `Enumeration name A has an incorrectly sized constant.`; verilator 5.054 `H8 f=008000000000000000 l=008000000000000001`; 1 oracle refuses + IEEE, verilator accepts
-* IEEE 1800-2017 §6.19: "If the integer value expression is a sized literal constant, it shall be an error if the size is different from the enum base type, even if the value is within the representable range."
-* note: k03h_label_signed_hand (`typedef enum logic signed [3:0] {Q0 = 2'h2, Q1}`, re-run at batch 8's landing): PRE = POST `K3 q=2 n=-2` (the label table reads `2'h2` at its own 2 bits by the base sign, `hdl-parser/src/const_fold.rs` `const_lit_enum`, while the stored value is 2), iverilog `t.sv:5: error: Enumeration name Q0 has an incorrectly sized constant.`, verilator `K3 q=2 n=3`; fix: refuse as iverilog (correct-or-loud), a K7 neighbour (accepted though IEEE forbids); cause home K3 `Q-PARSEFOLD` (the label cast, §6.19)
-* status: OPEN
-
-#### `md-param-reversed-sized-select` — a reversed sized select of a multi-dimensional packed parameter reads x digits · **OPEN**
-* cause: `hdl-parser/src/packed_md.rs:332` reads the bounds with `const_lit` (Decimal only) and declines the sized form, so the reversed-select refusal never fires and the lowering embeds the raw bounds
-* witness: r04_md_rev_h (`parameter logic [2:0][3:0] P = 12'h321`, `$display("R4 v=%h", P[2'h0:2'h2])`; PRE = batch 7's binary `7b472bd3`, POST = §4.5.657's tip `c6115da5`, re-run at batch 8's landing, whole output files equal): PRE = POST `R4 v=` and 4194304 hex digits, 4194303 `x` then `3` (counted at batch 8's landing; c-ENUM's filing text said "4194304 x digits")
-* oracles: no oracle on the sized form: verilator 5.054 `R4 v=xx3` on the method form `P[x.first:x.last]`, iverilog 13.0 no line (packed array parameters unsupported); IEEE
-* IEEE 1800-2017 §11.5.1: "The first expression shall address a more significant bit than the second expression."
-* note: the decimal form `P[0:2]` is refused (E2002 "a range select in the dimension's own direction ...", r04_md_rev_dec), and so is the method form (r04_md_rev_m); c-ENUM's plan 2 fixed it in its slice S1b, plan 3 has none; cause home K3 `Q-PARSEFOLD`
 * status: OPEN
 
 #### `pkg-sum-mod-divisor-context-wide` — a `%` whose divisor wraps to 0 in its 8-bit context folds as if wider · **OPEN**
@@ -871,11 +796,6 @@
 
 #### `wide-shift-override` — a parameter override shifting by a 128-bit amount stays E3009 · **OPEN**
 * `#(.P(32'd1 << 128'd70))` stays E3009
-* 2 oracles
-* OPEN
-
-#### `wide-tree-low-bits` — a declined >64-bit tree binds its low 64 bits · **OPEN**
-* A declined >64-bit tree binds its low 64 bits (`const_wide_num.rs` zero-divisor arm)
 * 2 oracles
 * OPEN
 
@@ -926,10 +846,13 @@
 * 2 oracles
 * OPEN
 
-#### `instance-array-override-width` — an instance-array parameter takes a sibling array's override width · **OPEN**
-* An instance-array parameter takes a sibling array's override width (`instance_array.rs`)
-* 2 oracles
-* OPEN
+#### `instance-array-override-width` — a wider-than-64-bit override of an instance-array element reads the parent's same-named localparam width · **OPEN**
+* symptom: `$bits(P)` in a child whose parameter `P` is overridden by a 128-bit value on an instance array `u [1:0]` is 12, the width of a `localparam logic [11:0] P` of the parent; the sibling-array leak this entry named first is gone (n66d_sib2 and n66i_vfirst print the lines of both oracles up to their order, main and g1a); the plain instance, n66h_plain, is right
+* witness: n66f_iso, `module c1 #(parameter P = 1) (input [3:0] a); initial #1 $display("%m P=%h B=%0d", P, $bits(P)); endmodule`, `module top; localparam logic [11:0] P = 12'h5a; logic [3:0] x = 4'h9; c1 #(.P(128'h1_0000_0000_0000_0005)) u[1:0](.a(x)); c1 #(.P(8'h34)) v[1:0](.a(x)); endmodule`: main = g1a `top.u[1] P=00000000000000010000000000000005 B=12`, `top.u[0] ... B=12`, `top.v[1] P=34 B=8`, `top.v[0] P=34 B=8`; iverilog 13.0 = verilator 5.054 `B=128` for `u`, `B=8` for `v`
+* cause (batch 10's triage map, read not run): `elaborate/src/lexscope/walk.rs:675` `is_gen_scope_segment` takes a `[` segment for a generate scope
+* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
+* source: batch 10's triage map (row 66, its leftover)
+* status: OPEN
 
 ### Inline / frame binds
 
@@ -953,12 +876,6 @@
 
 #### `interface-facts-declined` — interface members the §4.5.510 fact table declines · **OPEN**
 * Interface members the §4.5.510 fact table declines (block-local shadow, import range, generate instance)
-* 2 oracles
-* OPEN
-
-#### `signed-string-arg-accepted` — `$signed` of a string and two-argument `$unsigned` are accepted · **OPEN**
-* `$signed(<string>)` and `$unsigned(a, b)` are accepted
-* make loud
 * 2 oracles
 * OPEN
 
@@ -1074,21 +991,6 @@
 * witness (batch 4 lens-diff, a candidate join: a `real` local in an `int`-returning function): f24_real_local `real r; r = a * 1.75; return $rtoi(r);`, `f(3)`: PRE = POST rc 1 ``parameter `P` value is not a constant: `f(…)` has no constant-fold arm [in top]``; iverilog, sv2v → iverilog and verilator `A P=5`
 * status: LOUD (§3)
 
-#### `signed-real-fn-body` — `$signed` over a real in a function body is accepted · **OPEN**
-* `$signed(<real>)` in a function body is accepted
-* 2 oracles
-* OPEN
-
-#### `real-unsigned-accepted` — `real unsigned r;` is accepted · **OPEN**
-* `real unsigned r;` is accepted
-* 2 oracles
-* OPEN
-
-#### `realtobits-width` — `$realtobits` / `$bitstoreal` accept a non-64-bit argument · **OPEN**
-* `$realtobits` / `$bitstoreal` accept a non-64-bit argument
-* iverilog
-* OPEN
-
 #### `real-call-override` — an untyped real parameter given an integral call override stays real · **BLOCKED**
 * An untyped `R = 2.5` given an integral call override stays real
 * status: BLOCKED (declaring-scope fold, §4.5.558)
@@ -1173,30 +1075,6 @@
 * 2 oracles
 * OPEN
 
-#### `nested-zero-replication` — a zero-count replication nested in a concatenation operand runs · **OPEN**
-* A zero-count replication nested inside a concatenation that is itself a concatenation operand (`{8'hA5, {{(Z){1'b1}}}}`, `Z = 0`) runs at exit 0 (`r=0000014a`; `{{(Z){1'b1}}, {(Z){1'b0}}}` `r=00000000`) where iverilog refuses ("Concatenation/replication may not have zero width in this context") and verilator errors (`ZEROREPL`; sv2v reads `a5`): the zero-count rule (IEEE §11.4.12.1, `expr_main.rs`) admits a zero count whose parent is a concatenation without asking whether that concatenation is itself empty
-* pre-existing (PRE = R2 = R3, §4.5.601 round-3 differential review)
-* oracles: 2 oracles
-* status: OPEN (filed as §5.2 Q-ZEROREPL with the run-time arm's other zero shapes)
-
-#### `negative-signed-count` — a negative two-bit signed replication count reads unsigned · **OPEN**
-* A negative signed replication count of two bits is read unsigned in a constant: `localparam logic [15:0] L = { 4'hA, {2'sb11{4'hF}}, 8'h5C };` is `ff5c` at exit 0, where iverilog 13.0 and sv2v refuse ("Concatenation repeat may not be negative (-1).") and verilator 5.052 reports "Replication value of < 0 or X/Z not legal"
-* IEEE 1800-2017 §11.4.12.1
-* silent
-* pre-existing (row 40 plan b_negnarrow, local run log)
-* OPEN
-
-#### `unsized-concat-operand` — an unsized constant concatenation operand is accepted · **OPEN**
-* An unsized constant operand of a concatenation is accepted: `localparam logic [47:0] L = { 4'hA, 1 };` is `000a00000001`, = sv2v and verilator 5.052, where iverilog 13.0 refuses ("Concatenation operand \"'sd1\" has indefinite width."), IEEE 1800-2017 §11.4.12 (ieee1800-2017.txt:11976) makes it illegal
-* leniency, recorded (row 40 plan b_unsz_ctl; the string twin is §3 string-concat-unsized)
-* OPEN
-* witness (2026-12-13, batch 8's differential lens, re-sighted; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): b02 `b = {1, 2'b01}` rc 0 `00000101`; iverilog 13.0 `t.sv:4: error: Concatenation operand "'sd1" has indefinite width.`; verilator 5.054 `%Warning-WIDTHCONCAT` and `00000101`
-
-#### `fill-in-replication` — a fill in a constant replication's value list declines the concat · **OPEN**
-* A fill in a constant replication's value list declines the concatenation: `localparam int I = 3; localparam logic [15:0] L = { 4'hA, {(4-I){'1}}, 8'h5C };` is E3009 "the concatenation `{…}` has no constant-fold arm", iverilog 13.0 = sv2v = verilator 5.052 `A v=155c` (b_fill_n; b_fill_z the zero-count twin, `0a5c`)
-* loud (row 40 plan, local run log)
-* OPEN
-
 #### `bits-hier-placeholder` — `$bits` of a hierarchical name reads a 32 placeholder before patching · **OPEN**
 * `$bits(u.X)` lowers to a `Const 32` placeholder until `resolve_deferred_hier_bits` patches it (`expr_special.rs:532`), and a reader of its VALUE before then takes 32: a `case` label (x05 `r=2`), `$bits({($bits(u.X)){1'b1}})` (x24 `r=20`) (verilator and iverilog `1`, `7`)
 * index sealing also reads it as 32 (k04_bx `r = mem[$signed(f[$bits(u.X)-2:0]) + 7'sd5]` `r=000000xx`; verilator and iverilog `r=00000004`; the generate-block twin is right)
@@ -1220,12 +1098,6 @@
 * face 1 (the same root, a reader of the write view): Q-WREXT's geometry constant and a kernel extent can be stale on such a design (Q-WREXT.md, the boundary findings; local run log w01 w03 w06 w07 w08, local run log a1-a5); no output reads the view on main, and §5.2 Q-WEXTPOS stands the view down on a provisional constant
 * fix (2026-11-17): the root row is §5.2 Q-HIERBITS: `$bits` of a hierarchical name lowers as the Signal placeholder with a leaf shape a hierarchical parameter already takes (`u.P`), so no lowering-time fold reads a provisional value; it is the fix line above, made a row (premise judge 1 line 9: no new §2 entry, this one amended)
 * OPEN
-
-#### `param-select-member-width` — a parameter select as a struct member or class property width is refused · **OPEN**
-* A parameter select as a struct member (E2002) or class property (E3009) width
-* corpus witness row-9 V3: a package typedef member `[pt.W-1:0]` over a member of a 2294-bit struct-typed parameter (EL2 `el2_lockstep_pkg.sv:47`; verilator and sv2v `bits=8`, iverilog a syntax error; a plain `parameter int W` works)
-* 2 oracles
-* status: OPEN (§5.2 row 52)
 
 #### `ascending-wide-hier-select` — a hierarchical select of an ascending >64-bit parameter reads by position · **OPEN**
 * `u.A[12:19]` of an ascending >64-bit parameter reads positionally (`build_hier_param_select`)
@@ -1298,29 +1170,10 @@
 * verilator + hand-IEEE (§7.4)
 * status: OPEN (§5.2 row 70)
 
-#### `dead-arm-zero-width` — a zero-or-negative indexed width in a dead `?:` arm runs the live arm · **OPEN**
-* A zero-or-negative indexed width that only the constant domain reads in the UNSELECTED arm of a constant `?:` runs on the live arm: a parameter value (z.lp_tern_dead `localparam logic [7:0] X = (N > 0) ? P[0 +: N]: 8'h33`, `N = 0`: `X=33`; y.lp_tern_int `X=51`), a declaration bound (y.decl_range_tern `b=4`), a generate condition (y.genif_tern `o=22`), an enum value (y.enum_val `e=7`), an override (y.override_tern `W=4`), a package localparam (y.pkg_lp_tern `X=33`), a generate-block or genvar-dependent one (w.gen_lp_dead_tern, w.genvar_dead_tern `X=33`)
-* every oracle that parses them refuses (IEEE 1800-2017 §11.5.1; sv2v prints the package one)
-* the constant domain's `Ternary` arms never fold the dead arm (`const_eval_in_scope`, the wide fold, the constant-function interpreter), so a fix is the shared fold or every constant consumer (row 65 left it; F tier)
-* an undefined name there binds the same way (Q-XFALLBACK lens D D-3: `localparam int P = 1'b1 ? 2: NOSUCH;` `P=2` and a declaration bound `[(1'b1 ? 3: NOSUCH):0]` `b=4` on PRE 719e37d2, the taken-arm twin E3009 "undefined name `NOSUCH`"; iverilog 13.0 "Unable to bind parameter", verilator 5.052 "Can't find definition of variable", sv2v → iverilog `P=2` / `b=4`; IEEE 1800-2017 §6.5, ieee1800-2017.txt:3544: data shall be declared before they are used)
-* oracles: 3 oracles
-* status: OPEN
-
-#### `unreferenced-pkg-zero-width` — a zero indexed width in an unreferenced package's routine runs · **OPEN**
-* A zero indexed width in a routine of a package nothing references runs, because vita elaborates only a referenced package's routines (z.pkg_fn_unc, y.pkg_fn_lit, y.pkg_task_unc: `v=a5`)
-* iverilog and verilator refuse, sv2v drops the package (an imported or called one is refused, §4.5.601)
-* 2 oracles
-* OPEN
-
 #### `zero-width-refusal-optin` — row 65's zero-width refusal is opt-in, so text folded at use stays silent · **BLOCKED**
 * Row 65's constant-position refusal of a zero-or-negative indexed width is opt-in (`edge_gate.rs` `zero_width_claim_is_sound`), so a zero width in text folded where it is used keeps the earlier silent default: a package routine's or typedef's text, a `$unit` routine or declaration, a class in a package, a package typed localparam (d.f_pkg_lp_typed_used `Q=4294967295 b=32`, d.k_unit_decl `b=1`, d.s_class_pkg_scoped `b=1`), a module typedef or routine read in a generate block that redeclares a name, a routine declared in a generate block (s3.gen_fn_local `r=1`), and a width a call or `$bits` computes
 * all three oracles refuse
 * status: BLOCKED (rows 46, 68, 71: the declaring-scope fold)
-
-#### `signed-negative-width` — a signed parameter holding a negative indexed width reads unsigned · **OPEN**
-* A signed parameter holding a negative indexed width reads as its unsigned bit pattern in a constant position: `P[0 +: N]` with `localparam logic signed [3:0] N = 4'sb1000` sizes `logic [P[0 +: N]:0]` from width 8 (`b=4`, = iverilog and sv2v; verilator refuses) where the run-time select refuses it as negative (§4.5.601) and a negative sized literal width is refused (§4.5.607): `const_param_select` declines the signed width and the wide fold's `IndexedPart` arm (`const_wide.rs`, `fold_count`) reads it unsigned, in every constant consumer (row 65 review round 1, sound N2)
-* hand-IEEE (verilator answers the sign axis two ways, row 65 F2 ruling)
-* status: OPEN
 
 #### `zero-width-span-library` — library-mode spans could fool row 65's zero-width check (unreachable today) · **RECORD**
 * The row-65 zero-width claim compares a width's span with `cur_module_span` (`edge_gate.rs` `zero_width_claim_is_sound`), and in `velab -L` library mode the spans of different compilation units share one coordinate space (manual 004 §15.6), so text from another unit could fall inside the module's range
@@ -1393,13 +1246,6 @@
 * status: OPEN
 * witness (2026-12-13, batch 8's differential lens, re-sighted; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): g08m `int c[byte]; c[200] = 5; c.exists(-56)` PRE `K1 1 0 1`, verilator 5.054 `K1 1 1 1`; `c[-56]` PRE `K2 0` with W4020, verilator `K2 5`; iverilog 13.0 does not compile it; IEEE 1800-2017 §7.8.4 (ieee1800-2017.txt:6697–6698)
 
-#### `assoc-copy-key-types` — a copy between associative arrays of different key types is accepted · **OPEN**
-* A whole-array copy between two keyword-atom associative arrays of different key types is accepted and copies the keys as stored (q6_copy_leg `[int]` to `[byte]`: `A n=2 b5=1 b300=2 b44=0 ex300=1`, the `[byte]` array holding key 300)
-* verilator refuses the assignment at compile (`no viable overloaded '='`), IEEE 1800-2017 §7.9.9 wants one index type
-* a typed key refuses it since §4.5.616
-* verilator + hand-IEEE
-* OPEN
-
 #### `compound-assign-index-twice` — a compound assignment evaluates its element index twice · **OPEN**
 * A compound assignment evaluates its element index twice: `a[f] += 1` on `int a [8]` calls `f` twice (q6_compound_fixed `cnt=2 v=1`, iverilog and verilator `cnt=1 v=1`; IEEE 1800-2017 §11.4.1 evaluates the left operand once), on every array kind
 * 2 oracles
@@ -1438,17 +1284,6 @@
 * verilator
 * OPEN
 
-#### `nested-select-of-bit` — a nested part-select read of a bit-select is accepted · **OPEN**
-* A nested part-select READ of a bit-select is accepted: `logic [1:0][15:2] b; … b[1][9][0:0]` (rd_b1p_c) reads `R 0` on PRE 719e37d2, where iverilog 13.0 ("the number of indices (3) is greater than the number of dimensions (2)"), sv2v → iverilog and verilator 5.052 ("Illegal bit or array select; type does not have a bit range") refuse the select (a part-select of a scalar)
-* row 29 plan, PRE = r1–r3
-* lenient accept
-* status: OPEN
-
-#### `net-variable-select-assign` — a continuous assign to a net through a variable select runs, sticky · **OPEN**
-* A continuous `assign` to a NET with a variable select runs with sticky drivers: `wire [7:0] w; assign w[i +: 4] = a;` (a = 4'h5, i = 0 then 4) prints `R zzzz0101` / `R 01010101` on PRE 719e37d2 (verilator 5.052 `R 00000101` / `R 01010101`), where iverilog 13.0 and sv2v → iverilog refuse ("Indexed part select base expression must be a constant integral value in this context.") and IEEE 1800-2017 A.8.5 `net_lvalue` takes a constant select only
-* lenient accept
-* status: OPEN
-
 #### `md-select-index-context` — an md packed parameter's select index is evaluated in the offset's context · **OPEN**
 * symptom: the select arms of `hdl-parser/src/packed_md.rs` place the user's index inside `(i - lsb) * stride`, so it takes that tree's width and sign
 * IEEE 1800-2017 §11.5.1 (ref:6661): `Indexing expressions are self-determined and treated as unsigned`
@@ -1457,26 +1292,6 @@
 * witness: q2a_idx_signed_signedstride `logic signed [1:0] k = 2'sb11;` `P[k]` over a signed stride: PRE `A p=xx`, verilator `A p=11`
 * over an unsigned stride (q2b) PRE `A p=11`
 * oracles: verilator and hand-IEEE (iverilog refuses a packed array parameter)
-* status: OPEN
-
-#### `xz-range-lsb` — an x / z or zero-divisor lsb of a declared range folds to 0 · **OPEN**
-* symptom: a net's declared range whose lsb holds x or z bits, or divides by a zero parameter, folds the lsb to 0 at exit 0
-* IEEE 1800-2017 §6.9.1 (ieee1800-2017.txt:4259-4260): "It shall be illegal for them to contain any unknown (x) or high-impedance bits"
-* witness: hand/xlsb `module top #(parameter N = 3, parameter Z = 0);` `logic [9: N + 'z] n;` `logic [9: N + 'x] m;` `logic [9: N / Z] k;` `logic [9: N + 4'b00x1] j;` `logic [9: N - 5'd8] w;` with `$bits` of each
-  * PRE vita-main 8c970e9b `A bn=10 bm=10 bk=10 bj=10 bw=15` at exit 0
-  * oracles: verilator refuses n, m, k and j, each `right side of bit range isn't a two-state constant (IEEE 1800-2023 6.9.1)` (t.sv:2:16 to t.sv:5:16), `%Error: Exiting due to 4 error(s)`
-  * oracles: iverilog `A bn=10 bm=10 bk=10 bj=10 bw=-13`, sv2v → iverilog `A bn=x bm=x bk=x bj=x bw=4294967283`
-* note: the w lane (`N - 5'd8`, folded as i64 -5, `bw=15`) has no two oracles that agree: iverilog `bw=-13`, sv2v → iverilog `bw=4294967283`, verilator stops at the four errors
-* note: the same class as Q-PARAM2STATE's both_xz (`logic [4'bx: 4'bz] y;` `A b=1`), whose refusals are S1v's R1x and C1 (§5.2 Q-PARAM2STATE)
-* note: found by the Q-SYMMIX re-entry plan, outside Q-SYMMIX: its gate admits only an lsb that folds to 0 at parse
-* witness (VAL-1 F1): an msb whose `?:` condition is ambiguous, `logic [(4'b0x00 ? 5: 6):0] w;`, PRE d5ac3b05 `bw=1` rc 0, no diagnostic: the fold declines and the range takes its default; R6.2's refusal reads it
-* status: OPEN
-
-#### `xz-decimal-bound` — a malformed decimal x / z literal in a range bound is accepted · **OPEN**
-* symptom: a decimal literal that mixes an x or z with digits is accepted in a range bound and folds silently
-* witness: c1_dmal `logic [4'd1x: 0] w;` PRE vita-main 8c970e9b rc 0 `A bw=1`
-* oracles: iverilog `t.sv:2: syntax error`, sv2v `t.sv:2:14: Parse error: unexpected token 'x' (Id_simple)`, verilator `%Error: t.sv:2:10: Mixing X/Z/? with digits not legal in decimal constant: 1x`
-* note: the S1v-R prototype pR2 refused it with a false C1 cause (x / z bits of a literal), and pRp kept PRE's value
 * status: OPEN
 
 #### `low-negative-formal` — `$low` of a function formal with a negative lsb reads 0 · **OPEN**
@@ -1493,13 +1308,6 @@
 * oracles: iverilog `A 9 9`, sv2v → iverilog `A 9 9`, verilator `%Error: t.sv:2:38: Value too wide for 32-bits expected in this context 64'hfffffffffffffff8`
 * note: through a localparam (g05b) the same bound answers 9; the sink is the class of §5.2 Q-DECLSELBOUND (a bound that does not fold takes a silent default)
 * note: batch 3 lens-diff G5, PRE = POST, not batch 3's
-* status: OPEN
-
-#### `unpacked-size-div0-dropped` — an unpacked size dimension that divides by zero is dropped · **OPEN**
-* symptom: SILENT: an unpacked size dimension `[8/0]` or `[0/0]` is dropped at rc 0, so `$size` and `$bits` read the element alone
-* witness: g12_size_x `logic [1:0] b [8/0]; int c [0/0];` `$display("A %0d %0d %0d", $size(b), $bits(b), $size(c));`: PRE = POST `A 2 2 32` rc 0; f36_md_shared_span `A 48 2` the same way
-* oracles: iverilog `t.sv:2: error: Dimension size must be greater than zero.`, verilator `%Error: t.sv:2:19: right side of bit range isn't a two-state constant (IEEE 1800-2023 6.9.1)`, sv2v → iverilog `A x x x`
-* note: batch 3 lens-diff G12, PRE = POST, not batch 3's; main's re-measure on the frozen binaries confirmed it (R4)
 * status: OPEN
 
 #### `range-bound-real-operand` — a real or string operand of `!` or `?:` in a range bound takes 1 bit · **OPEN**
@@ -1519,10 +1327,6 @@
 #### `ascending-negative-clamp` — an ascending negative bound is clamped only on a class property · **BLOCKED**
 * An ascending negative bound is clamped only on a class property
 * status: BLOCKED (row 3b)
-
-#### `negative-ascending-index` — an index into an ascending negative packed dimension is loud · **OPEN**
-* `x[-3]` on `logic [-3:0][1:0] x` is loud (`dim_coord` ascending arm)
-* OPEN
 
 #### `duplicate-class-field` — a duplicate class field is accepted, last wins · **SPLIT**
 * A duplicate class field is accepted, last wins (= iverilog)
@@ -1554,19 +1358,6 @@
 * PRE = POST (§4.5.610 review)
 * verilator
 * OPEN
-
-#### `extends-other-module` — a class extending a class declared in another module is accepted · **OPEN**
-* A class extending a class declared in another module is accepted (q2.two_modules: `ga=0d a=5`; verilator `Class for 'extends' not found`)
-* accept-invalid
-* verilator
-* OPEN
-
-#### `class-field-x-actual` — a class field's range over an x parameter actual is silent · **OPEN**
-* symptom: a parameterized class field's range over an x actual folds silently: `monomorph.rs:20` substitutes the actual at the name's span, and a class field is not a `DeclSite::Module` site
-* witness: c1_class `class C #(parameter W = 4); logic [W: 0] f; endclass` `C #(4'bx1) h;` PRE vita-main 8c970e9b rc 0 `A bf=1` (the S1v-R' prototype pRp the same)
-* oracles: verilator `%Error: t.sv:3:12: left side of bit range isn't a two-state constant`; iverilog and sv2v cannot parse the class
-* note: an under-report: a range bound shall not hold x or z (IEEE 1800-2017 §6.9.1), the class of §2 xz-range-lsb
-* status: OPEN
 
 #### `class-param-collide` — a class specialization whose actual spells `?` takes another one's value · **OPEN**
 * symptom: two specializations of one parameterized class whose actuals differ only where one spells a `?` (or x / z) digit are read as one, so the second instance's parameter takes the first one's value at rc 0; PRE == POST (§5.2 Q-LOSSYSPELL's premise judge 1, filed 2026-11-19 at batch 6's landing, not caused by batch 6); IEEE 1800-2017 §8.25 makes each set of actual values its own specialization, and §5.7.1 reads `?` as `z` in a literal
@@ -1645,35 +1436,6 @@
 * oracles: 3 oracles
 * status: OPEN
 
-#### `declaration-order-accept` — a type name used before a later same-name declaration binds the earlier one · **OPEN**
-* a type name used before the same scope declares or imports another type of that name binds the earlier declaration (IEEE 1800-2017 §26.3; §4.5.592 takes Icarus Verilog as the oracle on this axis), which IEEE 1800-2023 §6.18 makes illegal: verilator 5.052 refuses each (`Reference to 'st' before declaration (IEEE 1800-2023 6.18)`) and vita accepts it at exit 0 — u.mod_redecl_after `a=5` (iverilog `a=5`, sv2v → iverilog `a=16`), u.mod_redecl_after_pat `s=34` (iverilog and sv2v → iverilog `34`), u.mod_redecl_after_kpat `s=34` (hand-IEEE; sv2v → iverilog `03`, iverilog refuses the keyed pattern), rv.q3b `w=05`, rv.q3c `w=05` (iverilog `05`, sv2v → iverilog `16`), rv.q3d `q=05` (iverilog), g.cls_then_mod_redecl `ga=16 ta=d` (PRE the same) and g.cls_then_mod_redecl_derived `ga=16` (E3010 before §4.5.614; iverilog and sv2v refuse the classes)
-* accept-invalid under 2023 only
-* refusing it would descend under 1800-2017
-* a wildcard-bound name that the package later declares or imports by name is accepted, which IEEE 1800-2017 §26.3 makes illegal (ieee1800-2017.txt:35868 "any later locally visible declaration of the same name in that scope shall be illegal"; row 33 r3, PLAN4 F3; local run log, p6; PRE 79814020 and main's e0888973 alike): w_lbrefnf `R 5`, sv2v → iverilog and verilator `R 6`, iverilog ``'T' has already been imported into this scope from package 'q'.``
-* w_prefgnf `R ok 4` as sv2v → iverilog and verilator, iverilog ``'V' has already been imported into this scope from package 'q'.``
-* v_impconf (`import s::*;`, a read, then `import s2::Y;`) prints only row 33's refusal, iverilog ``'Y' has already been imported into this scope from package 's'.``, sv2v `import of s2::Y conflicts with prior import of s::Y`
-* vita reports an explicit import against a declaration or an import itself (w_impdecl, w_declimp, w_impimp: E3009 `… has already been imported into this scope …`)
-* cv_ib1 `R 15 15` (all three `R 4294967295 255`) and cv_lb1 `R 1` (all three `R -1`), listed beside these in PLAN4, hold no conflict: each is a `parameter signed` read unsigned (the `parameter signed A = 4'd10` line)
-* and illegal sources row 33's lenses met, accepted on PRE and on main alike (lens2-diff N1, lens4-diff n2): two labels of one value, f1_dupval (iverilog `Enumeration name G and T have the same value: 4'd6`, verilator ``Overlapping enumeration value: 'G'``, §6.19), a sized label of another size than its base, f1_l3in4, f1_l8in4, f1_Wunit8 (iverilog `Enumeration name T has an incorrectly sized constant.`, §6.19, ieee1800-2017.txt:4835–4836; sv2v → iverilog and verilator `R ok`), an implicit conversion to an enum, h_tdenum (verilator ``%Error-ENUMVALUE: … Implicit conversion to enum 'enum{}p::e_t' from 'bit[3:0]'``, §6.19.3), each printing only row 33's refusal on main and `R ok` with the assert function deleted, and an import in a package header, `package p import q::*;` (e_hdrc_T's twin, its function's `u[0] = 1'b0;` form, `R ok`; iverilog `syntax error`, sv2v ``Parse error: unexpected token 'import' (KW_import)``, verilator ``syntax error, unexpected import, expecting ';'``; A.1.2, ieee1800-2017.txt:35715–35718, has none)
-* lens3-diff N1 n38_2p_dup (a package declared twice) and lens4-diff n1 d_lbl_expl_T (an enum label `MT` and `import q::MT;` in one package) are refused on main (E2001 ``design unit `r` declared more than once``; E3009 `` `MT` has already been imported into this scope (explicit import from package `q`) and is also declared locally — IEEE 1800 §26.3 forbids both ``), row 33's r3 and r4 dropped only their own line beside them
-* oracles: verilator
-* status: OPEN
-
-#### `union-member-pattern` — an untyped nested pattern for a packed-union member concatenates all members · **OPEN**
-* an untyped nested `'{…}` for a packed-union member concatenates every member of the overlay and is right only where the target truncates the surplus away: b11gu `'{c: 4'h7, u: '{4'h5, 4'h6}}` `r=56`, verilator and sv2v → iverilog `r=76`
-* n01_u `r=57` (sv2v → iverilog `57`, iverilog `67`)
-* b11u `r=67`, b11f `r=57` and r8a's array initializer are right by truncation (= verilator and sv2v → iverilog)
-* PRE = POST
-* the typed pattern refuses it (§4.5.609)
-* fix: lower the nested value against the member's own width
-* OPEN
-
-#### `typed-pattern-class-name` — a typed pattern over a class name shadowing a struct is accepted · **OPEN**
-* a module-local `class s_t` shadowing a unit packed struct `s_t` leaves the struct's typedef entry under the name (a class name is registered by a prescan that runs before every typedef and never overrides one), so `s_t'{4'h3, 4'h1}` is accepted (k06 `w=31`) where verilator rejects the source (`Assignment pattern applies against non-struct/union data type: 'class{}s_t'`)
-* accept-invalid
-* fix: give a class declaration a registration where it is declared (`TypeInfo::bind`, §4.5.609) so the newest-registration rule refuses it
-* OPEN
-
 #### `bits-record-shadow` — `$bits` of an unpacked record shadowing a packed struct answers the outer · **OPEN**
 * `$bits(T)` of an unpacked record that shadows an outer packed struct `T` (a generate block or a function declaring `typedef struct { logic [7:0] a; logic [7:0] b; } s_t;` under a module's 8-bit `struct packed` `s_t`) returns the outer struct's width (k13 `b1=8 b2=8`, verilator `b1=16 b2=16`; k05, k05b, k09, k12 alike)
 * PRE = POST
@@ -1681,19 +1443,6 @@
 * witness (batch 10's S5b premise round 2, F11; the outer declaration is a variable, not a packed struct): a01, `int s_t = 5;` in `t` and in a function `typedef struct { logic [7:0] a; logic [7:0] b; } s_t; return $bits(s_t);`: main (`132563c1`) = pre (`9fdcdba7`) `U1 32`; verilator 5.054 and by hand (§23.9, §20.6.2) `U1 16`; iverilog 13.0 `sorry: Unpacked structs not supported.`
 * witness: b06, a task and a process's block each declaring `typedef struct { logic [7:0] a; int b; } s_t;` / `{ logic [7:0] a; logic [7:0] b; }` under the module's `int s_t = 5;`: main (`132563c1`) = pre (`9fdcdba7`) `U2 32` / `U1 32`; verilator `U2 16` / `U1 40`
 * note: without the outer variable vita refuses the program (E3010 undeclared); the parser keeps no declarator of an unpacked struct's typedef in a body
-* OPEN
-
-#### `gen-event-shadow-param` — a generate block's `event` shadowing an outer parameter runs silently · **OPEN**
-* A generate block's `event N` shadowing an outer `localparam int N = 0` read as a constant width runs silently (t.event_blk: `case (3) P[0 +: N]:` takes `default`, `o=22`) where all three oracles refuse
-* the constant fold reads the outer parameter (`lookup_scoped`)
-* pre-existing (PRE = row 65)
-* 3 oracles
-* witness (batch 4 lens-diff S1): a generate `logic` variable shadowing an outer parameter runs with the outer value too: b01_net_shadow_repl `localparam int N = 3;` and in `g` `logic [1:0] N = 2; wire [5:0] w = {N{1'b1}};`: PRE = POST `A 000111` rc 0 (main's re-run on the frozen binaries)
-* b01: iverilog and sv2v → iverilog ``A reference to a net or variable (`N') is not allowed in a constant expression.``, verilator `%Error: t.sv:5:22: Replication value isn't a constant.`
-* witness: b11_indexed_width_shadow_net (`v[0 +: W]` under `logic [2:0] W = 3'd2`, outer `W = 4`) `A 4`, probe q6 (`logic [2:0] N = 3'd5; localparam int R = N + 1; logic [R:0] x;`) `A R=5 bx=6`, and D4 cells e02, e21, each PRE = POST at rc 0
-* b11, q6: iverilog ``A reference to a net or variable (`W') is not allowed in a constant expression.`` (`N` for q6), verilator `%Error: t.sv:6:40: Expecting expression to be constant, but variable isn't const: 'W'` (q6 `t.sv:5:24`, `'N'`)
-* the consumers seen: a replication count, an indexed width, a range bound, a localparam's value; this line named an `event` only, PRE = POST, not batch 4's
-* witness (batch 10's S5a differential review, lens-d P5; a consumer not in the line above): kb40, `localparam int K = 2;` in `t` and `if (1) begin : g int K; initial begin K = 8; $display("%0d", K'(255)); end end`: main (`132563c1`) = pre (`9fdcdba7`) `-1` rc 0; iverilog 13.0 `A reference to a net or variable (`K') is not allowed in a constant expression.`, verilator 5.054 `Expecting expression to be constant, but variable isn't const: 'K'`; the replication kb02 / kb39 and the declared range s21 (`logic [N-1:0] bad;` under `logic [3:0] N;`, `s21 bits=8 N=4`, both oracles refuse) read the outer constant as listed
 * OPEN
 
 #### `bits-flat-prescan` — `$bits` reads the flat prescan before the scope-aware net table · **OPEN**
@@ -1733,28 +1482,12 @@
 * OPEN
 * note (2026-11-20): the class is §5.2 Q-SCOPEBIND's (a name is bound to a declaration the source's scopes do not give it), which absorbs this entry's root (door (1), the block-local flatten); the fix is that row's plan
 
-#### `deferred-assert-block` — a declaring block in a deferred assertion's action is not hoisted · **OPEN**
-* A declaring block in a procedural deferred assertion's action (`assert #0 (c) else begin logic [7:0] x; … end`) is accepted and not hoisted (`block_local::for_each_nested_stmt` does not enter assertion actions): its writes land on the module's `x` (x_dassert_ctl `inner=000000aa outer=000000aa`; verilator `inner=aa outer=11111111`; IEEE 1800-2017 §16.4 allows each action of a deferred assertion one subroutine call; iverilog rejects `assert #0`, sv2v drops it)
-* oracles: verilator + hand-IEEE
-* status: OPEN
-
 #### `pkg-task-sibling-call` — a package task's call of a sibling package task is not injected with it · **OPEN**
 * A package task's call of a sibling package TASK is not injected with it: `import p::a;` where `a` calls `b` is E3010 `call to undeclared task b` (cc8), and beside a module task `b` it runs the module's (cc1, cc9 `b=mod`; iverilog, sv2v → iverilog and verilator `b=pkg`)
 * from a header-less `always` the same is tr10 (E3010) and tr38 (one pass, W3056, no output), iverilog = sv2v = verilator `T 5 1 / T 10 2 / T 15 3` on both
 * a sibling function is injected, also from a timing control's body since §4.5.613
 * 3 oracles
 * OPEN
-
-#### `timed-block-local-task` — a block-local under a timing control in a task or function body is E3009 · **OPEN**
-* symptom: A block-local declared under a timing control in a task or function body is E3009 since §4.5.611 (row 72's re-plan, option (b)).
-* evidence: Before, the declaration was dropped and its name bound the task's or the caller's same-named variable (T27: a module `integer i` loop driving a task whose `@(posedge clk) begin integer i; …` loops: `n=4 i=5`, iverilog, sv2v → iverilog and verilator `n=12 i=3`; T04 `x=3` for `x=7`, T07 `outer=000000aa`, T19 `mc=9` for `3`, T21 `a=0b` for `ab`, k10 `cnt=1`, k20 `t=23` for `t=6`) or was E3010.
-* Refused also where that binding happened to give the right value — ruled (re-plan S0) as right only by accident, each one edit from a wrong value on PRE: T03, T05, T09, T11, T14, T15, T24, T30, k01, k02, k03, t_later_m, v6 (twins T04, T06, T09b, T12, T14b, T15b, T24b, t_later_mc, s6)
-* ruled after round 5's differential review: t01, t02, o16, X8_formal_auto_emu, X8_sib_auto_emu, X8_sib_static_emu (twins t01w `outer=aa`, t02w `b=4`, o16w and o16v `i=2`, X8_formal_static_emu `s=1 proc i=3`, X8_sib_auto_w and X8_sib_static_w `s=5`; all three oracles `outer=11`, `b=0`, `i=7`, `s=3 proc i=50`, `s=1`)
-* and from earlier rounds pk9, pk13, pk28, au_in, fs1.
-* Prerequisite: §5.2 row 72b
-* four review rounds on the name axis (r1 F5, r2 G1, r3 K1/K2, r4 M1/M3/N1; local run log)
-* oracles: 3 oracles
-* status: OPEN (§5.2 row 72b)
 
 #### `inlined-body-free-name` — a routine body lowered in the calling block binds a same-named local · **OPEN**
 * A static task's (or `function void`'s), a package routine's (static or automatic, task or function) and a `let`'s body is lowered inside the calling block, so a free name it shares with a block-local of that block binds the local: b7_plain `a=9`, b7d_plain (`#(z)`) `a=2`, b7w_plain (the task writes `z`) `b=7 mz=5`, b7n_plain, b7g (`always @(posedge clk) begin int z;`), b6_plain (an imported package variable `pv=5 a=9`), r8_plain / r8a_plain / r8f_plain (a package task, automatic task or function reading a name its package imports, `a=9`), l2_plain / l1b_plain (a `let`, `a=9`)
@@ -1786,12 +1519,6 @@
 * the module lane refuses the same shapes (E3009)
 * oracles: 2 oracles
 * status: OPEN
-
-#### `static-local-runtime-init` — a static task's static local from a run-time value initialises at first call · **OPEN**
-* A static task's static block-local initialised from a run-time value (an argument, a module variable) runs the initializer at the first call, not once before time 0 (lt10_ctl `y=10 11 12`, iverilog `0 1 2`; si_mod_ctl `y=50 51`, verilator `10 11`, iverilog `0 1`)
-* the frame lane's twin runs it at each call (rec_si_ctl `y=20 10 0`, iverilog `0 1 2`; the HELD line `frame_static_init_t0_safe` below)
-* 2 oracles
-* OPEN
 
 #### `pkg-local-drops-const` — a package routine's block-local named like a package constant hides it · **OPEN (part)**
 * A package routine's block-local named like one of its package's constants drops that constant for the whole body (`pkg_body_scope::rtn_declared_names` is routine-wide, the skip set of `push_pkg_consts_task`), so the caller's same-named constant answers outside the block (pk16_ctl `c=77`, pk24_ctl `b=2`; iverilog, sv2v → iverilog and verilator `5`)
@@ -1838,11 +1565,6 @@
 * iverilog
 * OPEN
 
-#### `do-while-parsed-twice` — a `do … while` body is parsed twice · **OPEN**
-* A `do … while` body is parsed twice (`hdl-parser` `parse_do_while` clones it with one span), so a body whose local shadows a module variable is E3009 `redeclared (duplicate declaration)` (dw01, dw06, dw08, and under a timing control dw05, which ran right by accident before §4.5.611 and is refused now) and another body takes a wrong value (dw09 before §4.5.611)
-* 3 oracles
-* OPEN
-
 #### `pkg-intra-assign-delay` — a package routine's intra-assignment delay binds the caller's names · **OPEN**
 * A package routine's intra-assignment delay or event (`o = #(k(1)) 7;`, `g <= #(k(1)) 7;`) is not walked by `collect_callee_stmt`, so `k` binds the caller's (g04 `r=0`, iverilog and verilator `r=7`; with no module `k` E3010)
 * 2 oracles
@@ -1855,19 +1577,6 @@
 * witness (BIND-2 plan F3, a candidate: whether rv561_pkc takes the same route is not checked): g3b `package p; localparam logic [3:0] C = 4'd3; function automatic int g(input int a); return {C, 4'h1} + a; endfunction endpackage` beside a module `localparam logic [7:0] C = 8'hFF;`, `P = p::g(0)`: PRE `A P=241`
 * g3b: iverilog `A P=49`; verilator lint accepts, its value not run; the plan's lane L3 at `const_fn.rs:939-947`: an env-only name has no `envw` entry, so the concat operand falls to `lookup_scoped` (pinned as PRE prints, `frame_pins.rs`)
 * status: BLOCKED (🆕 AF, 🆕 AE)
-
-#### `pkg-const-whole-write` — a whole-name write to a package constant in its function is accepted · **OPEN**
-* A whole-name write to a package constant in its function is accepted
-* 2 oracles
-* witness (BIND-2 plan F1): c18 `package p; localparam logic [3:0] C = 3; function automatic int g(input int a); C = C + a; return C; endfunction endpackage` `localparam int P = p::g(10);`: PRE `A P=13` rc 0; g7 (the same write, then `C[0] = 1'b0;`) is E3009
-* c18: iverilog ```t.sv:3: error: Could not find variable ``C'' in ``p.g''```, verilator `%Error: t.sv:3:42: Storing to parameter variable 'C' in a context that is determined only at runtime`
-* the plan's lane L3 (W8 seeds `env`, W12 has no declared target); pinned as PRE prints (`frame_pins.rs` c18), PRE = POST
-* OPEN
-
-#### `imported-routine-free-name` — a free name in an imported package routine binds the caller's net · **OPEN**
-* A free name in an imported package routine binds the caller's net
-* 2 oracles
-* OPEN
 
 #### `scoped-call-leak-gate` — a scoped package call skips the block-local scope-leak gate · **BLOCKED**
 * Scoped `pk::g` skips the block-local scope-leak gate
@@ -1908,32 +1617,16 @@
 * 3 oracles
 * OPEN
 
-#### `local-shadow-formal-after` — a block-local shadowing a formal is read after its block · **OPEN (part)**
-* A block-local shadowing a formal is read after its block
-* 2 oracles
-* closed in part (batch 10, Q-PKGBLKLEAK): a package's routine reads the formal (`named_like_a_formal`, `formal_never_used`: 5 5 before, both oracles 300 300). A module's stays the E3009 of the block-local gate
-* OPEN
-
 #### `static-shadow-auto-span` — a static shadow pair beside an `automatic` span keeps the old flatten · **OPEN**
 * A static shadow pair beside an `automatic` span keeps the old flatten (`compute_scoped_block_locals`)
 * verilator
 * OPEN
 * note (2026-11-20): the class is §5.2 Q-SCOPEBIND's (a name is bound to a declaration the source's scopes do not give it), which absorbs this entry's root (door (1), the block-local flatten); the fix is that row's plan
 
-#### `const-domain-shadow` — the constant domain is not shadow-aware · **OPEN**
-* The constant domain is not shadow-aware (`const_eval.rs` → `walk_scopes(params)`)
-* 2 oracles
-* OPEN
-
 #### `static-frame-init-formal` — a static frame local initialised from a formal runs per call · **HELD**
 * A static frame local initialised from a formal runs per call (`frame_static_init_t0_safe`)
 * iverilog
 * HELD
-
-#### `static-frame-init-net` — a static frame local initialised from a module net is not kept across calls · **OPEN**
-* A static frame local initialised from a module net is not retained across calls
-* 2 oracles
-* OPEN
 
 #### `pkg-static-local-copies` — a package routine's static local is copied per importing scope · **OPEN**
 * A package routine's static local is copied per importing scope (`apply_import_routines`)
@@ -1948,11 +1641,6 @@
 
 #### `method-sibling-locals` — a class method's same-named sibling block-locals are E3010 · **OPEN**
 * A class method's same-named sibling block-locals are E3010 (`classes.rs`)
-* 2 oracles
-* OPEN
-
-#### `param-net-same-name` — a parameter and a net of one name are accepted · **OPEN**
-* A parameter and net of one name are accepted (`block_local_shadows_param.rs`)
 * 2 oracles
 * OPEN
 
@@ -1991,11 +1679,6 @@
 * A `modport` named like an imported symbol is accepted
 * SPLIT
 
-#### `call-block-label-routine` — a call naming a nested block label that is also a routine is silent · **OPEN**
-* A call naming a nested block label that is also a routine is silent
-* 2 oracles
-* OPEN
-
 #### `type-param-beside-wire` — `parameter type T` beside `wire T` is accepted · **HELD**
 * `parameter type T` beside `wire T` is accepted (one oracle, one diagnosis)
 * HELD
@@ -2033,18 +1716,6 @@
 * `$unit` imports and a module's imports are one import scope (`instance.rs` import loop: one `wc_origin` / `explicit_imports` over the unit's imports and the module's; `ImportSite::Unit` is recorded, not scoped), so a module import does not shadow a `$unit` one (§26.3): a module explicit narrow under a `$unit` explicit wide reads the wide (Icue_wn `P=18446744073709551625 K=18446744073709551625 b=32`, 3 oracles `P=3 K=3 b=32`; also 🆕 U's), a module explicit variable under one keeps it (c40 `uv W=18446744073709551625 b=8`, iverilog and sv2v `uv W=5 b=8`), a `$unit` wildcard and a module wildcard offering one name leave it unbound (Icuw_nn E3010, 3 oracles `cuwnn P=5 K=5`; Icuw_nw, Icuw_wn, n11–n14 E3010 since §4.5.591, PRE bound the `$unit` package's; 3 oracles the module's, n12 `P=18446744073709551625`), and two `$unit` explicit imports of one name are not refused (Icuee `cuee P=5`; iverilog and sv2v refuse)
 * oracles: 3 oracles
 * status: OPEN
-
-#### `wildcard-string-candidate` — a wildcard string or real package constant is no import candidate · **OPEN**
-* A wildcard string or real package constant is no import candidate (`apply_import_consts` writes no `str_param_raw` / `real_param_val`; §3 ⑨), so another wildcard's integral constant of that name binds without the §26.3 ambiguity (Iasn, Iarn `P=3`; c04 `sa P=5`, c05 `ra P=5`; iverilog `Ambiguous use of 'P'. It is exported by both 'pa' and by 'pb'.`, sv2v `identifier "P" ambiguously refers to the definitions in any of pa, pb`)
-* record the candidate in `wc_origin`
-* 2 oracles
-* OPEN
-
-#### `explicit-import-conflict` — two explicit imports of one type or function name take the second · **OPEN**
-* Two explicit imports of one type or function name from two packages take the second in silence (D19 `import pa::t; import pb::t;` `d19 b=8`, D20 `d20 f=5`; iverilog `'t' has already been imported into this scope from package 'pa'.`, sv2v `import of pb::t conflicts with prior import of pa::t`; verilator the first, `b=4`, `f=3`)
-* §4.5.591 refuses only a name that carries a value (`package.rs` `offers_value`)
-* 2 oracles
-* OPEN
 
 #### `iterator-param-range` — an array-method iterator is read through a same-named parameter's range · **OPEN**
 * An array-method iterator is read through a same-named parameter's range (`param_sel_range`)
@@ -2131,70 +1802,6 @@
 * status: OPEN
 * note (2026-11-20): the class is §5.2 Q-SCOPEBIND's (a name is bound to a declaration the source's scopes do not give it), which absorbs this entry's root (door (2), a parser-minted or generated name); the fix is that row's plan
 
-#### `gen-param-self-ref-refold` — a generate parameter naming an outer one of its name reads its own value · **OPEN**
-* symptom: SILENT as measured: a generate-scope parameter whose value or range names an outer parameter of its own name is re-folded each phase and reads its own earlier value, at rc 0, where iverilog and verilator refuse
-* witness: p02_gen_selfref `localparam X = 1;` and in `g` `localparam X = X + 1; logic [X:0] w;` `$display("A X=%0d bw=%0d", X, $bits(w));`: PRE 66617835 `A X=4 bw=3` rc 0
-* witness: p18_selfref_range `localparam logic [7:0] P = 8'd5;` and in `g` `localparam logic [P:0] P = 3;`: PRE `A 3 4` rc 0; j10_t2_window_nets2, in `g` `localparam logic [P:0] P = 8'hFF; localparam int Z = P[5:2] + 1;`: PRE `A 255 256 16 17` rc 0, oracles not run
-* oracles: p02 iverilog `t.sv:4: error: Recursive parameter reference found involving X.`, verilator `%Error: t.sv:4:16: Variable's initial value is circular: 'X'`
-* oracles: p18 iverilog ``t.sv:4: error: Circular type definition found involving `[P:'sd0]`.``, verilator `%Error: t.sv:4:28: Variable's initial value is circular: 'P'`
-* note: the range fold of DECL-ORDER runs between the meta write and the value write (`bind_decl`, §5.2 BIND-1); a built mutant that moves it after the value write (M1) moves j09 to E3009
-* note: BIND-1 plan F-a and; p02, p18 and j09 are pinned as PRE prints (`bind_pins.rs`); PRE = POST
-* status: OPEN
-
-#### `const-fn-range-formal-shadow` — a local's range naming a formal or local reads the module parameter · **OPEN**
-* symptom: SILENT as measured: a constant-function local's range that names a formal (c20b) or another local (c38) reads the module parameter of that name, at rc 0, where the oracles refuse
-* witness: c20b `localparam int n = 9; function automatic int f(input int n); logic [n-1:0] t; t = '1; return t; endfunction localparam int P = f(4);`: PRE `A P=511` rc 0; without the module `n` PRE is E3009 (c20a)
-* oracles: c20b iverilog ``t.sv:3: error: A reference to a net or variable (`n') is not allowed in a constant expression.`` / `Dimensions must be constant.`, verilator `%Error: t.sv:3:49: Expecting expression to be constant, but variable isn't const: 'n'`
-* witness: c38_local_shadow_param_in_range `localparam int N = 5;` and in `f` `int N; logic [N-1:0] t; N = 3; t = '1; return t;`, `localparam int P = f(1);`: PRE = POST `A P=31` rc 0 (main's re-run on the frozen binaries)
-* oracles: c38 iverilog and sv2v → iverilog ``A reference to a net or variable (`N') is not allowed in a constant expression.`` / `Dimensions must be constant.`, verilator `%Error: t.sv:3:56: Expecting expression to be constant, but variable isn't const: 'N'`
-* cause: the plan's lane L8: a local's range folds at module scope, never in the frame; near §2 const-domain-shadow
-* note: BIND-2 plan F2, amended by batch 4 lens-diff S2 with the function-local variant; c20b is pinned as PRE prints (`frame_pins.rs`); PRE = POST
-* status: OPEN
-
-#### `duplicate-value-name-accepted` — 32 measured same-name pairs holding an enum label or a `typedef` are accepted · **OPEN**
-* symptom: rc 0 where both oracles refuse: 32 of the 150 cells of a same-name matrix, one name declared twice in a package body (18), a static function body (7) or a static task body (7)
-* IEEE 1800-2017 §3.13, ieee1800-2017.txt:2222: "Within a name space, it shall be illegal to redeclare a name already declared by a prior declaration."
-* matrix: kinds L enum label, Pi `localparam int`, Pr `localparam real`, Pg `localparam logic [11:4]`, V variable `logic [7:0]`, T `typedef`, F function, K task; a cell `<ctx>_<first>_<second>`; pk a package body (every ordered pair of the 8 kinds, 64 cells), fn and tk a static function and task body in a module (every ordered pair of L, Pi, Pr, Pg, V, T, 36 cells each)
-  * controls mo and if (module and interface body: L_L, L_Pi, Pi_L, L_V, V_L, 5 cells each), fn1 and tk1 (one declaration: L_only, Pi_only, 2 cells each)
-* count: the table's accepted-invalid class holds 35 cells (pk 19, fn 8, tk 8); its 3 type / type cells pk_T_T, fn_T_T, tk_T_T are §5.2 Q-TDREDECL's (a pointer), so this entry holds 32 (pk 18, fn 7, tk 7)
-* cells, package (18): pk_L_L pk_L_Pi pk_L_Pr pk_L_Pg pk_L_T pk_L_V pk_Pi_L pk_Pr_L pk_Pg_L pk_Pi_T pk_Pr_T pk_Pg_T pk_T_L pk_T_Pi pk_T_Pr pk_T_Pg pk_T_V pk_V_T
-* cells, static function body (7): fn_L_L fn_L_T fn_L_V fn_T_L fn_T_V fn_V_L fn_V_T; static task body (7): tk_L_L tk_L_T tk_L_V tk_T_L tk_T_V tk_V_L tk_V_T
-* not measured: a routine-body pair holding a `localparam` (27 fn and 27 tk cells): vita refuses a routine-body `localparam` at parse, alone as well (fn1_Pi_only, tk1_Pi_only), ``error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected statement, found keyword 'localparam'`` (§3.b tf-localparam)
-* witness: pk_L_L, two `typedef enum logic [7:0] {X = 8'h35}` in p beside `localparam int Z = 7;`, `$display("A %0d", p::Z)`: PRE = POST rc 0 `A 7`; iverilog rc 1 `t.sv:4: error: 'X' has already been declared in this scope.`; verilator rc 1 `%Error: t.sv:4:29: Duplicate declaration of enum value: X`
-* witness: pk_Pi_L rc 0 `A 7`; iverilog rc 1 `t.sv:4: error: 'X' has already been declared in this scope.`; verilator rc 1 `%Error: t.sv:4:29: Duplicate declaration of enum value: X`
-* witness: pk_V_T rc 0 `A 7`; iverilog rc 1 `t.sv:4: error: 'X' has already been declared in this scope.`; verilator rc 1 `%Error: t.sv:4:23: Unsupported in C: TYPEDEF 'X' has the same name as variable: 'X'`
-* witness: fn_L_V (a static function body) rc 0 `A 2`; iverilog rc 1 `t.sv:4: error: 'X' has already been declared in this scope.`; verilator rc 1 `%Error: t.sv:3:31: Duplicate declaration of enum value: X`
-* witness (outside the matrix; local run log): blk_T_V, a module's `initial begin: b` holding `typedef logic [3:0] X;` then `logic [7:0] X;` and `r = 2;`: PRE = POST rc 0 `A 2`; iverilog rc 2 `t.sv:5: syntax error` / `t.sv:1: error: Syntax error in variable list.`; verilator rc 1 `%Error: t.sv:5:17: Unsupported in C: Variable has same name as TYPEDEF 'X': 'X'`
-* witness (outside the matrix; row 23's premise judge 2 J2, local run log): j2_redecl_enum_lit, in package p `localparam int N = 2 ** 2;` then `typedef enum logic [3:0] { N = 8, M } e_t;` and `typedef struct packed { logic [4-1:0] a; } t_t;`, `$display("A b=%0d", $bits(v))` over a `p::t_t v`: PRE 4d1d84bb rc 0 `A b=4`
-  * iverilog rc 1 `t.sv:3: error: 'N' has already been declared in this scope.`; verilator rc 1 `%Error: t.sv:3:30: Duplicate declaration of enum value: N`
-* witness (j2_redecl_enum_after_lit, the enum after the struct typedef): PRE rc 0 `A b=4`; iverilog rc 1 `t.sv:4: error: 'N' has already been declared in this scope.`; verilator rc 1 `%Error: t.sv:4:30: Duplicate declaration of enum value: N`
-* witness (j2_redecl_typedef_lit, `typedef logic [2:0] N;` in place of the enum): PRE rc 0 `A b=4`; iverilog rc 1 `t.sv:3: error: 'N' has already been declared in this scope.`; verilator rc 1 `%Error: t.sv:3:23: Unsupported in C: TYPEDEF 'N' has the same name as local parameter: 'N'`
-  * the matrix's pk_Pi_L and pk_Pi_T pairs with `2 ** 2` as the initializer
-* oracle lines over the table's 35, per cell in TABLE.txt: iverilog rc 1 on 26 and rc 2 (`syntax error`) on 9, `has already been declared in this scope.` on 23 and `Type identifier` on the 3 type / type cells; verilator rc 1 on 35, `Duplicate declaration of` on 16 and `Unsupported in C:` on 19
-* source (f17a0ff6): the collision walk runs on a package body, driver.rs:781 `self.check_decl_name_collisions(pm, UnitKind::Package);`, and its pair test answers false for every pair with no routine in it, decl_collide.rs:245-247 `if unit == UnitKind::Package && !matches!((ca, cb), (C::Routine, _) | (_, C::Routine)) {` `return false;` `}`
-* source: E-DUP-UNIT's text ``package symbol `{}` declared more than once`` is emitted at 3 sites (``git grep -n 'package symbol `' f17a0ff6 -- crates``, count 3), guarded: P after V package.rs:769 `if vars.contains_key(&p.name.name) {`; V after P package.rs:1257 `if param_names.contains(&decl.name.name) {`; L after V package.rs:933 `if vars.contains_key(&l.name.name) {`
-* source: V after L is accepted (pk_L_V rc 0 `A 7`)::1257's set `param_names` holds no label (its 1 insert site is the Param arm's package.rs:780 `param_names.insert(p.name.name.clone);`)
-* pins: `bind_pins.rs` n15_pkg_dup_label_label, n16_pkg_dup_param_label, n17_pkg_dup_meta_clear, n22_fn_dup_label_order hold PRE's text (f77e7989)
-* source: local run log a); local run log, SUMMARY.txt
-* prerequisite of §5.2 23's RE-e, joined here 2026-11-16 (§4.5.646), not opened as a row (owner, 2026-11-16): row 23's re-entry plan named this entry's package-body pairs a new row ahead of row 23 at R9.1 (working name Q-PKGDUPNAME); the class is this entry's, so it is filed here
-  * home: elaborate's pair gate, `decl_collide.rs:245-247` at bf891ed8 (the line quoted above, unchanged); `DeclKind` already has `Typedef` and `EnumLabel` (`elaborate/src/decl_collide.rs:161`, `:163`) and `DeclClass` `Type` and `EnumItem` (`:214`, `:215`), so the record exists and no parser field is needed
-  * the plan's fix: explicit arms of `collides` for the pairs the matrix measured accepted, no catch-all, one report per defect kept for the pairs `package.rs` and `param_dup.rs` already refuse; the 18 pk cells and j2_redecl_enum_lit, j2_redecl_enum_after_lit and j2_redecl_typedef_lit rc 0 → rc 1, n15, n16 and n17 re-pinned, n22, the fn and tk cells and Q-TDREDECL's 3 unchanged
-  * size UNMEASURED: the plan's "1 gate site and the arms of `collides`" is its estimate
-  * NOT measured (PLAN.txt §1, the fix's own grounding): whether the package walk sees an EnumLabel or Typedef DeclSite for every spelling (an anonymous enum in a variable, a label in a struct member's enum, a parser-minted name such as `T$w` in a package), the new refusal against the corpus and the 51 real designs, and the kinds outside the matrix's 8
-  * row 23's RE-e waits on this fix: the parser records no second declaration of a package name (§5.2 23, the 2026-11-16 re-entry)
-* note (2026-11-17, owner Q4 (a)): the package-body pairs open as §5.2 Q-PKGDUPNAME (the plan's working name kept for the same item), held until goal G-PATTGEN starts; the routine-body pairs stay in this entry
-* status: OPEN
-
-#### `loop-var-const-shadow` — a loop variable does not shadow a parse-time constant in a range · **OPEN**
-* symptom: a `for` or `foreach` loop variable named like a module `localparam` leaves the parser's constant table bound, so a typedef range in the loop body that names it folds with the localparam's value, where both oracles refuse a variable in a constant expression
-* witness (row 68 + 23 plan pass 2, local run log): `localparam int N = 4;` and `for (int N = 2; N < 3; N++) begin typedef struct packed { logic [N-1:0] a; } s_t; s_t v; $display("A b=%0d", $bits(v)); end`: PRE 4d1d84bb rc 0 `A b=4`
-  * oracles: iverilog ``t.sv:5: error: A reference to a net or variable (`N') is not allowed in a constant expression.`` ``t.sv:5: error: Dimensions must be constant.``
-  * verilator ``%Error: t.sv:5:38: Expecting expression to be constant, but variable isn't const: 'N'`` ``%Error: t.sv:5:39: left side of bit range isn't a two-state constant (IEEE 1800-2023 6.9.1)``
-* witness (b_foreach_dec): `foreach (arr[N])` over `logic [7:0] arr [3];` with a member `logic [N:0] a;`: PRE rc 0 `A b=5`
-  * oracles: the same lines, iverilog at t.sv:6, verilator at t.sv:6:38
-* note: pre-existing for every decimal table entry, and a new entry inherits it as loud → accepts-illegal
-* status: OPEN
-
 #### `bind-actual-lexical-layout` — a `bind` actual's struct member takes the bind scope's layout, not the target's · **OPEN**
 * symptom: a member select in a `bind` instance's port actual is desugared with the struct layout of the scope that holds the `bind` statement and read on the target scope's variable, so it reads the wrong bits where the two scopes declare the name with different layouts
 * witness (row 24's EH1-cut premise judge 1, builder line 10, local run log): `typedef struct packed { logic [1:0] h; logic [1:0] b; } pk_t;` and `typedef struct packed { logic [1:0] b; logic [1:0] h; } pk2_t;`, `module m (output logic [3:0] q); pk_t s; assign s = 4'b1001; assign q = s; endmodule`, in `t` `pk2_t s;` (`s = 4'b0110`) and `bind m chk2 c (.a({s.h[1:0], s.b[1:0]}));` with `chk2` printing `C a=%b`: PRE cdf0c457 rc 0 `A q=1001` `C a=0110`, and the same on the flat and whole-member spellings (flat.sv, whole.sv)
@@ -2227,36 +1834,12 @@
 * oracles: 1 oracle (verilator) + hand-IEEE; iverilog does not run concurrent assertion items
 * status: OPEN
 
-#### `esc-label-iteration-collide` — an escaped gen-if label `\g[1] ` is read as the gen-for `\g ` iteration 1 · **OPEN**
-* symptom: a generate-if block labelled with the escaped identifier `\g[1] ` beside a generate-for block labelled `\g ` makes the same scope text as the loop's iteration 1, so a read of `\g[1] .v` takes the iteration's `v`; rc 0, silently wrong
-* witness: f06, `for (genvar i = 0; i < 2; i++) begin : \g int v = 10 + i; end` and `if (1) begin : \g[1] int v = 99; … end`, `$display("%0d %0d", \g [1].v, \g[1] .v)`: PRE (batch 6's binary) = POST (§4.5.656's tip) `top.\g[1][0] v=99 w=4` / `11 11` rc 0
-* oracles: iverilog 13.0 = verilator 5.054 `top.g[1] v=99 w=4` / `11 99`
-* IEEE 1800-2017 §5.6.1 (the backslash and the terminating white space are not part of the identifier), §27.4 (a loop generate block's instance names)
-* note (2026-12-11, batch 7's differential lens N4, local run log): the root is the one §5.2 Q-SCOPEBIND's B1b re-entry names, one scope text standing for two scopes; the `[0]` text the escaped gen-if label gets is §2 esc-genif-label-suffix
-* status: OPEN
-
 #### `esc-genif-label-suffix` — `%m` of an escaped-label gen-if scope gains a `[0]` suffix · **OPEN**
 * symptom: the scope of a generate-if block whose label is an escaped identifier holding `[`…`]` prints with an extra `[0]` (and the backslash, §5.2 Q-ESCSCOPE's half) in `%m`
 * witness: e14, `if (1) begin : \g[1] int k = w + 1; initial #1 $display("%m k=%0d w=%0d", k, w); end`: PRE = POST (§4.5.656's tip) `top.\g[1][0] k=1 w=5` rc 0; iverilog 13.0 `top.g[1] k=1 w=5`, verilator 5.054 `top.g[1] k=6 w=5` (the `k` split is initializer order, IEEE §10.5 leaves it open)
 * witness: f13, `if (1) begin : \x[0] sub u[1:0] (); … end`: PRE = POST `top.\x[0][0] w=2`, `top.\x[0][0].u[1].g w=9`, `top.\x[0][0].u[0].g w=9`; iverilog 13.0 and verilator 5.054 `top.x[0] w=2`, `top.x[0].u[0].g w=9`, `top.x[0].u[1].g w=9`
 * IEEE 1800-2017 §5.6.1, §21.2.1.6
-* note (2026-12-11, batch 7's differential lens N11, local run log): the root of §2 esc-label-iteration-collide's silent value; the backslash is §5.2 Q-ESCSCOPE's, the `[0]` suffix had no entry
-* status: OPEN
-
-#### `collide-inst-genfor-accept` — an instance `\u[1] ` beside a gen-for `\u ` reads the parent's variable · **OPEN**
-* symptom: an instance named with the escaped identifier `\u[1] ` beside a generate-for block labelled `\u ` makes the same scope text as the loop's iteration 1, and the child module's bare name `w` binds the parent's `w`; IEEE forbids a variable search past a module boundary, so this is an illegal accept at rc 0
-* witness: f16 (the instance first) and f17 (the loop first), `module sub; initial #1 $display("%m w=%0d", w); endmodule` instantiated as `sub \u[1] ();` in a `top` with `int w = 7;` and `for (genvar i = 0; i < 2; i++) begin : \u … end`: PRE = POST (§4.5.656's tip) `top.\u[1] w=7` rc 0 in both orders
-* oracles: iverilog 13.0 `t.sv:2: error: Unable to bind wire/reg/memory `w' in `top.u[1]'`; verilator 5.054 `%Error: t.sv:2:45: Can't find definition of variable: 'w'`
-* IEEE 1800-2017 §23.9 ("If the item is a variable, it shall stop at a module boundary")
-* note (2026-12-11, batch 7's differential lens N6 and NB-1, local run log): the same root as §5.2 Q-SCOPEBIND's B3k park (one scope text for two scopes); the same design without the loop is refused
-* status: OPEN
-
-#### `root-genscope-text-accept` — a root module named as another root's generate scope reads that root's variable · **OPEN**
-* symptom: a root module whose escaped name `\top.g[0] ` is the scope text of the generate block `g` of the root `\top` binds the bare name `w` to `\top`'s variable; an illegal accept at rc 0
-* witness: x09b, `module \top ; int w = 42; if (1) begin : g initial #1 $display("top.g w=%0d", w); end initial #2 $finish; endmodule` then `module \top.g[0] ; initial #1 $display("root g0 w=%0d", w); endmodule`: PRE = POST (§4.5.656's tip) W3057 (auto-top selected 2 roots) and `top.g w=42` / `root g0 w=42` rc 0
-* oracles: iverilog 13.0 `t.sv:10: error: Unable to bind wire/reg/memory `w' in `top.g[0]'`; verilator 5.054 `%Warning-MULTITOP` and `%Error: t.sv:10:40: Can't find definition of variable: 'w'`
-* IEEE 1800-2017 §23.9
-* note (2026-12-11, §5.2 Q-SCOPEBIND's B3k fix round, local run log): with B3k's walk on, the same cell was refused twice (E3010 `\top.g[0].w`); the walk is off at §4.5.656, so PRE's accept stands, and its fix needs scope identity beyond text (the B1b re-entry)
+* note (2026-12-11, batch 7's differential lens N11, local run log): the root of the silent value of `esc-label-iteration-collide`, closed since batch 9's U2 (the entry is gone); the backslash is §5.2 Q-ESCSCOPE's, the `[0]` suffix had no entry
 * status: OPEN
 
 #### `gen-iface-instance-shadow` — an interface instance in a generate block named like a module-level one reads and writes the module-level one · **OPEN**
@@ -2566,17 +2149,9 @@
 * verilator
 * OPEN
 
-#### `zero-delay-net-read` — a run-time delay net driven by `#0` is read before it lands · **OPEN**
-* A runtime delay net driven by `#0` is read before it lands (`schedule_delayed_cas`)
-* OPEN
-
 #### `multidriven-delay-dropped` — a resolved multi-driven `wire` drops a run-time delay · **OPEN**
 * A resolved multi-driven `wire` drops a runtime delay
 * 2 oracles
-* OPEN
-
-#### `vm-task-string-formal` — the VM loses a static task's `string` formal · **OPEN**
-* `vm` loses a static task's `string` formal (native right)
 * OPEN
 
 #### `delay-rounding-leaf` — delay rounding of a real leaf against a sub-precision unit leaf · **SPLIT**
@@ -2591,10 +2166,11 @@
 * ⓔ Multi-timescale rounding precision
 * SPLIT
 
-#### `t0-copy-net-move` — a time-0 copy net takes only its own move · **OPEN**
+#### `t0-copy-net-move` — a time-0 copy net takes only its own move · **SPLIT**
 * A t0 copy net takes only its own move (`alias::copy_nets`)
 * iverilog
-* OPEN
+* note: n220a `cnt=1 w=00` on main, iverilog `cnt=0`, verilator `cnt=0`; n220d `ca=1 co=1`, iverilog `ca=0 co=1`, verilator `ca=0 co=0`: the order of a time-0 continuous assign against an `always` is left open by IEEE 1800-2017 §4.7; recorded as a difference between simulators, not a defect (batch 10's triage map, row 220)
+* SPLIT
 
 #### `net-array-dirty-channel` — an unpacked net array is one net on the dirty channel · **OPEN**
 * An unpacked net array is one net on the dirty channel
@@ -2607,11 +2183,6 @@
 * 2 oracles
 * OPEN
 
-#### `ca-lhs-runtime-index` — a non-constant continuous-assign target index is accepted · **OPEN**
-* A non-constant CA LHS index is accepted (`delayed_cont_assign_heap_read.rs`)
-* verilator
-* OPEN
-
 #### `fatal-drops-nba` — `$fatal` drops its step's pending nonblocking update · **HELD**
 * `$fatal` drops its step's pending NBA
 * HELD
@@ -2621,15 +2192,11 @@
 * 2 oracles
 * OPEN
 
-#### `t0-body-const-run` — unadmitted time-0 bodies drop a constant's time-0 run · **OPEN**
+#### `t0-body-const-run` — unadmitted time-0 bodies drop a constant's time-0 run · **SPLIT**
 * Unadmitted time-0 bodies drop a constant's t0 run (`body_suspend_blocker`)
 * 2 oracles
-* OPEN
-
-#### `header-level-rerun` — the header `Level` waiter re-runs a pending process · **OPEN**
-* The header `Level` waiter re-runs a pending process (dS05c)
-* 2 oracles
-* OPEN
+* note: vita = verilator on n225a (`T=3 clk=1`), iverilog alone prints the time-0 line (`T=1 clk=0`); IEEE 1800-2017 §9.4.2 gives no event at time 0 for a level list; recorded as a difference between simulators, not a defect (batch 10's triage map, row 225)
+* SPLIT
 
 #### `vm-runtime-delay-call` — a run-time delay call runs silently on the VM · **OPEN**
 * A runtime-delay call runs silently on `vm` (native loud, W4030)
@@ -2647,12 +2214,6 @@
 * status: BLOCKED (wake-group order has no oracle)
   * t0: Level / Edge processes the t0 settle wakes, read in batch 2 through a CA or port, read x where both oracles read the value (x7, x7b, x7c, x7d, lb1–lb3, b1_ca_hop_noinit; the `always_comb` twin b2 keeps `v=x`)
   * evidence: §4.5.584's patch B (each such process alone in a batch, a settle after each) closed them but merged that process's own wakes into the parked first batch with no settle between — a two-oracle descent (b1: iverilog = verilator `R t=0 v=1 u=1`, B `v=x`) — and was dropped
-
-#### `edge-wait-earlier-edge` — an in-body edge wait sees an earlier edge of its batch · **OPEN**
-* An in-body edge wait sees an earlier edge of its batch (`WaitCause::Edge`)
-* §4.5.537's rule, then `@(cb)`
-* 2 oracles
-* OPEN
 
 #### `event-control-unsized-fill` — an unsized literal after an intra-assignment event control loses its width · **OPEN**
 * symptom: a lone unbased unsized literal (`'0` `'1` `'x` `'z`) or an unsized based x / z literal (`'hz`) as the right side of an assignment with an intra-assignment event control (`a <= @(posedge c) '1;`, `= @(ev)`, `<= repeat (n) @(ev)`) is lowered at its own one-bit or 32-bit width and zero-extended to the target, where IEEE 1800-2017 §5.7.1 extends it to the assignment's width and §9.4.5 (Table 9-3) evaluates the right side before the event and assigns it after; silent, rc 0; PRE == POST (batch 6's differential lens round 2, local run log RG1; main's re-measure on 86fa310d and 4080c161, local run log; FI1)

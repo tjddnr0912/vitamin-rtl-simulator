@@ -4,7 +4,7 @@
 
 ## Purpose
 
-* what: §2 duplicate-value-name-accepted's package-body pairs (18 of its 32 cells): one name declared twice in a package body, one of them an enum label or a `typedef`, runs at rc 0 where iverilog and verilator refuse (IEEE 1800-2017 §3.13)
+* what: §K7 duplicate-value-name-accepted's package-body pairs (18 of its 32 cells): one name declared twice in a package body, one of them an enum label or a `typedef`, runs at rc 0 where iverilog and verilator refuse (IEEE 1800-2017 §3.13)
 * why: row 23's RE-e (23.md:43,:69) waits on this fix, so G-PATTGEN's row 23 needs it first
 
 ## Needs & Readers
