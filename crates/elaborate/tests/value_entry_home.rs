@@ -241,6 +241,7 @@ const E5: &[(&str, &str, usize, &str)] = &[
     ("crates/elaborate/src/driver.rs", "new", 1, "write: false at construction"),
     ("crates/elaborate/src/edge_gate.rs", "edge_backstop", 1, "read: any error so far"),
     ("crates/elaborate/src/edge_gate.rs", "zero_width_claim_is_sound", 1, "read: any error so far"),
+    ("crates/elaborate/src/generate.rs", "tells_refusal", 1, "read: any error so far (R10-42: a generate construct a later walk cannot expand is told there when nothing was told before)"),
     ("crates/elaborate/src/iface_inst.rs", "elaborate_iface_instances", 1, "read: any error so far (debug_assertions only ; §5.2 Q-LEXWALK's certify guard)"),
     ("crates/elaborate/src/block_local_feed.rs", "feed_scoped_block_locals", 1, "read: any error so far (debug_assertions only ; §5.2 Q-SCOPEBIND's certify guard of the fed body)"),
     ("crates/elaborate/src/instance.rs", "elaborate_instance", 2, "read: any error so far (debug_assertions only ; §5.2 Q-LEXWALK's certify guard and §5.2 Q-SCOPEBIND's of the extra bodies)"),

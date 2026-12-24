@@ -451,7 +451,7 @@ impl Elaborator<'_> {
             };
             // Gap B: body-local enum labels → constants under `$func$<name>` (this
             // scope), visible to the body, restored before the scope closes.
-            let (saved_labels, saved_meta) = s.push_body_enum_labels(&func.body_enums, &func.body);
+            let saved_labels = s.push_body_enum_labels(&func.body_enums, &func.body);
             let mut b = ProcessBuilder::new();
             // §5.2 Q-WEXTPOS C3: the frame body's floor ; fix F1 (V): the function ITEM's
             // span, never the body's (an implicit body Block starts at its first statement).
@@ -494,8 +494,7 @@ impl Elaborator<'_> {
             }
             let out = b.finish();
             s.wext_body_exit(wext_tok);
-            s.restore_params(saved_labels);
-            s.restore_param_meta(saved_meta);
+            s.put_consts_back(saved_labels);
             // Round-9 PKG2: unwind the injected package consts (meta first, then
             // params — reverse of injection). Empty for module frames.
             for (k, prev) in saved_pkg_m.into_iter().rev() {
@@ -643,7 +642,7 @@ impl Elaborator<'_> {
                 Some(pkg) => s.push_pkg_consts_task(&pkg, task),
                 None => (Vec::new(), Vec::new()),
             };
-            let (saved_labels, saved_meta) = s.push_body_enum_labels(&task.body_enums, &task.body);
+            let saved_labels = s.push_body_enum_labels(&task.body_enums, &task.body);
             let mut b = ProcessBuilder::new();
             // §5.2 Q-WEXTPOS C3: the frame body's floor ; fix F1 (V): the task ITEM's span,
             // never the body's.
@@ -668,8 +667,7 @@ impl Elaborator<'_> {
             }
             let out = b.finish();
             s.wext_body_exit(wext_tok);
-            s.restore_params(saved_labels);
-            s.restore_param_meta(saved_meta);
+            s.put_consts_back(saved_labels);
             for (k, prev) in saved_pkg_m.into_iter().rev() {
                 s.put_back_meta(k, prev);
             }

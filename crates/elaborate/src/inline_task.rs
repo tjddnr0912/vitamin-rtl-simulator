@@ -765,7 +765,7 @@ impl Elaborator<'_> {
             // Gap B: body-local enum labels -> constants of the scope the body stands in, bounded to
             // this inlining: the `$itask$<name>$L` locals scope (when present) is transparent in
             // `walk_scopes_key`, so a label is found from inside it.
-            let (saved_labels, saved_meta) = s.push_body_enum_labels(&task.body_enums, &task.body);
+            let saved_labels = s.push_body_enum_labels(&task.body_enums, &task.body);
             // §4.5.426: `%m` inside a task body is `module.task` (IEEE §21.2.1), not the
             // caller's block chain — the inlined body lowers under `[task]`.
             // §4.5.435: rooted at the DECLARING instance, not the caller's generate scope.
@@ -812,8 +812,7 @@ impl Elaborator<'_> {
             }
             s.lex.disp_restore_chain(saved_scope);
             s.lex.disp_restore_root(saved_root);
-            s.restore_params(saved_labels);
-            s.restore_param_meta(saved_meta);
+            s.put_consts_back(saved_labels);
         });
         self.inline_stack.pop();
 

@@ -54,9 +54,9 @@
 //!   are the thirteen of `resolve_use`, the named entries' one answer (the per-site entry is scope_home's H6 / H6A), and
 //!   `the_walk_names_no_guarded_map` (P51) counts the nine maps' field tokens in
 //!   `lexscope/walk.rs` (0).
-//! - W6 the raw primitives' callers (soundness lens N-S3c): `set_range_raw`,
-//!   `clear_range_raw` and `drop_value_raw` per (file, fn) outside the home (`W6_CALLS`:
-//!   `elaborate_package` for the package lane, the U6 replay for the raw value remove) ;
+//! - W6 the raw primitives' callers (soundness lens N-S3c): `set_range_raw` and
+//!   `clear_range_raw` per (file, fn) outside the home (`W6_CALLS`: `elaborate_package`
+//!   for the package lane) ; `drop_value_raw` is gone, its name stays counted (0 callers) ;
 //!   `bound/mod.rs`'s "one caller" is this table.
 //!
 //! - F0-F4 the constant-function frame (BIND-2a, `bound/frame.rs`, `ConstFrame`): its two

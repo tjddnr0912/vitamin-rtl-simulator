@@ -976,7 +976,7 @@ impl Elaborator<'_> {
         let mut ret: Option<u32> = None;
         // Gap B: body-local enum labels → constants under the caller prefix, bounded
         // to this reduction (restored below) so a body `= A` folds without leaking.
-        let (saved_labels, saved_meta) = self.push_body_enum_labels(&func.body_enums, &func.body);
+        let saved_labels = self.push_body_enum_labels(&func.body_enums, &func.body);
         // The fold's refusals are not all the same refusal: the `writable` arm names its
         // own cause, so the generic message below must not overwrite it with "control
         // flow" — which was the wrong reason for a body that has none.
@@ -999,8 +999,7 @@ impl Elaborator<'_> {
         } else {
             self.fold_straight_line(&func.body, &fname, ret_w, ret_signed, &scope, &mut ret)
         };
-        self.restore_params(saved_labels);
-        self.restore_param_meta(saved_meta);
+        self.put_consts_back(saved_labels);
         self.leave_inputs(outer_in, idle);
         self.out_subst = outer_out;
         self.formal_str = outer_str;

@@ -293,8 +293,7 @@ impl Elaborator<'_> {
                     }
                 });
             });
-            s.restore_params(labels.0);
-            s.restore_param_meta(labels.1);
+            s.put_consts_back(labels);
         });
         let decls: Vec<_> = new
             .into_iter()
@@ -360,7 +359,7 @@ impl Elaborator<'_> {
         // The instance that is ending may count in another unit than the call that made the variables.
         let outer_unit = (self.cur_time_mult, self.cur_prec_mult);
         self.count_as_home(home);
-        let (saved_labels, saved_meta) = self.push_body_enum_labels(&task.body_enums, &task.body);
+        let saved_labels = self.push_body_enum_labels(&task.body_enums, &task.body);
         let pushed_pkg = self.rtn_key_pkg(&si.rtn);
         if let Some(pk) = pushed_pkg.clone() {
             let declared = pkg_body_scope::rtn_declared_names(
@@ -387,8 +386,7 @@ impl Elaborator<'_> {
         if pushed_pkg.is_some() {
             self.pop_rtn_pkg_scope();
         }
-        self.restore_params(saved_labels);
-        self.restore_param_meta(saved_meta);
+        self.put_consts_back(saved_labels);
         self.restore_unit(outer_unit);
     }
 

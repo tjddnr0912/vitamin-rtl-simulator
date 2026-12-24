@@ -42,6 +42,13 @@ pub(crate) enum GenPhase {
 }
 
 impl Elaborator<'_> {
+    /// Is a generate construct that cannot be expanded told in this walk? The first walk tells it. A
+    /// later walk takes the same decisions, so one that fails there with no error so far is a defect of
+    /// ours, and the construct is never dropped without a word.
+    fn tells_refusal(&self, phase: GenPhase) -> bool {
+        phase == GenPhase::Nets || !self.had_error
+    }
+
     /// Unroll/select a list of GenItems at elaboration time, in deterministic
     /// order. `phase` selects which lowering work to do (see [`GenPhase`]).
     /// `depth` is the nesting guard. Genvars bind into `self.params` (like a
@@ -66,7 +73,7 @@ impl Elaborator<'_> {
     ) {
         if depth > GENERATE_DEPTH_CAP {
             // depth guard reported ONCE (in the Nets phase) to avoid 3× dup.
-            if phase == GenPhase::Nets {
+            if self.tells_refusal(phase) {
                 // Anchor on the too-deep LEVEL, not on `cur_span` (= the module
                 // header): the reader needs to know which nest overflowed, and a
                 // deep generate is exactly the shape where several of them exist.
@@ -162,29 +169,14 @@ impl Elaborator<'_> {
 
                 // INIT value, const-eval'd in the current scope.
                 let Some(start) = self.const_eval_in_scope(&init.value) else {
-                    if phase == GenPhase::Nets {
+                    if self.tells_refusal(phase) {
                         let msg = self.unfoldable_note("generate-for init", &init.value);
                         self.error_at(MsgCode::ElabUnresolvedName, init.value.span, &msg);
                     }
                     return;
                 };
 
-                // Save any prior binding of this name (an outer param/genvar of the
-                // same identifier) and seed the genvar. The RANGE has to be read
-                // before the value binder runs, because that binder is the one that
-                // clears it (`bind_param_value`).
-                let saved_range = self.param_range.get_new(&gv_key).copied();
-                let saved = self.bind_param_value(gv_key.clone(), start);
-                // ⭐ …and the DECLARED-RANGE half of that same shape. `param_meta`
-                // alone answers the sign model; `param_range` is the map that answers
-                // *"is this width a DECLARED fact?"* (`narrow_param_bits`), and a
-                // genvar is the one name whose width IEEE fixes outright, so it is a
-                // declared fact by definition. Without the entry every certified
-                // consumer — the direct override `#(.P(Q << i))`, the derived
-                // `localparam R = Q << i`, the select bound `W[15:8]` — declined and
-                // fell back to the LEAF's own default width: `leaf #(.P(Q8 << i))`
-                // bound ONE bit / 0 where both oracles bind 8 / `a`, and `#(.P(i-1))`
-                // at i = 0 bound 1 bit / 1 where both bind 32 / `ffffffff`.
+                // The genvar stands at the key of an outer constant of its name until the loop ends.
                 // POLICY (this is the axis the two oracles split on): a genvar is a
                 // SIGNED 32-BIT INTEGER, IEEE 1800 §27.4. Measured, verilator answers
                 // `$bits(i)` = 32 for every spelling of the same genvar (`i`, `i+0`,
@@ -192,24 +184,7 @@ impl Elaborator<'_> {
                 // from it, so its narrow reading is a self-contradiction and is
                 // disqualified; iverilog's 32-bit override binding is the LRM's answer
                 // and is what vita follows here.
-                self.bind_param_range(&gv_key, Some((0, 32, false)));
-                // A genvar IS a signed 32-bit integer (IEEE 1800 §27.4), and the
-                // const domain's sign model reads `param_meta` — with no entry it
-                // answered UNSIGNED, so `2 ** (g - 1)` at g = 0 masked −1 into
-                // 4294967295 and the fold overflowed to a LOUD reject where every
-                // oracle says 0. Seeding the shape here (saved/restored in lockstep
-                // with the value) keeps ONE spelling of "what is a genvar" instead
-                // of a special case in each predicate. Narrow by construction: for a
-                // NON-negative 32-bit value the signed and unsigned readings are the
-                // same bits, so only an expression whose intermediate goes negative
-                // can move at all.
-                let saved_meta = self.set_meta(gv_key.clone(), (32, true));
-                // …and a genvar HIDES an outer REAL constant of its name, which shares
-                // this key: the name walk (`bare_ident_route`) and the real fold read the
-                // real map before `params`, so `localparam real N = 2.5; for (genvar N =
-                // 0; …) sub #(.P(N))` bound the outer 2.5 where both oracles bind the
-                // genvar. Suspended for the loop and restored with the rest.
-                let saved_real = self.clear_real(&gv_key);
+                self.open_genvar(gv_key.clone(), start);
 
                 // §5.2 Q-NETBIND U1: the loop label's object, opened before the first
                 // iteration so a 0-trip loop keeps it (IEEE 1800-2017 27.4).
@@ -225,7 +200,7 @@ impl Elaborator<'_> {
                     let keep = match self.const_truth_in_scope(cond, false) {
                         Some(c) => c,
                         None => {
-                            if phase == GenPhase::Nets {
+                            if self.tells_refusal(phase) {
                                 let msg = self.unfoldable_note("generate-for condition", cond);
                                 self.error_at(MsgCode::ElabUnresolvedName, cond.span, &msg);
                             }
@@ -236,7 +211,7 @@ impl Elaborator<'_> {
                         break;
                     }
                     if idx_count >= GENERATE_UNROLL_CAP {
-                        if phase == GenPhase::Nets {
+                        if self.tells_refusal(phase) {
                             self.error_at(
                                 MsgCode::ElabUnsupported,
                                 *for_span,
@@ -264,20 +239,16 @@ impl Elaborator<'_> {
                     // Each iteration's block is a scope of its own: §27.6 numbering
                     // inside it restarts at 1 (`top.L[1].genblk1`, both oracles).
                     let saved_gen_ctr = std::mem::replace(&mut self.gen_ctr, 0);
-                    // §27.3: a routine declared in this body captures the genvar
-                    // binding of THIS iteration — see `rtn_decl_genvars`.
-                    self.gen_genvars.push((gv_key.clone(), iter_val));
                     self.with_gen_loop_scope(&block_prefix, lbl, iter_val, &loop_lab, |me| {
                         me.lex.gen_text_push(*for_span, Some(gv_key.clone()));
                         me.elaborate_generate_scoped(body, phase, depth + 1, map, true);
                         me.lex.gen_text_pop();
                     });
-                    self.gen_genvars.pop();
                     self.gen_ctr = saved_gen_ctr;
 
                     // step: fold (with genvar bound) → rebind the genvar.
                     let Some(next) = self.const_eval_in_scope(&step.value) else {
-                        if phase == GenPhase::Nets {
+                        if self.tells_refusal(phase) {
                             let msg = self.unfoldable_note("generate-for step", &step.value);
                             self.error_at(MsgCode::ElabUnresolvedName, step.value.span, &msg);
                         }
@@ -293,7 +264,7 @@ impl Elaborator<'_> {
                     // non-monotonic cycle — is still bounded by the unroll cap;
                     // correctness intact, diagnostics less clean. Residual risk R3.)
                     if next == iter_val {
-                        if phase == GenPhase::Nets {
+                        if self.tells_refusal(phase) {
                             self.error_at(
                                 MsgCode::ElabUnsupported,
                                 *for_span,
@@ -302,30 +273,12 @@ impl Elaborator<'_> {
                         }
                         break;
                     }
-                    self.bind_param_value(gv_key.clone(), next);
-                    // The rebind clears the range it just replaced; the genvar's shape
-                    // is the same on every iteration, so put it straight back.
-                    self.bind_param_range(&gv_key, Some((0, 32, false)));
+                    self.step_genvar(next);
                     idx_count += 1;
                 }
 
-                // restore the prior binding (siblings/ancestors unaffected).
-                match saved {
-                    Some(v) => {
-                        self.bind_param_value(gv_key.clone(), v);
-                        // …and the range that binding had, in lockstep with the value
-                        // and the meta. `unbind_param` on the other arm already drops
-                        // both, so only the restore arm has work to do.
-                        self.bind_param_range(&gv_key, saved_range);
-                    }
-                    None => {
-                        self.unbind_param(&gv_key);
-                    }
-                }
-                if let Some(r) = saved_real {
-                    self.set_real(gv_key.clone(), &init.lvalue.name, r);
-                }
-                self.put_back_meta(gv_key, saved_meta);
+                // What the genvar covered stands again (siblings/ancestors unaffected).
+                self.close_genvar();
             }
 
             // ── generate-if: const-eval cond, take ONE branch ────────
@@ -350,7 +303,7 @@ impl Elaborator<'_> {
             } => {
                 let gen_no = self.next_gen_construct();
                 let Some(scrut) = self.const_eval_in_scope(scrutinee) else {
-                    if phase == GenPhase::Nets {
+                    if self.tells_refusal(phase) {
                         let msg = self.unfoldable_note("generate-case scrutinee", scrutinee);
                         self.error_at(MsgCode::ElabUnresolvedName, scrutinee.span, &msg);
                     }
@@ -384,7 +337,7 @@ impl Elaborator<'_> {
                                 // net named as a label: all three oracles refuse) — not
                                 // this rule's to change.
                                 if lv.is_none()
-                                    && phase == GenPhase::Nets
+                                    && self.tells_refusal(phase)
                                     && self.nonpositive_indexed_width_in(lab).is_some()
                                 {
                                     let msg = self.unfoldable_note("generate-case label", lab);
@@ -538,7 +491,7 @@ impl Elaborator<'_> {
         let taken = match self.const_truth_in_scope(cond, top) {
             Some(c) => c,
             None => {
-                if phase == GenPhase::Nets {
+                if self.tells_refusal(phase) {
                     let msg = if top && crate::const_real::holds_str_lit(cond) {
                         self.unfoldable_note_reading("generate-if condition", cond)
                     } else {
@@ -899,8 +852,8 @@ impl Elaborator<'_> {
                 f.name.name
             ));
         }
-        self.rtn_decl_genvars
-            .insert(key.clone(), self.gen_genvars.clone());
+        let genvars = self.open_genvars();
+        self.rtn_decl_genvars.insert(key.clone(), genvars);
         self.rtn_decl_scope.insert(key, self.lex.scope_carry());
     }
 
@@ -930,8 +883,8 @@ impl Elaborator<'_> {
                 t.name.name
             ));
         }
-        self.rtn_decl_genvars
-            .insert(key.clone(), self.gen_genvars.clone());
+        let genvars = self.open_genvars();
+        self.rtn_decl_genvars.insert(key.clone(), genvars);
         self.rtn_decl_scope.insert(key, self.lex.scope_carry());
     }
 

@@ -18,7 +18,88 @@ pub(crate) type SideSnap = (
     KeyedSet,
 );
 
+/// The declared range of a genvar (IEEE 1800-2017 27.4: a signed 32-bit integer).
+pub(crate) const GENVAR_RANGE: DeclRange = (0, 32, false);
+
+/// Everything the maps hold at one key: the constant that stands there. What binds a name for a time at
+/// the key of a scope that is not its own (a loop's genvar, an enum label of a routine's body) takes the
+/// whole entry out and gives the whole entry back. The mark `param_type_guessed` alone is not given back,
+/// as after every rebind: without it a size cast of the constant is lowered by its type.
+#[derive(Default)]
+pub(crate) struct ConstAt {
+    value: Option<i64>,
+    range: Option<DeclRange>,
+    hier_range: Option<DeclRange>,
+    meta: Option<(u32, bool)>,
+    real: Option<RealConst>,
+    string: Option<String>,
+    wide: Option<ir::ConstVal>,
+}
+
+impl ConstAt {
+    /// A genvar with the value `v`, over `self`. Its width is a declared fact, and it hides a real
+    /// constant ; a string and a > 64-bit constant stay in place under it.
+    pub(crate) fn genvar_over(&self, v: i64) -> Self {
+        ConstAt {
+            value: Some(v),
+            range: Some(GENVAR_RANGE),
+            hier_range: Some(GENVAR_RANGE),
+            meta: Some((32, true)),
+            string: self.string.clone(),
+            wide: self.wide.clone(),
+            ..Self::default()
+        }
+    }
+}
+
 impl Elaborator<'_> {
+    /// Take the constant at `k` out of the maps.
+    pub(crate) fn take_const_at(&mut self, k: &NewKey) -> ConstAt {
+        self.param_type_guessed.w().remove_new(k);
+        ConstAt {
+            value: self.params.w().remove_new(k),
+            range: self.param_range.w().remove_new(k),
+            hier_range: self.hier_param_range.w().remove_new(k),
+            meta: self.clear_meta(k),
+            real: self.clear_real(k),
+            string: self.str_param_raw.w().remove_new(k),
+            wide: self.clear_wide_raw(k),
+        }
+    }
+
+    /// Put `c` at `k`, which [`Self::take_const_at`] left empty.
+    pub(crate) fn put_const_at(&mut self, k: &NewKey, c: ConstAt) {
+        if let Some(v) = c.value {
+            self.params.w().insert_new(k.clone(), v);
+        }
+        if let Some(r) = c.range {
+            self.param_range.w().insert_new(k.clone(), r);
+        }
+        if let Some(r) = c.hier_range {
+            self.hier_param_range.w().insert_new(k.clone(), r);
+        }
+        if let Some(m) = c.meta {
+            self.set_meta(k.clone(), m);
+        }
+        if let Some(r) = c.real {
+            self.real_param_val.w().insert_new(k.clone(), r);
+        }
+        if let Some(t) = c.string {
+            self.set_str(k.clone(), t);
+        }
+        if let Some(w) = c.wide {
+            self.set_wide_raw(k.clone(), w);
+        }
+    }
+
+    /// U2: the constants that a routine's body labels stood over, the last taken first.
+    pub(crate) fn put_consts_back(&mut self, taken: Vec<(NewKey, ConstAt)>) {
+        for (k, c) in taken.into_iter().rev() {
+            self.take_const_at(&k);
+            self.put_const_at(&k, c);
+        }
+    }
+
     /// Restore the param map to the snapshot taken before this instance bound its
     /// params (so sibling instances of the same module re-bind cleanly).
     pub(crate) fn restore_params(&mut self, saved: Vec<(NewKey, Option<i64>)>) {
@@ -32,22 +113,6 @@ impl Elaborator<'_> {
                 }
                 None => {
                     self.unbind_param(&k);
-                }
-            }
-        }
-    }
-
-    /// §4.5.158: twin of `restore_params` for the `param_meta` side-map — unwinds a
-    /// scoped body-local enum-label width/sign registration so it does not pollute
-    /// later scopes (`param_meta` is otherwise persistent).
-    pub(crate) fn restore_param_meta(&mut self, saved: Vec<(NewKey, Option<(u32, bool)>)>) {
-        for (k, prev) in saved.into_iter().rev() {
-            match prev {
-                Some(v) => {
-                    self.param_meta.w().insert_new(k, v);
-                }
-                None => {
-                    self.param_meta.w().remove_new(&k);
                 }
             }
         }
@@ -108,7 +173,7 @@ impl Elaborator<'_> {
         ) = side;
     }
 
-    /// `param_meta` put back: `Some` re-inserts, `None` removes (U5-U8).
+    /// `param_meta` put back: `Some` re-inserts, `None` removes (U7, U8).
     pub(crate) fn put_back_meta(&mut self, k: NewKey, prev: Option<(u32, bool)>) {
         match prev {
             Some(m) => {

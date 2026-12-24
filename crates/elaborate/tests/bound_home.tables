@@ -32,20 +32,21 @@ write.rs	set_range_raw	1	primitive (PKG-ORDER, no hier twin)
 write.rs	clear_range_raw	1	primitive (PKG-ORDER, no hier twin)
 write.rs	publish_hier	1	primitive
 write.rs	set_real	1	primitive
-write.rs	clear_real	1	primitive (U5's suspend)
+write.rs	clear_real	1	primitive (U5)
 write.rs	set_str	1	primitive
 write.rs	set_wide_raw	1	primitive
 write.rs	clear_wide_raw	1	primitive
 write.rs	mark_guessed	1	primitive
-write.rs	drop_value_raw	1	primitive (U6, RTN-RAW-REMOVE)
-undo.rs	restore_param_meta	2	U2
 undo.rs	decl_keep_restore	6	U4 insert-if-kept
 undo.rs	side_restore	8	U3 SIDE8 whole-map put-back
-undo.rs	put_back_meta	2	U5-U8
+undo.rs	put_back_meta	2	U7, U8
 undo.rs	put_back_range_raw	2	U7
 undo.rs	put_back_real	2	U7
 undo.rs	put_back_str	2	U7
 undo.rs	put_back_wide	2	U7
+# R10-42: what stands under a genvar or a body label is taken out whole and given back whole (take_const_at, put_const_at), for a loop, a routine's own genvars and a caller's hidden ones (with_genvars_of)
+undo.rs	take_const_at	5	U2, U5
+undo.rs	put_const_at	4	U2, U5
 
 == W1_NEW
 # moved from bound_home.rs#W1_NEW (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
@@ -128,7 +129,7 @@ name_real	crates/elaborate/src/value/convert.rs	real_node	1
 # moved from bound_home.rs#W6_CALLS (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
 prim	file	fn	count
 clear_range_raw	crates/elaborate/src/package.rs	elaborate_package	1
-drop_value_raw	crates/elaborate/src/frames_reserve.rs	with_rtn_decl_scope	1
+# R10-42: what stands under a genvar or a body label is taken out whole and given back whole (take_const_at, put_const_at), for a loop, a routine's own genvars and a caller's hidden ones (with_genvars_of)
 set_range_raw	crates/elaborate/src/package.rs	elaborate_package	1
 
 == F0_WRITES

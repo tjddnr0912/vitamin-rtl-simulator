@@ -186,8 +186,8 @@
 
 #### `🆕 U` — a genvar, enum label or narrow import over a wide constant reads the wide value · **BLOCKED**
 * the wide→narrow half (U-b; §4.5.591 closed the import half): a genvar (and its generate-routine replay), an enum label (module, package, a bare generate region) or an explicit narrow import (over a wildcard or `$unit` >64-bit constant) rebinds `params` and leaves the key's >64-bit / string entry, which `bare_ident_route` and `wide_name_bits` read first (A1D `i=18446744073709551625 K=9`, B2D `E1=18446744073709551616 K=0`, Egr, Iwn_val `P=18446744073709551625 K=9`, Icue_wn, Ghr, Gnr_fn; 3 oracles `i=0 K=0` / `i=1 K=1`, `E1=1 K=1`, `P=3 K=3`)
-* cause: writers `generate.rs` genvar arm, `frames_reserve.rs` `with_rtn_decl_scope`, `instance.rs` `bind_enum_labels_of`, `package.rs` explicit narrow arm
-* fix: take the key's wide / string / real entry (and `hier_param_range`, the replay's `param_range`) around a genvar and put it back after, labels in the wildcard skip set, an explicit narrow removing the losing wide and its `param_meta` (§4.5.591's prototype: 42 grounding cells silent→correct, 5 loud→value = oracles)
+* cause: writers `bound/undo.rs` `genvar_over` (the one place for a loop's genvar and its generate-routine replay since batch 10: it keeps the string and the >64-bit entry readable ; dropping its two lines hides them, and 🆕 AE is what holds that back), `instance.rs` `bind_enum_labels_of`, `package.rs` explicit narrow arm
+* fix: hide the key's wide / string entry under a genvar (real, `hier_param_range` and the replay's `param_range` are taken and given back since batch 10), labels in the wildcard skip set, an explicit narrow removing the losing wide and its `param_meta` (§4.5.591's prototype: 42 grounding cells silent→correct, 5 loud→value = oracles)
 * pins `import_one_binding_per_key.rs` `held_*`, `must_stay_loud_*`, `generate_case_and_wildcard_prerequisites.rs` `p1_a_genvar_under_a_wide_constant`
 * 3 oracles
 * status: BLOCKED (🆕 AE: the corrected narrow value reaches the constant interpreter where PRE's wide one was refused, through an override or a localparam alias, so no opt-in contains it: Gw_cae `W=0` / `W=1`, Iwn_kae `W=3`, Gw_kae; 3 oracles `W=x`)
@@ -2516,10 +2516,6 @@
 #### `gen-forward-references` — forward references in a generate scope
 * forward references in a generate scope — not a split (§4.5.592): IEEE 1800-2017 §26.3 binds a reference other than a call only to a declaration before it, else in the next outer scope, else it is illegal (its Example 1: "line 2 initializes p::x. Line 4 initializes top.b.x."), and iverilog follows it (``Unable to bind parameter `K' in `top.gb'`` … `Check for declaration after use.`)
 * sv2v and verilator bind scope-wide and contradict the example (Z0a, Example 1 without its illegal line: iverilog `px=1 bx=2`, sv2v `px=z bx=2`, verilator `px=0 bx=2`; parameter twin Z0b: iverilog `l2 X=1`, both others `l2 X=2`): they are disqualified on this axis, so a forward-reference cell is decided by iverilog and §26.3, never by their majority
-
-#### `inline-task-enum-label` — a static inline task's body-local enum label beside a module constant
-* a static inline task's body-local enum label beside a same-named module >64-bit, string or real constant (Ef*_tk2) — split (iverilog the module constant, verilator the label `r=1`, sv2v cannot parse)
-* vita takes the label beside a narrow constant and the module constant beside the others (`r=0`, `16706`, `3`)
 
 #### `interface-use-before-decl` — use before declaration in an interface
 * use before declaration in an interface — loud kept (= iverilog)

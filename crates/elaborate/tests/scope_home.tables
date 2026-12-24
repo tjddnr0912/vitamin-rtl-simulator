@@ -345,7 +345,7 @@ frames_body.rs	lower_frame_funcs	D	RNS
 frames_body.rs	lower_frame_body_inner_lower_frame_func_body	A/C	COPY
 frames_call/emit.rs	emit_frame_dyn_formal_markers	D	RNS
 frames_classify.rs	build_task_frame_set	A/C	RNS
-frames_reserve.rs	with_rtn_decl_scope	D	RNS
+# R10-42: what stands under a genvar or a body label is taken out whole and given back whole (take_const_at, put_const_at), for a loop, a routine's own genvars and a caller's hidden ones (with_genvars_of) ; with_rtn_decl_scope is no composite since (its genvars are with_genvars_of's)
 frames_static_init.rs	frame_init_name_is_local_or_const	D	OWN
 hoist/mod.rs	inout_call_target	D	RNS
 hoist/mod.rs	dyn_formal_call_target	D	RNS
@@ -412,7 +412,8 @@ rtn_store.rs	without_formals	A/C	COPY
 # §5.2 Q-ESCATOM EA1 (build): gone: lexscope/rtn.rs · reads_now_ambiguous
 == H6C_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [rows 101 {"COPY": 14, "FRAME": 3, "OWN": 36, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, "SAME": 13, "WBIND": 2, "XKIND": 7}]
-rows 108 {"COPY": 15, "FRAME": 3, "OWN": 42, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, "SAME": 13, "WBIND": 2, "XKIND": 7}
+# R10-42: was [rows 108 {"COPY": 15, "FRAME": 3, "OWN": 42, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, .., "XKIND": 7}]
+rows 107 {"COPY": 15, "FRAME": 3, "OWN": 42, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}
 == HINL
 # HINL (§5.2 Q-NAMERES S5.3, DT10 ; test hinl_the_forced_inline_attributes_are_pinned): every `#[inline(always)]` / `#[inline(never)]`
 # of src by the syntax node that OWNS it: kind = fn (free, impl, trait) | closure ; owner = its path (`Type::fn`), a closure's the fn that
@@ -1471,6 +1472,8 @@ StaticInits	rtn_store.rs	decls	Vec<(Vec<String>, ast::NetVarDecl)>	NOT	COPY	-
 StaticInits	rtn_store.rs	rtn	RtnKey	NOT	I	-
 # R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
 Scopes	lexscope/mod.rs	call_tag	String	NOT	CTX	SCOPE
+# R10-42: what stands under a genvar or a body label is taken out whole and given back whole (take_const_at, put_const_at), for a loop, a routine's own genvars and a caller's hidden ones (with_genvars_of)
+ConstAt	bound/undo.rs	string	Option<String>	NOT	X	-
 == H5_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [fields 193 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 11, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 4}]
 # §5.2 Q-NAMERES S2 (2026-12-15): was [fields 194 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}] ; + Bindings.pkgs (BINDING V, STORE -)
@@ -1479,7 +1482,8 @@ Scopes	lexscope/mod.rs	call_tag	String	NOT	CTX	SCOPE
 # §5.2 Q-NAMERES S5.5 (2026-12-23) was [fields 201 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 8, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 136, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}]
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [fields 203 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 71, "NOT:CHK": 9, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 32, "NOT:DEF": 6, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 138, "DISPLAY": 4, "KEY": 6, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}] ; + Leaks.names
 # R10-42: was [fields 212 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 13, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 145, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 6}]
-fields 213 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 145, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}
+# R10-42: was [fields 213 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 145, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}]
+fields 214 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 3} stores {"-": 146, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}
 == H5_V
 # H5_V: one row per H5 row of CODE V, with the door and `by` the H5 test computes from src (h5_v_check, the definitions
 # below) ; `owner` (hand) is read on an `open` row only: the row that owns the field, or `none yet` (`-` on every other door).
@@ -1745,7 +1749,8 @@ driver.rs	new	1	init	-	lexscope::Scopes::new()	-	-	-	-	-	-	-	-	CTOR	-
 driver.rs	run	1	scope_swap_def	saved	m.name.name.clone()	s15/for	s0	e0	-	yes	-	end=r1	-	FIT	-
 driver.rs	run	2	scope_swap_pkg	saved	&pm.name.name	s17/for/s1/then/s0/else	s0	e3	-	yes	-	end=r1	-	FIT	-
 edge_gate.rs	edge_backstop	1	scope_swap_empty	prefix	-	s3/then	s1	e0	-	yes	-	end=r1	-	FIT	-
-frames_reserve.rs	with_rtn_decl_scope	1	scope_swap	saved	&scope	body	s1	e1	-	yes	-	end=r1	dyn:f	FIT	dyn:f is the caller's closure: a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches ; the early `return f(self)` is before the opener
+# R10-42: what stands under a genvar or a body label is taken out whole and given back whole (take_const_at, put_const_at), for a loop, a routine's own genvars and a caller's hidden ones (with_genvars_of)
+frames_reserve.rs	with_rtn_decl_scope	1	scope_swap	saved	&scope	body	s1	e1	-	yes	-	end=r1	-	FIT	f is the caller's closure, handed to with_genvars_of (its call of f): a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches ; the early return is before the opener
 lexscope/elab.rs	flush_block_local_inits	1	scope_reenter_init	saved	key	s15/for	s0	e0	-	yes	-	end=r1	-	FIT	-
 lexscope/elab.rs	report_at	1	scope_swap	saved_prefix	prefix	body	s2	e0	-	yes	-	end=r1	-	FIT	-
 lexscope/elab.rs	with_scope	1	scope_enter	saved	kind	body	s0	e1	-	yes	-	end=r1	dyn:f	FIT	dyn:f is the caller's closure (HF_CALLS' 21 lines): a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches
@@ -3115,13 +3120,15 @@ frame_dual.rs	mod	tests	cfg(all (test , debug_assertions))	1
 # §5.2 Q-NAMERES S5.4 (2026-12-23)
 # §5.2 Q-NAMERES S5.5 (2026-12-23)
 kind	name	n
-attr	allow	47
+# R10-42: was [attr	allow	47] ; push_body_enum_labels returns one list
+attr	allow	46
 # §5.2 Q-SCOPEBIND B1a (plan pass 2 probe, 2026-12-05): attr · derive 147 -> 148: lexscope/body.rs's private `Slot` derives Clone (Cx is Clone)
 # §5.2 Q-NAMERES S1 (2026-12-14): attr · derive 148 -> 150: lexscope/bind.rs's private `Def` (Clone, Copy, PartialEq, Eq) and `Bindings` (Default: the empty record of an Elaborator that never ran)
 # §5.2 Q-NETBIND U1 (2026-12-16): attr · derive 150 -> 152: lexscope/obj.rs's private `ObjId` (Clone, Copy, PartialEq, Eq) and escatom.rs's `ObjOut` (Debug, Clone, Default, PartialEq, Eq: the drain's plain data, as DualOut)
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · derive 152 -> 155: lexscope/decl.rs's DeclId and MintClass (Clone, Copy, PartialEq, Eq, PartialOrd, Ord) and Decl (Clone, Copy)
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [attr	derive	182] ; respell.rs Leaks, Uses and lexscope/body.rs BlockLeaks (Default), md_return.rs RoutineRef (Clone, Copy)
-attr	derive	197
+# R10-42: was [attr	derive	197] ; ConstAt (Default)
+attr	derive	198
 # §5.2 Q-NAMERES S4.3 (2026-12-18): attr · inline 35 -> 37: const_fn.rs's release twins of const_seed_read and const_seed (`#[cfg(not(debug_assertions))] #[inline(always)]` no-ops)
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · inline 37 -> 38: frame_dual.rs's frame_seen hook (`#[inline(always)]`, a no-op until S4.4b's record)
 attr	inline	43

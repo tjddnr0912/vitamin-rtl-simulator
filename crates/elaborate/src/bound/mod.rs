@@ -14,7 +14,7 @@
 //! | field | value | absent means | lifetime |
 //! |---|---|---|---|
 //! | `params` | `i64` | not an integral constant here (a > 64-bit value is never here) | unwound at the scope's exit (U1) |
-//! | `param_meta` | `(width, signed)` | value-inferred (32 / 64 / real) | kept (META-STALE: [`crate::Elaborator::bind_decl`] never removes) ; U2, U5-U8 put it back |
+//! | `param_meta` | `(width, signed)` | value-inferred (32 / 64 / real) | kept (META-STALE: [`crate::Elaborator::bind_decl`] never removes) ; U2, U5, U7, U8 put it back |
 //! | `param_range` | [`DeclRange`] | zero-LSB raw offset, or not a declared fact (two meanings) | cleared by the value funnel ; unwound with the value |
 //! | `hier_param_range` | [`DeclRange`] | as `param_range` | HIER-IMMORTAL: written and cleared with `param_range`, never unwound |
 //! | `hier_params` | `i64` | no hierarchical read | HIER-IMMORTAL ; a real twin publishes here at generate scope only |
@@ -37,8 +37,7 @@
 //! - One-statement primitives, each one map verb: `set_meta` / `clear_meta`,
 //!   `set_range_raw` / `clear_range_raw` (no hierarchical twin: the package lane),
 //!   `publish_hier`, `set_real` / `clear_real`, `set_str`, `set_wide_raw`
-//!   / `clear_wide_raw`, `mark_guessed`, `drop_value_raw` (U6's raw value remove, which
-//!   leaves the range: lane RTN-RAW-REMOVE).
+//!   / `clear_wide_raw`, `mark_guessed`.
 //! - Two write orders, kept as two named sequences:
 //!   - DECL-ORDER (module body, generate scope, header): hier copy, meta if `Some`,
 //!     RANGE FOLD, value, range, guessed test -> [`crate::Elaborator::bind_decl`]. The range
@@ -49,20 +48,18 @@
 //!   - PKG-ORDER (`elaborate_package`): value, RANGE FOLD, range raw set-or-clear, meta
 //!     set-or-clear, each pushed on its own saved list. No hier copy, no guessed mark.
 //!     It stays at its site on primitives (one caller, three out-lists). The callers of
-//!     `set_range_raw`, `clear_range_raw` and `drop_value_raw` are counted per (file, fn)
-//!     by `bound_home.rs` W6 (one call each: the first two in `elaborate_package`,
-//!     `drop_value_raw` in frames_reserve.rs `with_rtn_decl_scope`, the U6 replay).
+//!     `set_range_raw` and `clear_range_raw` are counted per (file, fn) by `bound_home.rs`
+//!     W6 (one call each, in `elaborate_package`).
 //!
 //! # U: the undo lanes (undo.rs ; map set per path, none merged)
 //!
 //! | lane | path | maps |
 //! |---|---|---|
 //! | U1 | `restore_params` | value via the funnel (re-bind clears range, hier range, guessed ; unbind clears the range only) |
-//! | U2 | `restore_param_meta` | meta |
+//! | U2 | the enum labels of a routine's body (`push_body_enum_labels`, `put_consts_back`) | every map a declaration writes, taken whole and given back whole |
 //! | U3 | SIDE8, `side_snapshot` / `side_restore` (instance array prepass) | every map but `params`, whole-map clone (quadratic: filing F-c) |
 //! | U4 | `decl_keep_restore` (`$pkg$` keys) | value (raw), meta, real, str, wide, range raw: insert-if-kept, never removes |
-//! | U5 | genvar loop (generate.rs) | value + range via the funnel, meta put back, real SUSPENDED and put back under `if let` (no remove), wide not suspended |
-//! | U6 | routine genvar replay (frames_reserve.rs) | value (`None` -> `drop_value_raw`: the range is left), meta put back ; no range bound |
+//! | U5 | an open genvar, `open_genvar` / `close_genvar` (frames_reserve.rs: a generate loop, a routine's own genvars, a caller's while a routine's text is lowered) | as U2 ; a string and a wide constant stay readable under the genvar (`genvar_over`) |
 //! | U7 | package unwind (package.rs) | value via the funnel, then real, str, meta, range raw, wide put back |
 //! | U8 | routine-body package constants (package.rs push, frames_body.rs unwind) | value via the funnel, meta put back ; wide written and never put back (lane "wide not restored", reach unmeasured) |
 //!
@@ -119,6 +116,7 @@ mod undo;
 mod write;
 
 pub(crate) use frame::ConstFrame;
+pub(crate) use undo::{ConstAt, GENVAR_RANGE};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Deref;

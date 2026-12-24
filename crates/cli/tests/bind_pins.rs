@@ -307,7 +307,7 @@ errors=0 warnings=1 notes=0
     );
 }
 
-/// U6 routine genvar replay: the value is dropped raw (`drop_value_raw`, RTN-RAW-REMOVE) and the meta put back.
+/// A routine's own genvars while its body is lowered (U5): value and meta put back.
 #[test]
 fn g09b() {
     check(
@@ -754,8 +754,8 @@ errors=0 warnings=1 notes=0
     );
 }
 
-/// Batch 4 boundary (pins r1): a module net `logic [15:8] V = 8'h5a`, then a genvar loop over `V` whose block holds a function returning `a + V`. Kills mutant a27 (`drop_value_raw` a no-op): E3009, rc 1.
-/// Owner line: the raw value remove of lane RTN-RAW-REMOVE (`bound/write.rs` `drop_value_raw`) ; PRE 6bcd57fa and POST f17a0ff6 print the same.
+/// Batch 4 boundary (pins r1): a module net `logic [15:8] V = 8'h5a`, then a genvar loop over `V` whose block holds a function returning `a + V`. A genvar left bound at the module's key: E3009, rc 1.
+/// PRE 6bcd57fa and POST f17a0ff6 print the same.
 /// Oracles: iverilog 13.0 -g2012: compile rc=0 ; vvp `G 1` / `G 2` / `A 5a a` / `t.sv:11: $finish called at 2 (1s)` ; verilator 5.054 --lint-only -Wno-fatal: rc=0, no %Error or %Warning line (lint only: its value was not run).
 #[test]
 fn n05_replay_genvar() {
@@ -1193,8 +1193,8 @@ errors=0 warnings=1 notes=0
     );
 }
 
-/// Batch 4 boundary (pins r2): `top` declares `localparam logic [3:0] L = 4'hA` ; its static function `f`'s body declares `typedef enum logic signed [7:0] {L = -8'sd3, LX}` and returns `a + L` ; `top` and generate block `g` print `{L, L}`, `$bits(L)` and `B = $bits(L)`. Kills mutant b04 (`restore_param_meta`'s Some arm dropped: `A 000000fe 0a0a 0000000a 8 16` / `G 8 0a0a`).
-/// Owner line: the undo lane U2 (`bound/undo.rs` `restore_param_meta`) ; PRE 6bcd57fa and POST f17a0ff6 print the same.
+/// Batch 4 boundary (pins r2): `top` declares `localparam logic [3:0] L = 4'hA` ; its static function `f`'s body declares `typedef enum logic signed [7:0] {L = -8'sd3, LX}` and returns `a + L` ; `top` and generate block `g` print `{L, L}`, `$bits(L)` and `B = $bits(L)`. Kills mutant b04 (the label's meta left behind: `A 000000fe 0a0a 0000000a 8 16` / `G 8 0a0a`).
+/// Owner line: the undo lane U2 (`bound/undo.rs` `put_consts_back`) ; PRE 6bcd57fa and POST f17a0ff6 print the same.
 /// Oracles: iverilog 13.0 -g2012: compile rc=0 ; vvp `G 4 aa` / `A 0000000b aa 0000000a 4 8` / `t.sv:13: $finish called at 2 (1s)` ; verilator 5.054 --lint-only -Wno-fatal: rc=0, `%Warning-WIDTHEXPAND: t.sv:5:11: Operator ADD expects 32 bits on the RHS, but RHS's ENUMITEMREF 'L' generates 8 bits.` / `%Warning-WIDTHEXPAND: t.sv:8:78: Operator ADD expects 32 bits on the LHS, but LHS's VARREF 'L' generates 4 bits.` ; verilator --binary run `A 000000fe aa 0000000a 4 8` / `G 4 aa` (as vita).
 #[test]
 fn n19_fn_label_meta_putback() {
@@ -1258,8 +1258,8 @@ errors=0 warnings=1 notes=0
     );
 }
 
-/// Batch 4 boundary (pins r2): `top`'s static function `f1` declares the enum label `L` (signed 8-bit) in its body ; then an instance array `c u [1:0]` whose header declares `parameter L = cf(2)` and the port `[$bits(L)-1:0] a`, connected to `logic [63:0] x`. PRE prints one E3009 (`parameter `L` value is not a constant: `cf(…)` has no constant-fold arm`, rc 1). Kills mutant b05 (`restore_param_meta`'s None arm dropped: a second E3009 `port `a` width 8 expects a connection of width 8 or 16, got 64`, errors=2). PRE is loud where verilator runs (`C 32`) and iverilog refuses (rc 2) ; the expected text is PRE's.
-/// Owner line: the undo lane U2 (`bound/undo.rs` `restore_param_meta`) ; PRE 6bcd57fa and POST f17a0ff6 print the same.
+/// Batch 4 boundary (pins r2): `top`'s static function `f1` declares the enum label `L` (signed 8-bit) in its body ; then an instance array `c u [1:0]` whose header declares `parameter L = cf(2)` and the port `[$bits(L)-1:0] a`, connected to `logic [63:0] x`. PRE prints one E3009 (`parameter `L` value is not a constant: `cf(…)` has no constant-fold arm`, rc 1). Kills mutant b05 (`put_consts_back`'s None arm dropped: a second E3009 `port `a` width 8 expects a connection of width 8 or 16, got 64`, errors=2). PRE is loud where verilator runs (`C 32`) and iverilog refuses (rc 2) ; the expected text is PRE's.
+/// Owner line: the undo lane U2 (`bound/undo.rs` `put_consts_back`) ; PRE 6bcd57fa and POST f17a0ff6 print the same.
 /// Oracles: iverilog 13.0 -g2012: compile rc=2, `t.sv:8: error: Unable to bind wire/reg/memory `L' in `top.f1'` / `t.sv:8: error: Unable to elaborate statement in function f1.` ; verilator 5.054 --lint-only -Wno-fatal: rc=0, `%Warning-WIDTHEXPAND: t.sv:8:12: Operator ADD expects 32 bits on the RHS, but RHS's ENUMITEMREF 'L' generates 8 bits.` ; verilator --binary run `A 000000fe` / `C 32` / `C 32`.
 #[test]
 fn n21_prepass_meta_unbind() {
@@ -1293,9 +1293,9 @@ errors=1 warnings=1 notes=0
 
 /// Batch 4 boundary (pins r2): `top` declares `localparam logic [3:0] L = 4'hA` ; its static function `f`'s body declares the enum label `L` twice (`8'h81` on an 8-bit base, then `-16'sd2` on a signed 16-bit base) and returns `a + L`: `A 0000ffff aa 0000000a 10`.
 /// Measured (W/batch4/pins/r3/var, PRE = POST): the module's `L = 4'h5` moves `{L, L}`, `L + 32'sd0` and `L` to `55 00000005 5` ; the second label `-16'sd3` moves `r` to `0000fffe` ; the first label `8'h7f` leaves PRE's line unchanged.
-/// Kills mutants b03 (`restore_params` forward: `A 0000ffff 11 00000001 1` ; with the first label `8'h7f`, `A 0000ffff ff 0000000f 15`) and b06 (`restore_param_meta` forward: `A 0000ffff 0a0a 0000000a 10`) ; n19's mutant b04 fails it as well.
+/// Kills mutants b03 (`restore_params` forward: `A 0000ffff 11 00000001 1` ; with the first label `8'h7f`, `A 0000ffff ff 0000000f 15`) and b06 (`put_consts_back` forward: `A 0000ffff 0a0a 0000000a 10`) ; n19's mutant b04 fails it as well.
 /// Invalid text vita accepts at rc 0: both oracles refuse the duplicate label (gap entry duplicate-value-name-accepted, its routine-body cells, W/batch4/pins/DOCS_FINDINGS.txt a).
-/// Owner line: the undo lanes U1 / U2 (`bound/undo.rs` `restore_params`, `restore_param_meta`) ; PRE 6bcd57fa and POST f17a0ff6 print the same.
+/// Owner line: the undo lanes U1 / U2 (`bound/undo.rs` `restore_params`, `put_consts_back`) ; PRE 6bcd57fa and POST f17a0ff6 print the same.
 /// Oracles: iverilog 13.0 -g2012: compile rc=1, `t.sv:5: error: 'L' has already been declared in this scope.` / `t.sv:4:      : It was declared here as an enum type or value.` ; verilator 5.054 --lint-only -Wno-fatal: rc=1, `%Error: t.sv:5:39: Duplicate declaration of enum value: L`.
 #[test]
 fn n22_fn_dup_label_order() {

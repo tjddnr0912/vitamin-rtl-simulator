@@ -471,7 +471,7 @@ impl Elaborator<'_> {
 
     /// Gap B (round-5): register a function/task's body-local `typedef enum` labels
     /// as integer constants under the CURRENT scope (`self.lex.new_key(..)`), returning a
-    /// save-list for `restore_params` to unwind afterwards. Mirrors the module-scope
+    /// save-list of the whole constants they stand over, for `put_consts_back`. Mirrors the module-scope
     /// enum-label loop (3c) exactly: an explicit `LABEL = expr` const-folds (and
     /// resets the running counter to `expr+1`); an implicit label takes the counter.
     /// The caller scopes the registration to the body lowering so the labels are
@@ -488,19 +488,14 @@ impl Elaborator<'_> {
     /// silently shadow the block-local meant to shadow IT. Rejecting keeps this
     /// correct-or-loud rather than mis-resolving (the general resolution order is a
     /// documented follow-on).
-    #[allow(clippy::type_complexity)] // (params save, param_meta save) — mirrors push_pkg_consts_scoped
     pub(crate) fn push_body_enum_labels(
         &mut self,
         body_enums: &[ast::TypedefDecl],
         body: &ast::Stmt,
-    ) -> (
-        Vec<(NewKey, Option<i64>)>,
-        Vec<(NewKey, Option<(u32, bool)>)>,
-    ) {
+    ) -> Vec<(NewKey, ConstAt)> {
         let mut saved = Vec::new();
-        let mut saved_meta = Vec::new();
         if body_enums.is_empty() {
-            return (saved, saved_meta); // common case — no gather, byte-identical
+            return saved; // common case — no gather, byte-identical
         }
         // Names declared in `begin/end` blocks of this body (nested inner scopes) —
         // a label sharing one of these would mis-shadow it (see doc above).
@@ -575,17 +570,19 @@ impl Elaborator<'_> {
                     // the message that reads it is written long after the unwind).
                     self.enum_label_types
                         .insert_new(key.clone(), td.name.name.clone());
+                    // The body of an inlined routine is lowered in a scope that is not its own:
+                    // the label hides a constant of that scope for the body's time.
+                    saved.push((key.clone(), self.take_const_at(&key)));
                     if let Some(w) = base_w {
-                        saved_meta.push((key.clone(), self.set_meta(key.clone(), (w, *signed))));
+                        self.set_meta(key.clone(), (w, *signed));
                     }
-                    let prev = self.bind_param_value(key.clone(), v);
+                    self.bind_param_value(key.clone(), v);
                     self.bind_param_range(&key, base_range);
-                    saved.push((key, prev));
                     next = v.wrapping_add(1);
                 }
             }
         }
-        (saved, saved_meta)
+        saved
     }
 
     /// Register a net by name → NetId (declaration-order append). A duplicate

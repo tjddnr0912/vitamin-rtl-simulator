@@ -157,12 +157,6 @@ impl Elaborator<'_> {
         self.param_type_guessed.w().insert_new(key)
     }
 
-    /// `params` remove WITHOUT the range (U6's replay unwind, lane RTN-RAW-REMOVE:
-    /// [`Self::unbind_param`] would also drop the range).
-    pub(crate) fn drop_value_raw(&mut self, key: &NewKey) -> Option<i64> {
-        self.params.w().remove_new(key)
-    }
-
     // ---- DECL-ORDER ----
 
     /// The declaration tail the module body, the generate scope and the header binder

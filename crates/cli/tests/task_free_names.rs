@@ -205,6 +205,150 @@ endmodule
     );
 }
 
+/// A constant that a genvar of a loop around the call covers is what the task reads: its value, its declared
+/// range, its shape, and also when a task in between is declared in the loop.
+#[test]
+fn a_genvar_over_a_constant() {
+    prints(
+        "an integer",
+        r#"module top; localparam int N = 7; int r = 0;
+ task T(input int a); if (a > 5) r = N; else r = r + 1; endtask
+ task U; logic [N-1:0] v; v = '1; r = r + v + $bits(v); endtask
+ for (genvar N = 0; N < 2; N++) begin : g
+  initial begin #(N + 1) T(N); $display("%0d %0d", N, r); T(N + 6); $display("%0d", r); U; $display("%0d", r); end end
+ initial #5 $display("%0d", N);
+endmodule
+"#,
+        &["0 1", "7", "141", "1 142", "7", "141", "7"],
+    );
+    prints(
+        "a range that does not end at 0",
+        r#"module top; localparam logic [11:4] N = 8'ha6; int r = 0;
+ function void f(input int k); r = r + N[11:8] * 100 + N[4] + $bits(N) + k; endfunction
+ for (genvar N = 1; N < 3; N++) begin : g
+  function automatic int own(input int k); return k + N; endfunction
+  initial begin #(N) f(own(N)); $display("%0d %0d", N, r); end end
+ initial #5 $display("%0d %0d", N[11:8], $bits(N));
+endmodule
+"#,
+        &["1 1010", "2 2022", "10 8"],
+    );
+    prints(
+        "a real",
+        r#"module top; localparam real N = 2.5; real r = 0;
+ task T; r = r + N; endtask
+ for (genvar N = 0; N < 2; N++) begin : g initial begin #(N + 1) T; $display("%0d %.2f", N, r); end end
+ initial #5 $display("%.2f", N);
+endmodule
+"#,
+        &["0 2.50", "1 5.00", "2.50"],
+    );
+    prints(
+        "a string, and a constant over 64 bits",
+        r#"module top; localparam string S = "abc"; localparam logic [99:0] W = 100'hF_0000_0000_0000_0000_0021; int r = 0;
+ task T; string s; s = {S, "x"}; r = r + s.len() * 100 + W[99:96] + W[7:0]; endtask
+ for (genvar S = 0; S < 2; S++) begin : g for (genvar W = 0; W < 2; W++) begin : h
+  initial begin #20 T; end end end
+ initial #30 $display("%0d %0d %h", r, S.len(), W);
+endmodule
+"#,
+        &["1732 3 0000f00000000000000000021"],
+    );
+    prints(
+        "a label and an imported constant",
+        r#"package p; localparam logic [7:0] K = 77; endpackage
+module top; import p::*; typedef enum {A, B, C} e_t; e_t s = A; int r = 0;
+ task T; if (s == B) r = r + 10; r = r + K; s = B; endtask
+ for (genvar B = 0; B < 2; B++) begin : g for (genvar K = 0; K < 2; K++) begin : h
+  initial begin #(B * 2 + K + 1) T; $display("%0d %0d %0d", B, K, r); end end end
+ initial #9 $display("%0d %0d %s", K, $bits(K), s.name());
+endmodule
+"#,
+        &["0 0 77", "0 1 164", "1 0 251", "1 1 338", "77 8 B"],
+    );
+    prints(
+        "a task between, and the block's own constant",
+        r#"module top; int r = 0;
+ if (1) begin : b localparam int N = 7;
+  task T; r = r + N; endtask
+  for (genvar N = 1; N < 3; N++) begin : g
+   task V; r = r + N * 100; T; r = r + N * 1000; endtask
+   initial begin #(N) V; $display("%0d %0d", N, r); end end end
+endmodule
+"#,
+        &["1 1107", "2 3314"],
+    );
+    prints(
+        "the range of a formal",
+        r#"module top; localparam W = 8; int r = 0;
+ task T(input logic [W-1:0] v); r = v; endtask
+ for (genvar W = 2; W < 4; W++) begin : g initial begin #(W) T(200 + W); $display("%0d %0d", W, r); end end
+endmodule
+"#,
+        &["2 202", "3 203"],
+    );
+}
+
+/// The genvar is whole again after a call in the same iteration: its selects decide the blocks that follow,
+/// and give widths, parameters and ports.
+#[test]
+fn a_genvar_after_a_call() {
+    prints(
+        "a block under a bit of it",
+        r#"module top;
+ for (genvar i = 0; i < 2; i++) begin : g
+  int r = 0;
+  task T; r = r + 1; endtask
+  initial #(i + 1) T;
+  if (i[0]) begin : odd initial #5 $display("odd %0d %0d", i, r); end
+  else begin : even initial #4 $display("even %0d %0d", i, r); end
+ end
+endmodule
+"#,
+        &["even 0 1", "odd 1 1"],
+    );
+    prints(
+        "the ranges of the routine",
+        r#"module top;
+ for (genvar i = 1; i < 3; i++) begin : g
+  task T(input logic [i[1:0]+2:0] a, output int o); logic [i[1:0]+1:0] v; v = '1; o = v * 100 + a; endtask
+  int q; initial begin #(i) T(8'hff, q); $display("%0d %0d", i, q); end
+ end
+endmodule
+"#,
+        &["1 715", "2 1531"],
+    );
+    prints(
+        "a case over two bits of it, and an assignment",
+        r#"module top; logic [3:0] y;
+ for (genvar i = 0; i < 4; i++) begin : g
+  function void put(input logic v); y[i] = v; endfunction
+  logic en;
+  always_comb put(en);
+  case (i[1:0]) 0: begin : c0 assign en = 1; end 2: begin : c2 assign en = i[1]; end default: begin : cx assign en = 0; end endcase
+ end
+ initial #1 $display("%b", y);
+endmodule
+"#,
+        &["0101"],
+    );
+    // iverilog answers 2 for `$bits(i)`, against 27.4.
+    prints(
+        "a parameter, a port and a local constant",
+        r#"module sub #(parameter A = 1, W = 1)(input logic [3:0] x); logic [W-1:0] s; initial begin s = '1; #9 $display("%0d %0d %0d %0d", A, $bits(A), s, x); end endmodule
+module top; localparam int i = 9; int r = 0; task T; r = r + i; endtask
+ for (genvar i = 0; i < 2; i++) begin : g
+  initial #(i + 1) T;
+  localparam P = i << 2;
+  initial #(20 + i) $display("%0d %0d %0d %0d", i[1:0], $bits(i), P, r);
+ end
+ for (genvar i = 2; i < 3; i++) begin : h initial #3 T; sub #(.A(i - 3), .W(i[1:0] + 1)) u (.x(i[3:0])); end
+endmodule
+"#,
+        &["-1 32 7 2", "0 32 0 27", "1 32 4 27"],
+    );
+}
+
 /// A loop variable is a variable of the call: two processes that are in the task's loop at one time from
 /// two scopes do not share it, also when a task in between stands in the declaring scope (verilator;
 /// iverilog shares the variable). An automatic caller's locals are not seen either.
@@ -294,6 +438,63 @@ endmodule
 endmodule
 "#,
         &["1 9 34"],
+    );
+}
+
+/// A label of the body hides a constant of the module, of whatever kind, and the constant is whole again
+/// after the call (verilator; iverilog does not find the labels).
+#[test]
+fn a_label_over_a_constant() {
+    prints(
+        "a range that does not end at 0",
+        r#"module top; localparam logic [7:4] ID = 4'b0101; int s = 0;
+ task T; typedef enum {IDLE, ID} e; s = s + ID; endtask
+ if (1) begin : g initial #1 T; end
+ if (ID[6]) begin : z initial #2 $display("z %0d", s); end
+ initial #3 $display("%0d %b %b", s, ID[6], ID[5:4]);
+endmodule
+"#,
+        &["z 1", "1 1 01"],
+    );
+    prints(
+        "a real",
+        r#"module top; localparam real K = 2.5; int s = 0;
+ task T; typedef enum {J, K} e; s = s + 10 * K; endtask
+ if (1) begin : g initial begin #1 T; $display("%0d %.1f", s, K); end end
+endmodule
+"#,
+        &["10 2.5"],
+    );
+    prints(
+        "a string",
+        r#"module top; localparam string A = "st"; int s = 0;
+ task T(input int k); typedef enum int {A = 3, B = 4} e; e v; v = A; s = s + A * 10 + v + k; endtask
+ if (1) begin : g initial begin #1 T(1); $display("%0d %s", s, A); end end
+endmodule
+"#,
+        &["34 st"],
+    );
+    prints(
+        "a constant over 64 bits, from the module's level",
+        r#"module top; localparam logic [71:0] A = 72'hAA_0000_0000_0000_0001; int s = 0;
+ function void f(input int k); typedef enum int {A = 3, B = 4} e; e v; v = A; s = s + A * 10 + v + k; endfunction
+ initial begin #1 f(1); $display("%0d %h", s, A); end
+ if (A[71]) begin : z initial #5 $display("z %0d", s); end
+endmodule
+"#,
+        &["34 aa0000000000000001", "z 34"],
+    );
+    prints(
+        "a genvar of the calling loop",
+        r#"module sub #(parameter A = 1)(input logic x); initial #9 $display("%0d %0d %b", A, $bits(A), x); endmodule
+module top; localparam logic [4:1] N = 4'b0110; int s = 0;
+ task T; typedef enum logic [7:0] {M, N = 9} e; s = s + N + $bits(N); endtask
+ for (genvar N = 0; N < 2; N++) begin : g initial begin #(N + 1) T; $display("%0d %0d", N, s); end
+  if (N[0]) initial #5 $display("odd %0d", N); end
+ sub #(.A(N)) u (.x(N[2]));
+endmodule
+"#,
+        &["0 17", "1 34", "odd 1", "6 4 1"],
     );
 }
 

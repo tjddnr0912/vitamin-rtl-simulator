@@ -923,16 +923,14 @@ impl Elaborator<'_> {
             return f(self);
         }
         let caller = self.lex.swap_to_mark(super::Mark::Inst);
-        let r = self.without_callers_genvars(key, |s| {
-            s.with_rtn_decl_scope(key, |s| {
-                let outer = s.lex.call_tag.len();
-                if s.lex.cur != caller.id {
-                    s.lex.call_tag.push_str(&format!("${}", caller.id.0));
-                }
-                let r = f(s);
-                s.lex.call_tag.truncate(outer);
-                r
-            })
+        let r = self.with_rtn_decl_scope(key, |s| {
+            let outer = s.lex.call_tag.len();
+            if s.lex.cur != caller.id {
+                s.lex.call_tag.push_str(&format!("${}", caller.id.0));
+            }
+            let r = f(s);
+            s.lex.call_tag.truncate(outer);
+            r
         });
         self.lex.scope_restore(caller);
         r

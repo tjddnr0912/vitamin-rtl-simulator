@@ -46,7 +46,7 @@ use sim_ir as ir;
 // ---- split modules (mechanical refactor; see the module-size policy note in the crate docs) ----
 mod api;
 mod bound;
-use bound::{Bound, ConstFrame};
+use bound::{Bound, ConstAt, ConstFrame, GENVAR_RANGE};
 
 mod array_formal;
 mod array_geom;
@@ -335,6 +335,13 @@ impl DisableLabel {
             DisableLabel::Key(k) => lexscope::rtn_spells(k, s),
         }
     }
+}
+
+/// A generate loop that is open: its genvar at `key`, and what it covers there.
+struct OpenGenvar {
+    key: NewKey,
+    value: i64,
+    under: ConstAt,
 }
 
 struct Elaborator<'s> {
@@ -1217,9 +1224,10 @@ struct Elaborator<'s> {
     // each iteration's copy its own value. Saved/restored with `func_table`.
     rtn_decl_genvars: BTreeMap<RtnKey, Vec<(NewKey, i64)>>,
     // The genvar bindings the generate walk currently has in force, innermost last.
-    // Pushed per ITERATION by the generate-for arm, so it is what a registration
-    // inside that iteration's body copies out.
-    gen_genvars: Vec<(NewKey, i64)>,
+    // Opened and stepped by the generate-for arm, so a registration inside an
+    // iteration's body copies out that iteration's values ; `with_rtn_decl_scope`
+    // exchanges them for the routine's own.
+    gen_genvars: Vec<OpenGenvar>,
     // The declaring package of the routine whose BODY is being lowered right now
     // (a stack — a package routine may call another). `resolve_rtn_key` consults it
     // so a bare callee inside that body finds its own package's sibling (injected as

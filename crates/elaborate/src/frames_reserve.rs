@@ -1044,84 +1044,78 @@ impl Elaborator<'_> {
         debug_assert_eq!(pushed, fid, "FuncId reserved above is not the one minted");
     }
 
-    /// Run `f` with `cur_prefix` moved to the DECLARING scope of routine key `name`.
+    /// Run `f` where the routine filed under `name` is declared: with the genvars of its declaration
+    /// ([`Self::with_genvars_of`]) and, for a routine of a generate block, in that block. A routine of
+    /// the module stays in the current scope.
     ///
-    /// A no-op for a module routine (no `rtn_decl_scope` entry), which is every
-    /// design that declares no routine inside a generate block. For a §27.3 one it
-    /// is what lets the body read the generate scope's own nets/localparams and, in
-    /// a generate-for, that iteration's genvar. Reserve and lower MUST use the same
-    /// prefix — the formals are added under `<cur_prefix>.$func$<key>` at reserve
-    /// time and resolved under the same scope segment at lower time.
+    /// Reserve and lower MUST use the same prefix — the formals are added under
+    /// `<cur_prefix>.$func$<key>` at reserve time and resolved under the same scope segment at lower
+    /// time.
     pub(crate) fn with_rtn_decl_scope<R>(
         &mut self,
         name: &RtnKey,
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
         let Some(scope) = self.rtn_decl_scope.get(name).cloned() else {
-            return f(self);
+            return self.with_genvars_of(name, f);
         };
         let saved = self.lex.scope_swap(&scope);
-        // Replay this declaration's genvar bindings (see `rtn_decl_genvars`): they
-        // were unbound when the generate walk left the iteration, and the body is
-        // lowered here, afterwards.
-        let gvs = self.rtn_decl_genvars.get(name).cloned().unwrap_or_default();
-        // (genvar key, prior value, prior `param_meta`) — restored in reverse below.
-        type SavedGenvar = (NewKey, Option<i64>, Option<(u32, bool)>);
-        let saved_gv: Vec<SavedGenvar> = gvs
-            .iter()
-            .map(|(k, v)| {
-                let old = self.params.get_new(k).copied();
-                let old_meta = self.set_meta(k.clone(), (32, true));
-                self.bind_param_value(k.clone(), *v);
-                (k.clone(), old, old_meta)
-            })
-            .collect();
-        let open = std::mem::replace(&mut self.gen_genvars, gvs);
-        let r = f(self);
-        self.gen_genvars = open;
-        for (k, old, old_meta) in saved_gv.into_iter().rev() {
-            match old {
-                Some(v) => {
-                    self.bind_param_value(k.clone(), v);
-                }
-                None => {
-                    self.drop_value_raw(&k);
-                }
-            }
-            self.put_back_meta(k, old_meta);
-        }
+        let r = self.with_genvars_of(name, f);
         self.lex.scope_restore(saved);
         r
     }
 
-    /// Run `f`, the lowering of an inlined body of the task filed under `name`, without the genvars of
-    /// the generate loops around the call that do not enclose the task: a genvar is a name of its loop
-    /// (IEEE 1800-2017 27.4), and its value stands at the loop's own scope, where the task looks up
-    /// the module's variable of that name.
-    pub(crate) fn without_callers_genvars<R>(
-        &mut self,
-        name: &RtnKey,
-        f: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        let own = self.rtn_decl_genvars.get(name).map_or(0, Vec::len);
-        let hidden: Vec<_> = (self.gen_genvars.iter().skip(own))
-            .map(|(k, _)| k.clone())
-            .collect();
-        let hidden: Vec<_> = hidden
-            .into_iter()
-            .filter_map(|k| {
-                let v = self.unbind_param(&k)?;
-                let meta = self.clear_meta(&k);
-                Some((k, v, meta))
-            })
-            .collect();
+    /// Run `f` with the genvars of the loops around the declaration of the routine filed under `name`,
+    /// and of no other loop. A genvar is a name of its loop (IEEE 1800-2017 27.4), but it stands at the
+    /// key of the scope around the loop: a loop around the call alone would answer for the module's
+    /// constant. The routine's own loops are closed when its body is lowered after the generate walk.
+    fn with_genvars_of<R>(&mut self, name: &RtnKey, f: impl FnOnce(&mut Self) -> R) -> R {
+        let mut callers = Vec::new();
+        while let Some(g) = self.close_genvar() {
+            callers.push(g);
+        }
+        let own = self.rtn_decl_genvars.get(name).cloned();
+        for (k, v) in own.into_iter().flatten() {
+            self.open_genvar(k, v);
+        }
         let r = f(self);
-        for (k, v, meta) in hidden {
-            self.bind_param_value(k.clone(), v);
-            self.bind_param_range(&k, Some((0, 32, false)));
-            self.put_back_meta(k, meta);
+        while self.close_genvar().is_some() {}
+        for (k, v) in callers.into_iter().rev() {
+            self.open_genvar(k, v);
         }
         r
+    }
+
+    /// A generate loop opens: its genvar stands at `key`, over what the key held.
+    pub(crate) fn open_genvar(&mut self, key: NewKey, value: i64) {
+        let under = self.take_const_at(&key);
+        self.put_const_at(&key, under.genvar_over(value));
+        self.gen_genvars.push(OpenGenvar { key, value, under });
+    }
+
+    /// The innermost open loop goes to its next iteration.
+    pub(crate) fn step_genvar(&mut self, value: i64) {
+        if let Some(g) = self.gen_genvars.last_mut() {
+            g.value = value;
+            let key = g.key.clone();
+            self.bind_param_value(key.clone(), value);
+            self.bind_param_range(&key, Some(GENVAR_RANGE));
+        }
+    }
+
+    /// The innermost open loop closes: what its genvar covered stands again. Returns the genvar.
+    pub(crate) fn close_genvar(&mut self) -> Option<(NewKey, i64)> {
+        let g = self.gen_genvars.pop()?;
+        self.take_const_at(&g.key);
+        self.put_const_at(&g.key, g.under);
+        Some((g.key, g.value))
+    }
+
+    /// The genvars of the open loops, outermost first: what a routine declared here captures.
+    pub(crate) fn open_genvars(&self) -> Vec<(NewKey, i64)> {
+        (self.gen_genvars.iter())
+            .map(|g| (g.key.clone(), g.value))
+            .collect()
     }
 
     /// B2: reserve a frame TASK — allocate its formal nets (input + output, in

@@ -1993,7 +1993,7 @@ Elaborator::with_task_scope	OUT-C	.scope_restore	1	in
 Elaborator::with_task_scope	OUT-C	.swap_to_mark	1	in
 Elaborator::with_task_scope	OUT-C	.truncate	1	in
 Elaborator::with_task_scope	OUT-C	.with_rtn_decl_scope	1	in
-Elaborator::with_task_scope	OUT-C	.without_callers_genvars	1	in
+# R10-42 (the genvars of a calling loop are exchanged in with_rtn_decl_scope, one store for what a genvar covers: without_callers_genvars left)
 Elaborator::with_task_scope	OUT-C	f	2	in
 Elaborator::with_task_scope	OUT-M	format	1	in
 == SURF_OUTCALL
@@ -2122,8 +2122,8 @@ Scopes::reads_rtns_marked	.count	1	none	-
 BodyDecls::called_through	call	1	in	-
 Elaborator::count_as_home	Elaborator::restore_unit	1	none	-
 # R10-42 (a static task's body is lowered in the scope that declares it, its per-call locals in a scope of the call)
-Elaborator::with_task_scope	.with_rtn_decl_scope	1	none	-
-Elaborator::with_task_scope	Elaborator::without_callers_genvars	1	none	-
+# R10-42 (the genvars of a calling loop are exchanged in with_rtn_decl_scope, one store for what a genvar covers: without_callers_genvars left)
+Elaborator::with_task_scope	Elaborator::with_rtn_decl_scope	1	none	-
 == SURF_OUTCALL_BLIND
 # OUTCALL's blind list (§5.2 Q-DECLKEY DK1-6): a method name both a std type and a fn defined outside the file set carry — a call
 # `<expr>.<name>(..)` on a receiver other than the Elaborator's `self` is NOT resolved (syntax does not know the receiver's type) ;
@@ -2160,7 +2160,8 @@ Elaborator::error_at
 # §5.2 Q-NAMERES S5.5 (2026-12-23) was [self=49 recv=2 free=4 rows=53 blind_names=1 blind_calls=54]
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [self=49 recv=3 free=4 rows=54 blind_names=1 blind_calls=54] ; the closure in BodyDecls::block_leaks
 # R10-42: was [self=58 recv=5 free=12 rows=72 blind_names=1 blind_calls=59]
-self=59 recv=6 free=12 rows=74 blind_names=1 blind_calls=59
+# R10-42: was [self=59 recv=6 free=12 rows=74 blind_names=1 blind_calls=59]
+self=59 recv=5 free=12 rows=73 blind_names=1 blind_calls=59
 == SURF_CARD
 # CARD (DELTA11 R2): an OUT position holding Option / Vec / a slice / an array / two or more
 # `bool`, with MEANS (hand): caller | hit:<question> | list:<what> ; a missing row FAILS CARD,
@@ -2773,7 +2774,8 @@ lexscope/rtn.rs	RtnHome::of_formals	d77a8cddb5de11d5dd585e53d34dc286501ae6a6178d
 lexscope/rtn.rs	RtnHome::outside_instances	c7fdd1b716cf469f8b1dc0554e0e718d0e996353ab2d44b343618b9bd9c122a4
 lexscope/rtn.rs	Elaborator::count_as_home	3254a160a3b6bb2d7030cffe84623d61a0156a6121e776956bb162435d749a5d
 lexscope/rtn.rs	Elaborator::with_call_scope	5c10314f33d32681b18840a40a9e645a3ae74e1dee29425627d0f002c9c44d47
-lexscope/rtn.rs	Elaborator::with_task_scope	ab0440d1ca62d993f6f0f92f94af45ceb3b97dbdaa298e43d35ab5ab5a72adcf
+# R10-42 (the genvars of a calling loop are exchanged in with_rtn_decl_scope, one store for what a genvar covers: without_callers_genvars left)
+lexscope/rtn.rs	Elaborator::with_task_scope	13e07611c1944a323698f7a717f4b8fd73076d05e92b7b6a4a1aa1df92cffb35
 lexscope/mod.rs	name_ans	505d7bae0335d46502115c63b5ec77fffaa8ef503f95f0b8c1ffb1b570f6436c
 lexscope/mod.rs	pkg_ans	44c96667f3bb285be7d8177df96354f73e6d80d717a0207409eabd27e8f5e2d3
 # §5.2 Q-ESCATOM EA1 (build): 1 row(s) the test asked for
