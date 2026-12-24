@@ -438,6 +438,27 @@ impl Elaborator<'_> {
             // §6.21). Frame-entry emission was a single-entry-only approximation.
             s.emit_frame_static_prologue(&mut b, &func.body_decls, &func.body, &func.ports, fid);
             s.emit_frame_local_inits(&mut b, &func.body_decls);
+            // The result variable of a call starts at its type's default (Table 6-7),
+            // and a static function's frame keeps its slots between calls: an integral
+            // 2-state or real result is put back to 0 on every entry, as both oracles
+            // do, so a result that is read before it is written (`f += k`) or only
+            // written on some paths starts each call alike. A 4-state result keeps its
+            // slot as it was.
+            if !s.func_metas[fid as usize].is_automatic
+                && (func.ret_two_state
+                    || matches!(
+                        func.ret_type,
+                        ast::ParamType::Real | ast::ParamType::Realtime
+                    ))
+            {
+                let w = s.func_metas[fid as usize].ret_width.max(1);
+                let zero = s.const_u32_expr(0, w);
+                let sid = s.push_stmt(ir::Stmt::BlockingAssign {
+                    lhs: whole_net_lvalue(retvar),
+                    rhs: zero,
+                });
+                b.push_stmt_id(sid);
+            }
             if has_ret {
                 let exit = b.new_block();
                 s.cur_return = Some((Some(retvar), exit));
