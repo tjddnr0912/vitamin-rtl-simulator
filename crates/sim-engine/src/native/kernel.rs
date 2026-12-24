@@ -2120,14 +2120,14 @@ impl Kernel for NativeKernel<'_, '_, '_> {
         callee: u32,
         in_vals: &[(u32, Value)],
         dyn_snaps: &[(u32, u32)],
-    ) -> Vec<(u32, Option<crate::state::DynObj>)> {
+    ) -> crate::state::DynStash {
         self.sched.st.enter_driven_frame(callee, in_vals, dyn_snaps)
     }
     fn k_exit_driven_frame(
         &mut self,
         callee: u32,
         out_binds: &[(u32, Lvalue)],
-        dyn_stash: Vec<(u32, Option<crate::state::DynObj>)>,
+        dyn_stash: crate::state::DynStash,
     ) -> Vec<(Lvalue, Value)> {
         self.sched
             .st
@@ -2472,11 +2472,11 @@ impl Kernel for NativeKernel<'_, '_, '_> {
         self.sched.exec_wait_fork(act, resume_bb)
     }
 
-    fn k_exit_arm_frame(&mut self, act: u32, callee: u32) {
+    fn k_exit_arm_frame(&mut self, act: u32, callee: u32, dyn_stash: crate::state::DynStash) {
         // The pop-and-release is the engine's own function; only the arena's
         // copy of the stack is cleared here, and it is already empty (the walk
         // took it at entry) except on the path where the arm never suspended.
-        self.sched.st.exit_arm_frame(callee);
+        self.sched.st.exit_arm_frame(callee, dyn_stash);
         if let Some(a) = self.sched.activities.get_mut(act as usize) {
             a.call_stack.clear();
         }

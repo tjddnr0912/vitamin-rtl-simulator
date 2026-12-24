@@ -368,8 +368,7 @@ pub(crate) fn run_body<K: Kernel>(k: &mut K, ir: &SimIr, act: u32, tmpl: u32, en
             // choice, which a later edit could change without noticing.
             if let Some(jbb) = k.k_child_join_bb(act) {
                 if frames[0].bb == jbb {
-                    let callee = frames[0].callee;
-                    frames.clear();
+                    let arm = frames.remove(0);
                     // Tear the arm's window DOWN rather than letting it be
                     // restored: under `join_any`/`join_none` a surviving arm can
                     // outlive its parent's `Return`, and the release balances the
@@ -388,7 +387,7 @@ pub(crate) fn run_body<K: Kernel>(k: &mut K, ir: &SimIr, act: u32, tmpl: u32, en
                     // reads by handle, so the stack identity does not even
                     // matter). No design in the corpus reads through a stale
                     // entry, so no test can see it today.
-                    k.k_exit_arm_frame(act, callee);
+                    k.k_exit_arm_frame(act, arm.callee, arm.dyn_stash);
                     k.k_body_done(act, tmpl);
                     return Step::Done;
                 }
@@ -664,15 +663,7 @@ pub(crate) fn run_body<K: Kernel>(k: &mut K, ir: &SimIr, act: u32, tmpl: u32, en
                 resume_bb,
             } => {
                 // A4-b: the IN-FRAME prologue, in the engine's order and for its
-                // reasons. `forked` is marked BEFORE the stash because the arms
-                // about to be spawned RIDE this frame, and unlike the automatic
-                // window (which they share through a `WindowSlot::Shared` handle)
-                // a parked dyn array is simply ABSENT from the heap — an arm
-                // reading the parent's `a[0]` would get X.
-                if let Some(top) = frames.last_mut() {
-                    top.forked = true;
-                }
-                // Then hand the stack to the ARENA, and that is what makes a
+                // reasons: hand the stack to the ARENA. That is what makes a
                 // fork-in-frame possible at all: `exec_fork_into` decides
                 // `parent_in_frame`, the enclosing task's `arm_callee` and each
                 // arm's window kind by reading `activities[act].call_stack`, and

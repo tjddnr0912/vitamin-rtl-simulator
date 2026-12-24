@@ -154,14 +154,14 @@ impl Kernel for Scheduler<'_, '_> {
         callee: u32,
         in_vals: &[(u32, Value)],
         dyn_snaps: &[(u32, u32)],
-    ) -> Vec<(u32, Option<crate::state::DynObj>)> {
+    ) -> crate::state::DynStash {
         self.st.enter_driven_frame(callee, in_vals, dyn_snaps)
     }
     fn k_exit_driven_frame(
         &mut self,
         callee: u32,
         out_binds: &[(u32, Lvalue)],
-        dyn_stash: Vec<(u32, Option<crate::state::DynObj>)>,
+        dyn_stash: crate::state::DynStash,
     ) -> Vec<(Lvalue, Value)> {
         self.st.exit_driven_frame(callee, out_binds, dyn_stash)
     }

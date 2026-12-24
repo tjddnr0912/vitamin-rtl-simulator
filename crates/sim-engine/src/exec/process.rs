@@ -99,12 +99,21 @@ pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
             #[cfg(debug_assertions)]
             sched.assert_not_parent_at_join(pi, bb);
         }
+        // Round-14 V3/V4 Phase 3: resuming INTO a suspended frame — put this activity's
+        // windows, scopes and arrays back on the shared state before executing the frame
+        // CFG. Only fires on the first iteration after a resume (and on a fork arm's first).
+        if sched.activities[pi as usize]
+            .call_stack
+            .last()
+            .is_some_and(|f| f.suspended)
+        {
+            restore_frame_windows(sched, pi);
+        }
         // Stage-1 fork-in-frame: an IN-FRAME fork child completes when its (sole) arm
         // frame reaches the barrier's join_bb sentinel. `call_stack.len() == 1` ensures a
         // deeper callee frame (a task the arm called) reaching a same-valued block id
         // cannot mis-fire — only the arm frame itself, once every nested call has
-        // returned. Runs BEFORE the window-restore below so we tear the arm window down
-        // instead of restoring it.
+        // returned.
         //
         // `is_arm` is what makes the `bb == join_bb` comparison meaningful: both sides are
         // global `ir.blocks` ids ONLY for an arm frame. A TOP-LEVEL `fork` whose child
@@ -118,31 +127,17 @@ pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
             && sched.activities[pi as usize].call_stack.len() == 1
             && sched.activities[pi as usize].call_stack[0].is_arm
         {
-            let arm = sched.activities[pi as usize].call_stack.last().unwrap();
-            let arm_bb = arm.bb;
-            let arm_callee = arm.callee;
+            let arm_bb = sched.activities[pi as usize].call_stack[0].bb;
             if let Some(jr) = sched.activity_join_ref(pi) {
                 if arm_bb == sched.barrier_join_bb(jr) {
-                    sched.st.exit_arm_frame(arm_callee); // pop the arm's live owned window
-                    sched.activities[pi as usize].call_stack.clear();
+                    let arm = sched.activities[pi as usize].call_stack.remove(0);
+                    // pop the arm's live window, hand the arrays back
+                    sched.st.exit_arm_frame(arm.callee, arm.dyn_stash);
                     sched.on_child_complete(jr, pi);
                     return Step::Done; // child dead; rearm skips it (is_child)
                 }
             }
         }
-        // Round-14 V3/V4 Phase 3: resuming INTO a suspended frame — restore this
-        // activity's stashed windows onto the shared `frame_stack` before executing the
-        // frame CFG. Only fires on the first iteration after a resume (windows are `Some`
-        // only across a suspend); a no-op otherwise.
-        if in_frame
-            && sched.activities[pi as usize]
-                .call_stack
-                .iter()
-                .any(|f| f.window.is_some())
-        {
-            restore_frame_windows(sched, pi);
-        }
-
         // Snapshot the block's stmt ids + terminator (process-local indexing,
         // resolved through this activity's template).
         let tmpl = sched.activity_template(pi) as usize;
@@ -344,7 +339,7 @@ pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
                     // Pop the task frame: copy out its output/inout slots to the caller
                     // lvalues, then resume the parent at `ret_bb` (the base process here —
                     // a Phase-2 task is leaf, so the stack is empty after this pop).
-                    let frame = sched.activities[pi as usize].call_stack.pop().unwrap();
+                    let mut frame = sched.activities[pi as usize].call_stack.pop().unwrap();
                     let out_s: Vec<u32> = frame.out_binds.iter().map(|&(s, _)| s).collect();
                     let outs = sched.st.exit_task_frame(frame.callee, &out_s);
                     // V2B (§4.5.194): copy out BEFORE the free — the deep-copy of an OUTPUT/
@@ -364,7 +359,7 @@ pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
                     // V5 / T1-9: close this activation's frame dyn-array formals/locals,
                     // restoring whatever the OUTER activation held. All `None` for a
                     // non-reentrant call, so a later call still starts fresh (size 0).
-                    sched.st.frame_dyn_exit(frame.dyn_stash);
+                    sched.st.frame_dyn_swap(&mut frame.dyn_stash);
                     sched.st.frame_dyn_install_formals(outs_dyn);
                     if sched.activities[pi as usize].call_stack.is_empty() {
                         bb = frame.ret_bb;
@@ -391,14 +386,6 @@ pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
                 resume_bb,
             } => {
                 if in_frame {
-                    // Mark BEFORE the stash: the arms about to be spawned RIDE this frame,
-                    // and unlike the automatic window (which they share through a
-                    // `WindowSlot::Shared` handle) a parked dyn array is simply absent from
-                    // the heap. An arm reading the parent's `a[0]` would get X. See
-                    // `FrameRec::forked`.
-                    if let Some(top) = sched.activities[pi as usize].call_stack.last_mut() {
-                        top.forked = true;
-                    }
                     // Stage-1 fork-in-frame: stash the parent frame's window (as the
                     // in-frame Delay/Wait arms do) so the concurrent children — which take
                     // turns on the shared `frame_stack` — never see it; the parent restores
@@ -464,9 +451,8 @@ pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
                                     ret_bb: *ret_bb,
                                     out_binds: info.out_binds.clone(),
                                     window: None,
-                                    dyn_stash,
-                                    dyn_parked: Vec::new(),
-                                    forked: false,
+                                    dyn_stash: crate::state::DynStash::Own(dyn_stash),
+                                    suspended: false,
                                     is_arm: false,
                                 });
                             continue; // execute the nested frame next iteration
@@ -543,9 +529,8 @@ pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
                                 ret_bb: *ret_bb,
                                 out_binds: info.out_binds.clone(),
                                 window: None,
-                                dyn_stash,
-                                dyn_parked: Vec::new(),
-                                forked: false,
+                                dyn_stash: crate::state::DynStash::Own(dyn_stash),
+                                suspended: false,
                                 is_arm: false,
                             });
                         continue; // re-fetch from the new frame next iteration

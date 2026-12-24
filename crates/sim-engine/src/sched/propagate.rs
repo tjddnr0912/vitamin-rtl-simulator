@@ -1022,13 +1022,15 @@ impl Scheduler<'_, '_> {
                     ret_bb: join,
                     out_binds: Vec::new(),
                     window,
-                    // T1-9: a fork ARM frame is not a fresh ACTIVATION of the callee — it
-                    // rides the parent's window and the parent's dyn slots, and its own
-                    // teardown (`exit_arm_frame`) does not go through the Return handler.
-                    // It therefore takes nothing and restores nothing.
-                    dyn_stash: Vec::new(),
-                    dyn_parked: Vec::new(),
-                    forked: false,
+                    // A fork ARM frame is not a fresh ACTIVATION of the callee: it runs in
+                    // the parent's window and with the parent's arrays, which left the heap
+                    // with the parent's stash just now. The arm's first restore brings them.
+                    dyn_stash: (self.activities[parent_aid as usize].call_stack)
+                        .last_mut()
+                        .unwrap()
+                        .dyn_stash
+                        .share(),
+                    suspended: true,
                     // The ONE site that builds an arm frame — every other `FrameRec` is a
                     // callee pushed by a `Call`. See `FrameRec::is_arm`.
                     is_arm: true,

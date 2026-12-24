@@ -198,9 +198,9 @@ fn task_dyn_concurrent_activations_each_keep_their_own() {
     //
     // Lifted by giving the dyn slots the AUTOMATIC window's lifetime — parked off the
     // net-keyed heap while the activity is suspended, unparked when it resumes, at the
-    // same two points (`stash_frame_windows`/`restore_frame_windows`). Only the TOP frame
-    // parks: outer activations already live in the `dyn_stash` above them, which is what
-    // keeps recursion (the test above) working. iverilog: `x=3 y=2`.
+    // same two points (`stash_frame_windows`/`restore_frame_windows`). Each frame
+    // swaps its `dyn_stash` with the heap, top first, which keeps recursion (the test
+    // above) working. iverilog: `x=3 y=2`.
     let src = "module t;\n\
         task automatic mk(input int n, output int r);\n\
           int loc[]; loc=new[n]; #5; loc[0]=n; r=loc.size(); endtask\n\

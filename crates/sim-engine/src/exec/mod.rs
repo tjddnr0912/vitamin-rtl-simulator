@@ -139,7 +139,7 @@ pub(crate) trait Kernel {
         callee: u32,
         in_vals: &[(u32, Value)],
         dyn_snaps: &[(u32, u32)],
-    ) -> Vec<(u32, Option<crate::state::DynObj>)>;
+    ) -> crate::state::DynStash;
     /// Close a driven frame: read its output/inout slots, release the window and
     /// the dyn stash, and return the SCALAR copy-outs for the caller's own write
     /// funnel (the dyn ones are applied inside, to the shared heap).
@@ -150,7 +150,7 @@ pub(crate) trait Kernel {
         &mut self,
         callee: u32,
         out_binds: &[(u32, Lvalue)],
-        dyn_stash: Vec<(u32, Option<crate::state::DynObj>)>,
+        dyn_stash: crate::state::DynStash,
     ) -> Vec<(Lvalue, Value)>;
     /// A4: if this activity is a live fork CHILD, the block id that means it is
     /// finished — its barrier's `join_bb`, a sentinel that is never executed.
@@ -207,7 +207,7 @@ pub(crate) trait Kernel {
     ///
     /// No-op by default: an executor whose `k_child_join_bb` never answers
     /// cannot reach an arm frame, so a kernel without forks says nothing.
-    fn k_exit_arm_frame(&mut self, _act: u32, _callee: u32) {}
+    fn k_exit_arm_frame(&mut self, _act: u32, _callee: u32, _stash: crate::state::DynStash) {}
 
     /// A4: this activation's body has ENDED. Re-arm the process, or report to a
     /// join barrier if the activity is a fork child.

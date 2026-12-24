@@ -527,19 +527,19 @@ impl SimState<'_> {
         callee: u32,
         in_vals: &[(u32, Value)],
         dyn_snaps: &[(u32, u32)],
-    ) -> Vec<(u32, Option<DynObj>)> {
+    ) -> DynStash {
         let captured = self.frame_dyn_capture_formals(callee, dyn_snaps);
         let dyn_stash = self.frame_dyn_enter(callee);
         self.enter_task_frame(callee, in_vals);
         self.frame_dyn_install_formals(captured);
-        dyn_stash
+        DynStash::Own(dyn_stash)
     }
 
     /// A3-ii-a: CLOSE a driven frame — `run_process`'s `Return` arm for the same
     /// class, returning the scalar copy-outs instead of writing them.
     ///
     /// Two orderings here are load-bearing and both are `run_process`'s: the dyn
-    /// out/inout results are CAPTURED before `frame_dyn_exit` restores the outer
+    /// out/inout results are CAPTURED before `frame_dyn_swap` restores the outer
     /// activation's slots and INSTALLED after (under recursion the caller's array
     /// net IS the callee's formal net, so an in-place copy-out would be
     /// discarded), and `exit_task_frame` reads the slots before the window goes.
@@ -547,7 +547,7 @@ impl SimState<'_> {
         &self,
         callee: u32,
         out_binds: &[(u32, Lvalue)],
-        dyn_stash: Vec<(u32, Option<DynObj>)>,
+        mut dyn_stash: DynStash,
     ) -> Vec<(Lvalue, Value)> {
         let out_s: Vec<u32> = out_binds.iter().map(|&(s, _)| s).collect();
         let outs = self.exit_task_frame(callee, &out_s);
@@ -559,7 +559,7 @@ impl SimState<'_> {
             }
             scalar_writes.push((lval.clone(), val));
         }
-        self.frame_dyn_exit(dyn_stash);
+        self.frame_dyn_swap(&mut dyn_stash);
         self.frame_dyn_install_formals(outs_dyn);
         scalar_writes
     }
@@ -650,8 +650,7 @@ impl SimState<'_> {
         }
         let m = self.func_table[callee as usize];
         let base = m.base_net;
-        self.call_depth.set(self.call_depth.get() + 1);
-        self.frame_scope.borrow_mut().push(callee);
+        self.enter_frame_scope(callee);
         let has_auto = self.func_has_auto[callee as usize];
         let has_static = self.func_has_static[callee as usize];
         // Stage-2 fork-in-frame: a Case-B `join` task (`contains_shared_fork`) with
@@ -722,19 +721,34 @@ impl SimState<'_> {
                 self.release_frame_window(h);
             }
         }
-        self.frame_scope.borrow_mut().pop();
-        self.call_depth.set(self.call_depth.get().saturating_sub(1));
+        self.leave_frame_scopes(1);
         outs
+    }
+
+    /// Name `callee` as the subroutine that runs (`%m`) and count it for the depth guard.
+    /// Both are about the RUNNING activity: each frame of its call stack, a fork arm's too,
+    /// has one entry while it runs and none while it waits (`frame_window`).
+    pub(crate) fn enter_frame_scope(&self, callee: u32) {
+        self.call_depth.set(self.call_depth.get() + 1);
+        self.frame_scope.borrow_mut().push(callee);
+    }
+
+    /// Inverse of `n` calls of [`Self::enter_frame_scope`]. `restore_windows_in` spells the
+    /// entries of a resumed stack out, under one borrow.
+    pub(crate) fn leave_frame_scopes(&self, n: usize) {
+        let mut scopes = self.frame_scope.borrow_mut();
+        let left = scopes.len().saturating_sub(n);
+        scopes.truncate(left);
+        self.call_depth
+            .set(self.call_depth.get().saturating_sub(n as u32));
     }
 
     /// Stage-1 fork-in-frame: tear down a completing fork child's ARM frame. The arm rode
     /// an OWNED window on the shared `frame_stack` while running (Case A → an empty window,
     /// pushed by `run_process`'s `Some(..)`→restore path on each resume), so pop it here —
-    /// gated on `func_has_auto` exactly like `exit_task_frame`. Unlike `exit_task_frame`
-    /// this does NOT pop `frame_scope` / decrement `call_depth`: the arm frame is spawned
-    /// by `exec_fork` (it is never passed through `enter_task_frame`), so it pushed
-    /// NEITHER — its window reaches `frame_stack` only via the restore machinery. Popping
-    /// them here would corrupt the still-parked PARENT task's frame context. There is no
+    /// gated on `func_has_auto` exactly like `exit_task_frame`. The arm frame is spawned by
+    /// `exec_fork` (it is never passed through `enter_task_frame`): its window and its
+    /// `frame_scope` entry are the ones the restore machinery put there. There is no
     /// out-copy (a fork arm has no out-binds). `callee` is the enclosing task's FuncId
     /// (the arm frame's `callee`).
     ///
@@ -747,7 +761,10 @@ impl SimState<'_> {
     /// so a SURVIVING arm can be the last reference — then the release frees the slot HERE,
     /// deferring the free correctly past the parent (the refcount's whole purpose). A Case-A
     /// arm carries an `Owned(empty)` window and just drops its `Vec` (no rc).
-    pub(crate) fn exit_arm_frame(&self, callee: u32) {
+    pub(crate) fn exit_arm_frame(&self, callee: u32, mut dyn_stash: DynStash) {
+        // The arrays of the activation the arm ran in: back into the shared stash, for the
+        // parent and the other arms.
+        self.frame_dyn_swap(&mut dyn_stash);
         if self.func_has_auto[callee as usize] {
             // Pop first (releasing the `frame_stack` borrow), THEN release — the arena
             // free-list / refcount RefCells are distinct from `frame_stack`.
@@ -756,6 +773,7 @@ impl SimState<'_> {
                 self.release_frame_window(h);
             }
         }
+        self.leave_frame_scopes(1);
     }
 
     /// T1-9: OPEN this activation's frame-local dyn-array slots and hand back the
@@ -864,6 +882,26 @@ impl SimState<'_> {
         let mut heap = self.dyn_heap.borrow_mut();
         for (net, obj) in saved {
             heap[net as usize] = obj;
+        }
+    }
+
+    /// Exchange a frame's stash with the heap slots it was taken from. A suspended activity's
+    /// arrays leave the heap and come back this way (`frame_window`), and a frame that ends
+    /// puts the outer contents back this way: its own arrays go with the stash, or stay in it
+    /// for the arms that share it.
+    pub(crate) fn frame_dyn_swap(&self, stash: &mut DynStash) {
+        let swap = |held: &mut Vec<(u32, Option<DynObj>)>| {
+            if held.is_empty() {
+                return;
+            }
+            let mut heap = self.dyn_heap.borrow_mut();
+            for (net, obj) in held {
+                std::mem::swap(&mut heap[*net as usize], obj);
+            }
+        };
+        match stash {
+            DynStash::Own(held) => swap(held),
+            DynStash::Shared(h) => swap(&mut h.borrow_mut()),
         }
     }
 

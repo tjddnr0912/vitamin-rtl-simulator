@@ -168,14 +168,9 @@ pub(crate) fn call_here<K: Kernel>(k: &mut K, proc: u32, bb: u32, in_frame: Opti
             ret_bb: bb_after(k, proc, bb, in_frame),
             out_binds: info.out_binds,
             dyn_stash,
-            // The three park fields, at their engine defaults. `forked`/`is_arm`
-            // stay false for the life of the frame — the S0 gate refuses forks,
-            // so tier-3 has neither a forking frame nor an arm frame — and
-            // `window`/`dyn_parked` are filled by `stash_windows_in` at the
-            // moment the frame parks, exactly as `run_process`'s are.
+            // Live until the walk parks it (`stash_windows_in`), as `run_process`'s are.
             window: None,
-            dyn_parked: Vec::new(),
-            forked: false,
+            suspended: false,
             is_arm: false,
         });
     }

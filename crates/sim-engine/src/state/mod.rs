@@ -210,6 +210,36 @@ pub struct FdReadState {
     /// before touching the file.
     pub pushback: Vec<u8>,
 }
+/// Dynamic-array slots taken out of the heap, `(net, object)`.
+pub(crate) type HeldDyn = Vec<(u32, Option<DynObj>)>;
+
+/// The heap contents a suspendable frame's entry took out of its callee's dynamic-array slots,
+/// `(net, object)` ; while its activity waits, the frame's own (`exec::frame_window`).
+pub(crate) enum DynStash {
+    Own(HeldDyn),
+    /// A frame that forked in a task: its arms run in the same activation, so they and the
+    /// parent hold one stash, the way they hold one window (`WindowSlot::Shared`). Whichever
+    /// of them runs has the arrays in the heap ; the last one to end drops them.
+    Shared(std::rc::Rc<std::cell::RefCell<HeldDyn>>),
+}
+
+impl DynStash {
+    /// The handle for a fork arm of the frame that owns this stash. A callee without dynamic
+    /// arrays has nothing to share.
+    pub(crate) fn share(&mut self) -> DynStash {
+        if let DynStash::Own(v) = self {
+            if v.is_empty() {
+                return DynStash::Own(Vec::new());
+            }
+            let v = std::mem::take(v);
+            *self = DynStash::Shared(std::rc::Rc::new(std::cell::RefCell::new(v)));
+        }
+        match self {
+            DynStash::Shared(h) => DynStash::Shared(h.clone()),
+            DynStash::Own(_) => unreachable!("made shared above"),
+        }
+    }
+}
 
 /// A live frame window on `frame_stack`. `Owned` is the common/Case-A path — its
 /// storage is byte-identical to the pre-arena `Vec<Value>` (one predictable match arm
@@ -595,7 +625,8 @@ pub(crate) struct SimState<'a> {
     pub fmt_unit: std::cell::Cell<u64>,
     pub stmt_units: std::collections::BTreeMap<u32, u64>,
     pub expr_units: std::collections::BTreeMap<u32, (u64, u64)>,
-    /// N1: stack of active frame-subroutine FuncIds (innermost last), pushed by
+    /// N1: stack of the RUNNING activity's frame-subroutine FuncIds (innermost last; a
+    /// waiting activity's are off it, `frame_window`), pushed by
     /// `run_frame_call`/`run_task` while a body executes (a `u32` push is alloc-free on
     /// the hot call path). `%m` inside a subroutine body appends each id's name (from
     /// `func_names`) to `cur_scope` (IEEE §21.2.1 → `module.function`). Empty on the
@@ -739,7 +770,7 @@ pub(crate) struct SimState<'a> {
     /// hand a live window to the next call. Capacity-capped so a deep recursion that
     /// unwinds once does not pin its whole stack of windows for the rest of the run.
     pub frame_window_pool: std::cell::RefCell<Vec<Vec<Value>>>,
-    /// Live frame-call nesting depth (runaway-recursion guard). `Cell` (no borrow).
+    /// The running activity's frame-call nesting depth (runaway-recursion guard). `Cell` (no borrow).
     pub call_depth: Cell<u32>,
     /// Latched by `eval_call` when `call_depth` hits the cap (a `&self` path
     /// cannot return a `Step`); the scheduler converts it to `FinishReason::Error`.

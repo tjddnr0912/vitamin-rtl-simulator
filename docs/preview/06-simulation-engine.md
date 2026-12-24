@@ -470,15 +470,17 @@ for subroutines that can suspend:
 struct FrameRec { callee: u32, bb: u32, ret_bb: u32,
                   out_binds: Vec<(u32, Lvalue)>,
                   window: Option<WindowSlot>,             // stashed across a suspend
-                  dyn_stash:  Vec<(u32, Option<DynObj>)>, // outer activation's frame-local arrays
-                  dyn_parked: Vec<(u32, Option<DynObj>)>, // this frame's arrays across a suspend
-                  forked: bool, is_arm: bool }
+                  dyn_stash: DynStash,                    // outer activation's frame-local arrays
+                  suspended: bool,                        // off the shared state (window, %m scope, depth)
+                  is_arm: bool }
 ```
 
 While the stack is non-empty the top frame's CFG runs from the **global** block arena,
 so a `#delay` or `@(…)` inside a task body suspends the whole activity. On suspend the
 frame's automatic window is popped off the shared frame stack and stashed in the record;
-on resume it is pushed back. `Return` pops the frame, copies the out-binds to the
+on resume it is pushed back. The `%m` scope entry and the frame-local dynamic
+arrays of every frame leave and return with it (`dyn_stash` is swapped with the heap ; a
+frame that forked shares it with its arms by a handle). `Return` pops the frame, copies the out-binds to the
 caller's lvalues, and resumes the parent at `ret_bb`. `is_arm` distinguishes a fork-arm
 frame from a callee frame, because their block numbers live in different numbering
 spaces and a numeric collision otherwise kills a child mid-task at exit 0.

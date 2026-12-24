@@ -8451,33 +8451,32 @@ endmodule\n\
 }
 
 /// Park (ENG-2 r5): `w7s` in a module instantiated twice — each instance's task wakes on its own
-/// `a`. = PRE; iv = s2v print the same lines with `u0` first (two wakes in one time step: their
-/// order is not defined, IEEE 1800-2017 §4.7). Rounds 1-4 refused it (E3009 per instance). Cell
-/// `r4/lens-diff/b/B4_2inst_ign`.
+/// `a`. Both wake in one time step ; `ID` says whose line it is. Rounds 1-4 refused it (E3009 per
+/// instance). Cell `r4/lens-diff/b/B4_2inst_ign`, where the lines had no `ID` and the pin read
+/// `top.u1.t` first: vita printed each line under the OTHER instance's name (`W top.u1.t id=10`),
+/// for `%m` after a wait was the name of the task entered last.
 ///
-/// Raw lines: PRE `W top.u1.t t=5 y=4 | W top.u0.t t=5 y=4 | A end y0=4 y1=4`; iv `W top.u0.t t=5
-/// y=4 | W top.u1.t t=5 y=4 | A end y0=4 y1=4`; s2v `W top.u0.t t=5 y=4 | W top.u1.t t=5 y=4 | A
-/// end y0=4 y1=4`; vl `(verilator refused) | %Error-UNSUPPORTED: t.sv:4:64: Unsupported: Event
-/// control with implicit sensitivity (@*) in this context; use an explicit sensitivity list
-/// instead`.
+/// Raw lines: iv `W top.u0.t id=10 t=5 y=4 | W top.u1.t id=11 t=5 y=4 | A end y0=4 y1=4` ;
+/// vl `(verilator refused) | %Error-UNSUPPORTED: t.sv:4:64: Unsupported: Event control with
+/// implicit sensitivity (@*) in this context; use an explicit sensitivity list instead`.
 #[test]
 fn b4_park_inbody_star_ignored_frame_local_in_two_instances() {
     pin(
-        "module m;\n\
+        "module m #(parameter int ID = 0);\n\
   logic [3:0] a, y;\n\
   function [3:0] sf2(input [3:0] x, input [3:0] z); sf2 = x + 4'd1; endfunction\n\
-  task automatic t(input logic [3:0] v); logic [3:0] l; l = v; @(*) y = sf2(a, l); $display(\"W %m t=%0t y=%0d\", $time, y); endtask\n\
+  task automatic t(input logic [3:0] v); logic [3:0] l; l = v; @(*) y = sf2(a, l); $display(\"W %m id=%0d t=%0t y=%0d\", ID, $time, y); endtask\n\
   initial begin a = 1; #1 t(4'd2); end\n\
   initial begin #5 a = 3; end\n\
 endmodule\n\
 module top;\n\
-  m u0(); m u1();\n\
+  m #(10) u0(); m #(11) u1();\n\
   initial begin #9 $display(\"A end y0=%0d y1=%0d\", u0.y, u1.y); $finish; end\n\
 endmodule\n\
 ",
         &[
-            "W top.u1.t t=5 y=4",
-            "W top.u0.t t=5 y=4",
+            "W top.u0.t id=10 t=5 y=4",
+            "W top.u1.t id=11 t=5 y=4",
             "A end y0=4 y1=4",
         ],
     );

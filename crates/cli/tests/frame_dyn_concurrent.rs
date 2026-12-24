@@ -7,9 +7,9 @@
 //!
 //! Lifted by giving the dyn slots the AUTOMATIC window's lifetime: parked off the shared
 //! heap while an activity is suspended, unparked when it resumes, at the same two points
-//! (`stash_frame_windows` / `restore_frame_windows`). Only the TOP frame parks, and a fork
-//! ARM parks nothing — an outer activation's values already live in the `dyn_stash` above
-//! it, and an arm rides its parent's frame rather than owning it.
+//! (`stash_frame_windows` / `restore_frame_windows`). Every frame of the
+//! activity parks (`waiting_frame_state.rs`), and a fork ARM parks its parent's arrays,
+//! which the two share by a handle.
 //!
 //! ORACLE: iverilog 13.0, except where noted.
 use std::process::Command;
@@ -158,9 +158,9 @@ fn fork_in_frame_with_a_dyn_local_in_the_enclosing_task() {
 
 // ── REGRESSION (found by the PRE-vs-POST sweep, not by any probe written for this
 // slice): an arm READING the parent's frame-local dyn array. The parent parks its arrays
-// when it suspends — including on the fork barrier — and a parked array is absent from the
-// heap rather than shared, so the arm read `a0=x`. `FrameRec::forked` exempts a frame that
-// has spawned arms. iverilog: `ARM n=0 a0=0` … `END n=1 a0=1`.
+// when it suspends — including on the fork barrier — and the arm read `a0=x` until it brought
+// them itself, from the stash it shares with the parent. iverilog: `ARM n=0 a0=0` …
+// `END n=1 a0=1`.
 #[test]
 fn a_fork_arm_reads_the_enclosing_frames_dyn_local() {
     let o = run("module t;\n\
@@ -186,10 +186,10 @@ fn a_fork_arm_reads_the_enclosing_frames_dyn_local() {
     assert!(!o.contains("W4020"), "dyn read went out of range:\n{o}");
 }
 
-// ── the ARM-parks-nothing rule. The arm suspends DIRECTLY (not inside a called task), so
-// its top frame IS the arm frame, whose callee is the enclosing task that owns the live
-// array. Under `join_any` the parent resumes while the long arm is still suspended — if
-// the arm had parked the parent's array, the parent would read an empty one here.
+// ── an arm that waits gives the parent's array back. The arm suspends DIRECTLY (not inside a
+// called task), so its top frame IS the arm frame, whose callee is the enclosing task. Under
+// `join_any` the parent resumes while the long arm is still suspended — the arm must have put
+// the array where the parent finds it.
 //
 // ORACLE NOTE: hand-IEEE. iverilog 13.0 aborts on this shape (`of_JOIN_DETACH` assertion
 // in vthread.cc), so it cannot answer.
