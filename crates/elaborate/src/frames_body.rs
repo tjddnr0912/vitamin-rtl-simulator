@@ -13,6 +13,15 @@ pub(crate) fn result_restarts(func: &ast::FunctionDef) -> bool {
         )
 }
 
+/// What the lowering of ONE routine's body has noted by the body's own block numbers
+/// (the four `pending_*` tables): [`Elaborator::take_body_rows`], [`Elaborator::file_body`].
+pub(crate) struct BodyRows {
+    calls: Vec<(u32, TaskCallInfo)>,
+    marks: Vec<(u32, read_set::ReadMark)>,
+    forks: Vec<(u32, JoinMode)>,
+    hier_calls: Vec<DeferredHierTaskCall>,
+}
+
 impl Elaborator<'_> {
     /// Emit a statement that evaluates `call` (for its side effects) and discards
     /// the result. Inside a METHOD body the target is the frame-local `$discard`
@@ -270,6 +279,7 @@ impl Elaborator<'_> {
             self.with_rtn_decl_scope(name, |s| s.reserve_frame_task(name, &task));
         }
         // LOWER each function body (sorted) — every frame_idx is now reserved.
+        let first_block = self.func_blocks.len() as u32;
         for name in frame_set.iter().filter(|n| !adopted.contains(*n)) {
             let func = self
                 .func_table
@@ -326,7 +336,6 @@ impl Elaborator<'_> {
         }
         // B2: lower each frame TASK body (sorted) — task_frame_idx all reserved,
         // so self + mutual task recursion resolves.
-        let first_task_block = self.func_blocks.len() as u32;
         for name in task_set.iter().filter(|n| !adopted_tasks.contains(*n)) {
             let task = self
                 .task_table
@@ -337,7 +346,7 @@ impl Elaborator<'_> {
             let fid = self.task_frame_idx[name];
             self.with_rtn_decl_scope(name, |s| s.lower_frame_task_body(name, &task, fid));
         }
-        self.settle_nested_call_targets(first_task_block);
+        self.settle_nested_call_targets(first_block);
         self.resolve_frame_task_rejects();
     }
 
@@ -396,7 +405,7 @@ impl Elaborator<'_> {
             .retain(|net, name| !window.contains(net) || !unused(name));
     }
 
-    /// Write the callee's entry into every nested `Terminator::Call` of the task bodies
+    /// Write the callee's entry into every nested `Terminator::Call` of the bodies
     /// lowered since `first_block`.
     ///
     /// Bodies are lowered in name order, so a call to a task whose name sorts after its
@@ -409,7 +418,7 @@ impl Elaborator<'_> {
     ///
     /// A deferred hierarchical enable has no row yet; `install_deferred_hier_call` writes its
     /// target. `debug_check_call_targets` holds the result at the end of elaboration.
-    fn settle_nested_call_targets(&mut self, first_block: u32) {
+    pub(crate) fn settle_nested_call_targets(&mut self, first_block: u32) {
         for (&block, info) in self.task_calls_func.range(first_block..) {
             if let ir::Terminator::Call { target, .. } = &mut self.func_blocks[block as usize].term
             {
@@ -439,6 +448,65 @@ impl Elaborator<'_> {
                     info.callee
                 );
             }
+        }
+    }
+
+    /// Take off what the enclosing body has noted by its own block numbers, before another
+    /// body is lowered (a `pkg::f()` in a task's body lowers `f` in the middle of it).
+    /// [`Self::file_body`] puts it back.
+    pub(crate) fn take_body_rows(&mut self) -> BodyRows {
+        BodyRows {
+            calls: std::mem::take(&mut self.pending_task_calls),
+            marks: std::mem::take(&mut self.rs.pending_calls),
+            forks: std::mem::take(&mut self.pending_fork_modes),
+            hier_calls: std::mem::take(&mut self.pending_hier_task_calls),
+        }
+    }
+
+    /// Append a routine's lowered body to the global `func_blocks` arena and file with it
+    /// what its lowering noted by LOCAL block number: every key moves by the body's own
+    /// base. The ONE way into the arena, for a frame function, a frame task and a class
+    /// method alike -- rows left behind belong to the task or process lowered around the
+    /// body, whose block of that number is another one.
+    ///
+    /// The base is read here, after the body's lowering: that may have appended the bodies
+    /// of the routines it calls (round-7). `outer` is what `take_body_rows` gave.
+    pub(crate) fn file_body(
+        &mut self,
+        fid: u32,
+        body: Vec<ir::BasicBlock>,
+        entry: u32,
+        outer: BodyRows,
+    ) {
+        let own = self.take_body_rows();
+        self.pending_task_calls = outer.calls;
+        self.rs.pending_calls = outer.marks;
+        self.pending_fork_modes = outer.forks;
+        self.pending_hier_task_calls = outer.hier_calls;
+        let base = self.func_blocks.len() as u32;
+        for mut blk in body {
+            rebase_terminator(&mut blk.term, base);
+            self.func_blocks.push(blk);
+        }
+        self.funcs[fid as usize].entry = base + entry;
+        for (block, info) in own.calls {
+            self.task_calls_func.insert(base + block, info);
+        }
+        // ENG-2: the calls' provenance marks. (This body's in-body `@(*)` sites are not
+        // recorded: their lowering-time cause is final, `stmt_main.rs`.)
+        for (block, m) in own.marks {
+            self.rs.func_calls.insert(base + block, m);
+        }
+        // A body's fork has one mode whichever process runs it: the frame sentinel.
+        for (join_bb, mode) in own.forks {
+            self.fork_modes
+                .insert((FRAME_FORK_KEY, base + join_bb), mode);
+        }
+        // §4.5.208: …and hand the hierarchical calls to the finish-phase resolver.
+        for mut d in own.hier_calls {
+            d.call_block += base;
+            d.func_block = Some(d.call_block);
+            self.deferred_hier_task_calls.push(d);
         }
     }
 
@@ -511,6 +579,7 @@ impl Elaborator<'_> {
             m.base_net + m.return_slot
         };
         let saved_ret = self.cur_return.take();
+        let outer_rows = self.take_body_rows();
         let saved_frame = std::mem::replace(&mut self.in_frame_body, true);
         let saved_fauto = std::mem::replace(
             &mut self.frame_body_auto,
@@ -613,18 +682,7 @@ impl Elaborator<'_> {
         self.frame_nonhoistable = saved_nonh;
         self.cur_frame_owner = saved_owner;
         self.formal_str.fr_unwind(fs_base);
-        // Capture the block base AFTER the body closure: lowering the body may itself
-        // have appended blocks to `func_blocks` (round-7: a package-scoped call inside
-        // this body reserves + lowers ITS frame on demand, pushing the callee's blocks
-        // first). Capturing before the closure would rebase this function's blocks over
-        // the callee's, corrupting the CFG. For an ordinary frame function nothing is
-        // pushed during the closure, so `base` is unchanged → byte-identical.
-        let base = self.func_blocks.len() as u32;
-        for mut blk in body {
-            rebase_terminator(&mut blk.term, base);
-            self.func_blocks.push(blk);
-        }
-        self.funcs[fid as usize].entry = base + entry;
+        self.file_body(fid, body, entry, outer_rows);
         let m = self.func_metas[fid as usize];
         let entry_bb = self.funcs[fid as usize].entry;
         // §3.b: the body-write route was decided from the AST in `lower_frame_funcs`
@@ -661,7 +719,7 @@ impl Elaborator<'_> {
     /// B2: lower a frame TASK body into the global `func_blocks` arena — like
     /// `lower_frame_func_body`, but a NESTED task call (`inline_task` divert)
     /// registers into `pending_task_calls` (keyed by the process-LOCAL block),
-    /// which is rebased by `+base` into `task_calls_func` on append.
+    /// which `file_body` rebases into `task_calls_func`.
     pub(crate) fn lower_frame_task_body(&mut self, name: &RtnKey, task: &ast::TaskDef, fid: u32) {
         self.respell.lowered(&task.name, Some(fid));
         // §4.5.426: a frame body is its own `%m` scope (`module.func`, appended by the
@@ -702,10 +760,7 @@ impl Elaborator<'_> {
         let saved_owner = self.cur_frame_owner;
         self.cur_frame_owner = self.func_metas.get(fid as usize).map(|m| m.base_net);
         let saved_ftl = self.frame_task_lowering;
-        let saved_pending = std::mem::take(&mut self.pending_task_calls);
-        let saved_rs_calls = std::mem::take(&mut self.rs.pending_calls);
-        let saved_fork_modes = std::mem::take(&mut self.pending_fork_modes);
-        let saved_hier_pending = std::mem::take(&mut self.pending_hier_task_calls);
+        let outer_rows = self.take_body_rows();
         self.frame_task_lowering = true;
         // v7 P2-C (mirror of lower_frame_func_body): record `string`-declared task
         // formals so a `string` relational compare in the body routes through
@@ -784,52 +839,17 @@ impl Elaborator<'_> {
         self.frame_nonhoistable = saved_nonh;
         self.cur_frame_owner = saved_owner;
         self.formal_str.fr_unwind(fs_base);
-        let pending = std::mem::replace(&mut self.pending_task_calls, saved_pending);
-        let rs_calls = std::mem::replace(&mut self.rs.pending_calls, saved_rs_calls);
-        let fork_modes_pending = std::mem::replace(&mut self.pending_fork_modes, saved_fork_modes);
-        let hier_pending = std::mem::replace(&mut self.pending_hier_task_calls, saved_hier_pending);
         if pushed_pkg.is_some() {
             self.pop_rtn_pkg_scope();
         }
         self.frame_task_lowering = saved_ftl;
-        // Capture the block base AFTER the body closure (round-7): a `pkg::f()` inside
-        // the task body reserves+lowers its frame on demand, appending blocks during the
-        // closure; capturing before would rebase this task's blocks (and its nested
-        // task-call keys) over the callee's. Unchanged for an ordinary task (nothing
-        // appended during the closure) → byte-identical. (Mirrors `lower_frame_func_body`.)
-        let base = self.func_blocks.len() as u32;
-        for mut blk in body {
-            rebase_terminator(&mut blk.term, base);
-            self.func_blocks.push(blk);
-        }
-        self.funcs[fid as usize].entry = base + entry;
-        // rebase the nested task-call sites' (process-local) block keys to global.
-        for (local_block, info) in pending {
-            self.task_calls_func.insert(base + local_block, info);
-        }
-        // ENG-2: …and their provenance marks. (This body's in-body `@(*)` sites are not
-        // recorded: their lowering-time cause is final, `stmt_main.rs`.)
-        for (local_block, m) in rs_calls {
-            self.rs.func_calls.insert(base + local_block, m);
-        }
-        // Stage-1 fork-in-frame: rebase this body's fork join-modes (process-local
-        // join_bb → global func_blocks id) and key them under the frame sentinel — a
-        // task-body fork's mode is process-independent. Empty ⇒ no fork → byte-identical.
-        for (local_join_bb, mode) in fork_modes_pending {
-            self.fork_modes
-                .insert((FRAME_FORK_KEY, base + local_join_bb), mode);
-        }
-        // §4.5.208: rebase the frame-body hier enables' (process-local) blocks to global
-        // `func_blocks` ids, mark this task `has_hier_call` (→ forced suspendable in both
-        // `compute_suspendable_tasks` computes), and hand them to the finish-phase resolver.
-        if !hier_pending.is_empty() {
+        // §4.5.208: a task with a hierarchical enable is forced suspendable in both
+        // `compute_suspendable_tasks` computes. (In a function's body only a call that is
+        // never reached passes `validate_frame_body`.)
+        if !self.pending_hier_task_calls.is_empty() {
             self.func_metas[fid as usize].has_hier_call = true;
-            for mut d in hier_pending {
-                d.func_block = Some(base + d.call_block);
-                d.call_block += base;
-                self.deferred_hier_task_calls.push(d);
-            }
         }
+        self.file_body(fid, body, entry, outer_rows);
         let m = self.func_metas[fid as usize];
         // Round-14 V3/V4: DEFER the frame-TASK reject decision to `resolve_frame_task_rejects`
         // (run after every task is lowered) — a leaf non-suspending task is lifted for the

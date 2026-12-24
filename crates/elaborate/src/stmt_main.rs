@@ -213,11 +213,8 @@ impl Elaborator<'_> {
                 // A frame FUNCTION body keeps it. That is not caution — it is the shape:
                 // a framed function is invoked from `Expr::Call` inside expression
                 // evaluation, so it has no `Terminator::Call` of its own to be routed
-                // through, and `emit_frame_func_out_call` would key the call site by
-                // `(cur_proc, block)` into the PROCESS table while emitting the block into
-                // the function arena. `validate_frame_body(allow_call = false)` catches
-                // that as a loud E3009 today; letting the escaping form through would
-                // trade a loud for a mis-keyed call site.
+                // through: `validate_frame_body(allow_call = false)` refuses one that is
+                // reached (E3009).
                 if self.in_frame_body() && delay.is_none() && event.is_none() {
                     if let Some((fid, func)) = self.inout_call_target(rhs) {
                         if let ast::ExprKind::Call { name, args } = &rhs.kind {

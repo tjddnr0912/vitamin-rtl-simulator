@@ -739,7 +739,7 @@ impl Elaborator<'_> {
         });
         self.note_call_site_mark(call_block);
         b.start_block(ret);
-        if self.frame_task_lowering {
+        if self.in_frame_body {
             // nested: process-LOCAL block key, rebased to global on append.
             self.pending_task_calls.push((call_block, info));
         } else {
@@ -1017,7 +1017,7 @@ impl Elaborator<'_> {
         });
         self.note_call_site_mark(call_block);
         b.start_block(ret);
-        if self.frame_task_lowering {
+        if self.in_frame_body {
             self.pending_task_calls.push((call_block, info));
         } else {
             self.task_calls_proc

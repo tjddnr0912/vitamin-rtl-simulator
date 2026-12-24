@@ -163,6 +163,7 @@ impl Elaborator<'_> {
             self.body_write_func_names.insert(key.clone());
         }
         self.reserve_frame_func(key, func);
+        let first_block = self.func_blocks.len() as u32;
         // LOWER each callee body — every `frame_idx` above is reserved, so a call
         // between two of them, or back to the root, resolves to a FuncId.
         for (n, f) in &late {
@@ -196,6 +197,7 @@ impl Elaborator<'_> {
         }
         let fid = self.frame_idx[key];
         self.lower_frame_func_body(key, func, fid);
+        self.settle_nested_call_targets(first_block);
         fid
     }
 

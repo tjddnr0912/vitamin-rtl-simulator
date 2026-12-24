@@ -732,22 +732,22 @@ struct Elaborator<'s> {
     task_calls_proc: TaskCallProc,
     /// B2: accumulated nested (task-body) task-call sites (→ `task_calls_func`).
     task_calls_func: TaskCallFunc,
-    /// B2: true while lowering a frame-task BODY (so a nested task call registers
-    /// into `pending_task_calls` keyed by its process-LOCAL block, rebased to a
-    /// global `task_calls_func` key on append; false ⇒ a process body → register
-    /// `task_calls_proc` directly).
+    /// B2: true while lowering a frame-task BODY, and a function's body lowered on demand
+    /// inside it. (Where a call, a fork or a read mark is registered asks `in_frame_body`:
+    /// the `pending_*` tables below for every body that goes to `func_blocks`, the tables
+    /// keyed by `cur_proc` for a process.)
     frame_task_lowering: bool,
-    /// B2: nested task-call sites collected during the current task-body lowering,
-    /// keyed by process-LOCAL block id (rebased by +base when the body appends).
+    /// B2: nested task-call sites collected during the current body's lowering, keyed by
+    /// the body's LOCAL block id (rebased by +base when `file_body` appends the body).
     pending_task_calls: Vec<(u32, TaskCallInfo)>,
-    /// Stage-1 fork-in-frame: fork join-modes collected during the current task-body
+    /// Stage-1 fork-in-frame: fork join-modes collected during the current body's
     /// lowering, keyed by process-LOCAL `join_bb` (rebased by +base and inserted into
     /// `fork_modes` under `FRAME_FORK_KEY` when the body appends). Empty for a task body
     /// with no fork ⇒ byte-identical to before.
     pending_fork_modes: Vec<(u32, JoinMode)>,
     /// §4.5.208: deferred hierarchical enables (`u1.tk(...)`) collected during the current
-    /// frame-task body lowering (`func_block` = process-LOCAL block, rebased by +base at
-    /// `lower_frame_task_body` finish, then moved to `deferred_hier_task_calls`).
+    /// frame body lowering (`func_block` = process-LOCAL block, rebased by +base in
+    /// `file_body`, then moved to `deferred_hier_task_calls`).
     pending_hier_task_calls: Vec<DeferredHierTaskCall>,
     // NetId → per-unpacked-dimension DESCENDING flag (`mem[3:0]` ⇒ [true]).
     // Recorded only when some dim is descending (absent = all ascending);

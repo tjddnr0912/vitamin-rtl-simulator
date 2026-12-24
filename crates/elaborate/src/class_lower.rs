@@ -292,6 +292,7 @@ impl Elaborator<'_> {
         let saved_discard = self.cur_discard.take();
         self.cur_this = Some((this_net, cname.to_string()));
         self.cur_discard = method.discard_net;
+        let outer_rows = self.take_body_rows();
         let saved_frame = std::mem::replace(&mut self.in_frame_body, true);
         let saved_mark = self.enter_unmarked_body(); // ENG-2 (`read_set.rs`)
                                                      // §4.5.437: a class method body is its own `%m` scope — the engine renders
@@ -360,16 +361,7 @@ impl Elaborator<'_> {
         self.lex.disp_restore_method(saved_cm);
         self.cur_frame_owner = saved_cfo;
         self.formal_str.fr_unwind(fs_base);
-        // Capture the block base AFTER the body closure (round-7): lowering the body may
-        // append blocks (a `pkg::f()` inside a method reserves+lowers its frame on
-        // demand). For an ordinary method nothing is appended during the closure, so
-        // `base` is unchanged → byte-identical. (Mirrors `lower_frame_func_body`.)
-        let base = self.func_blocks.len() as u32;
-        for mut blk in blocks {
-            rebase_terminator(&mut blk.term, base);
-            self.func_blocks.push(blk);
-        }
-        self.funcs[fid as usize].entry = base + entry;
+        self.file_body(fid, blocks, entry, outer_rows);
         let m = self.func_metas[fid as usize];
         let entry_bb = self.funcs[fid as usize].entry;
         // §3.b `allow_outside_write = false`: a class METHOD keeps the out-of-frame

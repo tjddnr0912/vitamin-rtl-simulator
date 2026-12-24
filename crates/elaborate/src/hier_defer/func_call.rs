@@ -126,7 +126,7 @@ impl Elaborator<'_> {
             span: Some(name.span),
             proc: self.cur_proc,
             call_block,
-            func_block: if self.frame_task_lowering {
+            func_block: if self.in_frame_body {
                 Some(call_block)
             } else {
                 None
@@ -138,7 +138,7 @@ impl Elaborator<'_> {
             arg_arrays: vec![None; n],
             ret_lval: Some(ret_lval),
         };
-        if self.frame_task_lowering {
+        if self.in_frame_body {
             self.pending_hier_task_calls.push(call);
         } else {
             self.deferred_hier_task_calls.push(call);

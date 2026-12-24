@@ -188,8 +188,8 @@ impl Elaborator<'_> {
                     proc: self.cur_proc,
                     call_block,
                     // §4.5.208: a frame-body enable's block is process-LOCAL now; it is
-                    // rebased to a global `func_blocks` id at `lower_frame_task_body` finish.
-                    func_block: if self.frame_task_lowering {
+                    // rebased to a global `func_blocks` id by `file_body`.
+                    func_block: if self.in_frame_body {
                         Some(call_block)
                     } else {
                         None
@@ -201,7 +201,7 @@ impl Elaborator<'_> {
                     arg_arrays,
                     ret_lval: None,
                 };
-                if self.frame_task_lowering {
+                if self.in_frame_body {
                     // Collected per-body; rebased + moved to `deferred_hier_task_calls` at the
                     // body's finish (which also sets `FuncMeta.has_hier_call`).
                     self.pending_hier_task_calls.push(call);

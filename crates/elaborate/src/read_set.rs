@@ -426,13 +426,13 @@ impl Elaborator<'_> {
     }
 
     /// Record the provenance of the frame call that just sealed `call_block`, keyed the
-    /// way its `TaskCallInfo` is (a process block, or a frame task body's local block).
+    /// way its `TaskCallInfo` is (a process block, or a frame body's local block).
     pub(crate) fn note_call_site_mark(&mut self, call_block: u32) {
         let m = self.rs.cur;
         if m.is_empty() {
             return;
         }
-        if self.frame_task_lowering {
+        if self.in_frame_body {
             self.rs.pending_calls.push((call_block, m));
         } else {
             self.rs.proc_calls.insert((self.cur_proc, call_block), m);
