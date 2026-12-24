@@ -216,6 +216,14 @@ impl Elaborator<'_> {
                 if matches!(kind, ast::IntLitKind::Sized) {
                     if let Some(cv) = parse_int_literal(raw, *kind) {
                         if cv.bits.unk.iter().any(|&u| u != 0) {
+                            // A fill on the left takes the pattern's width (§11.4.6 sizes
+                            // both operands as one region, §5.7.1 sizes the fill to it).
+                            let a = match crate::const_eval::fill_literal_ast(lhs) {
+                                Some((fraw, fkind)) => {
+                                    crate::const_eval::fill_to_i64(fkind, fraw, cv.width)?
+                                }
+                                None => a,
+                            };
                             let pat = cv.bits.val.first().copied().unwrap_or(0);
                             let mask = cv.bits.unk.first().copied().unwrap_or(0);
                             if a >= 0

@@ -22,6 +22,14 @@ impl Elaborator<'_> {
     /// pattern would need a runtime known-bit mask (no frozen-IR primitive exposes
     /// the unk plane) → honest-loud; iverilog supports it, recorded as a follow-on.
     pub(crate) fn lower_wildcard_eq(&mut self, lhs: &ast::Expr, rhs: &ast::Expr, ne: bool) -> u32 {
+        // A fill on the left beside a fill-free pattern takes the pattern's width:
+        // both operands are one region (§11.4.6, §11.6.1).
+        if expr_contains_fill(lhs) && !expr_contains_fill(rhs) {
+            let rhs_id = self.lower_expr(rhs);
+            let w = self.sibling_ctx(0, rhs_id);
+            let lhs_id = self.lower_expr_ctx(lhs, w);
+            return self.wildcard_eq_ids(lhs_id, rhs_id, ne);
+        }
         let lhs_id = self.lower_expr(lhs);
         // A fill pattern (`'1`/`'x`/…) sizes to the LHS width, like a case
         // label (§11.6 — mirrors `lower_case_label`).
@@ -35,6 +43,11 @@ impl Elaborator<'_> {
         } else {
             self.lower_expr(rhs)
         };
+        self.wildcard_eq_ids(lhs_id, rhs_id, ne)
+    }
+
+    /// `lower_wildcard_eq` with both operands lowered.
+    fn wildcard_eq_ids(&mut self, lhs_id: u32, rhs_id: u32, ne: bool) -> u32 {
         if self.value_shape(lhs_id).real.pre(PreTag::Q090)
             || self.value_shape(rhs_id).real.pre(PreTag::Q091)
         {

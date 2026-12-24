@@ -785,6 +785,46 @@ impl Elaborator<'_> {
         (self.sibling_ctx(base, sibling), f2.clone())
     }
 
+    /// Lower two operands that each hold a fill, as one region: neither lends the
+    /// other a width, so the region is the enclosing context widened to both operands'
+    /// own widths (§11.6.1, §5.7.1 — a fill takes the width of the region it is in, and
+    /// the sized part of the other operand is in that region). The widths come from the
+    /// AST where it can say them; where it cannot (a call, a container element) the
+    /// operands are lowered once at the context and measured, and lowered again at the
+    /// wider region only if one of them is wider than the context.
+    fn lower_fill_pair(
+        &mut self,
+        base: u32,
+        a: &ast::Expr,
+        b: &ast::Expr,
+        f2: &Option<F2Ctx>,
+    ) -> (u32, u32) {
+        let mut w = base.max(1);
+        let known = match (self.size_ctx_self_width(a), self.size_ctx_self_width(b)) {
+            (Some(x), Some(y)) => {
+                w = w.max(x).max(y);
+                true
+            }
+            _ => false,
+        };
+        let l = self.lower_expr_ctx_f2(a, w, f2);
+        let r = self.lower_expr_ctx_f2(b, w, f2);
+        if known || self.sibling_undecided(l) || self.sibling_undecided(r) {
+            return (l, r);
+        }
+        if self.ir_expr_is_string(l) || self.ir_expr_is_string(r) {
+            return (l, r);
+        }
+        let m = self.sibling_ctx(0, l).max(self.sibling_ctx(0, r));
+        if m <= w {
+            return (l, r);
+        }
+        (
+            self.lower_expr_ctx_f2(a, m, f2),
+            self.lower_expr_ctx_f2(b, m, f2),
+        )
+    }
+
     fn lower_expr_ctx_inner(&mut self, e: &ast::Expr, ctx: u32, f2: &Option<F2Ctx>) -> u32 {
         use ast::ExprKind::*;
         match &e.kind {
@@ -943,8 +983,13 @@ impl Elaborator<'_> {
                     let (w, f2r) = self.fill_side_ctx(base, l, &f2_ops);
                     let r = self.lower_expr_ctx_f2(rhs, w, &f2r);
                     (l, r)
+                } else if lf && rf {
+                    // both fills (or a fill nested under each) — the region is as wide
+                    // as the context and both operands' own widths (§11.6.1).
+                    self.lower_fill_pair(base, lhs, rhs, &f2_ops)
                 } else {
-                    // both fills (or a fill nested under each) — size to ctx (≥1).
+                    // no fill at all: an inline body's context opt-in sends such an
+                    // operand pair through here, at the context alone.
                     let w = base.max(1);
                     (
                         self.lower_expr_ctx_f2(lhs, w, &f2_ops),
@@ -1029,6 +1074,8 @@ impl Elaborator<'_> {
                     let t = self.lower_self_det(then_e);
                     let (w, f2e) = self.fill_side_ctx(ctx, t, f2);
                     (t, self.lower_expr_ctx_f2(else_e, w, &f2e))
+                } else if tf && ff {
+                    self.lower_fill_pair(ctx, then_e, else_e, f2)
                 } else {
                     let w = ctx.max(1);
                     (
