@@ -1381,13 +1381,13 @@ endmodule
     );
 }
 
-/// Over-mark: `enum bit` is recorded as 4-state `logic` (k42).
+/// An `enum bit` local is 2-state, so the read of it before a write is 0 and no mark is made.
 /// iverilog `V P=00000000000000000000000000000000`
 /// sv2v `V P=000000000000000000000000000000xx`
 /// verilator `V P=00000000000000000000000000000000`
 /// vita `V P=00000000000000000000000000000000`
 #[test]
-fn marks_over_enum_bit_local() {
+fn unmarked_enum_bit_local() {
     check(
         r#"module top;
   typedef enum bit [1:0] {A, B} e_t;
@@ -1398,17 +1398,17 @@ endmodule
 "#,
         0,
         "V P=00000000000000000000000000000000",
-        &[("f", "t")],
+        &[],
     );
 }
 
-/// Over-mark: the same on a return (k45).
+/// The same on a return: an `enum bit` result is 2-state, no mark.
 /// iverilog `refuses: error: Unable to evaluate parameter P value: <s`
 /// sv2v `refuses: error: Unable to evaluate parameter P valu`
 /// verilator `V P=00000000000000000000000000000000`
 /// vita `V P=00000000000000000000000000000000`
 #[test]
-fn marks_over_enum_bit_return() {
+fn unmarked_enum_bit_return() {
     check(
         r#"module top;
   typedef enum bit [1:0] {A, B} e_t;
@@ -1419,7 +1419,7 @@ endmodule
 "#,
         0,
         "V P=00000000000000000000000000000000",
-        &[("f", "f")],
+        &[],
     );
 }
 

@@ -548,7 +548,7 @@ _Section notes:_
 
 #### `assoc-typed-key-loud` — typed associative-array keys that stay refused by name · **OPEN**
 * over a typed associative key (§4.5.616) these stay E3009 / E2002 by name: a 64-bit unsigned key (`longint unsigned`, `bit [63:0]`; the engine orders keys as signed i64 — an unsigned key domain is the §2 `[time]` line's fix) or one wider than 64 bits
-* a struct, `enum bit [N]` (recorded 4-state, `layout_exact` false) or type-parameter key name
+* a struct, `enum bit [N]` (recorded `bit`, `layout_exact` false) or type-parameter key name
 * a `foreach` over a key that is not 32-bit signed (the parser's desugar declares the index `integer`: k_b8 verilator `fe i=255 h=ff`)
 * a `first`/`next`/`last`/`prev` variable of another type (verilator refuses it too, "Non-variable on LHS of built-in method")
 * `item.index` and the index locators (c_locator2 verilator `q='{'h7, 'hc8}`)

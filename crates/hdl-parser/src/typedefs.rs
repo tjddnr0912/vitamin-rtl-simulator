@@ -5,7 +5,7 @@ use super::*;
 impl Parser<'_, '_> {
     /// A user typedef name usable as a NUMERIC cast `T'(e)` (B2) → its
     /// `(width, signed)`. `Some` only for a simple 4-state vector or
-    /// enum-with-logic-base typedef whose range folds to a literal; `None`
+    /// enum-with-vector-base typedef whose range folds to a literal; `None`
     /// (→ honest-loud at the `Named` cast arm) for a struct / union / class /
     /// multi-dim-packed / atom (no range, e.g. base-less enum / `int`) / 2-state
     /// (`bit`) typedef — those need per-field or 2-state-coercion semantics the
@@ -17,7 +17,7 @@ impl Parser<'_, '_> {
             // §3 ⑤: there is no cast to an UNPACKED array, and the size+sign
             // desugar would silently cast to the ELEMENT.
             || !info.unpacked.is_empty()
-            || !matches!(info.kind, NetVarKind::Logic | NetVarKind::Reg)
+            || !info.takes_size_cast()
         {
             return None;
         }
@@ -213,10 +213,14 @@ impl Parser<'_, '_> {
         // those synthesized kinds (explicit-range vector, `int`/`integer`, base-less).
         let mut atom_kind: Option<NetVarKind> = None;
         // §3.b cont-array-typedef-elem: a 2-state VECTOR base (`enum bit [7:0]`, or a
-        // `bit [N]` typedef base) is recorded as 4-state `logic` below, so the enum's
-        // `TypeInfo::layout_exact` is false, as it is for a base bound not written as a
-        // literal. An atom or bare-kind base keeps its kind and has no written bound.
+        // `bit [N]` typedef base) leaves the enum's `TypeInfo::layout_exact` false, as
+        // a base bound not written as a literal does. An atom or bare-kind base keeps
+        // its kind and has no written bound.
         let mut base_exact = true;
+        // A 2-state vector base (`enum bit [1:0]`, or a `bit [N]` typedef) keeps its
+        // 2-state kind on the enum variable: it starts at 0, as the base type does
+        // (IEEE 1800-2017 6.8 Table 6-7, 6.19).
+        let mut two_state_vec = false;
         let base = if let Some(nvk) = self.net_var_kind() {
             self.bump(); // base kind keyword (logic/reg/integer/…)
                          // §4.5.153: capture an explicit `signed`/`unsigned` on the built-in enum
@@ -234,6 +238,7 @@ impl Parser<'_, '_> {
                     self.reject_packed_dims_on_nonvector(nvk, true);
                     base_exact =
                         nvk != NetVarKind::Bit && self.bounds_source_literal(Some(&r), &[]);
+                    two_state_vec = nvk == NetVarKind::Bit;
                     Some(r)
                 }
                 // No explicit range → an ATOM (`byte`/`shortint`/`longint`) or a bare vector kind
@@ -302,6 +307,7 @@ impl Parser<'_, '_> {
             self.eat_scope_qualifier();
             self.bump(); // the typedef-name token
             base_exact = !Self::member_kind_two_state(info.kind) && info.layout_exact;
+            two_state_vec = Self::member_kind_two_state(info.kind);
             info.range
         } else {
             let r = self.opt_range();
@@ -362,7 +368,11 @@ impl Parser<'_, '_> {
                 // Vector base (`enum logic [N] …`): defaults UNSIGNED, honors explicit `signed`.
                 Some(r) => TypeInfo {
                     decl_kind: TypeKind::NotRecorded,
-                    kind: NetVarKind::Logic,
+                    kind: if two_state_vec {
+                        NetVarKind::Bit
+                    } else {
+                        NetVarKind::Logic
+                    },
                     signed: base_signed.unwrap_or(false),
                     range: Some(r.clone()),
                     packed: Vec::new(),

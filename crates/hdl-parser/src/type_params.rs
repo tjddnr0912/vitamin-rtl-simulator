@@ -817,7 +817,7 @@ impl Parser<'_, '_> {
             return Some((Self::ident_expr(&tp.width_name, span), tp.signed));
         }
         let info = self.td(key)?;
-        if !matches!(info.kind, NetVarKind::Logic | NetVarKind::Reg)
+        if !info.takes_size_cast()
             || !info.packed.is_empty()
             || !info.unpacked.is_empty() // §3 ⑤: no dim slot in the desugar
             || self.packed_layout(key).is_some()

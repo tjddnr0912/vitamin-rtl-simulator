@@ -84,7 +84,7 @@ fn typename_of_enum_and_packed_struct_is_the_base_type_today() {
     let (out, c) = run(SRC);
     assert_eq!(c, Some(0), "no diagnostics expected; got:\n{out}");
     assert!(
-        out.contains("13=logic[1:0] 14=logic[3:0]"),
+        out.contains("13=bit[1:0] 14=logic[3:0]"),
         "recorded simplification (ROADMAP §3); got:\n{out}"
     );
 }

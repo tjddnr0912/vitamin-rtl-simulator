@@ -274,7 +274,7 @@ struct TypeInfo {
     enum_type: bool,
     /// §3.b cont-array-typedef-elem: the recorded `kind` / `range` / `packed` are this
     /// type's own width and state for every part. `false` for an enum with a 2-state
-    /// vector base (`enum bit [7:0]` is recorded as 4-state `logic`); for a type with a
+    /// vector base (`enum bit [7:0]`, which is recorded as `bit` but never exact); for a type with a
     /// bound — its own, or a member type's, keyword or typedef — not WRITTEN as an
     /// integer literal (`source_literal`): a name, or a `$bits(T)` the parser folds, is
     /// read in the scope that folds it, which need not be where the type was declared
@@ -306,6 +306,16 @@ struct TypeInfo {
     /// `T` as the packed struct only when this entry is the fresher of the two. Read by
     /// nothing else.
     bind: u64,
+}
+
+impl TypeInfo {
+    /// A 4-state vector kind, or an enum over a 2-state vector base: the types a
+    /// `T'(e)` size cast is lowered for. A 2-state vector typedef that is not an enum
+    /// stays out (the size cast would not coerce X/Z).
+    fn takes_size_cast(&self) -> bool {
+        matches!(self.kind, NetVarKind::Logic | NetVarKind::Reg)
+            || (self.enum_type && self.kind == NetVarKind::Bit)
+    }
 }
 
 /// A parse-time constant (§3 ⑤ ⓓ table): its value, and the WIDTH and sign of the

@@ -5442,12 +5442,9 @@ oracle 2
 cell AE/s588__s0e__e05_ret_enum_bit4_rt.sv
 name e05_ret_enum_bit4_rt.sv
 oracles iverilog,verilator
-expect known-wrong 0
+expect runs 0
 oracle 2
 | n=2
-| done
-vita 2
-| n=0
 | done
 
 cell AE/s588__s0e__e07_ret_enum_nobase.sv

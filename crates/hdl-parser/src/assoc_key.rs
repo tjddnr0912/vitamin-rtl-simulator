@@ -41,7 +41,7 @@ impl Parser<'_, '_> {
     /// all integer literals in its own declaration (`TypeInfo::layout_exact` false:
     /// a bound written as a name is folded where it is USED, not where the type was
     /// declared — the §3.b cont-array-typedef-elem hazard — and an `enum bit [N]`
-    /// base is recorded as 4-state `logic`).
+    /// base, which is never recorded exact).
     pub(crate) fn parse_assoc_typedef_key(&mut self) -> Dim {
         let start = self.cur_span();
         let info = self

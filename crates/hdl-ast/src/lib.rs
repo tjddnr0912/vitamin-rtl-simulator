@@ -385,7 +385,7 @@ pub struct AnsiPort {
     /// §3.b cont-array-typedef-elem: the data type is a user typedef of an integral
     /// packed type other than an enum — a packed struct or union, or an alias of a
     /// vector or packed array — whose every part has the state its recorded `kind`
-    /// says (no `enum bit [N]`, which is recorded as 4-state `logic`, anywhere in it,
+    /// says (no `enum bit [N]`, whose layout is never recorded exact, anywhere in it,
     /// and no 2-state member beside a 4-state one), whose every bound — its own, its
     /// member types', and any written after the type name — is written as an integer
     /// literal (a name or a `$bits(T)` is read where the parser folds it, not where the
@@ -807,7 +807,7 @@ pub struct NetVarDecl {
     /// §3.b cont-array-typedef-elem: the data type is a user typedef of an integral
     /// packed type other than an enum — a packed struct or union, or an alias of a
     /// vector or packed array — whose every part has the state its recorded `kind`
-    /// says (no `enum bit [N]`, which is recorded as 4-state `logic`, anywhere in it,
+    /// says (no `enum bit [N]`, whose layout is never recorded exact, anywhere in it,
     /// and no 2-state member beside a 4-state one), whose every bound — its own, its
     /// member types', and any written after the type name — is written as an integer
     /// literal (a name or a `$bits(T)` is read where the parser folds it, not where the
@@ -1024,8 +1024,8 @@ impl TypeKind {
 ///
 /// * `kind` — [`TypeKind`]. On a `ParamDecl` it is the declared-kind record
 ///   (`int` ≠ `integer`, `bit` ≠ `logic` ≠ `reg`). Elsewhere it is the parser's
-///   resolved kind, which is lossy for `enum bit [N]` (recorded `Logic`, §2
-///   enum-bit-four-state) — nothing here says so. On an `AnsiPort` whose `iface` is
+///   resolved kind, which for `enum bit [N]` is `Bit` with a layout never
+///   recorded exact — nothing here says so. On an `AnsiPort` whose `iface` is
 ///   set, `Implicit` is a placeholder (an interface port has no data type).
 /// * `signing` — the keyword written ([`Signing`]), `None` = NOT RECORDED: recorded
 ///   on `ParamDecl` and `AssocKeyType` only.

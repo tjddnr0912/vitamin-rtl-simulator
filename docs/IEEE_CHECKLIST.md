@@ -275,7 +275,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **6.19 Enumerations**
 - [x] 6.19.1 Enum with the default base type
 - [ ] 6.19.1 Enum with an explicit 4-state base — a label with an x / z digit refused; §3.b enum-label-domain
-- [ ] 6.19.1 Enum with a 2-state base — stored 4-state; §5.2 8, §2 enum-bit-four-state
+- [x] 6.19.1 Enum with a 2-state base — recorded `bit`: starts at 0, an x written into it reads 0; its layout is still never recorded exact (§2 enum-bit-four-state)
 - [ ] 6.19.1 Enum base wider than 2^64 bits — runs with a wrapped width; §2 enum-base-overflow-silent
 - [ ] 6.19.1 Label wider than its base — §3.b enum-label, §5.2 49
 - [ ] 6.19.2 Enumerated type ranges (`name[N]`) — status not recorded
