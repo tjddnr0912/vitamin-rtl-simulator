@@ -1927,7 +1927,7 @@ struct Elaborator<'s> {
     /// `Instance` items, so a shared counter handed a generate a different number in the
     /// VarInit and Instances phases — and a child instance was then filed under a rank
     /// path that no longer matched its own generate's flush.
-    rank_seq: [u32; 4],
+    rank_seq: [u32; 5],
     /// ProcId → its initialization rank. Only synthesized decl-init processes appear;
     /// everything else runs after all of them (IEEE 1800 §6.21 — a static initializer is
     /// assigned "before any initial or always block starts", which vita had been

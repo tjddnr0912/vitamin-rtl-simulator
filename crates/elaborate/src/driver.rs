@@ -317,7 +317,7 @@ impl<'s> Elaborator<'s> {
             in_generate_body: false,
             rank_path: Vec::new(),
             rank_band: 0,
-            rank_seq: [0; 4],
+            rank_seq: [0; 5],
             init_ranks: BTreeMap::new(),
             pending_sva: Vec::new(),
             pending_cover: Vec::new(),

@@ -1240,6 +1240,19 @@ impl Elaborator<'_> {
         // Decl-time pre-sizes recorded for THIS scope (the `""` key) go first: a routed
         // string array's `new[n]` must precede its element writes. Same position the
         // straight-into-`pending_var_inits` push had, so the module path is unchanged.
+        // IEEE 1800-2017 6.20: an array parameter is a constant, so its elements are in
+        // place before any initializer of this body runs — a generate block's included,
+        // which ranks ahead of the module's own variables.
+        let queued = std::mem::take(&mut self.pending_var_inits);
+        for item in &module.body {
+            if let ast::ModuleItem::NetVar(d) = item {
+                if d.const_param {
+                    self.collect_var_init_drivers(d);
+                }
+            }
+        }
+        self.flush_ranked(Self::RANK_MOD_PARAM);
+        self.pending_var_inits = queued;
         // (6.9a) §6.8 for GENERATE scopes: the module-body sweep below walks the
         //        module body ONLY, so an array `'{…}` / non-constant / queue
         //        decl-init inside a generate block was silently dropped. Collect +
@@ -1275,7 +1288,7 @@ impl Elaborator<'_> {
                 ast::ModuleItem::Generate(g) => {
                     self.elaborate_generate_scoped(&g.items, GenPhase::VarInit, 0, map, false);
                 }
-                ast::ModuleItem::NetVar(d) => self.collect_var_init_drivers(d),
+                ast::ModuleItem::NetVar(d) if !d.const_param => self.collect_var_init_drivers(d),
                 _ => {}
             }
         }

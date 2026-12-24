@@ -198,10 +198,13 @@ impl Elaborator<'_> {
     /// module code observes their values at t0. Root instances take `RANK_MOD_INSTANCE`,
     /// so a slot below it puts packages ahead of the whole hierarchy.
     pub(crate) const RANK_PACKAGE: u32 = 0;
-    pub(crate) const RANK_MOD_GENERATE: u32 = 0;
-    pub(crate) const RANK_MOD_INSTANCE: u32 = 1;
-    pub(crate) const RANK_MOD_OWN: u32 = 2;
-    pub(crate) const RANK_MOD_BLOCK_LOCAL: u32 = 3;
+    /// A module's array parameters (IEEE 1800-2017 6.20: constants, so no initializer of
+    /// the module's body may see one before its value is set): below every other slot.
+    pub(crate) const RANK_MOD_PARAM: u32 = 0;
+    pub(crate) const RANK_MOD_GENERATE: u32 = 1;
+    pub(crate) const RANK_MOD_INSTANCE: u32 = 2;
+    pub(crate) const RANK_MOD_OWN: u32 = 3;
+    pub(crate) const RANK_MOD_BLOCK_LOCAL: u32 = 4;
     pub(crate) const RANK_GEN_INSTANCE: u32 = 0;
     pub(crate) const RANK_GEN_OWN: u32 = 1;
     pub(crate) const RANK_GEN_BLOCK_LOCAL: u32 = 2;
