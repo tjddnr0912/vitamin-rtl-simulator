@@ -157,6 +157,79 @@ fn held_nodes_keep_one_character_values() {
     );
 }
 
+/// A `string` formal of a static task or static void function is a net, so a method on it is
+/// known to the classifier; in a nested concatenation, a replication, a `?:` arm or a `let` the
+/// value is held to its packed reading, where a one-character result is right
+/// (Q-NESTCAT, Q-STRTERN, Q-LETSTR).
+/// ORACLE: Verilator 5.054 prints each expected text (Icarus 13.0 has no `toupper`).
+#[test]
+fn a_method_on_a_static_formal_in_a_held_node_keeps_one_character_values() {
+    prints(
+        "task show(input string u); $display(\"[%s]\", {\"<\", {u.toupper(), \"b\"}, \">\"}); endtask\n\
+         task rep(input string u); $display(\"[%s]\", {\"=\", {2{u.substr(0, 0)}}, \"=\"}); endtask\n\
+         initial begin show(\"h\"); rep(\"h\"); end",
+        "[<Hb>] [=hh=]",
+    );
+    prints(
+        "function void show(input string u); $display(\"[%s]\", {\"<\", {u.toupper(), \"b\"}, \">\"}); endfunction\n\
+         function void rep(input string u); $display(\"[%s]\", {\"=\", {2{u.substr(0, 0)}}, \"=\"}); endfunction\n\
+         initial begin show(\"h\"); rep(\"h\"); end",
+        "[<Hb>] [=hh=]",
+    );
+    // two deep, a `?:` arm and a `let`
+    prints(
+        "let L(x) = {\"(\", x, \")\"};\n\
+         task inner(input string u, input bit c); $display(\"[%s]\", {\"<\", (c ? {u.tolower(), \"x\"} : \"no\"), \">\"}); endtask\n\
+         task show(input string w); inner(w, 1'b1); endtask\n\
+         task lt(input string u); $display(\"[%s]\", L({u.toupper(), \"y\"})); endtask\n\
+         initial begin show(\"H\"); lt(\"h\"); end",
+        "[<hx>] [(Hy)]",
+    );
+}
+
+/// The top level of a concatenation stays a string one for any length, in the same routines.
+#[test]
+fn a_method_on_a_static_formal_at_the_top_level_is_a_string_part() {
+    prints(
+        "task show(input string u); $display(\"[%s] [%s]\", {\"<\", u.toupper(), \">\"}, {u.substr(1, 2), \"!\"}); endtask\n\
+         function void fshow(input string u); $display(\"[%s]\", {\"<\", u.toupper(), \">\"}); endfunction\n\
+         initial begin show(\"hEllO\"); fshow(\"hEllO\"); show(\"h\"); end",
+        "[<HELLO>] [El!] [<HELLO>] [<H>] [!]",
+    );
+}
+
+/// A `let` whose actual holds such a concatenation keeps its released text (Q-LETSTR): the
+/// second line sizes the string by 8 bits (IEEE says `ABx`). NO ORACLE: Icarus 13.0 has no
+/// `let`, Verilator 5.054 stops on it with an internal error. The text is what the released
+/// build and the build before NESTBACK print; it guards the held flag at the `let`
+/// (`with_concat_held` in `sva_decl.rs`), not a meaning.
+#[test]
+fn a_let_with_such_an_actual_keeps_the_released_text() {
+    prints(
+        "let l(a) = a;\n\
+         let m(a, b) = {a, b};\n\
+         task automatic ta(input string u); $display(\"[%s] [%s]\", l({u.toupper(), \"x\"}), m(u.toupper(), \"x\")); endtask\n\
+         initial begin ta(\"a\"); ta(\"ab\"); end",
+        "[Ax] [Ax] [Bx] [Bx]",
+    );
+}
+
+/// The arms of a `?:` whose other arm is a call with an output (the hoisted form) keep the
+/// released text. NO OTHER BUILD AND NO SIMULATOR RUNS IT: the released build refuses the call
+/// (VITA-E3009), Icarus 13.0 and Verilator 5.054 refuse or stop, so the text is only that of the
+/// build before NESTBACK. It pins no meaning; measured: taking the held flag out of
+/// `lower_ternary_rhs` (`hoist/arms.rs`) leaves it green.
+#[test]
+fn the_arms_of_a_hoisted_ternary_keep_the_text_of_the_base() {
+    prints(
+        "function automatic logic [15:0] o(input int k, output int n); n = k + 1; return 16'h4243; endfunction\n\
+         int n; logic [15:0] r;\n\
+         task t(input string s, input int k); n = 0; r = k ? {s.toupper(), \"x\"} : o(k, n); $display(\"%h %0d\", r, n); r = k ? o(k, n) : {s.toupper(), \"x\"}; $display(\"%h %0d\", r, n); endtask\n\
+         initial begin t(\"a\", 1); t(\"a\", 0); end",
+        "4178 0 4243 2 4243 1 4178 1",
+    );
+}
+
 #[test]
 fn a_concatenation_of_bytes_stays_packed() {
     prints(

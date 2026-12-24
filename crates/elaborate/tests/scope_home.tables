@@ -2951,6 +2951,10 @@ rtn_store.rs	lower_static_inits_here	count_as_home	1
 scope.rs	out_subst_lookup	formal_is_hidden	1
 scope.rs	resolve_net	has	1
 scope.rs	subst_lookup	formal_is_hidden	1
+# R10-76 (2026-12-25): a string method on a formal of an expanded static task is no string part where the packed reading is held (is_held_body_formal)
+strings.rs	is_held_body_formal	formal_is_hidden	1
+# R10-76: the same
+strings.rs	is_held_body_formal	names_body_formal	1
 # R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
 inline_task.rs	inline_static_task	with_call_scope	1
 inline_task.rs	inline_static_task	with_task_scope	1
@@ -2959,7 +2963,8 @@ inline_task.rs	inline_static_task	with_task_scope	1
 # §5.2 Q-ESCATOM EA1 (build): was [entries=33 sites=128]
 # §5.2 Q-NAMERES S4.4a (2026-12-18): sites 129 -> 128 (reserve_frame_func / _task's two new_key_of_rtn calls -> mint_key_of_rtn's one)
 # R10-42: was [entries=46 sites=156]
-entries=48 sites=157
+# R10-76: was [entries=48 sites=157] ; is_held_body_formal's two calls
+entries=48 sites=159
 == HRK_UNWALKED
 # HRK_UNWALKED (§5.2 Q-RTNSCOPE RS1 u9): the sites per unwalked entry (a spelling taken as a routine key without the scope
 # walk: b5 rtn_key_unwalked / rtn_key_unwalked_owned, the text head with_default_arg_scope, the index's get_unwalked) — may

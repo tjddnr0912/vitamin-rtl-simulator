@@ -613,6 +613,7 @@ impl Elaborator<'_> {
                     }
                 }
                 name.segments.len() == 2
+                    && !self.is_held_body_formal(&name.segments[0].name)
                     && self
                         .string_handle(&name.segments[0].name, name.span)
                         .is_some()
@@ -1093,6 +1094,17 @@ impl Elaborator<'_> {
         !self.str_concat_held
             && parts.iter().any(|p| self.is_frame_string_method(p))
             && !parts.iter().any(|p| self.expr_is_string_ast(p))
+    }
+
+    /// Is `name` a formal of the expanded static task or void function being lowered, read where
+    /// the packed reading is held ([`Self::with_concat_held`])? Its `string` is a net since
+    /// Q-TASKARGINST, so [`Self::expr_is_string_ast`] would know a method on it; the nested
+    /// concatenation, replication, `?:` arm or `let` that holds the reading size such a string by
+    /// 8 bits (Q-NESTCAT, Q-STRTERN, Q-LETSTR), where the formal's substituted value, before that,
+    /// stayed packed and a one-character result was right. A local of the task or a string of the
+    /// module is no formal here.
+    fn is_held_body_formal(&self, name: &str) -> bool {
+        self.str_concat_held && self.names_body_formal(name) && !self.formal_is_hidden(name)
     }
 
     /// Is a comparison with the operand `e` a string comparison (§6.16)?
