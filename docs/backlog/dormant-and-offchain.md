@@ -126,7 +126,7 @@
 * all three `A m=a5c l=bc3`
 * `elaborate/src/const_wide.rs:607–610` under `fold_concat_parts` (:1177)
 * IEEE 1800-2017 §11.4.12.1 allows it beside a positive-width part (alone it stays loud)
-* the plan's R6 stand-down is void, the lane reads Q-AESINK's mark only as a whole-elaboration fact (the 4-state rule above: h3_call_z, h4_launder_z need the walk proof or the restart, UNVERIFIED, in this row's design review, never `if mark` at a step; H6: gen_widf_z gen_retf_z unit_widf_z: PRE E3009, twin wrong, no never-assigned variable in either run, so no mark: a lane opened over them answers the twin's wrong value: this row's design review decides, wait for Q-RTNBODYSCOPE or hold its own guard (UNVERIFIED); the mark's reach on this row is unmeasured: no open lane holds a call operand (Q-AESINK review r1: the stand-in routes literals only, the L family stays E3009))
+* the plan's R6 stand-down is void, the lane reads Q-AESINK's mark only as a whole-elaboration fact (the 4-state rule above: h3_call_z, h4_launder_z need the walk proof or the restart, UNVERIFIED (the restart is built for block-locals, `respell.rs`; for the x lanes it stays UNVERIFIED), in this row's design review, never `if mark` at a step; H6: gen_widf_z gen_retf_z unit_widf_z: PRE E3009, twin wrong, no never-assigned variable in either run, so no mark: a lane opened over them answers the twin's wrong value: this row's design review decides, wait for Q-RTNBODYSCOPE or hold its own guard (UNVERIFIED); the mark's reach on this row is unmeasured: no open lane holds a call operand (Q-AESINK review r1: the stand-in routes literals only, the L family stays E3009))
 * aon_timer, entropy_src, csrng, aes, kmac, otbn
 
 ### `Q-UNSZXPAD` — an unsized x / z literal is zero-extended past 32 bits (`①` · target: `G-OT9`)
@@ -902,7 +902,7 @@
 * consumer: P-PCTU's call proxy (§4.5.630: `%u` / `%z` of a call declared without a return range is E3009, so 8 legal one-bit returns are loud until this row)
 * source: P-PCTU r2 plan, § 13 Q3; cells local run log pcells h_fnw hs_self hs_next)
 
-### `Q-PKGBLKLEAK` — a package routine's block-local writes the enclosing name (`①`)
+### `Q-PKGBLKLEAK` — a package routine's block-local writes the enclosing name (`①` ; closed in part, batch 10)
 * a package routine's block-local writes the enclosing name: the module, `$unit` and interface lanes refuse the shape (block-local gate, E3009), `q::f` does not run that gate, and the interpreter's env is flat: j_pkg_in2s_seedw `logic [3:0] t; t = 4'd5; begin int t; end f = t;` `00000000`, all three `00000101`
 * j_pkg_inf2s_after over a formal, `begin bit [3:0] a; end f = a;`, `00000000`, all three `00000010`
 * sh_narrow_seed `logic [7:0] t = 8'hff; begin logic [3:0] t; end` then four bit writes, `00001111`, all three `11111111`
@@ -912,10 +912,14 @@
 * witness (Q-CONSTSELLSB park, local run log): in `package q`, `logic [3:0] t;` `t = 4'd1;` `begin logic [3:0] t; t = 4'hF; end` `f = t;`, `q::f(2)`: PRE rc 0 `V P=00001111`
   * oracles: iverilog and verilator `V P=00000001`
 * its module twin c2_mod_shadow is refused, PRE rc 1 ``block-local `t` is referenced outside its `begin…end` block; vita cannot resolve this to the outer `t` yet (it would silently read the block-local)``; the control c2_pkg_noshadow_ctrl (the inner named `u`) prints `V P=00000001`, as both oracles
-* why the block-local gate does not run in a package function body: not measured
 * note: Q-CONSTSELLSB's prototype record outlived such a block, where PRE prints both oracles' line (premise judge 2 F2, 9 cells; §5.2 Q-CONSTSELLSB, the park)
 * note (structure review 2, 2026-11-16, local run log Q6 item 2): the frame-lifetime class with Q-CONSTSELLSB's F2, `bound/frame.rs:25` "L5 flat: one slot per name, a block declaration overwrites"; home BIND-2's per-local record (`frame.rs:89`), first reader Q-CONSTSELLSB
-* fix: the gate runs on package routine text, or the env takes block scopes
+* closed in part (batch 10): a design that uses a routine whose block-local's name means something else in it too is elaborated a second time with every such local respelled (`elaborate/src/respell.rs`), and that one is the design's answer unless it has an error, a constant call in it lost the value it had, or a routine is in doubt; else today's answer stands, byte for byte. Functions, tasks and class methods, at run time and as constants. Pins: `cli/tests/block_local_leak.rs`
+* OPEN, silent as before: an initializer that reads its own variable, as a constant or in a loop (`own_initializer`, `own_initializer_in_a_loop`; entry `const-fn-redecl-init-reads-prior`), or a later one (`two_names_one_declaration`; entry `block-local-init-reads-later-local`); an unwritten variable in a loop (`in_a_loop_with_a_constant`; entry `block-local-kept-in-loop`); a label or an escaped name of that spelling (`use_not_ruled`); more than 63 slots with a lifetime of its own (`slot_64`; entry `auto-local-slot64-static`); a design whose constant calls read an x (`x_elsewhere`); a twin that is refused: a nested block's range that names the package's own constant (`twin_is_refused`; the refusal is `pkg-text-open`, loud-promotions.md)
+* OPEN as well, because the leak hides another defect there: a range or a select that is numbered `[N:0]` (entries `result-range`, `static-formal-range`, `pkg-const-range`, `overridable-type-param-range`; a select write in a constant call), a name that is looked up in the wrong scope (entries AF, `inlined-body-free-name`), a sign or a width of the interpreter (`unsigned-return-read-signed`, `const-fn-variable-past-64-bits`). Each repair of one of those takes its doubt out of `respell.rs`
+* a class method: a block-local whose name is also a property, a formal, a local of the method or the method itself has a slot under its new name alone, so in a design that keeps the first elaboration it is refused or wrong as before (`class_*`)
+* the block-local gate does not run in a package's body because it walks the bodies the module, `$unit` and interface lanes hand it; put on this path as an error it refuses 569 of the 1180 right cells of a 3441-cell grid, a refusal by binding 131 (local run log)
+* fix: the lanes find a routine's variables by declaration (Q-RTNBIND); then `respell.rs`, its hooks and `lexscope::BodyDecls::block_leaks` go, the pins stay
 
 ### `2` — a routine imported into another package binds in the importer or the caller (`① F`)
 * slot: in row 45

@@ -533,7 +533,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 
 **10.5 Variable declaration assignment**
 - [x] 10.5 Initializer of a module-scope variable
-- [ ] 10.5 Initializer in a subroutine or block — §2 static-local-runtime-init, §5.2 Q-PKGBLKLEAK
+- [ ] 10.5 Initializer in a subroutine or block — §2 static-local-runtime-init, §5.2 Q-PKGBLKLEAK (an initializer that reads its own variable, as a constant or in a loop)
 
 **10.6 Procedural continuous assignments**
 - [ ] 10.6.1 `assign` and `deassign` — deassign over a continuous assign accepted; a concatenation target refused; §5.2 Q-DEASSIGNCA, §3.b deep

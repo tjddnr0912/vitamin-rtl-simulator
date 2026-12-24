@@ -303,12 +303,14 @@
 * 2 oracles (locals), verilator + hand-IEEE (return variable)
 * witness (batch 4 lens-diff S5): c02_4state_unbound_read `logic [7:0] t; if (a > 100) t = 1; return t;`, `f(3)`: PRE = POST `A P=00000000` rc 0; iverilog, sv2v → iverilog and verilator `A P=xxxxxxxx`
 * witness (BIND-2 plan F7): g4 `begin logic [3:0] t; t[0] = 1'b1; if (i == 1) t = 4'd4; s = s + t; end` three times: PRE `A P=6`, iverilog `A P=0`, verilator not run
+* note (Q-PKGBLKLEAK): with this defect in one of its constant calls a design keeps the block leak as well (`x_elsewhere`, `range_by_package_constant`)
 * status: BLOCKED (§2 row 15's 2-state identity; a 4-state result channel from the interpreter to module-scope folds; the `repeat` cut: the "Size cast" enum lines; row 48 adds: no call arm in `fold_region`, no x plane in the ≤64-bit parameter and label stores, which refuse; order: Q-AESINK landed (§4.5.633), then row 76)
 
 #### `🆕 AF` — a `$unit` routine folds at the calling module and binds its names · **OPEN**
 * a `$unit` routine's text folds and lowers at the calling module's prefix: `inject_cu_items` (hdl-parser `module_items.rs:35`) copies unit items into every module and drops the unit routine where the module declares the name, so a call or constant in its ranges binds the module's (u_ret_fn `v=232 P=232`, u_tdw `x=ff b=8`, r24_unit_shadow, rv558_unit `P=255`; iverilog and verilator `v=8 P=8`, `x=f b=4`, `P=15`; sv2v copies unit items like vita, not an oracle here)
 * fix: a declaring identity for injected unit items (a `$unit` pseudo-package §4.5.589's window keys on; an AST change and a `format_version` bump), which the "Scoping" package-body constant-domain line also needs
 * oracles: 2 oracles
+* note (Q-PKGBLKLEAK): a design where a `$unit` routine uses a name of which the module has its own keeps the block leak as well (`unit_constant_read_before`, `_in_a_callee`, `_in_a_range`, `_in_a_cast`, `unit_function_the_module_has`): 11, right today, would be 7
 * status: OPEN (§5.2 row 4)
 
 #### `🆕 AG` — a constant call in a generate block binds the module's same-named function · **OPEN**
@@ -386,6 +388,7 @@
 * `typedef enum bit [7:0]` stores 4-state (reads x, keeps `X`; the parser records `enum bit [N]` as `Logic`, `hdl-parser/src/typedefs.rs:351`, and a function returning one gets `ret_two_state` false, `functask.rs:201`: d01rt `repeat (fd(a2))` over a never-assigned `enum bit [3:0]` local `n=2`, d05rt over such a return `n=0`, iverilog and verilator `n=1`, `n=2`; a continuous or procedural write keeps x too, ENG-1c r2 lenses: S12 `e_t y; assign #(1,4) y = e_t'(a);` with `a` 01 → xx → 01 vita `W t=11 y=x \| W t=24 y=1`, iverilog = verilator `W t=14 y=0 \| W t=21 y=1`; E01 undelayed vita `y=xx`, iverilog = verilator `00`; E02 procedural, the same; q4g, and q4g4 a packed struct with an `enum bit` member; q4g5 `y = e_t'(4'bx01z)` vita `y=x01z`, iverilog = verilator `0010`)
 * prerequisite of §3 ⑤ⓕ's enum base and of §2 🆕 AE's `repeat` cut
 * oracles: 2 oracles
+* note (Q-PKGBLKLEAK): it can stand behind a leak: `e_t x; begin e_t x; x = BA; end if (x == BA)` is right by the leaked 0. `elaborate/src/respell.rs` leaves a routine whose leaking name may have such a type, `enum logic` included, for the syntax tree does not say the base (`enum_two_state_*`). When the parser records the base, its `maybe_enum` goes
 * status: OPEN (§5.2 row 8)
 * witness (2026-11-05, Q-DECLTYPE grounding g1/enum_bit_init): `typedef enum bit [1:0] {A = 2'd1, B = 2'd2} e_t;` `typedef enum logic [1:0] {C = 2'd1, D = 2'd2} f_t;` `e_t v; f_t w;` read before any write: PRE `R v=xx w=xx`, iverilog `R v=00 w=xx`, verilator `R v=00 w=00` (2-state: not an oracle for w), sv2v → iverilog `R v=zz w=zz`, hand-IEEE v=00 w=xx (Table 6-7, ieee1800-2017.txt:4237: an enum's default is its base type's)
 * note: Q-DECLTYPE's S12 records a parameter typed by an enum typedef as kind not recorded (the parser keeps `Logic` for `enum bit`), so no reader treats it as 2-state until this item records the base kind
@@ -620,7 +623,7 @@
 * 2 oracles
 * OPEN
 
-#### `block-local-named-function` — a block-local named like its function is the return variable · **OPEN**
+#### `block-local-named-function` — a block-local named like its function is the return variable · **OPEN (part)**
 * A block-local named like its function is the return variable to the constant interpreter (one flat env): `function automatic logic [3:0] f; begin logic [3:0] f; f = 4'd1; end endfunction` folds `P=1` (c80_shadow_ret, review dr1 N2), and `begin int f; end` reads the same slot (s12 `P=0000`, verilator `xxxx`, iverilog and sv2v refuse): §4.5.633's `shadowed` flag marks both, the value stays
 * verilator `P=x`, sv2v `P=1`, iverilog refuses
 * IEEE 1800-2017 §6.21: the block's `f` is another variable, and the return variable is never written (§6.8)
@@ -633,6 +636,7 @@
 * §4.5.633's set is empty on all five
 * renamed, h2_ren_narrow marks `f.f` and b_int_tw marks `g.g`
 * witness (BIND-2 plan F5): g2b `function automatic int f(input int a); begin logic [3:0] f; f = a; end endfunction`, `f(300)`: PRE `A P=12`; iverilog `error: Unable to evaluate parameter P value: top.f(32'sd300)`; verilator lint accepts, its value not run
+* closed in part (batch 10, Q-PKGBLKLEAK): the block's variable has a name of its own where the design's second elaboration is taken (`elaborate/src/respell.rs`): g2b 12 -> 0 as a constant, 300 -> 0 at run time (verilator 0 0). c80_shadow_ret and s12 stay: 4-state and never written, so the call has no value in the second elaboration (`named_like_the_function`, `module_return_never_named`). A formal or a body-top local named like the function is invalid text (13.4.1) and stays
 * OPEN
 
 #### `ca-delay-const-call` — a continuous-assign delay over a constant call folds an unset variable as 0 · **BLOCKED**
@@ -654,6 +658,7 @@
 #### `unsigned-return-read-signed` — the interpreter reads an `int unsigned` return signed · **OPEN (part)**
 * The interpreter reads an `int unsigned` return signed (`const_fn_ret_wsign`)
 * 2 oracles
+* note (Q-PKGBLKLEAK): the second elaboration of `elaborate/src/respell.rs` runs no such function: a design with one keeps its block leak as well (`unsigned_beside_a_leak_that_stays`, both oracles 1 ; `unsigned_return_hidden`)
 * status: OPEN (sign, scope half BLOCKED: declaring-scope fold)
 
 #### `formal-shadows-parameter` — a formal shadowing a parameter is selected as the parameter · **OPEN**
@@ -782,6 +787,7 @@
 * oracles: iverilog, sv2v → iverilog and verilator `A P=-3 Q=253`
 * note: the same sum over a parameter, or at run time, is 253 in vita (probe q1 `A Q=253 r=253 d=253`); the nearest line, §2 unsigned-return-read-signed, is the reverse direction
 * note: batch 4 lens-diff S6, PRE = POST, not batch 4's
+* note (Q-PKGBLKLEAK): the class: a parameter's initializer or override that holds a call is folded by the walk that has no width and no sign (`ctx_width_names_are_evident`, const_fn_width.rs, has no arm for a call), so it is wrong wherever a negative value stands beside an unsigned operand or a value leaves its 32 bits before `/ % >>`: `pk::t(171) / pk::f(5)` (byte, unsigned vector) -17, both oracles 34 ; `(w(3) - w(5)) % w(5)` -2 for 4. The second elaboration of `elaborate/src/respell.rs` counts each of them as unsure
 * status: OPEN
 
 #### `const-fn-redecl-init-reads-prior` — a constant-function local's initializer that names the local itself · **OPEN**
@@ -792,6 +798,7 @@
 * oracles: iverilog `A P=15` (c29), `A P=1` (k1); verilator 5.054 `--lint-only` accepts both, its value not run: one value oracle each, no direction written
 * cause: the plan's lanes L2 (a declared, unbound local's read is loud), L5 and L9
 * note: BIND-2 plan F4 and batch 4 lens-sound N-S4b (c29, k1 pinned as PRE prints in `frame_pins.rs`; k1 is BIND-2a's named killer of M2); PRE = POST, not batch 4's
+* note (batch 10, Q-PKGBLKLEAK): at run time, beside an outer variable of the name, the block's variable is its own (`own_initializer_run` 7 4 -> 1 1, both oracles). As a constant and in a loop such a design keeps today's answer (`own_initializer`, `own_initializer_in_a_loop`)
 * status: OPEN
 
 #### `enum-step-negative` — a decimal `next(-1)` / `prev(-1)` steps one label back · **OPEN**
@@ -1223,7 +1230,31 @@
   * oracles: iverilog and verilator `V b=4 lo=4 hi=7 x=0100`
 * note: its `localparam type` twin tps_hdr_lsb, a non-overridable type parameter, is §2 type-param-standin's
 * 3 oracles
+* note (Q-PKGBLKLEAK): the block leak used to hide it, so a module that has a type parameter keeps today's answer where a routine of it leaks (`type_parameter_local_run`, `_outside_run`, `_callee_run`)
 * status: BLOCKED (§5.2 Q-TPCARRIER, parked 2026-10-29 behind Q-WITHREAL, Q-PARAM2STATE, Q-LETCAST and Q-2STINVSEL)
+
+#### `result-range` — a function's result is numbered `[N:0]` whatever its declaration says · **OPEN**
+* `function automatic logic [8:1] f(input int n); f = 0; f[n] = 1; endfunction` writes bit n of a net `[7:0]`: `frames_reserve.rs` gives the return variable `msb: ret_width - 1, lsb: 0`, and the constant interpreter keeps no range at all
+* witness (Q-PKGBLKLEAK build): `f(5)` read into an `int`: vita 32, as a constant 32; `[0:7]` 32; iverilog and verilator 16, 16, 4
+* the block leak used to hide it: a design that has both keeps today's answer (`cli/tests/block_local_leak.rs` `result_lowest_index_1_run`, `_const`, `result_ascending_run`, `result_of_a_callee_run`, `_const`)
+* fix: the declared range in the return variable's net, and in the frame record of §5.2 Q-CONSTSELLSB
+* 2 oracles
+* status: OPEN
+
+#### `static-formal-range` — a select of a static task's formal is read by position · **OPEN**
+* `task t(output logic [8:1] y, output int o); y = 8'hB1; o = y[5]; endtask`, called with a `logic [7:0]` actual: the call is expanded in the caller and the formal is read by its width alone. An input is too: `task t(input int n, input logic [8:1] y, output int o); o = y[3:1]; endtask`
+* witness: the output's `y[n]` for n = 7: vita `1 177`, iverilog and verilator `0 177`; the input's `y[3:1]` for `8'hB1`: vita 0, both 1; `input logic [0:7] y`, `y[5]`: vita 1, both 0. An automatic task is right, and a static function's input
+* a design with a block leak beside it keeps today's answer (`output_of_a_static_task_run`, `input_of_a_static_task_run`, `input_of_a_static_task_ascending_run`)
+* 2 oracles
+* status: OPEN
+
+#### `pkg-const-range` — a package routine numbers a select of its package's constant `[N:0]` · **OPEN**
+* `package pk; localparam logic [8:1] C = 8'hB1; function automatic int f(input int n); return C[n]; endfunction endpackage`: `param_sel_range` finds no range for a constant of the package while its routine is lowered, at run time (as a constant the call is refused)
+* witness: `C[1]` 0, both oracles 1; a part select `C[3:1]` the same; an enum-typed constant whose base is `[8:1]` too (verilator; iverilog numbers it as vita does)
+* a design with a block leak beside it keeps today's answer (`package_constant_bit_run`, `_part_run`, `package_enum_constant_run`)
+* fix: the window's constant carries its `DeclRange` (`pkg_body_scope.rs` `pkg_body_const_range`)
+* 2 oracles
+* status: OPEN
 
 #### `type-param-standin` — a non-overridable type parameter keeps the stand-in range when unfolded · **BLOCKED**
 * A non-overridable type parameter whose bound does not fold at parse keeps the `[T$w-1:0]` stand-in (`hdl-parser/src/pkg_type_param.rs` `type_param_literal_range` falls back): `module t #(parameter int N = 8); localparam type L = logic [0:N-1]; localparam L VL = 8'h1D;` reads VL[0..7] `10111000` where iverilog = sv2v = verilator `00011101` (the twin `logic [0:N-1]` right)
@@ -1631,6 +1662,7 @@
 
 #### `pkg-body-shadow-fallthrough` — a package body's read after a shadowing block falls to the caller · **BLOCKED**
 * A package body's read after a shadowing block falls to the caller
+* note (batch 10, Q-PKGBLKLEAK): right for a variable of the package where the design's second elaboration is taken (`package_variable_after_the_block`: 71 -> 6)
 * status: BLOCKED (binding-resolved scope)
 
 #### `fork-declarations-flatten` — a `fork`'s own declarations flatten onto same-named module variables · **OPEN**
@@ -1678,12 +1710,14 @@
 * Over-refused as well, and refused on PRE too: a local named like a name the static task declares itself (diff lens round 6 NOTE 1: i02, i02a, i02n, i02t, i02u, i02v, i02y, i11, i11t, c6, c6t, c6u, c6v, c6w, c6x) — §5.2 row 72b.
 * B stage (§5.2 row 72b)
 * 3 oracles (verilator for `let`)
+* note (Q-PKGBLKLEAK): so does one where a static task reads a name that a nested scope of the module declares too, or a package's routine a name it imports and another scope declares (`static_task_reads_a_module_variable`, `unit_constant_in_a_generate`, `package_task_reads_an_import`)
 * status: OPEN
 
-#### `static-task-arg-subst` — a static task substitutes an input over its whole body, locals included · **OPEN**
+#### `static-task-arg-subst` — a static task substitutes an input over its whole body, locals included · **OPEN (part)**
 * A static task binds an input argument by substitution over its whole body, so a block-local of the argument's name reads and writes the argument (pk10_ctl `a=7`, pk11_ctl `g=257`, pk14_ctl package task, pk17_ctl generate-block task; iverilog, sv2v → iverilog and verilator `a=3`, `g=16`; `inline_task.rs` `subst`)
 * an `automatic` task's block-local named like an input argument shares its slot (pk12_ctl `g=16`, oracles `g=0`; pk8_ctl `in=7`, oracles `0`)
 * 3 oracles
+* closed in part (batch 10, Q-PKGBLKLEAK): a block's variable of an argument's name has a name of its own where the design's second elaboration is taken, in a module's, a generate block's and a package's task, static or automatic (`task_argument_static`, `_automatic`, `_package`, `_generate`, `_width`: both oracles' lines). What stays is a design that keeps today's answer (§5.2 Q-PKGBLKLEAK). The shapes of the witnesses were written again
 * OPEN
 
 #### `static-task-auto-local` — a static task's `automatic` block-local is one copy for every call · **OPEN**
@@ -1698,9 +1732,10 @@
 * 2 oracles
 * OPEN
 
-#### `pkg-local-drops-const` — a package routine's block-local named like a package constant hides it · **OPEN**
+#### `pkg-local-drops-const` — a package routine's block-local named like a package constant hides it · **OPEN (part)**
 * A package routine's block-local named like one of its package's constants drops that constant for the whole body (`pkg_body_scope::rtn_declared_names` is routine-wide, the skip set of `push_pkg_consts_task`), so the caller's same-named constant answers outside the block (pk16_ctl `c=77`, pk24_ctl `b=2`; iverilog, sv2v → iverilog and verilator `5`)
 * 3 oracles
+* closed in part (batch 10, Q-PKGBLKLEAK): the package's constant answers outside the block (`package_constant_in_two_routines`: 77 78 -> 5 6), for with the block's variable respelled no name is dropped. What stays is a design that keeps today's answer (§5.2 Q-PKGBLKLEAK)
 * OPEN
 
 #### `pkg-task-const-nested` — a package task's constants in nested ranges and events bind the importer's · **OPEN**
@@ -1709,9 +1744,10 @@
 * 3 oracles
 * OPEN
 
-#### `auto-local-input-slot` — an `automatic` task's block-local named like an input shares its slot · **OPEN**
+#### `auto-local-input-slot` — an `automatic` task's block-local named like an input shares its slot · **OPEN (part)**
 * symptom: An `automatic` task's block-local named like an INPUT argument shares the argument's slot, and a delay, event or `iff` expression outside the block that reads the argument sees the block's write (the no-timing twin k20c of k20 `repeat (2) #(k) begin int k; k = 20; … end`, whose PRE value is `t=23` where iverilog, sv2v → iverilog and verilator print `t=6`; k10 `iff k > 0` `cnt=1`, verilator `cnt=2`; the timing-body forms are E3009 since §4.5.611): `check_block_local_scope_leaks` walks statements, not timing-control expressions — extend it there (§5.2 row 72b, c4)
 * oracles: 3 oracles
+* closed in part (batch 10, Q-PKGBLKLEAK): a delay after the block reads the argument (`task_delay_after_the_block`: 20 -> 3, both oracles 3). What stays is a design that keeps today's answer (§5.2 Q-PKGBLKLEAK)
 * status: OPEN
 
 #### `local-hides-hier-census` — a block-local named like a module variable hides it from the width census · **OPEN**
@@ -1774,6 +1810,7 @@
 
 #### `scoped-call-leak-gate` — a scoped package call skips the block-local scope-leak gate · **BLOCKED**
 * Scoped `pk::g` skips the block-local scope-leak gate
+* note (batch 10, Q-PKGBLKLEAK): the two silent answers of this spelling are the outer local's now: `scoped_call_nested_scope_leak_reads_the_outer_local` Z=14 -> 7, `inner_decl_referenced_inside_its_block_scoped_lane_reads_the_outer_local` Z=1 -> 7, both oracles 7. The module and the import twin stay E3009
 * status: BLOCKED (binding-resolved scope, §4.5.490)
 
 #### `inline-fold-context-name` — the inline-fold lane takes §11.6.1 context by name · **BLOCKED**
@@ -1810,9 +1847,10 @@
 * 3 oracles
 * OPEN
 
-#### `local-shadow-formal-after` — a block-local shadowing a formal is read after its block · **OPEN**
+#### `local-shadow-formal-after` — a block-local shadowing a formal is read after its block · **OPEN (part)**
 * A block-local shadowing a formal is read after its block
 * 2 oracles
+* closed in part (batch 10, Q-PKGBLKLEAK): a package's routine reads the formal (`named_like_a_formal`, `formal_never_used`: 5 5 before, both oracles 300 300). A module's stays the E3009 of the block-local gate
 * OPEN
 
 #### `static-shadow-auto-span` — a static shadow pair beside an `automatic` span keeps the old flatten · **OPEN**
@@ -1994,6 +2032,24 @@
 * note: so the VAL-2 F1 witness and the BIND-2 lane's c02, g1b and c03 (`logic [w(4)-1:0]`), and k9, k10, size a local by a constant function: sources that clause forbids, so iverilog's value there is not IEEE's answer (batch 4 lens-sound N-S4c)
 * note: no-oracle, f48_fn_in_gen_scope_shadow (batch 4 lens-diff): a constant function declared in a generate block, called there: PRE = POST E3009 + E3010 rc 1, = verilator `%Error: t.sv:5:28: Constant function may not be declared under generate (IEEE 1800-2023 13.4.3)`; iverilog and sv2v fold `A P=21`
 * note: §13.4.3's line before it: "Constant functions shall not be declared inside a generate block (see Clause 27)."
+* note (Q-PKGBLKLEAK): with this defect in one of its constant calls a design keeps the block leak as well (`x_elsewhere`, `range_by_package_constant`)
+* status: OPEN
+
+#### `const-fn-variable-past-64-bits` — a constant function's unsigned variable wider than 64 bits holds a negative value as itself · **OPEN**
+* symptom: a local, formal or return of a constant function that is unsigned and wider than 64 bits keeps a negative value, for the interpreter's container has 64 bits; a value from 0 to 2^63-1 is right
+* witness: `logic [64:0] x; x = n; return x > 5;` called with -3 is 0, both oracles 1; `logic [69:0] x; x = n; x = x - 10; return x >> 60;` with 3 is 15, iverilog 1023
+* note (Q-PKGBLKLEAK): in the second elaboration of `respell.rs` such a variable has no value (`variable_past_64_bits`, `formal_past_64_bits`, `return_past_64_bits`)
+* status: OPEN
+
+#### `inline-fn-no-return-value` — a module's static function that writes no return value folds to 0 in its caller · **OPEN**
+* symptom: it is folded into its caller as 0 with W3056 ("X approximated"): `function logic [7:0] f(input int n); int y; y = n; endfunction`, `f(v) + 1` into an `int` is 1
+* oracles: iverilog 0; verilator 1 (2-state): one value oracle
+* status: OPEN
+
+#### `block-local-kept-in-loop` — a routine's block-local keeps its value from one turn of a loop to the next · **OPEN**
+* symptom: `function automatic int f(int n); ... while (i < n) begin int t; t = t + i + 1; s = s + t; i = i + 1; end`, `f(4)` at run time: 20; the interpreter gives the variable its first value at each turn
+* oracles: verilator 5.054 10, iverilog 13.0 20: SPLIT; IEEE 1800-2017 §6.21 (ieee1800-2017.txt:5350): automatic variables of a block are "initialized on each entry to the" block, so 10
+* a class method with such a variable is refused (E3010: it has no slot, `class_loop_keeps_its_variable`)
 * status: OPEN
 
 #### `generated-name-collision` — a generated name a user identifier can spell collides with it · **OPEN**
@@ -2181,6 +2237,7 @@
 * cause (read, not traced): the hoist flattens the block's locals onto one key, so an initializer sees every local of its block; the parser's loop-variable rename (`hdl-parser/src/monomorph.rs:405` `rename_ident_in_stmt`) stops at a block that redeclares the variable, its initializers in front included; a second witness is `crates/cli/tests/bind_dual/bd1.sv` (vita `a=2`, verilator `a=0`, by hand 7)
 * pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
 * source: batch 10's S5b plan, filings F2 and F5(c), and its premise rounds
+* unchanged by Q-PKGBLKLEAK: such an initializer keeps the first elaboration (`two_names_one_declaration`)
 * status: OPEN
 
 #### `loop-var-rename-misses` — a for-loop variable's rename misses the event of an intra-assignment control and renames a `with` clause's own iterator · **OPEN**
@@ -2271,6 +2328,7 @@
 * IEEE 1800-2017 §6.21 (ieee1800-2017.txt:5350): automatic variables of a block are "initialized on each entry to the" block
 * pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
 * source: batch 10's BLKLEAK row measures (its F3)
+* note (Q-PKGBLKLEAK): a routine with a lifetime of its own among more than 63 slots keeps its block leak (`slot_64`)
 * status: OPEN
 
 #### `pkg-const-range-not-folded` — the constant lane does not fold a range that names the package's own constant · **OPEN**
@@ -2282,16 +2340,6 @@
 * cause (read, not traced, at `3ac5fb47`): `elaborate/src/const_fn.rs` `eval_const_call_at` binds a formal whose range does not fold with an unknown shape ("no masking"), so `n` is -94 and compares as signed
 * pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
 * source: batch 10's BLKLEAK row measures (its F4)
-* status: OPEN
-
-#### `class-method-block-local-leak` — a class method's block-local overwrites the method's variable of its name · **OPEN**
-* symptom: `int x; x = n; begin int x; x = 100; end return x + 1;` in a class method returns 101 for `n = 6`, the block's `x` having written the outer one; the same body in a package function is the BLKLEAK row's
-* witness: class_method, `class C; function int f(int n); int x; x = n; begin int x; x = 100; end return x + 1; endfunction endclass`, `a = 6; c = new; c.f(a)`: main = pre `R=101`
-* oracles: iverilog 13.0 = verilator 5.054 `R=7`
-* IEEE 1800-2017 §23.9 (ieee1800-2017.txt:33529-33533)
-* note: not gated by the block-local check at all; `method-sibling-locals` is the loud twin
-* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
-* source: batch 10's BLKLEAK row measures (its F6, lane L6)
 * status: OPEN
 
 #### `routine-decl-init-reads-block-local` — a package routine's declaration initializer reads a block-local declared later in the routine · **OPEN**
