@@ -387,7 +387,7 @@ fn fetch(root: &std::path::Path, execute: bool) -> ExitCode {
     }
     if refused > 0 {
         eprintln!(
-            "corpus-runner: {refused} stale clone(s) left in place; nothing was removed from them"
+            "corpus-runner: {refused} stale clone(s) not replaced; the reason is named above"
         );
         return ExitCode::from(1);
     }

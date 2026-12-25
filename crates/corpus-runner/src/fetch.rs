@@ -158,10 +158,11 @@ fn is_object_name(s: &str) -> bool {
     matches!(s.len(), 40 | 64) && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// The commit `HEAD` names by the files git keeps, without running git: the SHA itself for a detached `HEAD` (what `fetch --run` leaves), otherwise the target
-/// of `ref: <r>` — the loose ref file `.git/<r>`, else the `<sha> <r>` line of
-/// `.git/packed-refs`. A clone made by hand (`git clone` then `git checkout <sha>`, or a
-/// branch that was reset to the pin) sits on a branch at the pin and must read present.
+/// The commit `HEAD` names by the files git keeps, without running git: the SHA itself for a
+/// detached `HEAD` (what `fetch --run` leaves), otherwise the target of `ref: <r>` — the
+/// loose ref file `.git/<r>`, else the `<sha> <r>` line of `.git/packed-refs`. A clone made
+/// by hand (`git clone` then `git checkout <sha>`, or a branch that was reset to the pin)
+/// sits on a branch at the pin and must read present.
 /// A `ref:` that resolves nowhere — a clone whose checkout never happened names a branch
 /// it never created — is an error, and so is a target that is no object name.
 fn read_head(git: &Path) -> Result<String, String> {
@@ -276,14 +277,16 @@ const FINDER_FILE: &str = ".DS_Store";
 /// `Ok` when removing the clone at `dest` loses nobody's work, else what it holds, or why
 /// that cannot be told.
 ///
-/// * Files: `git status` must run and list nothing but untracked `.DS_Store` files. A clone
-///   with nothing beside `.git` never got its checkout and is not asked (every file of its
-///   `HEAD` would read deleted).
+/// * Files: `git status` must run and list nothing but untracked `.DS_Store` files. What the
+///   clone's own `.gitignore` covers is not listed (build products); what the user's global
+///   ignore file covers is. A clone with nothing beside `.git` never got its checkout and is
+///   not asked (every file of its `HEAD` would read deleted).
 /// * Commits: everything `HEAD`, a branch or the stash reaches must be reachable from a
 ///   remote-tracking branch or from `FETCH_HEAD`, which is the pin `fetch --run` itself
 ///   fetched, on a remote branch or not. Tags are not asked: a clone also gets upstream's
-///   tags of commits on no branch, and a tag does not tell whose it is. A `.git` directory
-///   with no object store has no commit to lose.
+///   tags of commits on no branch, and a tag does not tell whose it is. An empty folder and
+///   a `.git` directory with no object in it, which a killed `git clone` leaves, have no
+///   commit to lose, and git may not know them for a repository.
 fn local_work(dest: &Path) -> Result<(), String> {
     let git = dest.join(".git");
     let entries = std::fs::read_dir(dest)
@@ -292,10 +295,13 @@ fn local_work(dest: &Path) -> Result<(), String> {
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("and cannot be read ({e})"))?;
     if entries.iter().any(|n| n != ".git" && n != FINDER_FILE) {
-        // Spelled out, because a user's `status.showUntrackedFiles=no` would hide files.
+        // Spelled out, because a user's `status.showUntrackedFiles=no` or global ignore file
+        // would hide files.
         let out = answer(
             "git status",
             git_on(&git).arg("--work-tree").arg(dest).args([
+                "-c",
+                "core.excludesFile=",
                 "status",
                 "--porcelain",
                 "-z",
@@ -316,7 +322,8 @@ fn local_work(dest: &Path) -> Result<(), String> {
             ));
         }
     }
-    if git.is_dir() && !git.join("objects").exists() {
+    let has_git = entries.iter().any(|n| n == ".git");
+    if !has_git || (git.is_dir() && holds_no_file(&git.join("objects"))) {
         return Ok(());
     }
     let fetched = git_on(&git)
@@ -338,6 +345,16 @@ fn local_work(dest: &Path) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Whether `dir` is missing or holds nothing but folders; `false` where that cannot be read.
+fn holds_no_file(dir: &Path) -> bool {
+    match std::fs::read_dir(dir) {
+        Ok(mut entries) => entries.all(|e| {
+            e.is_ok_and(|e| e.file_type().is_ok_and(|t| t.is_dir()) && holds_no_file(&e.path()))
+        }),
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    }
 }
 
 /// Whether one `git status --porcelain -z` entry is an untracked `.DS_Store`.
@@ -557,7 +574,7 @@ mod tests {
     /// must read stale, so `fetch --run` re-clones instead of printing "already present".
     #[test]
     fn a_wrong_head_a_missing_file_or_no_checkout_is_stale() {
-        let cases: [Breakage; 6] = [
+        let cases: [Breakage; 7] = [
             (
                 "wrong-sha",
                 |t| {
@@ -567,6 +584,11 @@ mod tests {
                     )
                 },
                 "resolves to ffffffffffffffffffffffffffffffffffffffff, not the pinned",
+            ),
+            (
+                "no-commit",
+                |t| t.write("bench/w/src/.git/HEAD", "0123456\n"),
+                "HEAD holds \"0123456\", which is no commit",
             ),
             (
                 "branch-at-another-sha",
@@ -633,8 +655,8 @@ mod tests {
     }
 
     /// `clear_stale` leaves a present clone alone, removes one whose checkout never ran
-    /// (only `.git`) without asking git, refuses one whose status cannot be read, and
-    /// refuses a row whose root is not one plain component.
+    /// (only `.git`) and an empty folder without asking git, refuses one whose status cannot
+    /// be read, and refuses a row whose root is not one plain component.
     #[test]
     fn only_a_stale_clone_without_work_in_it_is_cleared() {
         let t = TempRoot::new("clear");
@@ -651,6 +673,35 @@ mod tests {
         ));
         assert_eq!(clear_stale(&t.0, &row(), PIN), Ok(true));
         assert_eq!(clone_state(&t.0, &row(), PIN), CloneState::Missing);
+
+        // A `git clone` killed before it wrote `HEAD`: no object, no commit, removed. With an
+        // object in it git is asked, has no answer, and it stays.
+        for d in ["objects/info", "objects/pack", "refs"] {
+            std::fs::create_dir_all(t.0.join("bench/w/src/.git").join(d)).expect("dirs");
+        }
+        assert_eq!(clear_stale(&t.0, &row(), PIN), Ok(true));
+        t.write("bench/w/src/.git/objects/pack/p.pack", "");
+        let e = clear_stale(&t.0, &row(), PIN).expect_err("must refuse");
+        assert!(
+            e.contains("git rev-list") && e.contains("nothing removed"),
+            "{e}"
+        );
+        assert!(t.0.join("bench/w/src/.git/objects/pack/p.pack").is_file());
+
+        // A folder with nothing in it, and one that Finder has looked at: removed.
+        let t = TempRoot::new("clear-empty");
+        let src = t.0.join("bench/w/src");
+        std::fs::create_dir_all(&src).expect("dirs");
+        assert_eq!(clear_stale(&t.0, &row(), PIN), Ok(true));
+        t.write("bench/w/src/.DS_Store", "");
+        assert_eq!(clear_stale(&t.0, &row(), PIN), Ok(true));
+        assert!(!src.exists());
+
+        // Files and no `.git` at all: nobody can tell whose they are, nothing goes.
+        t.write("bench/w/src/notes.txt", "mine\n");
+        let e = clear_stale(&t.0, &row(), PIN).expect_err("must refuse");
+        assert!(e.contains("nothing removed"), "{e}");
+        assert!(src.join("notes.txt").is_file());
 
         // Files beside a `.git` git cannot read: the status check fails, nothing goes.
         let t = TempRoot::new("clear-unreadable");
@@ -897,6 +948,10 @@ mod tests {
         r.git("up", &["commit", "-q", "--allow-empty", "-m", "release"]);
         r.git("up", &["tag", "v1"]);
         let v1 = r.git("up", &["rev-parse", "HEAD"]);
+        // Upstream's tags of other commits on no branch come with a clone too.
+        r.git("up", &["commit", "-q", "--allow-empty", "-m", "next"]);
+        r.git("up", &["tag", "v2"]);
+        r.git("src", &["fetch", "-q", "--tags", "origin"]);
         r.git("src", &["fetch", "-q", "--depth", "1", "origin", "v1"]);
         r.git("src", &["checkout", "-q", "--detach", &v1]);
         assert_eq!(r.state(&v1), CloneState::Present);
@@ -905,9 +960,11 @@ mod tests {
     }
 
     /// Finder's `.DS_Store`, at the top and below, does not keep a stale clone; any other
-    /// untracked file does, also where the user's git config hides untracked files.
+    /// untracked file does, also where the user's git config or global ignore file hides it,
+    /// and so does a tracked `.DS_Store` with a change in it.
     #[test]
     fn a_finder_file_is_no_local_change() {
+        assert!(is_finder_file("?? new/.DS_Store") && !is_finder_file(" M .DS_Store"));
         let Some(r) = Repos::new("finder") else {
             return;
         };
@@ -915,6 +972,10 @@ mod tests {
         r.t.write("bench/w/src/new/.DS_Store", "");
         r.t.write("bench/w/src/new/my.DS_Store", "");
         r.git("src", &["config", "status.showUntrackedFiles", "no"]);
+        r.t.write("ignore", "my.DS_Store\n");
+        let ignore = r.t.0.join("ignore");
+        let ignore = ignore.to_str().expect("utf-8");
+        r.git("src", &["config", "core.excludesFile", ignore]);
         r.refused("local changes (?? new/my.DS_Store)");
         std::fs::remove_file(r.t.0.join("bench/w/src/new/my.DS_Store")).expect("rm");
         assert_eq!(r.clear(), Ok(true));
@@ -950,5 +1011,27 @@ mod tests {
         assert_eq!(cleared, Ok(false));
         assert_eq!(r.state(&r.pin), CloneState::Present);
         r.nothing_aside();
+
+        // A folder that already has the removal's name is not written over.
+        let aside = format!("bench/w/src.removing-{}", std::process::id());
+        std::fs::create_dir(r.t.0.join(&aside)).expect("dir");
+        let e = r.clear().expect_err("must refuse");
+        assert!(e.contains("is in the way"), "{e}");
+        assert!(b.is_file() && r.t.0.join(&aside).is_dir());
+    }
+
+    /// A run cut between the rename and the removal leaves a whole repository under
+    /// `bench/`, which this repository's `.gitignore` must keep out of `git status`.
+    #[test]
+    fn a_clone_left_under_the_removal_name_is_gitignored() {
+        let Some(r) = Repos::new("left") else { return };
+        let root = crate::resolve_bench_root().expect("repository root");
+        let ignore = std::fs::read_to_string(root.join(".gitignore")).expect(".gitignore");
+        r.t.write(".gitignore", &ignore);
+        let home = r.t.0.join("bench/w");
+        std::fs::rename(home.join("up"), home.join("src.removing-1")).expect("mv");
+        r.git("../..", &["init", "-q"]);
+        let seen = r.git("../..", &["status", "--porcelain", "--untracked-files=all"]);
+        assert_eq!(seen, "?? .gitignore");
     }
 }

@@ -193,8 +193,8 @@ Each rejection names the applet that owns the flag, so the message is the fix. A
 | a design that calls `$vita_stage` | `velab` | `` `$vita_stage` is a one-shot `vita` task — `velab` does not stage it `` |
 
 Three flags are accepted without effect rather than refused: `--upstream` on `vita`, and
-`--threads` and `--timeout` on `vcmp` and `velab`. `vcmp --work` without `-o` also drops the plain `.vu` output and writes only the library
-blob.
+`--threads` and `--timeout` on `vcmp` and `velab`. `vcmp --work` without `-o` also drops the plain
+`.vu` output and writes only the library blob.
 
 ---
 

@@ -26,6 +26,8 @@ AGENTS.md
 !/bench/**/
 # ...but never descend into a clone or a build directory.
 /bench/*/src/
+# `fetch --run` renames a stale clone to this before it removes it; a run cut there leaves it.
+/bench/*/src.removing-*/
 /bench/*/obj_dir*/
 # The harness, by extension. Anything not listed here stays ignored, so a stray
 # binary or scratch probe cannot be committed by accident.
