@@ -310,7 +310,9 @@ pub(crate) fn run_body<K: Kernel>(k: &mut K, ir: &SimIr, act: u32, tmpl: u32, en
     // installs it on every block activation, and a walk that skipped it would
     // render from whatever process ran last.
     k.k_enter_body(tmpl);
-    loop {
+    // A `break` ends the run in the middle of the body, with a `$finish`, `$stop` or a fatal ;
+    // a `return` is a suspension or the activity's own end.
+    let ended = 'body: loop {
         // TWO BLOCK SPACES, exactly as `run_process`'s frame-aware fetch has: a
         // task frame's PC indexes the GLOBAL `ir.blocks` arena, a process body's
         // indexes `ir.processes[t].body`. Using one for the other is not a subtle
@@ -407,7 +409,7 @@ pub(crate) fn run_body<K: Kernel>(k: &mut K, ir: &SimIr, act: u32, tmpl: u32, en
             let effect = compute_effect(&*k, &ir.stmts[sid as usize], sid);
             if let Some(step) = apply_effect(k, effect) {
                 k.k_set_cur_stmt(crate::state::NO_STMT);
-                return step; // a SysTask returned Finish/Stop/Fatal
+                break 'body step; // a SysTask returned Finish/Stop/Fatal
             }
             // A fatal raised from a `&self` eval context can only latch a Cell;
             // consume it at the statement boundary so the process STOPS where the
@@ -431,7 +433,7 @@ pub(crate) fn run_body<K: Kernel>(k: &mut K, ir: &SimIr, act: u32, tmpl: u32, en
             // `K = Scheduler`.
             if k.k_call_fatal() {
                 k.k_set_cur_stmt(crate::state::NO_STMT);
-                return Step::Fatal;
+                break 'body Step::Fatal;
             }
             // A store that can only RECORD a diagnostic reports it here, at the
             // statement boundary. No-op for `K = Scheduler`, which emits at the
@@ -578,7 +580,7 @@ pub(crate) fn run_body<K: Kernel>(k: &mut K, ir: &SimIr, act: u32, tmpl: u32, en
                         guard += 1;
                         if guard > k.k_max_deltas() {
                             k.k_mark_fatal();
-                            return Step::Fatal;
+                            break 'body Step::Fatal;
                         }
                         continue;
                     }
@@ -609,7 +611,7 @@ pub(crate) fn run_body<K: Kernel>(k: &mut K, ir: &SimIr, act: u32, tmpl: u32, en
                     // still answer identically.
                     if !frames.is_empty() {
                         k.k_mark_fatal();
-                        return Step::Fatal;
+                        break 'body Step::Fatal;
                     }
                     if k.k_exec_wait_fork(act, *resume) {
                         // No live children — fall through immediately.
@@ -625,7 +627,7 @@ pub(crate) fn run_body<K: Kernel>(k: &mut K, ir: &SimIr, act: u32, tmpl: u32, en
                         guard += 1;
                         if guard > k.k_max_deltas() {
                             k.k_mark_fatal();
-                            return Step::Fatal;
+                            break 'body Step::Fatal;
                         }
                         continue;
                     }
@@ -721,7 +723,12 @@ pub(crate) fn run_body<K: Kernel>(k: &mut K, ir: &SimIr, act: u32, tmpl: u32, en
         guard += 1;
         if guard > k.k_max_deltas() {
             k.k_mark_fatal();
-            return Step::Fatal;
+            break 'body Step::Fatal;
         }
+    };
+    // `exec::frame_window::end_frame_windows`, over this walk's own stack.
+    while let Some(f) = frames.pop() {
+        k.k_exit_arm_frame(act, f.callee, f.dyn_stash);
     }
+    ended
 }

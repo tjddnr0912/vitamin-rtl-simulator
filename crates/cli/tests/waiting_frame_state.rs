@@ -7,6 +7,10 @@
 //! simulation, so after a wait `%m` named whoever waited last, and a process that is in no task
 //! printed a waiting task's name.
 //!
+//! An activity that ends the run in the middle of a task leaves the same way: after a `$finish`
+//! the others run on to the end of the time step, and the `final` blocks follow a `$stop` or a
+//! fatal too. The second half of the file is about them.
+//!
 //! `want` is what iverilog 13.0 and verilator 5.054 print, except where a test says otherwise.
 //! Each program runs with the callee's name before and after the caller's.
 use std::process::Command;
@@ -14,8 +18,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
-/// The lines of stdout of `src` on one back end ; nothing may be reported on stderr.
-fn run(src: &str, backend: &str) -> Vec<String> {
+/// The lines of stdout of `src` on one back end, and stderr.
+fn output(src: &str, backend: &str) -> (Vec<String>, String) {
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let d = std::env::temp_dir().join(format!("vita_wfs_{}_{n}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
@@ -26,15 +30,21 @@ fn run(src: &str, backend: &str) -> Vec<String> {
         .output()
         .expect("run vita");
     let _ = std::fs::remove_dir_all(&d);
-    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    let lines = (String::from_utf8_lossy(&out.stdout).lines())
+        .filter(|l| !l.starts_with("simulation "))
+        .map(str::to_string)
+        .collect();
+    (lines, String::from_utf8_lossy(&out.stderr).into_owned())
+}
+
+/// [`output`] of a program that reports nothing on stderr.
+fn run(src: &str, backend: &str) -> Vec<String> {
+    let (lines, err) = output(src, backend);
     assert!(
         !err.contains("F4004") && !err.contains("panicked") && !err.contains("error["),
         "{backend}:\n{err}"
     );
-    (String::from_utf8_lossy(&out.stdout).lines())
-        .filter(|l| !l.starts_with("simulation "))
-        .map(str::to_string)
-        .collect()
+    lines
 }
 
 /// `AA` is the outer task of `src`, `BB` the one it calls ; both orders of the two names.
@@ -432,4 +442,238 @@ endmodule
 "#,
         &["after -1 41 t2", "r3 51 t5", "r4 22 t8", "end -1"],
     );
+}
+
+// ── an activity that ends the run in the middle of a task ──
+//
+// IEEE 1800-2017 20.2 does not say what of the time step still runs after a `$finish`. vita runs
+// it to its end ; iverilog 13.0 and verilator 5.054 drop some or all of it. A line that only vita
+// prints has its expected value from the program: the values the variables were given.
+
+/// verilator 5.054 prints both lines ; iverilog 13.0 too, `b` first (an order of its own).
+#[test]
+fn an_arm_that_finishes_leaves_the_array_to_the_other_arm() {
+    check(
+        r#"module top;
+ task automatic BB(input int k); #(k); endtask
+ task automatic AA; int d[]; d = new[3]; d[0] = 7;
+  fork
+   begin BB(5); $display("a %0d", d[0]); $finish; end
+   begin BB(5); $display("b %0d %0d", d.size(), d[0]); end
+  join
+ endtask
+ initial AA;
+endmodule
+"#,
+        &["a 7", "b 3 7"],
+    );
+}
+
+/// The parent runs after its arm's `$finish`. verilator 5.054 stops at the `$finish`, iverilog
+/// 13.0 aborts ; the parent set the size 3 and the element 7, nobody else writes.
+#[test]
+fn an_arm_that_finishes_leaves_the_array_to_the_parent() {
+    check(
+        r#"module top;
+ task automatic BB(input int k); #(k); endtask
+ task automatic AA; int d[]; d = new[3]; d[0] = 7;
+  fork begin BB(5); d[1] = 8; $finish; end join_none
+  #5 #0 $display("p %0d %0d %0d %m", d.size(), d[0], d[1]);
+ endtask
+ initial AA;
+endmodule
+"#,
+        &["p 3 7 8 top.AA"],
+    );
+}
+
+/// The `$finish` is three tasks down, each with an array of its own. The simulators print the
+/// first line and `final top` ; `b` reads what `AA(2)` stored, `u` what it stores itself.
+#[test]
+fn a_finish_three_tasks_down_takes_every_level_off() {
+    check(
+        r#"module top;
+ task automatic t3(input int k); int d[]; d = new[k]; d[0] = 300 + k; #5; $display("t3 %0d %0d", d.size(), d[0]); $finish; endtask
+ task automatic BB(input int k); int d[]; d = new[k]; d[0] = 200 + k; t3(k + 1); $display("no"); endtask
+ task automatic AA(input int k); int d[]; d = new[k]; d[0] = 100 + k;
+  fork
+   begin BB(k + 1); $display("no"); end
+   begin #5; #0; $display("b %0d %0d %m", d.size(), d[0]); end
+  join
+ endtask
+ task automatic u(input int k); int d[]; $display("u %0d", d.size()); d = new[k]; d[0] = 400 + k; #0; $display("u %0d %0d", d.size(), d[0]); endtask
+ initial AA(2);
+ initial begin #5; #0; #0; BB(6); $display("no"); end
+ initial begin #5; #0; #0; u(6); $display("i %m"); end
+ final $display("final %m");
+endmodule
+"#,
+        &[
+            "t3 4 304",
+            "b 2 102 top.AA",
+            "u 0",
+            "u 6 406",
+            "i top",
+            "final top",
+        ],
+    );
+}
+
+/// The parent has returned: the two arms alone hold the window and the arrays, and the first one
+/// ends the run. verilator 5.054 prints the first two lines, iverilog 13.0 aborts.
+#[test]
+fn an_arm_whose_parent_returned_leaves_the_array_to_the_last_arm() {
+    check(
+        r#"module top;
+ task automatic BB(input int k); #(k); endtask
+ task automatic AA(input int k); int d[]; int v; d = new[k]; d[0] = 10 * k; v = k;
+  fork
+   begin BB(5); d[1] = 5; $display("a %0d %0d %0d", d.size(), d[0], v); $finish; end
+   begin BB(5); #0; $display("b %0d %0d %0d %0d %m", d.size(), d[0], d[1], v); end
+  join_none
+  #1 d[0] = d[0] + 1;
+ endtask
+ initial begin AA(3); $display("ret %m"); end
+ initial begin #5; #0; #0; $display("i %m"); end
+endmodule
+"#,
+        &["ret top", "a 3 31 3", "b 3 31 5 3 top.AA", "i top"],
+    );
+}
+
+/// The task is entered again, and resumed in another activation, after a `$finish` in it. The
+/// simulators stop after the first line ; each activation reads its own size and element.
+/// interp and vm ended in F4004 "internal:" at the second entry.
+#[test]
+fn a_task_is_entered_again_after_a_finish_in_it() {
+    check(
+        r#"module top;
+ task automatic BB(input int k); #(k); endtask
+ task automatic AA(input int k, input bit f); int d[]; if (k == 9) BB(1);
+  d = new[k]; d[0] = 10 * k; $display("t %0d %0d", d.size(), d[0]);
+  if (f) $finish; else begin #0 $display("b %0d %0d", d.size(), d[0]); end endtask
+ initial begin #5; AA(3, 1); $display("no"); end
+ initial begin #5; #0; AA(4, 0); $display("%m"); end
+ initial begin #5; #0; #0; #0; AA(5, 1); $display("no"); end
+ final $display("final %m");
+endmodule
+"#,
+        &["t 3 30", "t 4 40", "b 4 40", "top", "t 5 50", "final top"],
+    );
+}
+
+/// iverilog 13.0 ; verilator 5.054 stops after the first line.
+#[test]
+fn the_scope_name_after_a_finish_is_the_running_process() {
+    check(
+        r#"module top;
+ task automatic BB(input int k); int v; v = k; #5; $display("t %0d %m", v); $finish; endtask
+ task automatic AA(input int k); BB(k); endtask
+ initial AA(3);
+ initial begin #5; #0; $display("i1 %m"); end
+ initial begin #5; #0; begin : nb $display("i2 %m"); end end
+ initial begin #5; $strobe("s %m"); end
+endmodule
+"#,
+        &["t 3 top.BB", "i1 top", "i2 top.nb", "s top"],
+    );
+}
+
+/// A function with an `output` that a task calls is a frame of the activity. verilator 5.054
+/// prints `final top` (iverilog 13.0 refuses the `output`) ; `AA(4)` reads its own values.
+#[test]
+fn a_finish_in_a_function_with_an_output_takes_the_calling_task_off() {
+    check(
+        r#"module top;
+ function automatic int BB(input int x, output int y); int e[]; e = new[x]; e[0] = x; y = e[0]; if (x == 3) $finish; return e.size(); endfunction
+ task automatic AA(input int k); int d[]; int a, b; d = new[k]; d[0] = 7; #5;
+  if (k == 4) #0; a = BB(k, b); $display("t %0d %0d %0d %0d", a, b, d.size(), d[0]); endtask
+ initial AA(3);
+ initial AA(4);
+ initial begin #5; #0; #0; $display("i %m"); end
+ final $display("final %m");
+endmodule
+"#,
+        &["t 4 4 4 7", "i top", "final top"],
+    );
+}
+
+/// The depth guard does not count the 5000 frames of the activity that ended, and their arrays,
+/// all in one slot, are out of it: `AA(-1)` enters as if first. iverilog 13.0 ; verilator 5.054
+/// prints the last line. It ended in F4004 "recursion exceeded the depth limit".
+#[test]
+fn the_calls_of_a_finished_activity_are_no_recursion() {
+    check(
+        r#"module top;
+ function automatic int f(input int n); if (n == 0) return 0; return 1 + f(n - 1); endfunction
+ task automatic BB; #5; $finish; endtask
+ task automatic AA(input int n); int d[]; d = new[2]; d[0] = n;
+  if (n < 0) $display("d %0d %0d", d.size(), d[0]); else if (n == 0) BB; else AA(n - 1); endtask
+ initial AA(5000);
+ initial begin #5; #0; $display("f %0d", f(5000)); AA(-1); end
+ final $display("final %0d", f(5000));
+endmodule
+"#,
+        &["f 5000", "d 2 -1", "final 5000"],
+    );
+}
+
+/// A `$finish` in a task that a `final` block calls ends that block ; the next one runs, enters
+/// the task again and has its own name. verilator 5.054 (which goes on in the first block too) ;
+/// iverilog 13.0 refuses a task in a `final` block.
+#[test]
+fn a_finish_in_a_final_block_leaves_the_next_final_block_its_state() {
+    check(
+        r#"module top;
+ task automatic BB(input int k); if (k == 3) $finish; endtask
+ task automatic AA(input int k); int d[]; $display("t %0d", d.size()); d = new[k]; d[0] = k; BB(k); $display("t %0d %0d %m", d.size(), d[0]); endtask
+ initial #1 $finish;
+ final begin $display("f1 %m"); AA(3); $display("no"); end
+ final begin $display("f2 %m"); AA(4); $display("f2 %m"); end
+endmodule
+"#,
+        &["f1 top", "t 0", "f2 top", "t 0", "t 4 4 top.AA", "f2 top"],
+    );
+}
+
+/// `$stop` and the ways to a run-time fatal, two tasks down: the `final` block has its own name
+/// and enters the tasks as if for the first time. After a `$fatal` or `$stop` iverilog 13.0
+/// prints `final top`, verilator 5.054 nothing.
+#[test]
+fn a_stop_or_a_fatal_in_a_task_leaves_the_final_block_its_state() {
+    // A fatal latched inside an expression stays latched, and a `final` block then ends after
+    // its first statement (older than these tests) ; the last two have one that long.
+    let long = r#"begin $display("final %m"); AA(2); $display("final %m"); end"#;
+    let short = r#"$display("final %m");"#;
+    let ends = [
+        ("$stop;", "", long),
+        (r#"$fatal(1, "bad");"#, "bad", long),
+        (r#"assert (d[0] == 9) else $fatal(1, "bad");"#, "bad", long),
+        ("d[0] = f(k);", "f 3", short),
+        ("d[0] = f(9000);", "depth limit", short),
+    ];
+    for (end, report, last) in ends {
+        let src = r#"module top;
+ function automatic int f(input int n); if (n == 3) $fatal(1, "f 3"); if (n < 100) return 0; return 1 + f(n - 1); endfunction
+ task automatic BB(input int k); int d[]; $display("b %0d", d.size()); d = new[k]; d[0] = k; if (k == 3) begin #5; END end $display("b %0d %0d %m", d.size(), d[0]); endtask
+ task automatic AA(input int k); int d[]; $display("a %0d", d.size()); d = new[k + 1]; BB(k); $display("a %0d %m", d.size()); endtask
+ initial AA(3);
+ final LAST
+endmodule
+"#
+        .replace("END", end)
+        .replace("LAST", last);
+        let mut want = vec!["a 0", "b 0", "final top"];
+        if last == long {
+            want.extend(["a 0", "b 0", "b 2 2 top.BB", "a 3 top.AA", "final top"]);
+        }
+        for backend in ["native", "interp", "vm"] {
+            let (lines, err) = output(&src, backend);
+            assert_eq!(lines, want, "{backend} {end}\n{err}");
+            assert!(
+                err.contains(report) && !err.contains("internal:") && !err.contains("panicked"),
+                "{backend} {end}\n{err}"
+            );
+        }
+    }
 }

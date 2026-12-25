@@ -480,7 +480,9 @@ so a `#delay` or `@(…)` inside a task body suspends the whole activity. On sus
 frame's automatic window is popped off the shared frame stack and stashed in the record;
 on resume it is pushed back. The `%m` scope entry and the frame-local dynamic
 arrays of every frame leave and return with it (`dyn_stash` is swapped with the heap ; a
-frame that forked shares it with its arms by a handle). `Return` pops the frame, copies the out-binds to the
+frame that forked shares it with its arms by a handle). An activity that ends the run in the
+middle of a task (`$finish`, `$stop`, a fatal) gives all of it up the same way: the rest of
+the time step and the `final` blocks still run after it. `Return` pops the frame, copies the out-binds to the
 caller's lvalues, and resumes the parent at `ret_bb`. `is_arm` distinguishes a fork-arm
 frame from a callee frame, because their block numbers live in different numbering
 spaces and a numeric collision otherwise kills a child mid-task at exit 0.

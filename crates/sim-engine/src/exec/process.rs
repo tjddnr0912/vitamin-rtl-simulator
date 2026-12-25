@@ -73,7 +73,9 @@ pub(crate) fn enter_body(st: &mut crate::state::SimState<'_>, tmpl: usize) {
 
 pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
     let mut guard: u64 = 0;
-    loop {
+    // A `break` ends the run in the middle of the body, with a `$finish`, `$stop` or a fatal ;
+    // a `return` is a suspension or the activity's own end.
+    let ended = 'body: loop {
         // Round-14 V3/V4: while this activity is inside a suspendable task call, execute
         // the TOP frame's task CFG (global `ir.blocks`) below instead of the base process
         // body; the base-process `bb` is frozen at the call site and resumes at the
@@ -184,7 +186,7 @@ pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
                 // Cleared on the way out too: the process is leaving, and the
                 // next thing to run must not inherit this statement's line.
                 sched.st.cur_stmt.set(crate::state::NO_STMT);
-                return step; // a SysTask returned Finish/Stop/Fatal
+                break 'body step; // a SysTask returned Finish/Stop/Fatal
             }
             // R22 §4: a fatal raised from a `&self` eval context (a frame body, a
             // cont-assign rhs) can only latch the `call_fatal` Cell — it has no way to
@@ -195,7 +197,7 @@ pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
             // already failed. One predictable `Cell` load per statement.
             if sched.k_call_fatal() {
                 sched.st.cur_stmt.set(crate::state::NO_STMT);
-                return Step::Fatal;
+                break 'body Step::Fatal;
             }
         }
         // ⚠️ CLEARED BEFORE THE TERMINATOR, and that is the point: a branch
@@ -282,7 +284,7 @@ pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
                             guard += 1;
                             if guard > sched.max_deltas_guard() {
                                 sched.mark_fatal();
-                                return Step::Fatal;
+                                break 'body Step::Fatal;
                             }
                             continue;
                         }
@@ -305,14 +307,14 @@ pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
                         if in_frame {
                             // `wait fork` inside a task frame is a Phase-4 follow-on.
                             sched.mark_fatal();
-                            return Step::Fatal;
+                            break 'body Step::Fatal;
                         }
                         if sched.exec_wait_fork(pi, *resume) {
                             bb = *resume; // no outstanding children → fall through
                             guard += 1;
                             if guard > sched.max_deltas_guard() {
                                 sched.mark_fatal();
-                                return Step::Fatal;
+                                break 'body Step::Fatal;
                             }
                             continue;
                         }
@@ -422,7 +424,7 @@ pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
                                 >= crate::state::MAX_CALL_DEPTH
                             {
                                 sched.mark_fatal(); // runaway recursion → loud, never a hang
-                                return Step::Fatal;
+                                break 'body Step::Fatal;
                             }
                             // V5 / T1-9: a frame dyn-array local shares its per-net heap
                             // object across activations, so this activation TAKES it and
@@ -436,7 +438,7 @@ pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
                             if !frame_dyn_park_invariant_ok(sched, pi, info.callee, &dyn_stash) {
                                 sched.st.frame_dyn_exit(dyn_stash);
                                 sched.st.fatal_frame_dyn_concurrent();
-                                return Step::Fatal;
+                                break 'body Step::Fatal;
                             }
                             sched.st.enter_task_frame(info.callee, &in_v);
                             // V2A-frame: deep-copy caller dyn-array actuals into the fresh
@@ -514,7 +516,7 @@ pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
                         if !frame_dyn_park_invariant_ok(sched, pi, info.callee, &dyn_stash) {
                             sched.st.frame_dyn_exit(dyn_stash);
                             sched.st.fatal_frame_dyn_concurrent();
-                            return Step::Fatal;
+                            break 'body Step::Fatal;
                         }
                         sched.st.enter_task_frame(info.callee, &in_v);
                         // V2A-frame: deep-copy caller dyn-array actuals into the fresh
@@ -562,9 +564,11 @@ pub(crate) fn run_process(sched: &mut Scheduler, pi: u32, mut bb: u32) -> Step {
         guard += 1;
         if guard > sched.max_deltas_guard() {
             sched.mark_fatal();
-            return Step::Fatal;
+            break 'body Step::Fatal;
         }
-    }
+    };
+    end_frame_windows(sched, pi);
+    ended
 }
 
 /// READ phase: evaluate `stmt` through the read-only half of the [`Kernel`] seam,

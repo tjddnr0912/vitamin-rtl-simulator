@@ -498,6 +498,10 @@ pub(super) fn build_with_opts(src: &str) -> (SimIr, SimOpts) {
         // None`. A test asserting the summary would then compare `None` with
         // `None` and pass while the store-routing it exists to check never ran.
         coverage_manifest: sc.coverage_manifest,
+        // …and the subroutine names: without them `%m` in a task prints the module alone.
+        func_names: sc.func_names,
+        // …and the join modes: a `fork` without its entry ends the run in E9001.
+        fork_modes: sc.fork_modes,
         // …and the two heap ELEMENT refinements (V1 slice 3b). THIRD time this
         // file has been caught by the same omission (`assert_ctl` in slice 1,
         // `queue_slice_stmts` in 2c), and this one showed both failure modes at

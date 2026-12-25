@@ -89,6 +89,21 @@ pub(crate) fn restore_windows_in(st: &crate::SimState<'_>, frames: &mut [FrameRe
     st.call_depth.set(st.call_depth.get() + entered);
 }
 
+/// Take the frames of an activity that ended the run in the middle of its body (`$finish`,
+/// `$stop`, a fatal) off the shared state for good, top frame first.
+///
+/// After a `$finish` the other activities run on to the end of the time step, and the `final`
+/// blocks run after any of the three: they must find the arrays, windows, `%m` scopes and depth
+/// count as after a suspension. This activity does not resume, so nothing is kept: its share of a
+/// stash or window that its fork parent or arms still use is released, as an arm's is at its end.
+pub(crate) fn end_frame_windows(sched: &mut Scheduler, pi: u32) {
+    // After a `fork .. join_none` the frames are still off when the step budget runs out.
+    restore_frame_windows(sched, pi);
+    while let Some(f) = sched.activities[pi as usize].call_stack.pop() {
+        sched.st.exit_arm_frame(f.callee, f.dyn_stash);
+    }
+}
+
 /// T1-9: may this SUSPENDABLE frame entry proceed on the per-activation dyn stash?
 ///
 /// The stash makes a net-keyed frame-local dyn array per-activation by taking the outer

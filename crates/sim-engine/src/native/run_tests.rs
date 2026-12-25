@@ -6125,6 +6125,57 @@ endmodule
     );
 }
 
+/// An activity whose step budget runs out inside a task leaves the shared state as one that
+/// calls `$finish` there: the `final` block names itself and enters the task with no array. The
+/// budgets step through the blocks of each loop, so the guard also trips right after a
+/// `fork .. join_none`, where the engine has the frames off already, and with a recursion open.
+/// Its own test for the small `max_body_steps` ; the other exits are in
+/// `cli/tests/waiting_frame_state.rs`.
+#[test]
+fn a_task_that_runs_out_of_steps_leaves_the_final_block_its_state() {
+    for body in [
+        "forever n = n + 1;",
+        "forever wait (1);",
+        "forever fork n = n + 1; join_none",
+        "t(k + 1);",
+    ] {
+        let src = format!(
+            r#"
+module top;
+  int n = 0;
+  task automatic t(input int k); int d[]; $display("t %0d", d.size()); d = new[k]; if (k != 2) begin {body} end endtask
+  initial begin #5 t(3); end
+  final begin $display("final %m"); t(2); $display("final %m"); end
+endmodule
+"#
+        );
+        let (ir, opts) = build_with_opts(&src);
+        crate::native::run::runnable(&ir, &opts).expect("runnable");
+        for max_body_steps in 40..48 {
+            for backend in [Backend::Native, Backend::Interpreter, Backend::Bytecode] {
+                let opts = SimOpts {
+                    backend,
+                    max_body_steps,
+                    ..opts.clone()
+                };
+                let sink = MergedSink::default();
+                let r = simulate(&ir, &sink, opts);
+                assert_eq!(r.backend, backend, "fell back");
+                let ev = sink.events.into_inner();
+                let Some(at) = ev.iter().position(|e| e.contains("F4027")) else {
+                    panic!("{body} {max_body_steps} {backend:?}: no step guard: {ev:?}");
+                };
+                let tail = &ev[at + 1..];
+                let want = ["final top\n", "t 0\n", "final top\n"];
+                assert!(
+                    tail.len() == want.len() && tail.iter().zip(want).all(|(e, w)| e.contains(w)),
+                    "{body} {max_body_steps} {backend:?}: {tail:?}"
+                );
+            }
+        }
+    }
+}
+
 /// TIME LIMIT: `SimOpts::time_limit` stops the advance, and the two backends
 /// must stop at the same tick with the same reason. Separate from `agree`
 /// because it is the one comparison that needs a non-default option.

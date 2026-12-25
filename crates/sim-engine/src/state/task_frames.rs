@@ -761,6 +761,9 @@ impl SimState<'_> {
     /// so a SURVIVING arm can be the last reference — then the release frees the slot HERE,
     /// deferring the free correctly past the parent (the refcount's whole purpose). A Case-A
     /// arm carries an `Owned(empty)` window and just drops its `Vec` (no rc).
+    ///
+    /// The frames of an activity that ends the run in the middle of a task leave the same way
+    /// (`frame_window::end_frame_windows`): no copy-out, the outer arrays back in the heap.
     pub(crate) fn exit_arm_frame(&self, callee: u32, mut dyn_stash: DynStash) {
         // The arrays of the activation the arm ran in: back into the shared stash, for the
         // parent and the other arms.
