@@ -846,23 +846,12 @@ impl Elaborator<'_> {
         value_args: &[ast::Expr],
         arg_ids: &[u32],
     ) -> bool {
-        let Some(owner) = self.cur_frame_owner else {
-            return false;
-        };
         if !is_deferred_print_task(task) {
             return false;
         }
-        // A routine with no slot shares its `base_net` with the next one (`locals_len` 0): the
-        // frame owning slots is the widest of those that start here.
-        let Some(fid) = (self.func_metas.iter().enumerate())
-            .filter(|(_, m)| m.base_net == owner)
-            .max_by_key(|(_, m)| m.locals_len)
-            .map(|(i, _)| i)
-        else {
+        let Some(fid) = self.running_frame() else {
             return false;
         };
-        let meta = self.func_metas[fid];
-        let hi = meta.base_net + meta.locals_len;
         debug_assert_eq!(value_args.len(), arg_ids.len());
         let mut refused = false;
         for (a, &eid) in value_args.iter().zip(arg_ids) {
@@ -872,27 +861,10 @@ impl Elaborator<'_> {
             let mut reads = std::collections::BTreeSet::new();
             let mut calls = Vec::new();
             self.collect_expr_reads_calls(eid, &mut reads, &mut calls);
-            let Some(&net) = reads.iter().find(|&&n| {
-                let slot = n.wrapping_sub(meta.base_net);
-                n >= meta.base_net
-                    && n < hi
-                    && (meta.is_automatic || (slot < 64 && (meta.auto_override >> slot) & 1 == 1))
-            }) else {
+            let Some(&net) = reads.iter().find(|&&n| self.automatic_slot(fid, n)) else {
                 continue;
             };
-            // The variable's name: the first identifier of the argument that names that slot.
-            let mut ids = Vec::new();
-            Self::arg_idents(a, &mut ids);
-            let var = ids
-                .iter()
-                .find(|seg| self.lookup_net_scoped(&crate::lexscope::Use::of(seg)) == Some(net))
-                .map_or("?", |seg| seg.name.as_str())
-                .to_string();
-            let what = if self.funcs[fid].is_task {
-                "task"
-            } else {
-                "function"
-            };
+            let (var, what) = self.frame_variable_text(fid, net, a);
             self.error_at(
                 MsgCode::ElabUnsupported,
                 a.span,
@@ -909,12 +881,144 @@ impl Elaborator<'_> {
         refused
     }
 
-    /// The single-segment identifiers of `e`, in source order.
-    fn arg_idents<'e>(e: &'e ast::Expr, out: &mut Vec<&'e ast::Ident>) {
-        if let ast::ExprKind::Ident(p) = &e.kind {
-            if let [seg] = p.segments.as_slice() {
-                out.push(seg);
+    /// FORCEDYN, IEEE 1800-2017 13.3.2 (ieee1800-2017.txt:14424-14430): a variable of an
+    /// automatic routine "shall not be referenced by procedural continuous assignments or
+    /// procedural force statements". The right side is evaluated again later, the routine
+    /// may wait then, and a waiting routine's dynamic arrays are not in the heap, so the
+    /// array read empty, in silence. It is evaluated again in two places only: when
+    /// something it reads changes (`reeval_active_forces`), and when a `force` on the target
+    /// is released, which starts a waiting `assign` again (`k_release`, sched and native);
+    /// the second never starts a `force` again.
+    ///
+    /// Refused, at the right side `rhs` (lowered to `rhs_id`): a read, in any position, of an
+    /// automatic slot of the running frame that is a dynamic array. For an `assign` always ;
+    /// for a `force` beside a read of a net outside the frame, a function call, or one of
+    /// the six system functions the engine evaluates again at every change
+    /// (`walk_force_reads`, sim-engine `state/changes.rs`: `$time`, `$stime`, `$realtime`,
+    /// `$random`, `$urandom`, `$urandom_range`). A `force` whose right side reads the frame
+    /// alone is never evaluated again and stays ; so do the frame's scalars. Answers whether
+    /// it reported.
+    pub(crate) fn deny_force_of_automatic_array(
+        &mut self,
+        stmt: &str,
+        rhs: &ast::Expr,
+        rhs_id: u32,
+    ) -> bool {
+        let Some(fid) = self.running_frame() else {
+            return false;
+        };
+        let mut reads = std::collections::BTreeSet::new();
+        let mut calls = Vec::new();
+        self.collect_expr_reads_calls(rhs_id, &mut reads, &mut calls);
+        let Some(&net) = reads.iter().find(|&&n| {
+            self.automatic_slot(fid, n) && self.nets[n as usize].kind == ir::NetKind::DynArray
+        }) else {
+            return false;
+        };
+        if stmt == "force"
+            && calls.is_empty()
+            && reads.iter().all(|&n| self.frame_slot(fid, n).is_some())
+            && !self.reads_volatile_sysfunc(rhs_id)
+        {
+            return false;
+        }
+        let (var, what) = self.frame_variable_text(fid, net, rhs);
+        self.error_at(
+            MsgCode::ElabUnsupported,
+            rhs.span,
+            &format!(
+                "`{stmt}` reads `{var}`, a dynamic array of an automatic {what}: the right side \
+                 is evaluated again later, when something else it reads changes or a `force` on \
+                 the target is released, and the array is not there while the {what} waits or \
+                 after it ends (IEEE 1800-2017 13.3.2: a \
+                 variable of an automatic task shall not be referenced by a procedural \
+                 continuous assignment or a `force`). Copy what is needed into a module \
+                 variable first and read that"
+            ),
+        );
+        true
+    }
+
+    /// Does the lowered expression `eid` hold one of the six system functions a force is
+    /// evaluated again for (the engine's `matches!` in `walk_force_reads`)?
+    fn reads_volatile_sysfunc(&self, eid: u32) -> bool {
+        use ir::Expr as E;
+        let any = |ids: &[u32]| ids.iter().any(|&e| self.reads_volatile_sysfunc(e));
+        match &self.exprs[eid as usize] {
+            E::SysFunc { which, args } => {
+                use sim_ir::SysFuncId as F;
+                matches!(
+                    which,
+                    F::Time | F::Realtime | F::Stime | F::Random | F::Urandom | F::UrandomRange
+                ) || any(args)
             }
+            E::Signal { word, .. } => word.is_some_and(|w| any(&[w])),
+            E::Select {
+                base,
+                offset,
+                width,
+                ..
+            } => any(&[*base, *offset, *width]),
+            E::Concat { parts } => any(parts),
+            E::Replicate { count, value } => any(&[*count, *value]),
+            E::Unary { operand, .. } => any(&[*operand]),
+            E::Binary { lhs, rhs, .. } => any(&[*lhs, *rhs]),
+            E::Ternary {
+                cond,
+                then_e,
+                else_e,
+            } => any(&[*cond, *then_e, *else_e]),
+            E::Call { args, .. } => any(args),
+            E::Const { .. } | E::ArrayItem { .. } => false,
+        }
+    }
+
+    /// The routine whose frame the lowering is in. A routine with no slot shares its
+    /// `base_net` with the next one (`locals_len` 0): the frame owning slots is the widest of
+    /// those that start here.
+    fn running_frame(&self) -> Option<usize> {
+        let owner = self.cur_frame_owner?;
+        (self.func_metas.iter().enumerate())
+            .filter(|(_, m)| m.base_net == owner)
+            .max_by_key(|(_, m)| m.locals_len)
+            .map(|(i, _)| i)
+    }
+
+    /// The slot of net `n` in the frame of routine `fid`.
+    fn frame_slot(&self, fid: usize, n: u32) -> Option<u32> {
+        let m = &self.func_metas[fid];
+        n.checked_sub(m.base_net).filter(|&s| s < m.locals_len)
+    }
+
+    /// Is net `n` a slot of routine `fid`'s frame whose lifetime is automatic?
+    fn automatic_slot(&self, fid: usize, n: u32) -> bool {
+        let m = &self.func_metas[fid];
+        self.frame_slot(fid, n)
+            .is_some_and(|s| m.is_automatic || (s < 64 && (m.auto_override >> s) & 1 == 1))
+    }
+
+    /// For a message: the name of the slot `net` (the first identifier of `e` that names it)
+    /// and what routine `fid` is.
+    fn frame_variable_text(&self, fid: usize, net: u32, e: &ast::Expr) -> (String, &'static str) {
+        let mut ids = Vec::new();
+        Self::arg_idents(e, &mut ids);
+        let var = ids
+            .iter()
+            .find(|seg| self.lookup_net_scoped(&crate::lexscope::Use::of(seg)) == Some(net))
+            .map_or("?", |seg| seg.name.as_str())
+            .to_string();
+        let what = if self.funcs[fid].is_task {
+            "task"
+        } else {
+            "function"
+        };
+        (var, what)
+    }
+
+    /// The first identifier of each name in `e` (`a` of `a.size()` too), in source order.
+    fn arg_idents<'e>(e: &'e ast::Expr, out: &mut Vec<&'e ast::Ident>) {
+        if let ast::ExprKind::Ident(p) | ast::ExprKind::Call { name: p, .. } = &e.kind {
+            out.extend(p.segments.first());
         }
         e.for_each_child(|_, c| Self::arg_idents(c, out));
     }

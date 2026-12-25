@@ -1367,6 +1367,10 @@ impl Elaborator<'_> {
                     );
                     return;
                 }
+                // FORCEDYN, 13.3.2: the right side is evaluated again while the task may wait.
+                if self.deny_force_of_automatic_array("assign", rhs, rhs_id) {
+                    return;
+                }
                 // §5.7.1 again, and it is the same rule for the same reason: a
                 // procedural continuous assign is an assignment, whatever IR node
                 // carries it. Lowering to `Stmt::Force` is an implementation choice
@@ -1409,6 +1413,10 @@ impl Elaborator<'_> {
                         MsgCode::ElabUnsupported,
                         "force target must be a whole net/variable (a bit/part-select is not a legal force target)",
                     );
+                    return;
+                }
+                // FORCEDYN, 13.3.2: the right side is evaluated again while the task may wait.
+                if self.deny_force_of_automatic_array("force", rhs, rhs_id) {
                     return;
                 }
                 // §5.7.1: context-determined fill literal → lvalue width, the same
