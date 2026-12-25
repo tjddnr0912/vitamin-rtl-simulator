@@ -18,6 +18,24 @@
 
 use super::*;
 
+/// The slots of one delayed assignment's destination in one frame: in the order of the
+/// reserve walk, how many the lowering has taken, and whether each copy of the statement
+/// has its own.
+pub(crate) struct FrameCapture {
+    slots: Vec<u32>,
+    taken: usize,
+    own: bool,
+}
+
+/// What the reserve walk carries down: the copies the lowering writes of a statement (the
+/// product of the constant `repeat` counts round it ; a runtime count is one), a `repeat`
+/// round it, and an arm of a `fork` that does not wait inside one.
+struct CopyCtx {
+    written: u32,
+    in_repeat: bool,
+    own: bool,
+}
+
 /// What a derived holder holds, read from one storage location.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Held {
@@ -57,6 +75,20 @@ pub(crate) struct DeferredCapture {
     pub(crate) sentinel: u32,
     /// The destination as written, for the refusal.
     pub(crate) dest: String,
+}
+
+/// The integral capture net of width `width`: unsigned 4-state bits.
+pub(crate) fn ia_tmp_net(width: u32) -> ir::NetVar {
+    ir::NetVar {
+        kind: ir::NetKind::Reg,
+        width,
+        msb: width.saturating_sub(1),
+        lsb: 0,
+        signed: false,
+        array_len: 1,
+        dir: ir::PortDir::Internal,
+        init: default_init(ast::NetVarKind::Reg, width),
+    }
 }
 
 impl Elaborator<'_> {
@@ -157,9 +189,17 @@ impl Elaborator<'_> {
     /// conversion) as `lv = rhs` and `lv = tmp` a same-type copy (IEEE 1800-2017 §9.4.5,
     /// Table 9-3). A select or concatenation destination keeps the integral temp at
     /// the lvalue width (`ia_capture_width`).
-    pub(crate) fn fresh_capture_for(&mut self, lv: &ir::Lvalue, rhs_id: u32) -> u32 {
+    ///
+    /// `at` is the written destination's span: in an automatic task it finds the capture
+    /// among the frame's own slots ([`Self::reserve_frame_captures`]).
+    pub(crate) fn fresh_capture_for(&mut self, lv: &ir::Lvalue, rhs_id: u32, at: ast::Span) -> u32 {
         match self.held_of_lvalue(lv) {
             h @ (Held::Real | Held::String) => {
+                if let Some(slot) =
+                    Self::typed_holder_net(h).and_then(|nv| self.take_frame_capture(at, nv))
+                {
+                    return slot;
+                }
                 let name = format!("$ia_tmp${}", self.nets.len());
                 self.add_typed_holder(&name, h).unwrap_or(POISON_NET)
             }
@@ -175,17 +215,112 @@ impl Elaborator<'_> {
             }
             Held::Integral => {
                 let w = self.ia_capture_width(lv, rhs_id);
-                self.fresh_ia_tmp(w)
+                self.integral_capture(at, w)
             }
             Held::Deferred => {
                 let w = self.ia_capture_width(lv, rhs_id);
-                let tmp = self.fresh_ia_tmp(w);
+                let tmp = self.integral_capture(at, w);
                 if let [c] = lv.chunks.as_slice() {
                     self.record_deferred_capture(tmp, c.net);
                 }
                 tmp
             }
         }
+    }
+
+    /// The integral capture temp of width `w` for the assignment at `at`.
+    fn integral_capture(&mut self, at: ast::Span, w: u32) -> u32 {
+        self.take_frame_capture(at, ia_tmp_net(w))
+            .unwrap_or_else(|| self.fresh_ia_tmp(w))
+    }
+
+    /// Reserve the slots of the frame `owner` for the blocking assignments with an
+    /// intra-assignment delay or event control in `body`, an AUTOMATIC task's: the value
+    /// that waits there belongs to the activation (IEEE 1800-2017 §9.4.5, Table 9-3 ;
+    /// §6.21, §13.3.2), and two activations may wait at one statement.
+    ///
+    /// Reserved here at a placeholder type, before the frame's window of net ids closes,
+    /// and typed by the lowering ([`Self::take_frame_capture`]) ; keyed by the written
+    /// destination's span and the owner: the handoff of `reserve_frame_case_tmps`. The
+    /// lowering writes a `repeat (n)` body n times: where the statement stands in an arm
+    /// of a `fork` that does not wait (`join_none`, `join_any`) inside a `repeat`, the
+    /// arms of the copies wait side by side and each copy has a slot (`own`) ; anywhere
+    /// else the copies run one after the other and share one. A statement the parser
+    /// writes twice (a `do .. while` body) adds its slots to the same entry.
+    pub(crate) fn reserve_frame_captures(&mut self, body: &ast::Stmt, owner: u32) {
+        let cx = CopyCtx {
+            written: 1,
+            in_repeat: false,
+            own: false,
+        };
+        self.reserve_captures_in(body, owner, &cx);
+    }
+
+    fn reserve_captures_in(&mut self, s: &ast::Stmt, owner: u32, cx: &CopyCtx) {
+        let (mut written, mut in_repeat, mut own) = (cx.written, cx.in_repeat, cx.own);
+        match s {
+            ast::Stmt::Blocking {
+                lhs, delay, event, ..
+            } if delay.is_some() || event.is_some() => {
+                let n = if own {
+                    written.min(REPEAT_UNROLL_CAP)
+                } else {
+                    1
+                };
+                let at = lhs.span();
+                let nets: Vec<u32> = (0..n).map(|_| self.fresh_ia_tmp(1)).collect();
+                let c = (self.frame_capture.entry((at.lo, at.hi)).or_default())
+                    .entry(owner)
+                    .or_insert_with(|| FrameCapture {
+                        slots: Vec::new(),
+                        taken: 0,
+                        own: false,
+                    });
+                c.slots.extend(nets);
+                c.own |= own;
+            }
+            ast::Stmt::Repeat { count, .. } => {
+                written = written.saturating_mul(self.repeat_unroll_count(count).unwrap_or(1));
+                in_repeat = true;
+            }
+            ast::Stmt::Fork { join, .. } if *join != ast::JoinKind::Join && in_repeat => {
+                own = true;
+            }
+            _ => {}
+        }
+        let cx = CopyCtx {
+            written,
+            in_repeat,
+            own,
+        };
+        crate::block_local::for_each_nested_stmt(s, |c, _| self.reserve_captures_in(c, owner, &cx));
+    }
+
+    /// The next slot of the assignment at `at` in the frame being lowered, typed `nv`.
+    /// `None` leaves the module variable: outside an automatic task's frame, for an
+    /// assignment the reserve walk did not see, when an `own` statement has no slot left,
+    /// and for a shared slot already taken with another type.
+    fn take_frame_capture(&mut self, at: ast::Span, nv: ir::NetVar) -> Option<u32> {
+        if !self.in_frame_body {
+            return None;
+        }
+        let owner = self.cur_frame_owner?;
+        let c = self
+            .frame_capture
+            .get_mut(&(at.lo, at.hi))?
+            .get_mut(&owner)?;
+        let shared = c.taken >= c.slots.len();
+        if shared && c.own {
+            return None;
+        }
+        let net = *c.slots.get(c.taken.min(c.slots.len().checked_sub(1)?))?;
+        c.taken += 1;
+        let slot = self.nets.get_mut(net as usize)?;
+        if shared && *slot != nv {
+            return None;
+        }
+        *slot = nv;
+        Some(net)
     }
 
     /// Record a capture whose destination chunk is a deferred hierarchical write

@@ -110,7 +110,7 @@ impl Elaborator<'_> {
                 // at the CAPTURE.
                 let lv = self.lower_lvalue(lhs);
                 self.check_lvalue_kind(&lv, true);
-                let tmp = self.fresh_capture_for(&lv, rhs_id);
+                let tmp = self.fresh_capture_for(&lv, rhs_id, lhs.span());
                 let cap = self.push_stmt(ir::Stmt::BlockingAssign {
                     lhs: whole_net_lvalue(tmp),
                     rhs: rhs_id,

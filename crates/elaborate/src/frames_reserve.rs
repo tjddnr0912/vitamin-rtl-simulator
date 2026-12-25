@@ -1312,6 +1312,9 @@ impl Elaborator<'_> {
             s.reserve_frame_repeat_counters(&task.body, base_net);
             s.reserve_frame_case_tmps(&task.body, base_net);
             s.reserve_frame_concat_tmps(&task.body, base_net);
+            if task.automatic && !task.is_void_fn {
+                s.reserve_frame_captures(&task.body, base_net);
+            }
             s.reserve_frame_static_guard(&task.body_decls, &task.body, base_net, task.automatic);
             auto_override
         });

@@ -123,7 +123,7 @@ mod generate;
 mod held;
 mod hier;
 mod hier_defer;
-pub(crate) use held::{ClkRefused, DeferredCapture, Held};
+pub(crate) use held::{ia_tmp_net, ClkRefused, DeferredCapture, Held};
 mod hier_leaf_shape;
 mod md_return;
 pub(crate) use hier_leaf_shape::HierLeafShape;
@@ -1014,6 +1014,11 @@ struct Elaborator<'s> {
     /// one chunk). Reserved by `reserve_frame_concat_tmps`, consumed by
     /// `split_frame_concat_write`, keyed and owner-checked like `frame_case_tmp`.
     frame_concat_tmp: BTreeMap<(u32, u32), BTreeMap<u32, u32>>,
+    /// The written destination's SPAN of a delayed blocking assignment (`y = #3 e`) in an
+    /// automatic task → the frame-local capture nets its value waits in (one for each copy
+    /// the lowering writes of the statement that waits side by side). Reserved by `reserve_frame_captures`, consumed by
+    /// `fresh_capture_for` (`held.rs`), keyed and owner-checked like `frame_case_tmp`.
+    frame_capture: BTreeMap<(u32, u32), BTreeMap<u32, held::FrameCapture>>,
     /// WHICH frame's window the lowering is currently inside, as that frame's
     /// `base_net` — the second half of the key for the two span maps above.
     ///

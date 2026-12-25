@@ -341,7 +341,7 @@ impl Elaborator<'_> {
                     // destination, else integral and sized EXACTLY to the lvalue width
                     // so the rhs eval context (max(lhs_w, self_w)) is unchanged — a
                     // wider tmp would alter div/shift operand truncation.
-                    let tmp = self.fresh_capture_for(&lv, rhs_id);
+                    let tmp = self.fresh_capture_for(&lv, rhs_id, lhs.span());
                     let cap = self.push_stmt(ir::Stmt::BlockingAssign {
                         lhs: whole_net_lvalue(tmp),
                         rhs: rhs_id,

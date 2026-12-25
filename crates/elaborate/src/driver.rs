@@ -202,6 +202,7 @@ impl<'s> Elaborator<'s> {
             frame_repeat_cnt: BTreeMap::new(),
             frame_case_tmp: BTreeMap::new(),
             frame_concat_tmp: BTreeMap::new(),
+            frame_capture: BTreeMap::new(),
             cur_frame_owner: None,
             per_entry_in_scope: lexscope::NameSet::fr_new(),
             frame_fn_lowering: false,

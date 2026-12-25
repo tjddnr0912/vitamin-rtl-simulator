@@ -213,16 +213,7 @@ impl Elaborator<'_> {
     /// (`$ia_tmp$<n>` — `$` keeps it collision-proof against user identifiers).
     pub(crate) fn fresh_ia_tmp(&mut self, width: u32) -> u32 {
         let name = format!("$ia_tmp${}", self.nets.len());
-        let nv = ir::NetVar {
-            kind: ir::NetKind::Reg,
-            width,
-            msb: width.saturating_sub(1),
-            lsb: 0,
-            signed: false,
-            array_len: 1,
-            dir: ir::PortDir::Internal,
-            init: default_init(ast::NetVarKind::Reg, width),
-        };
+        let nv = ia_tmp_net(width);
         self.add_net(&name, nv);
         (self.nets.len() - 1) as u32
     }
@@ -922,7 +913,7 @@ impl Elaborator<'_> {
         if let Some(d) = delay {
             // capture-now/write-later: the DRAW (and seed/ref update) happens at
             // the capture statement; only the lhs write is delayed.
-            let tmp = self.fresh_capture_for(&lv, rhs_id);
+            let tmp = self.fresh_capture_for(&lv, rhs_id, lhs.span());
             let cap = self.push_stmt(ir::Stmt::BlockingAssign {
                 lhs: whole_net_lvalue(tmp),
                 rhs: rhs_id,
