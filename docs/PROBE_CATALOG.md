@@ -10,7 +10,7 @@ It is not a queue and not a progress measure. Rows move to `ROADMAP.md` on one o
 
 Frozen [frozen-silent-wrong.md](backlog/frozen-silent-wrong.md) entries stay in the backlog under the same rule.
 
-Total recorded entries: **164**.
+Total recorded entries: **165**.
 
 ### PC-001 — §4.5.563 review (the `ibex` testbench)
 
@@ -997,3 +997,9 @@ Total recorded entries: **164**.
 - **Defect & Repro:** A return range that calls its own function overflows the stack: `function automatic logic [g(1):0] g(input int a); g = 1; endfunction`, called from a local's initializer in a second function (`logic [3:0] x = g(1);`, `localparam logic [7:0] P = f(1);`): vita `thread 'vita-main' has overflowed its stack`, `fatal runtime error: stack overflow`, SIGABRT, no diagnostic line, PRE 719e37d2 = Q-AESINK's POST. No oracle value: iverilog 13.0 and sv2v → iverilog `assert: elab_expr.cc:2927: failed assertion def`, verilator 5.052 `Verilator internal fault, sorry`
 - **Measured by:** local run log, e_ret_width_c (b4)
 - **Code site:** not traced: the elaboration of a function's return range
+
+### PC-165 — the review of PR 16 (oracle split, recorded)
+
+- **Defect & Repro:** `break` in a `foreach` with several indices leaves the innermost dimension only: `int a[2][3]; initial foreach (a[i, j]) begin $display("%0d %0d", i, j); if (j == 1) break; end` prints `0 0`, `0 1`, `1 0`, `1 1` in vita and in iverilog 13.0, where verilator 5.054 stops after `0 0`, `0 1`. IEEE 1800-2017 §12.7.3: "Multiple loop variables correspond to nested loops that iterate over the given indices"; §12.8: "The break statement jumps out of the loop". The text does not say which of the loops, so neither answer is filed as wrong; `continue` agrees in all three
+- **Measured by:** the review of PR 16 (c16); fe_break and fe_break2, run at `15cf7f56` and on batch 10's binary `a521aa01`, same output
+- **Code site:** `hdl-parser/src/stmt_ctl.rs`, the nested loops of a `foreach` with several indices

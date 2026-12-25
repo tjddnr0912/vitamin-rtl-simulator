@@ -740,6 +740,16 @@ _Section notes:_
 * symptom: `primitive pu(output q, input a, input b);` is refused E2002 `expected identifier, found keyword 'output'`, where IEEE 1800-2017 §29.3.1 allows the ANSI form (`udp_ansi_declaration`) and verilator 5.054 runs it `10`; loud; PRE == POST (cell n11, local run log; batch 6's differential lens round 2, local run log RG5; FI5)
 * status: OPEN
 
+#### `udp-output-declaration-init-refused` — `output reg q = 1;` in a primitive is E2002 · **OPEN**
+* symptom: the initial value of a sequential UDP's output, written in its declaration, is refused at parse: E2002 "expected ';' after UDP output declaration, found '='"; the same value in an `initial q = 1;` runs
+* witness: udp_reginit, `primitive p(q, d); output reg q = 1; input d; table 0 : ? : 0 ; 1 : ? : - ; endtable endprimitive`, `module top; reg d; wire q; p u(q, d); initial begin d = 1; #1 $display("%b", q); d = 0; #1 $display("%b", q); end endmodule`: main (`15cf7f56`) E2002 at 1:33
+* oracles: verilator 5.054 `1 | 0`; iverilog 13.0 `syntax error`; with `initial q = 1;` all three `1 | 0`
+* IEEE 1800-2017 A.5.2 (ieee1800-2017.txt:38139-38141): `udp_output_declaration ::= { attribute_instance } output port_identifier | { attribute_instance } output reg port_identifier [ = constant_expression ]`
+* cause (read at `15cf7f56`): `hdl-parser/src/udp.rs`, the output declaration expects `;` right after the name
+* pre-existing: batch 10's binary (`a521aa01`) prints the same
+* source: the review of PR 18 (2026-12-26)
+* status: OPEN
+
 #### `module-const-decl` — a module-level `const` declaration is a parse error · **OPEN**
 * symptom: `const logic [3:0] c = 'z;` as a module item is refused E2002 `t.sv:2:9: error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected identifier, found keyword 'logic'`, where IEEE 1800-2017 §6.20.6 allows a `const` variable there and iverilog 13.0 runs it `zzzz xxxx`; loud; PRE == POST (cell f66, local run log; batch 6's differential lens round 2, local run log RG5; FI5)
 * note: §3.b tf-decl-lifetime holds only a `static` declaration after a task header
@@ -2270,6 +2280,16 @@ _Section notes:_
 * source: the census of the closed row `array-method-without-parentheses-refused` (2026-12-25)
 * status: OPEN
 
+#### `queue-concat-queue-operand-refused` — `q = {q, 6};` is E3009 · **OPEN**
+* symptom: an unpacked array concatenation with a whole queue as an operand is refused, for a queue and for a dynamic array as the target, the target itself or another queue as the operand: E3009 "a dynamic-storage handle has no whole-value surface (read elements or call methods)"; a concatenation of elements, `q = {q[0], 9, q[1]};`, runs
+* witness: q_cat, `module top; int q[$] = '{1, 2}; initial begin q = {q, 6}; $display("%0d %0d", q.size(), q[$]); q = {0, q}; $display("%0d %0d", q.size(), q[0]); end endmodule`: main (`15cf7f56`) E3009 at 1:52 and 1:104
+* oracles: verilator 5.054 `3 6 | 4 0`; iverilog 13.0 refuses it ("the type of the variable 'q' doesn't match the context type")
+* IEEE 1800-2017 §7.10.4 (ieee1800-2017.txt:7046-7047): `q = { q, 6 }; // q.push_back(6)`, `q = { e, q }; // q.push_front(e)`; §10.10
+* note: an everyday spelling of a push. §2 `queue-target-emptied-first` goes with it or ahead of it: an assignment to a queue empties the target before the right side is read, so this form would read an empty queue
+* pre-existing: batch 10's binary (`a521aa01`) prints the same
+* source: the census of PR 16 (2026-12-26); `docs/IEEE_CHECKLIST.md` 7.10.4
+* status: OPEN
+
 #### `class-specialization-block-local-refused` — a specialized class handle declared as a local of a procedural block is E2002 · **OPEN**
 * symptom: `C #(9) h;` as a declaration inside a `begin .. end` of an `initial` (and, by the census, of a routine) is E2002 "expected '=' or '<=' after lvalue, found '#'"; the same declaration at module level and in an interface is taken
 * witness: n1_block_local, `class C #(parameter int W = 4); function int g(); return W; endfunction endclass`, `module top; initial begin C #(9) h; h = new; $display("g=%0d", h.g()); end endmodule`: main = g1a `error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected '=' or '<=' after lvalue, found '#'` at 2:29
@@ -2333,6 +2353,7 @@ _Section notes:_
 * 3 oracles
 * OPEN
 * moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 173): the program is refused now and was silent before, so it is a loud refusal of a legal program: E3009 top.$blk$60.x redeclared (n173a) ; E3009 top.$blk$63.x redeclared (n173b) ; E3009 top.$blk$48.y redeclared (n173d) ; y=a0 | y=a1 (n173e); main and g1a stop with the same refusal (first program run again on both)
+* everyday witness, a `foreach` in the body of a `do … while` of a process: fe_dowhile, `module top; int a[3] = '{1, 2, 3}; int s, k; initial begin do begin foreach (a[i]) s += a[i]; k++; end while (k < 2); $display("s=%0d k=%0d", s, k); end endmodule`: main (`15cf7f56`) E3009 "block-local `__foreach_i_68` shares one flattened net with a same-named block-local in another block but is READ before it is assigned here"; iverilog 13.0 = verilator 5.054 `s=12 k=2`; vita prints 12 too in an automatic function or task and under `while` (the review of PR 16, 2026-12-26)
 
 #### `local-shadow-formal-after` — a block-local shadowing a formal is read after its block · **OPEN (part)**
 * A block-local shadowing a formal is read after its block
@@ -2571,6 +2592,13 @@ _Section notes:_
 #### `CORPUS-FETCH-CUT` — a checkout killed while it writes files reads as local changes · **OPEN**
 * symptom: a `corpus-runner fetch --run` killed during its `git checkout` leaves files and no finished index, so `git status` lists the files of `HEAD` as deleted; every later `fetch --run` refuses the clone (`local_work` in `fetch.rs`, exit 1) until it is removed by hand (15 of 49 cuts of a picorv32 checkout)
 * fix: where the clone has no `.git/index`, compare the files that are there with the tree of `HEAD` instead of asking `git status`
+* source: the review of `CORPUS-FETCH-GUARD`'s repair (PR 17)
+* status: OPEN
+
+#### `CORPUS-FETCH-ENV` — git variables of the caller reach the clone steps of `fetch` · **OPEN**
+* symptom: with `GIT_DIR` or `GIT_INDEX_FILE` exported, as a git hook does, `corpus-runner fetch --run` clears a stale clone, and its own `git clone` and `git fetch` then work on the outer repository's variables: exit 1, or exit 0 without a file checked out (`GIT_INDEX_FILE`). The questions before the removal run without them (`git_on` in `fetch.rs`)
+* beside it: a clone whose objects lie in a store that only `GIT_OBJECT_DIRECTORY` names reads as empty
+* fix: the clone steps (`main.rs`) drop the same variables
 * source: the review of `CORPUS-FETCH-GUARD`'s repair (PR 17)
 * status: OPEN
 

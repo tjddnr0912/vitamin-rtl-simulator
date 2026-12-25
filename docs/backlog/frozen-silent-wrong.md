@@ -1293,8 +1293,19 @@
 * fix: type the index by the array's key (the parser cannot see it; elaborate re-types the synthetic declaration)
 * a typed key refuses it since §4.5.616
 * verilator
-* everyday witness, a string key (batch 10's landing docs): `int count[string];` with keys `read_burst` and `write`: `foreach (count[k])` runs no round, warning W4020 only; verilator 5.054 runs both. Keys of up to four bytes are right. IEEE 1800-2017 §12.7.3: the loop variable has the type of the index
+* everyday witness, a string key (batch 10's landing docs): `int count[string];` with keys `read_burst` and `write`: `foreach (count[k])` runs no round, warning W4020 only; verilator 5.054 runs both. Keys of up to four bytes are walked, but print padded: `foreach (m[k]) $display("[%s] %0d", k, m[k]);` over the keys `x` and `ab` gives `[  ab] 2 | [   x] 1`, verilator 5.054 `[ab] 2 | [x] 1` (the review of PR 16). IEEE 1800-2017 §12.7.3: the loop variable has the type of the index
 * OPEN
+
+#### `foreach-index-named-st` — a `foreach` index named `st` is the loop's own status variable · **OPEN**
+* symptom: the parser writes `foreach (a[<name>])` out as a loop over `__foreach_<name>_<offset>` with a status variable `__foreach_st_<offset>` (`__foreach_st<level>_<offset>` with several indices), so an index named `st` (one index) or `st0`, `st1`, … (several) is that variable. In a function or a task, static or automatic: a wrong value, or a loop that never ends, without a message. At module level: E3009 "redeclared (duplicate declaration)"
+* witness: s6, `module top; int a[3] = '{4,5,6}; function automatic int f(); int n; n = 0; foreach (a[st]) begin n += a[st] + 100*st; if (n > 5000) return -9; end return n; endfunction initial begin #1; $display("n=%0d", f()); end endmodule`: vita `n=-9`; iverilog 13.0 = verilator 5.054 `n=315`
+* witness: s7, `foreach (a[i,st1])` over `int a[2][2]`: vita `n=206`, both `n=210`; e1_task, `task automatic clear(); foreach (hits[st]) hits[st] = 0; endtask` (a counter for each state of a machine): vita does not end, both do; e3_module, `module top; int a [2] = '{1,2}; initial foreach (a[st]) $display("%0d", a[st]); endmodule`: E3009 (`top.__foreach_st_40`), both `1 | 2`
+* cause (read at `15cf7f56`): `hdl-parser/src/stmt_ctl.rs`, the status names `__foreach_st_{offset}` and `__foreach_st{level}_{offset}` stand beside the index name `__foreach_{name}_{offset}`
+* fix: a status name that no index can make, and every reader of the prefix with it (`elaborate/src/dynarr.rs`, `elaborate/src/iface_inst.rs`)
+* beside it, illegal text only (§12.7.3: "foreach-loop variables are read-only"): `x = M.next(k);` in the body of `foreach (M[k])`, `M` an associative array of the module, moves the walk: over three keys vita prints `2 x=1 | 3 x=0 | n=2`, verilator `2 x=1 | 3 x=1 | 3 x=0 | n=3`
+* pre-existing: batch 10's binary (`a521aa01`) prints the same
+* source: the review of PR 16 (2026-12-26)
+* status: OPEN
 
 #### `time-key-signed` — a `[time]` associative key is held as a signed i64 · **OPEN**
 * A `[time]` associative key is held as a signed i64, unconverted: a key at or above 2^63, or a negative index, orders before every smaller key (c_time_key `k=18446744073709551615` then `k=5`, verilator `k=5` first)
@@ -2448,6 +2459,9 @@
 * symptom: a sequential (level-sensitive) UDP instance whose inputs are set by declaration initializers keeps its `initial` / x output at time 0, where iverilog 13.0 and verilator 5.054 evaluate it once at time 0 with the initialized inputs; the same UDP with its inputs set in an `initial` is right; silent, rc 0; PRE == POST (batch 6's differential lens round 1, local run log D4 G11, and round 2, local run log RG3;, L2-6 FI3)
 * witness: c16, `primitive lat (q, d, g); output q; reg q; input d, g; initial q = 1'bx; table ? 0: ?: -; 0 1: ?: 0; 1 1: ?: 1; endtable endprimitive` with `reg d = 1, g = 1; wire q; lat l (q, d, g); initial #1 $display("q=%b", q);`: vita `q=x`; iverilog `q=1`; verilator `q=1`; control n04 (MIN/n04_udp_time0_initial_assign, the inputs set in an `initial`): vita `q=1`
 * witness: p04 ` with `initial q = 1'b0`): vita `0 | 1`, iverilog `1 | 1`, verilator `1 | 1`, control p03 (inputs set in `initial`) all three `1 | 1`; v31 (plain, through a macro) vita `0`, iverilog and verilator `1`; v29 (an instance array) vita `00 | 10`, verilator `10 | 10`, iverilog `sorry: UDPs with a range (u [1:0]) are not supported.`; v24 vita `00`, verilator `10`
+* witness, an everyday form, a testbench clock over a flip-flop cell: an edge-sensitive UDP loses the first edge of an input that its declaration initializes. udp_clk, `primitive dff(q, c, d); output reg q; input c, d; table (01) 0 : ? : 0 ; (01) 1 : ? : 1 ; (1?) ? : ? : - ; (?0) ? : ? : - ; ? (??) : ? : - ; endtable endprimitive` with `reg clk = 0; reg [3:0] n = 1; wire q; dff u(q, clk, n[0]); always #5 clk = ~clk; always @(posedge clk) #1 begin $display("%0t q=%b", $time, q); n = n + 1; if (n == 4) $finish; end`: vita `6 q=x | 16 q=0 | 26 q=1`; iverilog 13.0 = verilator 5.054 `6 q=1 | 16 q=0 | 26 q=1`; with the clock set in an `initial` all three agree (udp_dff_init); batch 10's binary (`a521aa01`) prints the same (the review of PR 18, 2026-12-26)
+* cause of that witness (read at `15cf7f56`): `hdl-parser/src/udp.rs` compares every input with a shadow copy that starts at x and is written on the first change of an input, so the first change of an initialized input is read as a change from x
+* beside it, a split: an edge at time 0 that no row takes (udp_t0, `reg c = 1;` under `table (01) : 0 : 1 ; (01) : 1 : 0 ; (10) : ? : - ; endtable` with `initial q = 0`): vita `0 | x`, iverilog `x | x`, verilator `0 | 1`
 * note: IEEE 1800-2017 §4.9.1 fixes the time-0 evaluation of continuous assignments and says nothing for a UDP, so the clause is UNVERIFIED and the entry rests on the two oracles' agreement; PROBE_CATALOG.md's §4.5.584 review line (a sequential UDP missing a time-0 0→1 clock edge) is a neighbour; IEEE_CHECKLIST.md's 29.7 box is empty for it (batch 6's re-read)
 * status: OPEN
 

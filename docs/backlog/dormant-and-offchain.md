@@ -1869,7 +1869,7 @@
 * n7_prop_typed_width: PRE `FAIL pw t=5 | FAIL pb t=5 | P-PASS pu t=5`, verilator `P-PASS pw t=5 | P-PASS pb t=5 | P-PASS pu t=5`
 * IEEE 1800-2017 §16.8.1 (ieee1800-2017.txt:17366–17370); K2 Q-LETCAST's line "are E3010 today and stay" is corrected there
 
-## K7 — Accepted though IEEE forbids & driver checks (80)
+## K7 — Accepted though IEEE forbids & driver checks (81)
 
 ### `Q-HIERE3001` — a hierarchical call over an initialized variable is a false multi-driver error (`①`)
 * slot: after 75
@@ -2252,6 +2252,16 @@
 * 2 oracles
 * OPEN
 * moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 86): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `illegal-function-result-type` — a function header with a signing word or a range at a place the grammar has none is accepted (`—` · state: `filed`)
+* `function automatic unsigned integer f(input int n);`, `int unsigned signed f`, `[3:0] integer f` and `logic [31:0] signed f` run at rc 0 without a message: with `f = n;`, `$display("%0d", f(-2))` prints `4294967294`, `-2`, `-2`, `-2`
+* 2 oracles: iverilog 13.0 `syntax error` on each; verilator 5.054 `syntax error, unexpected integer, expecting '['`, `unexpected signed`, `unexpected integer`, `unexpected signed`
+* IEEE 1800-2017 A.2.6 (ieee1800-2017.txt:14462-14464) `function_data_type_or_implicit ::= data_type_or_void | implicit_data_type`; A.2.2.1: `integer_atom_type [ signing ]`, `integer_vector_type [ signing ] { packed_dimension }`, `implicit_data_type ::= [ signing ] { packed_dimension }`
+* cause (read at `15cf7f56`): `hdl-parser/src/functask.rs` `parse_function_def` reads `[ signing ] [ range ] type` in its last arm and one more signing word behind every type
+* neighbour: `real-unsigned-accepted`
+* pre-existing: batch 10's binary (`a521aa01`) prints the same
+* source: the review of PR 18 (2026-12-26)
+* OPEN
 
 ### `nested-zero-replication` — a zero-count replication nested in a concatenation operand runs (`—` · state: `filed`)
 * A zero-count replication nested inside a concatenation that is itself a concatenation operand (`{8'hA5, {{(Z){1'b1}}}}`, `Z = 0`) runs at exit 0 (`r=0000014a`; `{{(Z){1'b1}}, {(Z){1'b0}}}` `r=00000000`) where iverilog refuses ("Concatenation/replication may not have zero width in this context") and verilator errors (`ZEROREPL`; sv2v reads `a5`): the zero-count rule (IEEE §11.4.12.1, `expr_main.rs`) admits a zero count whose parent is a concatenation without asking whether that concatenation is itself empty

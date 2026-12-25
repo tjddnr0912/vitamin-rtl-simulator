@@ -26,7 +26,8 @@ naming its illegal accept (an accept is neither a refusal nor a wrong value). Ba
 14.4 and 29.3: 29.3.6 split into a leaf `b` in a sequential UDP's current-state field, refused (unchecked), and 29.3.3 stays
 checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12-25): the batch's own commits re-read the clauses their rows touch as they landed
 (7 leaves more, 6 boxes net), and the landing re-read 6.16, 6.21, 6.24, 7.9.3, 7.10, 7.12, 8.7, 8.16, 9.3.2, 9.4.2, 9.4.3, 9.6.2, 10.4.1, 10.6.2, 10.9.1, 11.4.6, 11.4.11, 11.12, 12.7.2, 13.3–13.5,
-21.2–21.4, 23.2.2.2, 23.9, 26.3, 27.4, 27.5, 28.10 and 28.12: thirteen boxes emptied, each on an entry the batch's reviews and its bug hunt filed, whose program batch 9's binary answers the same way; one checked, 9.4.5's delay in overlapping calls of an automatic task, with a leaf split from it for what stays.
+21.2–21.4, 23.2.2.2, 23.9, 26.3, 27.4, 27.5, 28.10 and 28.12: thirteen boxes emptied, each on an entry the batch's reviews and its bug hunt filed, whose program batch 9's binary answers the same way; one checked, 9.4.5's delay in overlapping calls of an automatic task, with a leaf split from it for what stays. The reviews of pull requests 15 to 18
+(2026-12-26) added two empty leaves on forms batch 10's binary answers the same way, 12.7.3's index named `st` and 29.3.2's initial value in an output declaration; no box moved.
 
 | clause | title | checked / leaves |
 |---|---|---|
@@ -39,7 +40,7 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 9 | Processes | 20 / 51 |
 | 10 | Assignment statements | 5 / 25 |
 | 11 | Operators and expressions | 21 / 57 |
-| 12 | Procedural programming statements | 12 / 27 |
+| 12 | Procedural programming statements | 12 / 28 |
 | 13 | Tasks and functions (subroutines) | 4 / 21 |
 | 14 | Clocking blocks | 3 / 16 |
 | 15 | Interprocess synchronization and communication | 2 / 8 |
@@ -56,7 +57,7 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 26 | Packages | 3 / 15 |
 | 27 | Generate constructs | 1 / 9 |
 | 28 | Gate-level and switch-level modeling | 6 / 21 |
-| 29 | User-defined primitives | 11 / 15 |
+| 29 | User-defined primitives | 11 / 16 |
 | 30 | Specify blocks | 0 / 5 |
 | 31 | Timing checks | 0 / 7 |
 | 32 | Backannotation using the standard delay format | 0 / 6 |
@@ -70,7 +71,7 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 40 | Code coverage control and API | 0 / 3 |
 | 41 | Data read API | 0 / 1 |
 | Annex | Annexes | 0 / 12 |
-| total | | 260 / 908 |
+| total | | 260 / 910 |
 
 ## 3 Design and verification building blocks
 
@@ -410,7 +411,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 7.10.2.6 Push_front()
 - [x] 7.10.2.7 Push_back()
 - [ ] 7.10.3 Persistence of references to elements — status not recorded
-- [ ] 7.10.4 Updating a queue by assignment and concatenation — a concatenation with a queue operand (`q = {q, 6}`) refused, not filed; §2 queue-target-emptied-first
+- [ ] 7.10.4 Updating a queue by assignment and concatenation — a concatenation with a queue operand (`q = {q, 6}`) refused; §3.b queue-concat-queue-operand-refused, §2 queue-target-emptied-first
 - [x] 7.10.5 Bounded queues
 
 **7.11–7.12 Array querying and manipulation**
@@ -661,6 +662,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 12.7.1 Loop variable shadowing a constant — §K7 loop-var-const-shadow
 - [ ] 12.7.2 The repeat loop — a negative literal count; a count whose name hides a parameter; the count of an arm started again; §2 repeat-negative-literal, §2 repeat-count-hidden-name, §2 repeat-count-shared-by-arms
 - [x] 12.7.3 The foreach-loop over fixed, dynamic and queue arrays
+- [ ] 12.7.3 A foreach index named `st`, `st0`, `st1`, … — a wrong value or no end in a function or a task, refused at module level; §2 foreach-index-named-st
 - [ ] 12.7.3 The foreach-loop over associative arrays — index typed `integer`; §2 foreach-assoc-index-type
 - [ ] 12.7.3 Foreach over packed vectors, empty leading index — refused; §3.b foreach-packed-array-refused, not filed for the empty index
 - [x] 12.7.3 Foreach over a package-scoped array `p::A[k]`
@@ -1189,6 +1191,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **29.3–29.10**
 - [ ] 29.3.1 UDP header — ANSI port declarations refused; §3.b udp-ansi-header
 - [x] 29.3.2 UDP port declarations
+- [ ] 29.3.2 An initial value in the output declaration, `output reg q = 1;` — refused; §3.b udp-output-declaration-init-refused
 - [x] 29.3.3 Sequential UDP initial statement — stays checked by the box rule (an illegal accept is neither a refusal nor a wrong value): an `initial` value is read from the last character written (`\x `, plain `x`), §5.2 Q-UDPINIT
 - [x] 29.3.4 UDP state table
 - [x] 29.3.5 Z values in UDP
