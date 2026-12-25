@@ -172,6 +172,37 @@ fn an_empty_concatenation_is_refused_everywhere_else() {
     );
 }
 
+/// A range bound and a dimension have no type to give a pattern, so neither spelling of the
+/// empty one is a bound (it was silently one bit, or 32 elements).
+#[test]
+fn an_empty_concatenation_is_no_range_bound() {
+    for item in [
+        "logic [{}:0] z;",
+        "logic [3:{}] z;",
+        "wire [{} + 1:0] z;",
+        "int z [{}];",
+        "int z [0:{}];",
+        "int z [{}][2];",
+        "typedef logic [{}:0] t; t z;",
+        "typedef enum logic [{}:0] {A, B} t; t z;",
+        "parameter [{}:0] P = 5;",
+        "function [{}:0] f(input a); f = 5; endfunction initial $display(\"%0d\", f(0));",
+        "task automatic t(input logic [{}:0] k); $display(\"%b\", k); endtask initial t(3);",
+    ] {
+        for spelling in ["{}", "'{}", "'{1}"] {
+            refused(
+                &format!("module top; {} endmodule", item.replace("{}", spelling)),
+                "an empty `{}` is not allowed in a constant range bound",
+            );
+        }
+    }
+    refused(
+        "module sub(input [{}:0] a); initial #1 $display(\"%b\", a); endmodule \
+         module top; sub u(4'd9); endmodule",
+        "an empty `{}` is not allowed in a constant range bound",
+    );
+}
+
 #[test]
 fn foreach_walks_a_package_scoped_array() {
     prints(

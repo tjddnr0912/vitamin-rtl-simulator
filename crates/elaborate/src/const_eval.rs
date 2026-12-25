@@ -1271,6 +1271,12 @@ impl Elaborator<'_> {
             K::Cast { expr, .. } => {
                 r(self, expr).or_else(|| Some("a cast that is not a constant here".to_string()))
             }
+            // An assignment pattern has a value only where the context gives it a type (IEEE
+            // 1800-2017 §10.9), and a bound gives none. `{}` is read as the empty one:
+            // `logic [{}:0] v;` was a silent one-bit net and `int a [{}];` had 32 elements.
+            K::AssignPattern(_) | K::AssignPatternKeyed(_) => {
+                Some("an assignment pattern or an empty `{}`".to_string())
+            }
             // literals · Call · New · Dollar · Error: no bare net/hier
             // ref of their own (function calls are not descended — see doc).
             _ => None,

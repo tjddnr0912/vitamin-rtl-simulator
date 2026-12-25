@@ -14,6 +14,8 @@ changed for a user of the simulator.
 - `{}`, the empty unpacked array concatenation (IEEE 1800-2017 7.10.4, 10.10), is read as `'{}`: it
   empties a queue or a dynamic array in an assignment or a declaration, and is the empty actual of an
   `input` dynamic-array formal. It was E2002. Everywhere else it is refused, now mostly as E3009.
+- An assignment pattern as a range bound or a dimension (`logic ['{1}:0] v;`, `int a ['{}];`) is
+  E3009, in both spellings of the empty one. `v` was silently one bit wide and `a` had 32 elements.
 - `foreach (pkg::A[k])` and `foreach (pkg::A[i,j])` walk a fixed-size unpacked array of a package
   without an import (IEEE 1800-2017 12.7.3, A.6.8). It was E2002.
 
