@@ -552,12 +552,13 @@ replication such as `{16{a}}` can inflate one that far — makes `*`, `/`, `%` a
 
 A locator used in expression position, or whose result is not a queue handle, is
 Loud (`VITA-E3009`), and so is any unknown or kind-mismatched method. Reduction
-and ordering methods take no arguments — the `with` clause is the only key. The
-`with` iterator variable defaults to `item`, a named iterator
-(`find(x) with (x > 2)`) is supported, and `item.index` is the declared low
-index, so `int a[-1:1]` iterates -1, 0, 1. Over an associative array it is the key,
-with the key's type, and the index locators give the keys (a `[string]` key in a
-`with` expression is Loud).
+and ordering methods take no arguments, and a `with` clause on an ordering method
+is Loud (`VITA-E2002`). Before a `with (…)` clause the empty parentheses may be left
+out: `q.find with (item > 2)` is `q.find() with (item > 2)`. The `with` iterator
+variable defaults to `item`, a named iterator (`find(x) with (x > 2)`) is
+supported, and `item.index` is the declared low index, so `int a[-1:1]` iterates
+-1, 0, 1. Over an associative array it is the key, with the key's type, and the
+index locators give the keys (a `[string]` key in a `with` expression is Loud).
 
 On a fixed-size unpacked array the methods above work on 1-D receivers
 (`int a[4]`, `int a[3:0]`, `int a[-1:1]`). A multi-dimensional receiver, a

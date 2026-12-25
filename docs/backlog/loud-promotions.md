@@ -2289,15 +2289,21 @@ _Section notes:_
 * source: batch 10's boundary differential review (its N4)
 * status: OPEN
 
-#### `array-method-without-parentheses-refused` — an array method with a `with` clause and no parentheses is E2002 · **OPEN**
-* symptom: `q.find with (item > 2)` is E2002 "expected ';', found identifier 'with'"; `q.find() with (item > 2)` is taken
-* witness: n1 of the locator rows, `module top; int q [$] = '{1, 5, 3}; int r [$]; initial begin r = q.find with (item > 2); $display("%0d", r.size()); end endmodule`: main = g1a `error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected ';', found identifier 'with'` at 1:73
-* oracles: verilator 5.054 `2`; iverilog 13.0 `syntax error`
-* IEEE 1800-2017 §7.12 and A.8.2 (ieee1800-2017.txt:53463-53466): `array_manipulation_call ::= array_method_name { attribute_instance } [ ( list_of_arguments ) ] [ with ( expression ) ]`, the argument list is optional
-* cause (read at `2ccf1d4b`): `hdl-parser/src/expr.rs:217-220`, the `with` postfix is taken only when the left side is an `ExprKind::Call`, and `q.find` without parentheses is not one
-* note: the everyday spelling of a locator in a testbench; a small parser row (batch 11, first of the loud ones)
-* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
-* source: main's check of the locator rows (2026-12-24)
+#### `ordering-method-with-clause-refused` — `q.sort with (expr)` and `q.sort() with (expr)` are E2002 · **OPEN**
+* symptom: an ordering method with a key expression is refused at parse, in both spellings: "expected ';', found identifier 'with'" after `q.sort()`, "expected '=' or '<=' after lvalue, found identifier 'with'" after `q.sort`; `rsort` alike
+* witness: key_sort, `module top; int q[$] = '{5,1,9,3,9}; initial begin q.sort with (-item); foreach (q[i]) $write("%0d ", q[i]); $display; end endmodule`: main (`35bb2b16`) E2002
+* oracles: verilator 5.052 `9 9 5 3 1` (`rsort`: `1 3 5 9 9`); Icarus 13 has no `with` clause (not run)
+* IEEE 1800-2017 §7.12.2 (the ordering methods take a `with` clause) and A.8.2 `array_manipulation_call`
+* cause (read at `35bb2b16`): `hdl-parser/src/stmt.rs`, `parse_assign_or_call`: a call statement takes `with` only before `{` (`randomize`), and `Stmt::UserTaskCall` has no place for the key; the engine's sort has no key expression either, so this is more than a parser row
+* source: the census of the closed row `array-method-without-parentheses-refused` (2026-12-25)
+* status: OPEN
+
+#### `randomize-with-without-parentheses-refused` — `k.randomize with {…}` is E2002 · **OPEN**
+* symptom: an inline constraint block after `randomize` without parentheses is refused, as a value (`s = k.randomize with {x == 5;};`) and under `void'( )`; `k.randomize() with {…}` is taken
+* witness: rand, `class K; rand int x; endclass module top; K k; int s; initial begin k = new; s = k.randomize with {x==5;}; $display("%0d %0d", s, k.x); end endmodule`: main (`35bb2b16`) E2002
+* oracles: none; verilator 5.052 refuses it too ("syntax error, unexpected with-then-{")
+* IEEE 1800-2017 A.8.2: `randomize_call ::= randomize { attribute_instance } [ ( [ variable_identifier_list | null ] ) ] [ with … ]`, the parentheses are optional
+* source: the census of the closed row `array-method-without-parentheses-refused` (2026-12-25)
 * status: OPEN
 
 #### `empty-concat-assign-refused` — `q = {};` and `d = {};` are E2002 · **OPEN**
@@ -2306,7 +2312,7 @@ _Section notes:_
 * oracles: iverilog 13.0 = verilator 5.054 `0 | 1 0` (c4_empty); verilator `3` (c5_empty_local; iverilog aborts, rc -6) and `empty` (c6_empty_task; iverilog stops on an assertion of its own)
 * IEEE 1800-2017 §7.10.4 (ieee1800-2017.txt:7053): `q = {};  // q.delete()`, §7.10.2 (:6914) "empty queue can be denoted by an empty unpacked array concatenation {}, as described in 10.10", A.8.1 `empty_unpacked_array_concatenation ::= { }` (:53433)
 * cause (read at `2ccf1d4b`): `hdl-parser/src/expr.rs:476-484`, `brace_expr` bumps `{` and parses `self.expr(0)` with no arm for `}`
-* note: the usual way to clear a queue in a testbench; a small parser row (batch 11, beside `array-method-without-parentheses-refused`)
+* note: the usual way to clear a queue in a testbench; a small parser row (batch 11)
 * pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
 * source: main's check of the queue-clearing idioms (2026-12-24)
 * status: OPEN

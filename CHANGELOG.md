@@ -9,6 +9,13 @@ changed for a user of the simulator.
 
 ## [Unreleased]
 
+### Added — an array method with a `with` clause and no parentheses
+
+- `r = q.find with (item > 2);` and `s = q.sum with (item + 1);` are read as `q.find() with (…)` and
+  `q.sum() with (…)` (IEEE 1800-2017 7.12, A.8.2), for every locator and reduction method. They were
+  E2002. What is refused with the parentheses is refused without them, and `q.sort with (…)` stays
+  E2002 in both spellings.
+
 ### Fixed — a packed array of a packed struct as a package struct's member
 
 - Inside a package, `elem_t [N-1:0] m` as a member of a named packed struct now composes, with one

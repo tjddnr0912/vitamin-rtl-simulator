@@ -278,7 +278,7 @@ impl Parser<'_, '_> {
                         span: start.to(self.prev_span()),
                     };
                 }
-                if self.peek() == Some(T::LParen) {
+                if self.peek() == Some(T::LParen) || self.method_with_clause_ahead(&path) {
                     // r18 (E2): a method on a struct MEMBER receiver
                     // (`r.name.substr(a,b)`) — rewrite `r.name` to its member net
                     // `$unp$r$name` so this becomes the 2-segment `$unp$r$name.substr(a,b)`
@@ -288,7 +288,11 @@ impl Parser<'_, '_> {
                     // N3 SoA: `arr.size()`/`arr.num()` on a SoA record array → field 0's
                     // dyn array (`$unp$arr$field0.size()`); all fields share the length.
                     let path = self.soa_rewrite_method_recv(path);
-                    let args = self.call_args();
+                    let args = if self.peek() == Some(T::LParen) {
+                        self.call_args()
+                    } else {
+                        Vec::new() // `q.find with (…)`: the argument list is optional
+                    };
                     let args = self.expand_struct_call_args(args); // R5: struct actual → members
                     let args = self.desugar_container_pattern_args(&path, args);
                     Expr {
@@ -341,6 +345,19 @@ impl Parser<'_, '_> {
                 }
             }
         }
+    }
+
+    /// `recv.method with (` at the cursor, `path` being `recv.method`: an array
+    /// method whose empty argument list is left out (IEEE 1800-2017 A.8.2:
+    /// `array_method_name { attribute_instance } [ ( list_of_arguments ) ]
+    /// [ with ( expression ) ]`). It is the same call as `recv.method() with (`, so
+    /// `expr_primary` builds the same node and nothing after the parser can tell the
+    /// two spellings apart.
+    #[inline(never)]
+    fn method_with_clause_ahead(&self, path: &HierPath) -> bool {
+        path.segments.len() >= 2
+            && self.at_ident_kw("with")
+            && self.peek_at(1) == Some(TokenKind::LParen)
     }
 
     pub(crate) fn lit_int(&mut self, kind: IntLitKind) -> Expr {

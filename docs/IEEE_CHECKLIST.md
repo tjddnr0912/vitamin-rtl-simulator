@@ -415,8 +415,8 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 
 **7.11–7.12 Array querying and manipulation**
 - [ ] 7.11 Array querying functions — `$size` with a dimension argument; §2 size-dim-arg
-- [ ] 7.12.1 Array locator methods — queue-handle target only; the form without parentheses refused; §3.b array-method-without-parentheses-refused
-- [ ] 7.12.2 Array ordering methods sort, rsort, reverse — strings and elements over 128 bits compare wrong; §2 string-array-order, §2 wide-array-order
+- [ ] 7.12.1 Array locator methods — queue-handle target only
+- [ ] 7.12.2 Array ordering methods sort, rsort, reverse — strings and elements over 128 bits compare wrong; a `with` clause refused; §2 string-array-order, §2 wide-array-order, §3.b ordering-method-with-clause-refused
 - [ ] 7.12.2 Shuffle() — status not recorded
 - [ ] 7.12.3 Array reduction methods — real `with` typing; §5.2 Q-WITHREAL, §5.2 Q-INLITEM, §2 reduction-iterator-loop-variable
 - [x] 7.12.4 Iterator index querying — the key over an integral-keyed associative array
