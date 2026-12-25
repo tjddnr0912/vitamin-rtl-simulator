@@ -480,6 +480,16 @@ impl Parser<'_, '_> {
         if matches!(self.peek(), Some(TokenKind::Shl) | Some(TokenKind::Shr)) {
             return self.stream_expr(start);
         }
+        // `empty_unpacked_array_concatenation ::= { }` (§10.10, A.8.1). It has no
+        // operands, so it is no bit concatenation of any width: it takes the node of
+        // the empty pattern `'{}`, which a queue or a dynamic array takes as its empty
+        // value and every other place refuses.
+        if self.eat(TokenKind::RBrace) {
+            return Expr {
+                kind: ExprKind::AssignPattern(Vec::new()),
+                span: start.to(self.prev_span()),
+            };
+        }
         let first = self.expr(0);
         if self.peek() == Some(TokenKind::LBrace) {
             // replication: first = count, inner {…} = the repeated element list.

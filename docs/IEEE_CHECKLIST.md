@@ -410,7 +410,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 7.10.2.6 Push_front()
 - [x] 7.10.2.7 Push_back()
 - [ ] 7.10.3 Persistence of references to elements — status not recorded
-- [ ] 7.10.4 Updating a queue by assignment and concatenation — `q = {}` refused; §3.b empty-concat-assign-refused, §2 queue-target-emptied-first
+- [ ] 7.10.4 Updating a queue by assignment and concatenation — a concatenation with a queue operand (`q = {q, 6}`) refused, not filed; §2 queue-target-emptied-first
 - [x] 7.10.5 Bounded queues
 
 **7.11–7.12 Array querying and manipulation**
@@ -663,7 +663,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 12.7.3 The foreach-loop over fixed, dynamic and queue arrays
 - [ ] 12.7.3 The foreach-loop over associative arrays — index typed `integer`; §2 foreach-assoc-index-type
 - [ ] 12.7.3 Foreach over packed vectors, empty leading index — refused; §3.b foreach-packed-array-refused, not filed for the empty index
-- [ ] 12.7.3 Foreach over a package-scoped array `p::A[k]` — refused; §3.b foreach-package-scoped-array-refused
+- [x] 12.7.3 Foreach over a package-scoped array `p::A[k]`
 - [x] 12.7.4 The while-loop
 - [ ] 12.7.5 The do…while-loop — body parsed twice; §3.b do-while-parsed-twice
 - [x] 12.7.6 The forever-loop

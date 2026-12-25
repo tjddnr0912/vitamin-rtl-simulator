@@ -969,7 +969,7 @@
 #### `frame-local-array` — a function's own queue, associative or nested array holds one element, and a read gives one bit of it · **OPEN**
 * symptom: `function automatic int f(input int k); int q[$]; q = {k, k + 1}; return q[1]; endfunction` with `f(5)` gives 1, right is 6; `return $size(q);` gives 32, the width of an element, right is 2; the size of an array of packed elements (`logic [1:0][7:0] x [2];`) in a constant position is one element's: `$bits(x)` 16, right is 32
 * works: a module's array, a local dynamic array (`int a[]`) or a local fixed array of plain elements
-* refused with E3009, not wrong: `q.push_back(..)` in a function, and such an array in a task that waits or prints (limitations of a waiting frame, `frame-task-array-refused` in loud-promotions.md)
+* refused with E3009, not wrong: `q.push_back(..)` and `q = {};` in a function, and such an array in a task that waits or prints (limitations of a waiting frame, `frame-task-array-refused` in loud-promotions.md)
 * cause: a routine's frame has room for one element of such an array
 * fix: such an array on the heap, one for each activation, as a local dynamic array has it
 * IEEE 1800-2017 §7.10, §20.6.2, §20.7; oracle: verilator 5.054 (iverilog 13.0 stops on a queue in an automatic routine; it agrees on `$bits`)

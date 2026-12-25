@@ -9,6 +9,14 @@ changed for a user of the simulator.
 
 ## [Unreleased]
 
+### Added — `q = {};` and `foreach (pkg::A[k])`
+
+- `{}`, the empty unpacked array concatenation (IEEE 1800-2017 7.10.4, 10.10), is read as `'{}`: it
+  empties a queue or a dynamic array in an assignment or a declaration, and is the empty actual of an
+  `input` dynamic-array formal. It was E2002. Everywhere else it is refused, now mostly as E3009.
+- `foreach (pkg::A[k])` and `foreach (pkg::A[i,j])` walk a fixed-size unpacked array of a package
+  without an import (IEEE 1800-2017 12.7.3, A.6.8). It was E2002.
+
 ### Added — an array method with a `with` clause and no parentheses
 
 - `r = q.find with (item > 2);` and `s = q.sum with (item + 1);` are read as `q.find() with (…)` and

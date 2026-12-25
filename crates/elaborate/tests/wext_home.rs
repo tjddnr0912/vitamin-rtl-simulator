@@ -2017,7 +2017,11 @@ fn h15p_the_parser_constructions() {
         ],
     );
     let all = kind_counts(H15P, None);
-    assert_eq!(all.get("Stmt"), Some(&104), "H15p: 104 `Stmt` (L1)");
+    assert_eq!(
+        all.get("Stmt"),
+        Some(&105),
+        "H15p: 105 `Stmt` (L1: 104, and the `pkg::` exit of `parse_foreach`)"
+    );
     let mut another: BTreeMap<&str, usize> = BTreeMap::new();
     for &(_, f, _, n, c, _) in H15P {
         if c == "ANOTHER" {
@@ -3692,7 +3696,7 @@ const H15P: &[(&str, &str, &str, usize, &str, &str)] = &[
     ("H15:Stmt:span", "udp_table.rs", "build_comb_udp", 4, "ANOTHER", "a combinational UDP's body: the whole `primitive` (V: at=-)"),
     ("H15:Stmt:start", "assertions.rs", "parse_assert_stmt", 1, "NOSTORE", "an assertion's `Null` action"),
     ("H15:Stmt:start", "stmt.rs", "wrap_break", 1, "HOLDER", "a loop's `break` wrapper: the loop keyword"),
-    ("H15:Stmt:start", "stmt_ctl.rs", "parse_foreach", 2, "NOSTORE", "an `Error` at the `foreach`"),
+    ("H15:Stmt:start", "stmt_ctl.rs", "parse_foreach", 3, "NOSTORE", "an `Error` at the `foreach`"),
     ("H15:Stmt:start", "stmt_ctl.rs", "parse_loop_body", 1, "HOLDER", "a loop body's `continue` wrapper: the loop keyword"),
     ("H15:Stmt:start", "stmt_ctl.rs", "parse_multidim_foreach", 2, "NOSTORE", "an `Error` at the `foreach` (PLAN: HOLDER)"),
     ("H15:Stmt:start.to(self.prev_span())", "assertions.rs", "parse_concurrent_assert", 3, "OWN", "the parsed node's own text"),

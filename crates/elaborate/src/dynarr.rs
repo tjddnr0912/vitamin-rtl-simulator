@@ -20,6 +20,12 @@ pub(crate) fn dyn_pattern_elems(init: &ast::Expr) -> Option<&[ast::Expr]> {
     }
 }
 
+/// Is `e` the index variable the parser makes for a `foreach`?
+fn is_foreach_index(e: &ast::Expr) -> bool {
+    matches!(&e.kind, ast::ExprKind::Ident(p)
+        if p.segments.len() == 1 && p.segments[0].name.starts_with("__foreach_"))
+}
+
 /// The net name of the copy that an `input` dynamic-array formal of an inlined task holds.
 fn dyn_snapshot_name(snap: u32) -> String {
     format!("__dynsnap_{snap}")
@@ -551,6 +557,46 @@ impl Elaborator<'_> {
             .map(|nv| (nv.width.max(1), nv.signed))
     }
 
+    /// The dimension a `foreach` step call `a.first/next(idx, dim)` walks; the first one
+    /// where the call has no tag.
+    fn foreach_dim(&self, args: &[ast::Expr]) -> u32 {
+        args.get(1)
+            .and_then(|d| self.const_eval_in_scope(d))
+            .map_or(1, |d| d.max(1) as u32)
+    }
+
+    /// One step of `foreach (pkg::A[k])` (IEEE 1800-2017 §12.7.3, A.6.8). The array is
+    /// the package's own variable, whatever the scope of the loop calls `A`; the walk is
+    /// the one a bare name gets for the same kind of storage.
+    fn lower_pkg_foreach_step(
+        &mut self,
+        b: &mut ProcessBuilder,
+        lhs: &ast::Lvalue,
+        delay: Option<&ast::Delay>,
+        recv: &ast::Expr,
+        method: &str,
+        args: &[ast::Expr],
+    ) -> bool {
+        // A package holds no string array and no dynamic storage, so a static array is
+        // the only thing to walk.
+        let net = self
+            .pkg_scoped_var_net(recv)
+            .filter(|&net| self.net_is_static_array(net));
+        if let (Some(net), None) = (net, delay) {
+            let dim = self.foreach_dim(args);
+            return self.lower_fixed_foreach_step(b, lhs, net, method, &args[0], dim);
+        }
+        // One diagnostic for the loop, not one for each of its two steps.
+        if method == "first" {
+            self.error(
+                MsgCode::ElabUnsupported,
+                "`foreach (pkg::name[index])` needs `name` to be a fixed-size unpacked \
+                 array declared in package `pkg`",
+            );
+        }
+        true
+    }
+
     /// `d = new[n] [(src)]`, `x = q.pop_*()`, and whole-handle copy
     /// `dst = src` — the BLOCKING-assign special forms (v5 ⑥ + §7.10 copy).
     /// True ⇒ fully lowered here.
@@ -936,6 +982,14 @@ impl Elaborator<'_> {
                 let method = amw.method.name.clone();
                 self.lower_locator_special(b, lhs, delay, net, kind, &method, Some(amw))
             }
+            // The step of `foreach (pkg::A[k])`: `__st = pkg::A.first/next(__foreach_k)`.
+            ast::ExprKind::MethodCall { recv, method, args }
+                if matches!(method.name.as_str(), "first" | "next")
+                    && matches!(recv.kind, ast::ExprKind::PkgScoped { .. })
+                    && args.first().is_some_and(is_foreach_index) =>
+            {
+                self.lower_pkg_foreach_step(b, lhs, delay, recv, &method.name, args)
+            }
             ast::ExprKind::Call { name, args } if name.segments.len() == 2 => {
                 let m = name.segments[1].name.as_str();
                 // N7-REST: `r = obj.randomize();` — draw the rand fields and assign
@@ -957,12 +1011,7 @@ impl Elaborator<'_> {
                 // (only fixed-size unpacked arrays carry per-dimension bounds here).
                 if matches!(m, "first" | "next")
                     && delay.is_none()
-                    && matches!(
-                        args.first().map(|a| &a.kind),
-                        Some(ast::ExprKind::Ident(p))
-                            if p.segments.len() == 1
-                                && p.segments[0].name.starts_with("__foreach_")
-                    )
+                    && args.first().is_some_and(is_foreach_index)
                 {
                     // T1-1/2/3/5: a ROUTED fixed string array walks its DECLARED bounds,
                     // not the container's `0..size-1`. It is dyn-BACKED but fixed-SIZE
@@ -978,11 +1027,7 @@ impl Elaborator<'_> {
                         .map(|(n, _)| n)
                         .filter(|&n| self.is_fixed_string_dyn(n));
                     if let Some(arr) = routed {
-                        let dim = if args.len() == 2 {
-                            self.const_eval_in_scope(&args[1]).unwrap_or(1).max(1) as u32
-                        } else {
-                            1
-                        };
+                        let dim = self.foreach_dim(args);
                         return self.lower_fixed_foreach_step(b, lhs, arr, m, &args[0], dim);
                     }
                     if args.len() == 2 {
@@ -990,8 +1035,7 @@ impl Elaborator<'_> {
                             self.lookup_net_scoped(&crate::lexscope::Use::of(&name.segments[0]))
                         {
                             if self.net_is_static_array(arr) {
-                                let dim =
-                                    self.const_eval_in_scope(&args[1]).unwrap_or(1).max(1) as u32;
+                                let dim = self.foreach_dim(args);
                                 return self
                                     .lower_fixed_foreach_step(b, lhs, arr, m, &args[0], dim);
                             }

@@ -2279,16 +2279,6 @@ _Section notes:_
 * source: batch 10's boundary differential review (its N3)
 * status: OPEN
 
-#### `foreach-package-scoped-array-refused` — `foreach (p::A[k])` is E2002 · **OPEN**
-* symptom: the array of a `foreach` named through a package (`p::A`) is refused at parse; E2002 "expected '[', found '::'" and three follow-on lines
-* witness: f4_foreach_pkg_scoped, `package p; int A [0:2]='{4,5,6}; endpackage`, `module top; int s; initial begin #1 s=0; foreach (p::A[k]) s=s+p::A[k]; $display("%0d", s); end endmodule`: main = g1a `error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected '[', found '::'` at 2:52
-* oracles: verilator 5.054 `15`; iverilog 13.0 `syntax error`
-* IEEE 1800-2017 A.6.8 (ieee1800-2017.txt:13979, :53779-53780): `foreach ( ps_or_hierarchical_array_identifier [ loop_variables ] ) statement`, and `ps_or_hierarchical_array_identifier ::= [ implicit_class_handle . | class_scope | package_scope ] hierarchical_array_identifier`
-* cause (read at `2ccf1d4b`): `hdl-parser/src/stmt_ctl.rs:533-537`, `parse_foreach` takes one `self.ident()` and then expects `[`
-* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
-* source: batch 10's boundary differential review (its N4)
-* status: OPEN
-
 #### `ordering-method-with-clause-refused` — `q.sort with (expr)` and `q.sort() with (expr)` are E2002 · **OPEN**
 * symptom: an ordering method with a key expression is refused at parse, in both spellings: "expected ';', found identifier 'with'" after `q.sort()`, "expected '=' or '<=' after lvalue, found identifier 'with'" after `q.sort`; `rsort` alike
 * witness: key_sort, `module top; int q[$] = '{5,1,9,3,9}; initial begin q.sort with (-item); foreach (q[i]) $write("%0d ", q[i]); $display; end endmodule`: main (`35bb2b16`) E2002
@@ -2304,17 +2294,6 @@ _Section notes:_
 * oracles: none; verilator 5.052 refuses it too ("syntax error, unexpected with-then-{")
 * IEEE 1800-2017 A.8.2: `randomize_call ::= randomize { attribute_instance } [ ( [ variable_identifier_list | null ] ) ] [ with … ]`, the parentheses are optional
 * source: the census of the closed row `array-method-without-parentheses-refused` (2026-12-25)
-* status: OPEN
-
-#### `empty-concat-assign-refused` — `q = {};` and `d = {};` are E2002 · **OPEN**
-* symptom: assigning the empty unpacked array concatenation, the usual way to clear a queue or a dynamic array, is refused: E2002 "expected expression, found '}'"; in a module, in a local of an automatic function and in a task alike
-* witness: c4_empty, `module top; int q[$] = {1, 2}; int d[]; string s; initial begin q = {}; $display("%0d", q.size()); q.push_back(4); d = new[2]; d = {}; $display("%0d %0d", q.size(), d.size()); end endmodule`: main = g1a E2002 at 1:70 and 1:133; c5_empty_local (`int q[$]; q = {};` in `function automatic int f(input int k)`) at 1:67; c6_empty_task (`task clear(); q = {}; endtask`) at 1:42
-* oracles: iverilog 13.0 = verilator 5.054 `0 | 1 0` (c4_empty); verilator `3` (c5_empty_local; iverilog aborts, rc -6) and `empty` (c6_empty_task; iverilog stops on an assertion of its own)
-* IEEE 1800-2017 §7.10.4 (ieee1800-2017.txt:7053): `q = {};  // q.delete()`, §7.10.2 (:6914) "empty queue can be denoted by an empty unpacked array concatenation {}, as described in 10.10", A.8.1 `empty_unpacked_array_concatenation ::= { }` (:53433)
-* cause (read at `2ccf1d4b`): `hdl-parser/src/expr.rs:476-484`, `brace_expr` bumps `{` and parses `self.expr(0)` with no arm for `}`
-* note: the usual way to clear a queue in a testbench; a small parser row (batch 11)
-* pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
-* source: main's check of the queue-clearing idioms (2026-12-24)
 * status: OPEN
 
 #### `class-specialization-block-local-refused` — a specialized class handle declared as a local of a procedural block is E2002 · **OPEN**

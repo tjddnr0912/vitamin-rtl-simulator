@@ -534,6 +534,17 @@ impl Parser<'_, '_> {
             self.error("an array name in 'foreach (name[index])'");
             return Stmt::Error(start);
         };
+        // `foreach (pkg::name[index])`: a package-scoped array (A.6.8
+        // `ps_or_hierarchical_array_identifier`).
+        let (pkg, arr) = if self.eat(TokenKind::ColonColon) {
+            let Some(name) = self.ident() else {
+                self.error("an array name in 'foreach (pkg::name[index])'");
+                return Stmt::Error(start);
+            };
+            (Some(arr), name)
+        } else {
+            (None, arr)
+        };
         self.expect(TokenKind::LBracket, "'['");
         let Some(ivar) = self.ident() else {
             self.error("a loop-index name in 'foreach (name[index])'");
@@ -545,7 +556,7 @@ impl Parser<'_, '_> {
             // build the dimension-tagged nested desugar. (An empty LEADING slot
             // `foreach(a[,j])` is not handled here — `self.ident()` above already
             // loud-rejected the leading comma; that rare form stays honest-loud.)
-            return self.parse_multidim_foreach(start, arr, ivar);
+            return self.parse_multidim_foreach(start, pkg, arr, ivar);
         }
         self.expect(TokenKind::RBracket, "']'");
         self.expect(TokenKind::RParen, "')'");
@@ -591,9 +602,11 @@ impl Parser<'_, '_> {
         // `arr` (only `$unp$arr$field`). Rewrite the iterator receiver to field 0's dyn
         // net (all fields share length). The body's `arr[i].field` already SoA-rewrote to
         // `$unp$arr$field[i]` during its own parse, so only the iterator needs this.
+        // (`pkg::arr` is no variable of this scope, so the table does not describe it.)
         let iter_arr = self
             .record_soa_vars
             .get(&arr.name)
+            .filter(|_| pkg.is_none())
             .and_then(|ty| self.decl_record(ty.key))
             .and_then(|ms| ms.first())
             .map(|m0| Ident {
@@ -603,22 +616,8 @@ impl Parser<'_, '_> {
             })
             .unwrap_or_else(|| arr.clone());
         // __st = arr.first(i) / arr.next(i)
-        let iter_call = |method: &str| Expr {
-            kind: ExprKind::Call {
-                name: HierPath {
-                    segments: vec![
-                        iter_arr.clone(),
-                        Ident {
-                            id: hdl_ast::UseId::UNNUMBERED,
-                            name: method.to_string(),
-                            span: arr.span,
-                        },
-                    ],
-                    span: arr.span,
-                },
-                args: vec![ivar_expr(&ivar)],
-            },
-            span: arr.span,
+        let iter_call = |method: &str| {
+            Self::foreach_iter_call(pkg.as_ref(), &iter_arr, method, vec![ivar_expr(&ivar)])
         };
         let st_assign = |method: &str| Stmt::Blocking {
             lhs: Lvalue::Ident(one_seg(&stvar)),
@@ -681,6 +680,41 @@ impl Parser<'_, '_> {
         }
     }
 
+    /// `arr.first/next(args)`, the step call of the `foreach` desugar. A
+    /// package-scoped array is the receiver of a `MethodCall`, the node
+    /// `pkg::name.method(…)` has everywhere else.
+    fn foreach_iter_call(pkg: Option<&Ident>, arr: &Ident, method: &str, args: Vec<Expr>) -> Expr {
+        let method = Ident {
+            id: hdl_ast::UseId::UNNUMBERED,
+            name: method.to_string(),
+            span: arr.span,
+        };
+        let kind = match pkg {
+            Some(pkg) => ExprKind::MethodCall {
+                recv: Box::new(Expr {
+                    kind: ExprKind::PkgScoped {
+                        pkg: Box::new(pkg.clone()),
+                        name: arr.clone(),
+                    },
+                    span: pkg.span.to(arr.span),
+                }),
+                method,
+                args,
+            },
+            None => ExprKind::Call {
+                name: HierPath {
+                    segments: vec![arr.clone(), method],
+                    span: arr.span,
+                },
+                args,
+            },
+        };
+        Expr {
+            kind,
+            span: arr.span,
+        }
+    }
+
     /// Multi-dimension `foreach (a[i,j,…])` (IEEE §12.7.3). `ivar0` is the already-
     /// parsed first index (dimension 1). Collects the remaining comma-separated
     /// slots (a named index iterates its 1-indexed dimension; an EMPTY slot leaves
@@ -688,7 +722,13 @@ impl Parser<'_, '_> {
     /// per-dimension walk. Row-major: the leftmost named index is the OUTERMOST
     /// loop; `break`/`continue` target the innermost dimension's loop (matching the
     /// iverilog nested-for desugar).
-    pub(crate) fn parse_multidim_foreach(&mut self, start: Span, arr: Ident, ivar0: Ident) -> Stmt {
+    pub(crate) fn parse_multidim_foreach(
+        &mut self,
+        start: Span,
+        pkg: Option<Ident>,
+        arr: Ident,
+        ivar0: Ident,
+    ) -> Stmt {
         let mut named: Vec<(Ident, u32)> = vec![(ivar0, 1)];
         let mut dim: u32 = 1;
         while self.peek() == Some(TokenKind::Comma) {
@@ -728,7 +768,7 @@ impl Parser<'_, '_> {
         let (body, break_used) = self.parse_loop_body(start);
         self.idx_scope.truncate(scope);
         let span = start.to(self.prev_span());
-        self.build_multi_foreach(&arr, &named, body, break_used, start, span)
+        self.build_multi_foreach((pkg.as_ref(), &arr), &named, body, break_used, start, span)
     }
 
     /// Build the nested per-dimension walk for a multi-dimension `foreach`. Each
@@ -738,7 +778,7 @@ impl Parser<'_, '_> {
     /// innermost carries `wrap_break` so `break`/`continue` affect only it.
     pub(crate) fn build_multi_foreach(
         &mut self,
-        arr: &Ident,
+        (pkg, arr): (Option<&Ident>, &Ident),
         named: &[(Ident, u32)],
         mut body: Stmt,
         break_used: bool,
@@ -793,28 +833,13 @@ impl Parser<'_, '_> {
                 span: idx.span,
             };
             // `arr.first/next(idx, dim)` — args[1] tags the dimension for elaborate.
-            let iter_call = |method: &str| Expr {
-                kind: ExprKind::Call {
-                    name: HierPath {
-                        segments: vec![
-                            arr.clone(),
-                            Ident {
-                                id: hdl_ast::UseId::UNNUMBERED,
-                                name: method.to_string(),
-                                span: arr.span,
-                            },
-                        ],
-                        span: arr.span,
-                    },
-                    args: vec![
-                        Expr {
-                            kind: ExprKind::Ident(one_seg(idx)),
-                            span: idx.span,
-                        },
-                        Self::dec_lit(*d, span),
-                    ],
-                },
-                span: arr.span,
+            let iter_call = |method: &str| {
+                let idx = Expr {
+                    kind: ExprKind::Ident(one_seg(idx)),
+                    span: idx.span,
+                };
+                let args = vec![idx, Self::dec_lit(*d, span)];
+                Self::foreach_iter_call(pkg, arr, method, args)
             };
             let st_assign = |method: &str| Stmt::Blocking {
                 lhs: Lvalue::Ident(one_seg(&stvar)),

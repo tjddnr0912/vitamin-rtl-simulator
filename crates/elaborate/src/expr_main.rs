@@ -1500,6 +1500,16 @@ impl Elaborator<'_> {
                 );
                 self.placeholder_expr()
             }
+            ast::ExprKind::AssignPattern(parts) if parts.is_empty() => {
+                // `{}` or `'{}`: the empty value of a queue or a dynamic array.
+                self.error(
+                    MsgCode::ElabUnsupported,
+                    "an empty `{}` or `'{}` is supported only as the whole right-hand side \
+                     of an assignment to a queue or a dynamic array (a queue declared in a \
+                     function or an automatic task is not supported)",
+                );
+                self.placeholder_expr()
+            }
             ast::ExprKind::AssignPattern(_) => {
                 // An assignment pattern is only valid bound to an unpacked-array
                 // assignment (handled in `array_assign_special` / the decl-init path;

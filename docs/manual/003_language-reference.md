@@ -505,8 +505,8 @@ concatenation element, an unknown method or arity, `string'(real)`,
 | Negative bounds (`[3:-2]`, `[-3:0]`) | Partial | Stored normalized with the declared low bound in a side map. |
 | Unpacked `[msb:lsb]` and `[N]` | Supported | Flattened, with per-dimension extents recorded when the addressing is not plain 0-based. |
 | Multi-dimensional unpacked | Supported | |
-| Dynamic array `[]` | Supported | `new[n]`, `new[n](src)`, `.size()`, `.delete()`, element read and write, whole-handle copy. |
-| Queue `[$]`, bounded `[$:N]` | Supported | Push and pop at both ends, `.insert()`, `.delete()`, `q[$]`, bounded truncation, whole-handle copy, and the slice read `q[a:b]` (a partial out-of-range slice clamps; a reversed, fully out-of-range or x/z-bounded slice yields the empty queue). A non-constant or negative bound is Loud. |
+| Dynamic array `[]` | Supported | `new[n]`, `new[n](src)`, `.size()`, `.delete()`, element read and write, whole-handle copy. `d = {};` empties it. |
+| Queue `[$]`, bounded `[$:N]` | Supported | Push and pop at both ends, `.insert()`, `.delete()`, `q[$]`, `q = {};` to empty it, bounded truncation, whole-handle copy, and the slice read `q[a:b]` (a partial out-of-range slice clamps; a reversed, fully out-of-range or x/z-bounded slice yields the empty queue). A non-constant or negative bound is Loud. |
 | Associative `[integer]` `[time]` `[int]` `[longint]` `[shortint]` `[byte]` | Supported | Every integral spelling shares one signed 64-bit key domain; the index is not cast to these keyword types (Limitations §3.1). |
 | Associative typed key: `[bit [31:0]]`, `[logic signed [7:0]]`, `[int unsigned]`, `[int signed]`, `[addr_t]`, an enum | Supported | Up to 63 bits unsigned or 64 bits signed; the index is cast to the key type and keys iterate in the type's numeric order. A 64-bit unsigned or wider key, a struct / `enum bit [N]` / type-parameter key, a `foreach` over a key that is not 32-bit signed, an iteration variable of another type, and `%p` of a signed key are Loud (Limitations §2.11). |
 | Associative `[string]` | Supported | Byte-string keys. |
@@ -591,7 +591,8 @@ arrays, queues and associative arrays, plus the multi-dimensional form
 clobber an outer variable, and `break` and `continue` work inside it. An empty
 leading index slot (`foreach (a[,j])`) is Loud (`VITA-E2002`). Multi-dimensional
 `foreach` is supported only on fixed-size unpacked arrays, and an index
-dimension beyond the array's unpacked dimensions is Loud. A packed-vector
+dimension beyond the array's unpacked dimensions is Loud. A fixed-size unpacked
+array of a package may be named through it, `foreach (pkg::A[k])`. A packed-vector
 `foreach` is not supported.
 
 ### 6.5 Assignment patterns
