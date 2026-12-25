@@ -67,6 +67,8 @@ frames_reserve.rs	collect_case_spans	WALKER-OWN	Block,Case,DelayCtrl,EventCtrl,F
 frames_reserve.rs	collect_runtime_repeat_spans	WALKER-OWN	Block,Case,DelayCtrl,EventCtrl,For,Forever,Fork,If,Repeat,Wait,While	_1 bind0 guarded0	n	DeferredAssert,ConcurrentAssert	COLLECTOR-SKIP	-	-
 frames_reserve.rs	gather_auto_block_locals	WALKER-FENS	Block	n	y	-	-	LEXICAL	LEX-COLLECTOR
 # R10-102 (2026-12-25): the copies of a delayed assignment each have a slot where the arms wait side by side (held.rs): the walk reads Repeat and Fork too, one fn deeper
+# R10-107 (2026-12-25): the cheap look that decides whether the reserve walk needs the body's constants (held.rs): a delayed write with both a Fork and a Repeat round it
+held.rs	fork_and_repeat_round_a_delayed_write	WALKER-FENS	Blocking,Fork,Repeat	_1 bind0 guarded0	y	If,Case,For,While,Forever,Block,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	-	-	-
 held.rs	reserve_captures_in	WALKER-FENS	Blocking,Fork,Repeat	_1 bind0 guarded0	y	If,Case,For,While,Forever,Block,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	-	-	-
 hier.rs	collect_hier_task_stmt	WALKER-OWN	Block,Case,DeferredAssert,DelayCtrl,EventCtrl,For,Forever,Fork,If,Repeat,UserTaskCall,Wait,While	_1 bind0 guarded0	n	ConcurrentAssert	COLLECTOR-SKIP	-	-
 hier.rs	stmt_disables_label	WALKER-OWN	Block,Case,DelayCtrl,Disable,EventCtrl,For,Forever,Fork,If,Repeat,Wait,While	_1 bind0 guarded0	n	DeferredAssert,ConcurrentAssert	PREDICATE-PERMISSIVE	Flat	ONE-DECL
@@ -102,7 +104,8 @@ sva_decl.rs	rewrite_sampled_stmt	WALKER-OWN	Block,Blocking,Case,If,NonBlocking,S
 # R10-77: was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 19, "WALKER-OWN": 51, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}] ; + frames_body.rs forget_unused_array_locals, redeclaring_blocks
 # R10-84: was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 20, "WALKER-OWN": 52, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}] ; + fork_locals.rs started::walk
 # R10-96: was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 21, "WALKER-OWN": 52, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}] ; + held.rs reserve_frame_captures
-{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 22, "WALKER-OWN": 52, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
+# R10-107: was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 22, "WALKER-OWN": 52, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}] ; + held.rs fork_and_repeat_round_a_delayed_write
+{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 23, "WALKER-OWN": 52, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
 == H3
 # H3: the 25 sites of u0 T2.txt:281-315 (kinds in source order of the sites ;
 # DEFINITION = driver.rs run's per-definition census pass, T2 "definition context" ;
@@ -637,6 +640,8 @@ hier_defer/write.rs	resolve_deferred_hier_sel_write	2	patch,force_release_paths
 hier_leaf_shape.rs	record_hier_call_shape	1	names
 hier_leaf_shape.rs	record_hier_net_shape	1	names
 hier_leaf_shape.rs	record_hier_sel_shape	1	names
+# R10-107 (2026-12-25): the reserve walk of a delayed assignment under a fork and a repeat runs under the constants the body is lowered with (held.rs, the twin of lower_frame_task_body's set-up)
+held.rs	with_task_body_consts	UNTYPED	declared=rtn_declared_names
 hoist/general.rs	hoist_inout_general_seq	1	snaps
 hoist/general.rs	hoist_inout_general_seq	UNTYPED	roots=order_plan
 iface_inst.rs	elaborate_iface_instances	5	local_const_funcs,wc_const_fn,explicit_const_fn,wc_rtn,explicit_rtn
@@ -762,7 +767,8 @@ block_local_class.rs	compute_timed_blocks	field:Acc	scoped
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [lets 162 fns 93 untyped 33 readers 26] ; + lexscope/body.rs block_leaks `uses`, respell.rs classify_respelled `out` and the untyped `scoped`, hidden `homes` and the untyped `own` x2, hidden_in's untyped `copied`
 # R10-68: was [lets 174 fns 98 untyped 38 readers 26]
 # R10-84: was [lets 178 fns 101 untyped 38 readers 26] ; + fork_locals.rs started `names`
-lets 179 fns 102 untyped 38 readers 26
+# R10-107: was [lets 179 fns 102 untyped 38 readers 26] ; + held.rs with_task_body_consts's untyped `declared`
+lets 179 fns 102 untyped 39 readers 26
 == HM
 # HM: the mints of scope-qualified text, by (file, fn, mint kind, name) with a count — g3 mints.tsv's rule
 # (census_g3.rs + link.py): `call` a call of a mint fn (MINT_CALLS), `fmt` / `fmt-tempname` a `format!` /

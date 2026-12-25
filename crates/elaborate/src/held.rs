@@ -28,12 +28,30 @@ pub(crate) struct FrameCapture {
 }
 
 /// What the reserve walk carries down: the copies the lowering writes of a statement (the
-/// product of the constant `repeat` counts round it ; a runtime count is one), a `repeat`
-/// round it, and an arm of a `fork` that does not wait inside one.
+/// product of the constant `repeat` counts round it, inside a `fork` and outside ; a runtime
+/// count is one), and whether any `fork` stands round it.
 struct CopyCtx {
     written: u32,
-    in_repeat: bool,
     own: bool,
+}
+
+/// A delayed blocking assignment with both a `fork` and a `repeat` round it, anywhere in `s`:
+/// the cheap look that decides whether the reserve walk needs the body's constants.
+fn fork_and_repeat_round_a_delayed_write(s: &ast::Stmt, fork: bool, repeat: bool) -> bool {
+    let (mut fork, mut repeat) = (fork, repeat);
+    match s {
+        ast::Stmt::Blocking { delay, event, .. } if delay.is_some() || event.is_some() => {
+            return fork && repeat;
+        }
+        ast::Stmt::Fork { .. } => fork = true,
+        ast::Stmt::Repeat { .. } => repeat = true,
+        _ => {}
+    }
+    let mut found = false;
+    crate::block_local::for_each_nested_stmt(s, |c, _| {
+        found = found || fork_and_repeat_round_a_delayed_write(c, fork, repeat);
+    });
+    found
 }
 
 /// What a derived holder holds, read from one storage location.
@@ -242,30 +260,85 @@ impl Elaborator<'_> {
     /// Reserved here at a placeholder type, before the frame's window of net ids closes,
     /// and typed by the lowering ([`Self::take_frame_capture`]) ; keyed by the written
     /// destination's span and the owner: the handoff of `reserve_frame_case_tmps`. The
-    /// lowering writes a `repeat (n)` body n times: where the statement stands in an arm
-    /// of a `fork` that does not wait (`join_none`, `join_any`) inside a `repeat`, the
-    /// arms of the copies wait side by side and each copy has a slot (`own`) ; anywhere
-    /// else the copies run one after the other and share one. A statement the parser
-    /// writes twice (a `do .. while` body) adds its slots to the same entry.
-    pub(crate) fn reserve_frame_captures(&mut self, body: &ast::Stmt, owner: u32) {
+    /// lowering writes a `repeat (n)` body n times. A statement with NO `fork` round it in
+    /// the task body (any join kind): its copies run one after the other and share one slot,
+    /// no count is needed. A statement with ANY `fork` round it: every written copy has its
+    /// own slot (`own`), never shared, as many as the lowering writes: the product of the
+    /// counts of all the constant `repeat`s round it, inside the fork and outside, which has
+    /// no cap of its own (`REPEAT_UNROLL_CAP` is for one `repeat`) ; the bound is the net
+    /// arena's, `MAX_TOTAL_NETS`, past which `add_net` reports once and stops growing ; a
+    /// copy for which no slot is left takes a module variable of its own. A statement the
+    /// parser writes twice (a `do .. while` body) adds its slots to the same entry.
+    ///
+    /// A `repeat` count is folded under the constants the body is LOWERED with (R10-107): where
+    /// the body holds a delayed assignment with both a `fork` and a `repeat` round it, the walk
+    /// runs under [`Self::with_task_body_consts`] ; every other body is walked as before.
+    pub(crate) fn reserve_frame_captures(
+        &mut self,
+        body: &ast::Stmt,
+        owner: u32,
+        name: &RtnKey,
+        task: &ast::TaskDef,
+    ) {
         let cx = CopyCtx {
             written: 1,
-            in_repeat: false,
             own: false,
         };
-        self.reserve_captures_in(body, owner, &cx);
+        if fork_and_repeat_round_a_delayed_write(body, false, false) {
+            self.with_task_body_consts(name, task, |s| s.reserve_captures_in(body, owner, &cx));
+        } else {
+            self.reserve_captures_in(body, owner, &cx);
+        }
+    }
+
+    /// Run `walk` under the package scope and constants a frame task's body is lowered with:
+    /// the twin of the set-up in `lower_frame_task_body` (`frames_body.rs`), in its order, taken
+    /// down in the reverse order (R10-107).
+    fn with_task_body_consts(
+        &mut self,
+        name: &RtnKey,
+        task: &ast::TaskDef,
+        walk: impl FnOnce(&mut Self),
+    ) {
+        let pushed_pkg = self.rtn_key_pkg(name);
+        if let Some(pk) = pushed_pkg.clone() {
+            let declared = pkg_body_scope::rtn_declared_names(
+                &task.ports,
+                &task.body_decls,
+                &task.body_enums,
+                &task.body,
+                None,
+            );
+            self.push_rtn_pkg_scope(pk, &task.name.name, decl_scope::RtnKind::Task, declared);
+        }
+        let (saved_pkg_p, saved_pkg_m) = match self.rtn_key_pkg(name) {
+            Some(pkg) => self.push_pkg_consts_task(&pkg, task),
+            None => (Vec::new(), Vec::new()),
+        };
+        let saved_labels = self.push_body_enum_labels(&task.body_enums, &task.body);
+        walk(self);
+        self.put_consts_back(saved_labels);
+        for (k, prev) in saved_pkg_m.into_iter().rev() {
+            self.put_back_meta(k, prev);
+        }
+        self.restore_params(saved_pkg_p);
+        if pushed_pkg.is_some() {
+            self.pop_rtn_pkg_scope();
+        }
     }
 
     fn reserve_captures_in(&mut self, s: &ast::Stmt, owner: u32, cx: &CopyCtx) {
-        let (mut written, mut in_repeat, mut own) = (cx.written, cx.in_repeat, cx.own);
+        let (mut written, mut own) = (cx.written, cx.own);
         match s {
             ast::Stmt::Blocking {
                 lhs, delay, event, ..
             } if delay.is_some() || event.is_some() => {
-                let n = if own {
-                    written.min(REPEAT_UNROLL_CAP)
-                } else {
-                    1
+                // A counted product above the net arena reserves no slot: the copies take module
+                // variables, which the arena refuses (R10-107).
+                let n = match own {
+                    true if written as usize > MAX_TOTAL_NETS => 0,
+                    true => written,
+                    false => 1,
                 };
                 let at = lhs.span();
                 let nets: Vec<u32> = (0..n).map(|_| self.fresh_ia_tmp(1)).collect();
@@ -281,25 +354,22 @@ impl Elaborator<'_> {
             }
             ast::Stmt::Repeat { count, .. } => {
                 written = written.saturating_mul(self.repeat_unroll_count(count).unwrap_or(1));
-                in_repeat = true;
             }
-            ast::Stmt::Fork { join, .. } if *join != ast::JoinKind::Join && in_repeat => {
+            ast::Stmt::Fork { .. } => {
                 own = true;
             }
             _ => {}
         }
-        let cx = CopyCtx {
-            written,
-            in_repeat,
-            own,
-        };
+        let cx = CopyCtx { written, own };
         crate::block_local::for_each_nested_stmt(s, |c, _| self.reserve_captures_in(c, owner, &cx));
     }
 
     /// The next slot of the assignment at `at` in the frame being lowered, typed `nv`.
     /// `None` leaves the module variable: outside an automatic task's frame, for an
-    /// assignment the reserve walk did not see, when an `own` statement has no slot left,
-    /// and for a shared slot already taken with another type.
+    /// assignment the reserve walk did not see, when an `own` statement has no slot left
+    /// (a copy the walk did not count, or past `MAX_TOTAL_NETS`, where the arena refuses the
+    /// module variable too and the run is loud), and for a shared slot already taken with
+    /// another type.
     fn take_frame_capture(&mut self, at: ast::Span, nv: ir::NetVar) -> Option<u32> {
         if !self.in_frame_body {
             return None;

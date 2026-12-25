@@ -542,3 +542,260 @@ fn nested_repeats_round_the_arm() {
         &["20 out 10", "23 out 11", "26 out 12", "29 out 13"],
     );
 }
+
+/// `repeat (33) repeat (32)`: 1,056 copies of the arm, more than `REPEAT_UNROLL_CAP` (1,024,
+/// the cap of ONE repeat). Every copy has its own slot: the 1,025th on shared a module
+/// variable, and the second activation's value was printed for the first one's (`id 0 m 20`).
+/// Expected lines: verilator 5.054 (`tri.py --vl always`).
+#[test]
+fn nested_repeats_past_the_unroll_cap() {
+    prints(
+        r#" int m[2];
+ task automatic AA(input int id, input int v);
+  repeat (33) repeat (32) begin
+   fork m[id] = #2 v; join_none
+   #3;
+  end
+  $display("id %0d m %0d", id, m[id]);
+ endtask
+ initial AA(0, 10);
+ initial begin #1; AA(1, 20); end"#,
+        &["id 0 m 10", "id 1 m 20"],
+    );
+}
+
+/// Two activations of `repeat (2) repeat (2)` whose arms overlap (the first copy of the second
+/// activation waits while the first one's copies are written): the slots of the copies are the
+/// PRODUCT of the counts, not the count of the innermost repeat. Expected lines: verilator 5.054.
+#[test]
+fn two_activations_of_nested_repeats_round_the_arm() {
+    prints(
+        r#" int o[2];
+ always @(o[0]) $display("%0t a %0d", $time, o[0]);
+ always @(o[1]) $display("%0t b %0d", $time, o[1]);
+ task automatic AA(input int w, input int v);
+  repeat (2) repeat (2) begin
+   fork o[w] = #20 v; join_none
+   #3 v = v + 1;
+  end
+ endtask
+ initial AA(0, 10);
+ initial begin #1 AA(1, 100); #60 $finish; end"#,
+        &[
+            "20 a 10", "21 b 100", "23 a 11", "24 b 101", "26 a 12", "27 b 102", "29 a 13",
+            "30 b 103",
+        ],
+    );
+}
+
+/// A `for` outside, a `repeat (3)` inside the arm of a `fork .. join_none`: the arms of two turns are alive side by
+/// side, and every copy has its own slot (the `repeat` is not round the `fork`, so this is not 48's case).
+/// Expected lines: the released build's, worked out from IEEE 1800-2017 9.4.5 (each arm is a process that
+/// evaluates, waits and assigns). Verilator 5.054 differs: it keeps one temp per written statement, so two arms
+/// that wait at once share it (`10 y 17` for `10 y 14`).
+#[test]
+fn loop_outside_the_fork_with_a_repeat_inside_the_arm() {
+    prints(
+        r#" int y; int v;
+ always @(y) $display("%0t y %0d", $time, y);
+ task automatic AA();
+  for (int i = 0; i < 2; i++) begin
+   fork repeat (3) y = #5 v; join_none
+   #7;
+  end
+ endtask
+ initial begin v = 10; AA(); #60 $finish; end
+ always #1 v = v + 1;"#,
+        &[
+            "5 y 10", "10 y 14", "12 y 16", "15 y 19", "17 y 21", "22 y 26",
+        ],
+    );
+}
+
+/// The same with a `while` outside and a `begin .. end` arm.
+/// Expected lines: the released build's, worked out from IEEE 1800-2017 9.4.5 (each arm is a process that
+/// evaluates, waits and assigns). Verilator 5.054 differs: it keeps one temp per written statement, so two arms
+/// that wait at once share it (`10 y 17` for `10 y 14`).
+#[test]
+fn while_outside_the_fork_with_a_repeat_inside_the_arm() {
+    prints(
+        r#" int y; int v;
+ always @(y) $display("%0t y %0d", $time, y);
+ task automatic AA();
+  int k; k = 0;
+  while (k < 3) begin
+   fork begin repeat (4) y = #4 v; end join_none
+   #6 k++;
+  end
+ endtask
+ initial begin v = 10; AA(); #60 $finish; end
+ always #1 v = v + 1;"#,
+        &[
+            "4 y 10", "8 y 13", "10 y 15", "12 y 17", "14 y 19", "16 y 21", "18 y 23", "20 y 25",
+            "22 y 27", "24 y 29", "28 y 33",
+        ],
+    );
+}
+
+/// The same with a `join_any` (the first arm to end releases the parent) and a second arm of `#7`.
+/// Expected lines: the released build's, worked out from IEEE 1800-2017 9.4.5 (each arm is a process that
+/// evaluates, waits and assigns). Verilator 5.054 differs: it keeps one temp per written statement, so two arms
+/// that wait at once share it (`10 y 17` for `10 y 14`).
+#[test]
+fn join_any_outside_the_loop_of_the_arm() {
+    prints(
+        r#" int y; int v;
+ always @(y) $display("%0t y %0d", $time, y);
+ task automatic AA();
+  for (int i = 0; i < 3; i++) begin
+   fork repeat (3) y = #5 v; #7; join_any
+  end
+ endtask
+ initial begin v = 10; AA(); #60 $finish; end
+ always #1 v = v + 1;"#,
+        &[
+            "5 y 10", "10 y 14", "12 y 16", "15 y 19", "17 y 21", "19 y 23", "22 y 26", "24 y 28",
+            "29 y 33",
+        ],
+    );
+}
+
+/// The same with a `foreach` outside.
+/// Expected lines: the released build's, worked out from IEEE 1800-2017 9.4.5 (each arm is a process that
+/// evaluates, waits and assigns). Verilator 5.054 differs: it keeps one temp per written statement, so two arms
+/// that wait at once share it (`10 y 17` for `10 y 14`).
+#[test]
+fn foreach_outside_the_fork_with_a_repeat_inside_the_arm() {
+    prints(
+        r#" int y; int v;
+ always @(y) $display("%0t y %0d", $time, y);
+ int q[3];
+ task automatic AA();
+  foreach (q[i]) begin
+   fork repeat (2) y = #5 v; join_none
+   #8;
+  end
+ endtask
+ initial begin v = 10; AA(); #60 $finish; end
+ always #1 v = v + 1;"#,
+        &[
+            "5 y 10", "10 y 14", "13 y 17", "18 y 22", "21 y 25", "26 y 30",
+        ],
+    );
+}
+
+/// Two arms of one `fork .. join` that write through the same argument-free macro (the same text, so the same
+/// source span in both arms), the second starting 2 later, in `repeat (3)`. The copies of both arms are written
+/// side by side and each has its own slot. `v` changes at 1, 3, 6, 8, 11, 13 (never at a sample). Expected, by
+/// hand: the first arm samples v at 0, 5, 10 (1, 3, 5) and writes at 5, 10, 15; the second samples at 2, 7, 12
+/// (2, 4, 6) and writes at 7, 12, 17. The same lines on iverilog 13.0, verilator 5.054, the released build and
+/// the build before this commit.
+#[test]
+fn two_arms_of_one_fork_through_one_macro() {
+    prints(
+        r#" int y; int v;
+ always @(y) $display("%0t y %0d", $time, y);
+`define S y = #5 v;
+ task automatic AA();
+  fork
+   repeat (3) `S
+   begin #2; repeat (3) `S end
+  join
+ endtask
+ initial begin v = 1; #1 v = 2; #2 v = 3; #3 v = 4; #2 v = 5; #3 v = 6; #2 v = 7; end
+ initial begin AA(); #60 $finish; end"#,
+        &["5 y 1", "7 y 2", "10 y 3", "12 y 4", "15 y 5", "17 y 6"],
+    );
+}
+
+/// A whole source (a package and a module) prints `want` on the three back ends.
+fn prints_source(src: &str, want: &[&str]) {
+    for backend in ["native", "interp", "vm"] {
+        let (ok, got, err) = run(src, backend);
+        assert!(ok && !err.contains("error["), "{backend}:\n{err}");
+        assert_eq!(got, want, "{backend}");
+    }
+}
+
+/// A package task's `repeat (N)` counts the PACKAGE's `N` (4), not the module's (2): the walk
+/// that reserves the slots folds the count under the constants the body is lowered with
+/// (R10-107). With 2 slots the 3rd and 4th copies of both calls shared a module variable.
+/// Each call prints what it prints alone (a call shares nothing with the other). Expected
+/// lines: verilator 5.054.
+#[test]
+fn a_package_task_counts_its_own_constant() {
+    prints_source(
+        r#"package p; int m[4]; localparam int N = 4;
+ task automatic t(input int v, input int id);
+  repeat (N) begin fork begin m[id] = #2 v; $display("%0t id %0d m %0d", $time, id, m[id]); end join_none #5 v = v + 1; end
+ endtask
+endpackage
+module top; localparam int N = 2; import p::t;
+ initial t(10, 0);
+ initial begin #1; t(100, 1); end
+ initial #400 $finish;
+endmodule
+"#,
+        &[
+            "2 id 0 m 10",
+            "3 id 1 m 100",
+            "7 id 0 m 11",
+            "8 id 1 m 101",
+            "12 id 0 m 12",
+            "13 id 1 m 102",
+            "17 id 0 m 13",
+            "18 id 1 m 103",
+        ],
+    );
+}
+
+/// The count is an enum label of the task's own body (`B3` = 3): the walk reads it under the
+/// body's labels (R10-107). Expected lines: verilator 5.054.
+#[test]
+fn a_count_that_is_a_label_of_the_body() {
+    prints_source(
+        r#"module top; int m[4];
+ task automatic t(input int v, input int id); typedef enum int {B0, B1, B2, B3} b_t;
+  repeat (B3) begin fork begin m[id] = #2 v; $display("%0t id %0d m %0d", $time, id, m[id]); end join_none #5 v = v + 1; end
+ endtask
+ initial t(10, 0);
+ initial begin #1; t(100, 1); end
+ initial #400 $finish;
+endmodule
+"#,
+        &[
+            "2 id 0 m 10",
+            "3 id 1 m 100",
+            "7 id 0 m 11",
+            "8 id 1 m 101",
+            "12 id 0 m 12",
+            "13 id 1 m 102",
+        ],
+    );
+}
+
+/// The package's `N` = 2 is the count, the module's `N` = 400 is not: `repeat (N) repeat (N)` is
+/// 4 copies, not 160,000 slots (E3009 on a right program). Expected lines: verilator 5.054.
+#[test]
+fn a_package_count_is_not_the_modules() {
+    prints_source(
+        r#"package p; localparam int N = 2;
+ task automatic t(input int v, input int id);
+  repeat (N) repeat (N) begin
+   fork begin int z; z = #20 v; $display("%0t id %0d z %0d", $time, id, z); end join_none
+   #5 v = v + 1;
+  end
+ endtask
+endpackage
+module top; localparam int N = 400; import p::t;
+ initial t(10, 0);
+endmodule
+"#,
+        &[
+            "20 id 0 z 10",
+            "25 id 0 z 11",
+            "30 id 0 z 12",
+            "35 id 0 z 13",
+        ],
+    );
+}
