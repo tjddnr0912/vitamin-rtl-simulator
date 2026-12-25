@@ -350,14 +350,18 @@ pub(crate) struct SimState<'a> {
     /// armed — is not an event for it (both oracles print one line for `always
     /// @(a) s = 0;` beside `always @(s) …` when one batch writes `a` and `s`).
     /// The time-0 rollback resets the initializers' nets to 0: an initializer
-    /// is not an event (IEEE §6.21). (An in-body EDGE wait keeps the slot's
-    /// accumulated mask — `Waiter::arm_seq` says why.)
+    /// is not an event (IEEE §6.21). An edge wait asks the same of
+    /// `last_edge_seq`.
     /// SHARED with the native store's `DirtyChannel::change_seq` (one `Rc`,
     /// installed at `NativeKernel::new`): a heap mark is staged by this state and
     /// stamped for whichever store drains it, so the two stores' changes and the
     /// heap's must be one sequence.
     pub change_seq: Rc<Cell<u64>>,
     pub last_change_seq: Vec<u64>,
+    /// Per net, the change sequence of its last posedge, negedge and bit-0 change;
+    /// kept for `is_edge_target` nets only. An edge wait fires on an edge stamped
+    /// after it began (`sched::edge_after`).
+    pub last_edge_seq: Vec<crate::sched::EdgeSeqs>,
     /// IEEE §9.3.2 continuous-force registry: net → (whole-net lvalue, rhs
     /// ExprId, forcing module's time multiplier). BTreeMap ⇒ deterministic
     /// re-evaluation order; empty unless a force is live (zero steady cost).

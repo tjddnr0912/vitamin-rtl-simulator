@@ -1512,6 +1512,9 @@ struct Elaborator<'s> {
     /// one), everywhere else it is a `#0` assign. Elaboration-local.
     ca_zero_scope: std::collections::BTreeSet<u32>,
     clocking_events: std::collections::BTreeMap<String, ast::Sensitivity>,
+    /// Clock net → the net an `@(cb)` on that clock waits for
+    /// (`Elaborator::clocking_event_net`), made at the first `@(cb)`.
+    clocking_event_nets: std::collections::BTreeMap<u32, u32>,
     /// This module's `default clocking` event (IEEE 1800 §14.12), or `None`.
     /// MODULE-LOCAL: `lower_clocking_blocks` clears it alongside `clocking_events`,
     /// and the only reader (`materialize_sva_checkers`) runs later in the SAME

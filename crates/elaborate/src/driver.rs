@@ -107,6 +107,7 @@ impl<'s> Elaborator<'s> {
             ca_delay_exprs: std::collections::BTreeMap::new(),
             ca_zero_scope: std::collections::BTreeSet::new(),
             clocking_events: std::collections::BTreeMap::new(),
+            clocking_event_nets: std::collections::BTreeMap::new(),
             default_clocking: None,
             default_disable_iff: None,
             clocking_hold_nets: std::collections::BTreeSet::new(),

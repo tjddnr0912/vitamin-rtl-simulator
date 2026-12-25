@@ -509,9 +509,8 @@ pub(crate) struct NativeWaiter {
     pub(crate) cause: sim_ir::WaitCause,
     pub(crate) proc: u32,
     pub(crate) block: u32,
-    /// CHANGE SEQUENCE at arm time — the engine's `Waiter::arm_seq`: a level
-    /// wait fires only on a change stamped after it (an edge wait keeps the
-    /// slot's accumulated mask; the engine field's doc says why).
+    /// CHANGE SEQUENCE at arm time — the engine's `Waiter::arm_seq`: a level wait
+    /// fires only on a change, an edge wait only on an edge, stamped after it.
     pub(crate) arm_seq: u64,
 }
 
@@ -940,6 +939,62 @@ impl<'i, 'a, 'b> NativeKernel<'i, 'a, 'b> {
         let (pv, pu) = crate::value::resize_word(val, unk, from_w, to_w, from_signed);
         let (arena, forced) = (&mut self.arena, &self.sched.st.forced);
         arena.write_chunk_word(c, 0, 0, pv, pu, to_w, forced)
+    }
+
+    /// The engine's `Scheduler::arm_now` over this store.
+    fn arm_now(&mut self, proc: u32, cause: &sim_ir::WaitCause) -> u64 {
+        let writers = &self.arena.ch.last_blocking_writer;
+        let race = match cause {
+            sim_ir::WaitCause::Edge { net, .. } => {
+                if self.sched.start_order_race(proc, *net, writers) {
+                    return 0;
+                }
+                false
+            }
+            sim_ir::WaitCause::Level { nets } => nets
+                .iter()
+                .any(|&n| self.sched.start_order_race(proc, n, writers)),
+            _ => return self.arena.ch.change_seq.get(),
+        };
+        if !race {
+            self.catch_up_waited(cause);
+        }
+        self.arena.ch.change_seq.get()
+    }
+
+    /// The engine's `Scheduler::catch_up_waited`.
+    fn catch_up_waited(&mut self, cause: &sim_ir::WaitCause) {
+        match cause {
+            sim_ir::WaitCause::Edge { net, .. } => self.catch_up_copy(*net),
+            sim_ir::WaitCause::Level { nets } => {
+                for &n in nets {
+                    self.catch_up_copy(n);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The engine's `Scheduler::catch_up_copy` over this store: bring a waited copy
+    /// net as far as its source before a wait on it is stamped.
+    fn catch_up_copy(&mut self, net: u32) {
+        let dirty = &self.arena.ch.ca_dirty;
+        let behind = self
+            .sched
+            .arm_copies
+            .behind(net, |ci| dirty.holds(ci) && dirty.contains(ci));
+        let ir = self.ir;
+        for ci in behind.into_iter().map(|c| c as usize) {
+            if self.sched.t0_hold.held_now(ci) {
+                return;
+            }
+            let ca = &ir.cont_assigns[ci];
+            let v = self.k_eval_for_lvalue(&ca.lhs, ca.rhs);
+            // A continuous assign has no author (`DirtyChannel::blocking_writer`).
+            let author = self.arena.ch.blocking_writer.take();
+            self.write_settled(&ca.lhs, v);
+            self.arena.ch.blocking_writer = author;
+        }
     }
 
     /// `write_routed` for a continuous assign's settled value — the flat store
@@ -2318,9 +2373,14 @@ impl Kernel for NativeKernel<'_, '_, '_> {
     }
 
     fn k_suspend_on(&mut self, proc: u32, block: u32, cause: &sim_ir::WaitCause) {
-        // `Scheduler::suspend_on`, restated over this store: the arm is the
-        // change sequence as it stands now, read off the shared cell.
-        let arm_seq = self.arena.ch.change_seq.get();
+        // `Scheduler::suspend_on`, restated over this store. `.get_mut`: the body
+        // DIFFERENTIAL builds a kernel with no activity arena (`k_child_join_bb`).
+        let acts = &mut self.sched.activities;
+        let at_spawn = acts.get_mut(proc as usize).and_then(|a| a.spawn_arm.take());
+        let arm_seq = match at_spawn {
+            Some(seq) => seq,
+            None => self.arm_now(proc, cause),
+        };
         self.waiters.push(NativeWaiter {
             cause: cause.clone(),
             proc,
@@ -2390,8 +2450,24 @@ impl Kernel for NativeKernel<'_, '_, '_> {
         // Measured over the corpus rather than assumed — which is why folding
         // `Initial` into the other arm is an EQUIVALENT mutation, not a gap.
         let tmpl = proc as usize;
-        match self.ir.processes[tmpl].sensitivity.kind {
-            sim_ir::SensKind::Edge | sim_ir::SensKind::Initial => {}
+        let ir = self.ir;
+        let sens = &ir.processes[tmpl].sensitivity;
+        // The engine's `rearm`: a body that suspended comes back in a batch that may
+        // have moved what it waits for (`busy` still stands here).
+        let came_back = self.wake.busy[tmpl];
+        if came_back {
+            for et in &sens.edges {
+                self.catch_up_copy(et.net);
+            }
+        }
+        match sens.kind {
+            sim_ir::SensKind::Edge => {
+                if came_back {
+                    let seq = self.arena.ch.change_seq.get();
+                    self.wake.stamp_edge_arm(proc, seq);
+                }
+            }
+            sim_ir::SensKind::Initial => {}
             sim_ir::SensKind::Comb | sim_ir::SensKind::Latch | sim_ir::SensKind::Level => {
                 self.wake.rearm_level(proc, self.arena.ch.change_seq.get())
             }
@@ -2448,6 +2524,12 @@ impl Kernel for NativeKernel<'_, '_, '_> {
         // sharing for a fork-in-frame and the `JoinMode` continuation are all
         // queue-independent, and a second spelling of the tie order would make
         // sibling arms nondeterministic in one backend only.
+        let parent = &self.sched.activities[act as usize];
+        let (tmpl, in_frame) = (parent.template, !parent.call_stack.is_empty());
+        let helper = crate::sched::event_nba_helper(self.ir, tmpl, in_frame, children, join);
+        if let Some(wait) = helper {
+            self.catch_up_waited(wait);
+        }
         let mut ready = Vec::new();
         let cont = self
             .sched

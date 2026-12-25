@@ -222,6 +222,48 @@ pub(crate) struct Activity {
     /// (`Scheduler::n_stale_static`). Removing it in place scanned every waiter
     /// per trigger, quadratic in the number of `always_comb` blocks at time 0.
     pub static_gen: u32,
+    /// CHANGE SEQUENCE at which this edge-sensitive `always` last came back to its
+    /// event control from a body that had SUSPENDED (0: never). Its `net_to_edge`
+    /// entry is permanent, so without this an edge made earlier in the batch the
+    /// body returned in started it again: `always @(posedge clk) begin #5; #5; … end`
+    /// ran on every edge where IEEE 1800-2017 §9.4.2 gives it every second one. A
+    /// body that never suspended needs no stamp: the cluster marker
+    /// (`scratch_edge_seen`) already keeps it from a second start.
+    pub edge_arm_seq: u64,
+    /// The helper of `a <= @(ev) b;` waits from the moment the ASSIGNMENT ran
+    /// (IEEE 1800-2017 §9.4.5), and it runs only after the assigning body yields:
+    /// `a <= @(posedge c) 1; c = 1;` takes that edge (both oracles). The change
+    /// sequence at its spawn; its first wait consumes it. `None` for every other
+    /// activity: an arm the user forked begins to wait when it runs.
+    pub spawn_arm: Option<u64>,
+}
+
+/// The first wait of a helper `a <= @(ev) b;` spawns, or `None` for a user's `fork`.
+/// The elaborator marks the helper by listing the join block itself as a second
+/// child, an arm no source `fork` can spell (an empty arm has a block of its own).
+/// It is not an activity: [`Scheduler::exec_fork_into`] drops it.
+pub(crate) fn event_nba_helper<'i>(
+    ir: &'i sim_ir::SimIr,
+    template: u32,
+    in_frame: bool,
+    children: &[u32],
+    join: u32,
+) -> Option<&'i WaitCause> {
+    let [entry, mark] = children else {
+        return None;
+    };
+    if *mark != join {
+        return None;
+    }
+    let blocks = if in_frame {
+        &ir.blocks
+    } else {
+        &ir.processes[template as usize].body
+    };
+    match &blocks.get(*entry as usize)?.term {
+        Terminator::Wait { cond, .. } => Some(cond),
+        _ => None,
+    }
 }
 
 /// A process blocked on `wait fork;` (IEEE §9.6.1) — parked until all of its
@@ -322,19 +364,14 @@ struct Waiter {
     /// value and to heap content — and a static level waiter read the whole
     /// batch's dirt.)
     ///
-    /// An in-body EDGE wait does NOT use it: it fires from the slot's
-    /// accumulated mask, as it always did, so an edge made earlier in the same
-    /// batch by a process declared before the waiter still wakes it. That is
-    /// wrong for `initial #5 r = 1;` declared before `initial begin #5 @(posedge
-    /// r); … end` (both oracles: nothing) and right by accident for the common
-    /// testbench — a clock generator declared FIRST and stimulus resuming from
-    /// `#15` in the same time step: both oracles resume same-time processes in
-    /// the order their delays were SCHEDULED (the stimulus first, so its wait
-    /// arms before the edge). vita resumed them in declaration order (the clock
-    /// first) when the after-the-arm rule was tried, and it shifted every such
-    /// wait by a cycle (review §4.5.537, `R 25 rst=0` for the oracles' `R 15`).
-    /// Same-time resumes now run in scheduling order (`Ready::seq`); the edge
-    /// half of the after-the-arm rule is not applied here.
+    /// An in-body EDGE wait uses it against the sequence of the net's last edge of
+    /// its kind (`SimState::last_edge_seq`), IEEE 1800-2017 §9.4.2: `@(negedge clk);
+    /// #5; @(posedge clk);` under `always #5 clk = ~clk` resumes at the edge, after
+    /// the clock, and waits for the next one (both oracles). Until then an edge wait
+    /// fired from the slot's mask alone, so it took the edge it had just missed. The
+    /// rule needs same-time resumes in SCHEDULING order (`Ready::seq`): tried while
+    /// they still ran in declaration order, it moved a stimulus that resumes ahead
+    /// of the clock by a cycle.
     arm_seq: u64,
     /// A static waiter's `Activity::static_gen` when it was pushed (an in-body
     /// waiter's is 0 and never read): it is live only while the two agree.
@@ -429,6 +466,13 @@ pub(crate) struct Scheduler<'a, 'ir> {
     /// the tick's wheel resumes (scheduled earlier). Tier-3 reads it through
     /// `sched`.
     pub(crate) wake_seq: u64,
+    /// `Ready::seq` of the body that is running; set by both run loops.
+    pub(crate) cur_seq: u64,
+    /// The first scheduling number handed out after the first time-0 batch
+    /// (`u64::MAX` until then). A resume below it was scheduled by a process's very
+    /// first slice, so its place in line is the time-0 START order
+    /// ([`Scheduler::start_order_race`]).
+    pub(crate) t0_order_end: u64,
     /// Resume events made runnable at `now` by the body that is running: fork
     /// arms in arm order (`exec_fork`), and a parent resumed by its join or
     /// `wait fork` (`on_child_complete`). The batch loop splices them in right
@@ -454,6 +498,9 @@ pub(crate) struct Scheduler<'a, 'ir> {
     wheel: BTreeMap<u64, Vec<(RegionTag, Ready)>>,
     /// Processes blocked on Wait conditions.
     waiters: Vec<Waiter>,
+    /// The waited nets that are copies of another net, with the assigns that make
+    /// them so ([`Scheduler::catch_up_copy`]). Both kernels read this one.
+    pub(crate) arm_copies: crate::alias::ArmCopies,
     /// WAITER-POOL p2: running counts of `Expr`/`Level` waiters in `waiters`,
     /// maintained exactly at the two push sites (`suspend_on` Expr, `arm_
     /// sensitivity`/`suspend_on` Level) and the single `propagate_changes`
@@ -679,6 +726,42 @@ impl Scheduler<'_, '_> {
     /// Start a new wake group (`wake_seq`).
     pub(crate) fn refresh_wake_seq(&mut self) {
         self.wake_seq = self.take_seq();
+    }
+
+    /// A batch has run: what is scheduled from here on is not in time-0 start order.
+    #[inline]
+    pub(crate) fn end_t0_order(&mut self) {
+        if self.t0_order_end == u64::MAX {
+            self.t0_order_end = self.next_seq;
+        }
+    }
+
+    /// Does the running activity `proc` owe its place behind the last writer of
+    /// `net` to the time-0 START order of two scopes?
+    ///
+    /// Processes all start at time 0 "in any order" (IEEE 1800-2017 §4.7), and which
+    /// scope starts first is where the oracles part: iverilog starts an instance's
+    /// processes before its parent's, verilator and vita the parent's first (and
+    /// verilator an `always` after every `initial`). Delays taken in that first slice
+    /// inherit the order, so `always #5 clk = ~clk;` in the testbench ran ahead of an
+    /// instance's `initial begin #5; @(posedge clk); … end` and the wait would miss
+    /// the edge at 5 that both oracles give it. Between two scopes such a wait takes
+    /// the edge of its own time step, as if it had begun first; inside one scope the
+    /// declaration order is iverilog's and stands. Every later delay is scheduled in
+    /// an order the design itself decides.
+    pub(crate) fn start_order_race(&self, proc: u32, net: u32, last_writer: &[u32]) -> bool {
+        if self.cur_seq >= self.t0_order_end {
+            return false;
+        }
+        let writer = last_writer[self.arm_copies.root(net) as usize];
+        let scope = |aid: u32| {
+            let tmpl = self.activities.get(aid as usize)?.template;
+            self.st.proc_scopes.get(tmpl as usize)
+        };
+        match (scope(writer), scope(proc)) {
+            (Some(w), Some(p)) => w != p,
+            _ => false,
+        }
     }
 }
 

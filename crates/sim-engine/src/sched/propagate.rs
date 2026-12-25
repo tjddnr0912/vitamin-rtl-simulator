@@ -96,9 +96,15 @@ impl Scheduler<'_, '_> {
                 // single write) so an A→B→A clock pulse still ticks once.
                 // SELF-RETRIG: skip a process firing on a net IT itself
                 // blocking-wrote — it already saw the value before re-arming.
+                // AFTER THE ARM: a body that suspended and came back to its event
+                // control in this batch takes no edge made before it did
+                // (`Activity::edge_arm_seq`; 0 = never suspended, no test).
+                let act = &self.activities[ready.proc as usize];
+                let (busy, arm) = (act.busy, act.edge_arm_seq);
                 if edge_fires_slot(mask, kind)
-                    && !self.activities[ready.proc as usize].busy
+                    && !busy
                     && writer != ready.proc
+                    && (arm == 0 || edge_after(&self.st.last_edge_seq[net as usize], kind, arm))
                 {
                     // N4: a clocking-commit handler applies `preponed_buf → holding`
                     // HERE — at edge DETECTION, before the Active batch drains — so
@@ -217,6 +223,7 @@ impl Scheduler<'_, '_> {
         // `static_level_live` clears after the retain (it cannot borrow
         // `activities`). Allocates only when a static waiter fires.
         let mut unarmed: Vec<u32> = Vec::new();
+        let edge_seqs = &self.st.last_edge_seq;
         self.waiters.retain(|w| {
             if !stale.is_empty() && stale[wi] {
                 removed_level += 1;
@@ -230,9 +237,13 @@ impl Scheduler<'_, '_> {
                 // GLITCH: an in-body `@(posedge x)` fires from the intra-slot
                 // mask, so a clock pulse that glitches back wakes the waiter.
                 // SELF-RETRIG: but not on a net this waiter's own process wrote.
-                // (Not the change sequence — see `Waiter::arm_seq`.)
+                // AFTER THE ARM: and only for an edge stamped after the wait
+                // began (`Waiter::arm_seq`).
                 WaitCause::Edge { net, kind } => !edges.iter().any(|&(en, mask, writer)| {
-                    en == *net && edge_fires_slot(mask, *kind) && writer != w.ready.proc
+                    en == *net
+                        && edge_fires_slot(mask, *kind)
+                        && writer != w.ready.proc
+                        && edge_after(&edge_seqs[en as usize], *kind, w.arm_seq)
                 }),
                 // wait(expr): consume + resume only when the predicate is now true.
                 WaitCause::Expr { .. } => !expr_now[wi],
@@ -621,9 +632,12 @@ impl Scheduler<'_, '_> {
             proc,
             block,
         };
-        // CHANGE SEQUENCE: a level wait fires on a change stamped after this
-        // point, not on one already applied this delta before it armed.
-        let arm_seq = self.st.change_seq.get();
+        // CHANGE SEQUENCE: an edge or level wait fires on a change stamped after
+        // this point, not on one already applied this delta before it armed.
+        let arm_seq = match self.activities[proc as usize].spawn_arm.take() {
+            Some(at_spawn) => at_spawn,
+            None => self.arm_now(proc, &cause),
+        };
         // WAITER-POOL p2: keep the running counts exact at this push site.
         match &cause {
             WaitCause::Expr { .. } => self.n_expr_waiters += 1,
@@ -637,6 +651,72 @@ impl Scheduler<'_, '_> {
             arm_seq,
             gen: 0,
         });
+    }
+
+    /// The change sequence an in-body wait that begins now is armed at.
+    fn arm_now(&mut self, proc: u32, cause: &WaitCause) -> u64 {
+        let race = match cause {
+            WaitCause::Edge { net, .. } => {
+                if self.start_order_race(proc, *net, &self.st.last_blocking_writer) {
+                    // Every edge the next sweep delivers, this batch's included.
+                    return 0;
+                }
+                false
+            }
+            // A level wait keeps the rule it has always had beside the writer, and
+            // through a port the copy's own later move.
+            WaitCause::Level { nets } => nets
+                .iter()
+                .any(|&n| self.start_order_race(proc, n, &self.st.last_blocking_writer)),
+            _ => return self.st.change_seq.get(),
+        };
+        if !race {
+            self.catch_up_waited(cause);
+        }
+        self.st.change_seq.get()
+    }
+
+    /// [`Scheduler::catch_up_copy`] for every net an in-body wait names.
+    #[inline]
+    fn catch_up_waited(&mut self, cause: &WaitCause) {
+        match cause {
+            WaitCause::Edge { net, .. } => self.catch_up_copy(*net),
+            WaitCause::Level { nets } => {
+                for &n in nets {
+                    self.catch_up_copy(n);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Bring a waited COPY net (`crate::alias::ArmCopies`: a port, `assign w = clk;`)
+    /// as far as its source, before a wait on it is stamped.
+    ///
+    /// A copy is a second name for its source, but it moves in the settle AFTER the
+    /// batch, so a wait that began in the batch of the source's edge would take the
+    /// copy's move for a later one: `@(negedge clk); #5; @(posedge clk);` behind an
+    /// input port went on at 15 where the same lines beside the clock go on at 25
+    /// (both oracles 25 for both). Written through the ordinary funnel, so the waits
+    /// that were armed before see the edge as they would have; the settle finds the
+    /// value in place. A driver that computes, or that moves part of a net, is not
+    /// brought forward: there the oracles split and vita keeps iverilog's side.
+    fn catch_up_copy(&mut self, net: u32) {
+        let dirty = &self.st.ca_dirty_flag;
+        let behind = self.arm_copies.behind(net, |ci| dirty[ci]);
+        let ir = self.st.ir;
+        for ci in behind.into_iter().map(|c| c as usize) {
+            if self.t0_hold.held_now(ci) {
+                return;
+            }
+            let ca = &ir.cont_assigns[ci];
+            let v = self.eval_cont_assign(ci, &ca.lhs, ca.rhs);
+            let offs = self.resolve_lvalue_offsets(&ca.lhs);
+            // A continuous assign has no author (`SimState::blocking_writer`).
+            let author = self.st.blocking_writer.take();
+            self.st.write_lvalue(&ca.lhs, v, &offs);
+            self.st.blocking_writer = author;
+        }
     }
 
     /// Did a body that ran earlier in this batch make the condition `r` woke from false
@@ -767,10 +847,25 @@ impl Scheduler<'_, '_> {
             return;
         }
         let tmpl = self.activities[proc as usize].template as usize;
-        let kind = self.st.ir.processes[tmpl].sensitivity.kind;
-        match kind {
-            // permanent net_to_edge entry / one-shot: do NOT re-register.
-            SensKind::Edge | SensKind::Initial => {}
+        let ir = self.st.ir;
+        let sens = &ir.processes[tmpl].sensitivity;
+        // The body suspended (`busy` still stands: `Step::Done` clears it after
+        // this), so the batch it returns in may have moved what it waits for.
+        let came_back = self.activities[proc as usize].busy;
+        if came_back {
+            for et in &sens.edges {
+                self.catch_up_copy(et.net);
+            }
+        }
+        match sens.kind {
+            // permanent net_to_edge entry: do NOT re-register, stamp the return.
+            SensKind::Edge => {
+                if came_back {
+                    self.activities[proc as usize].edge_arm_seq = self.st.change_seq.get();
+                }
+            }
+            // one-shot
+            SensKind::Initial => {}
             // consumed waiter: must re-register to wake on the next change.
             SensKind::Comb | SensKind::Latch | SensKind::Level => {
                 let seq = self.st.change_seq.get();
@@ -882,6 +977,11 @@ impl Scheduler<'_, '_> {
         join: u32,
         resume_bb: u32,
     ) -> Option<u32> {
+        let parent = &self.activities[parent_aid as usize];
+        let (tmpl, in_frame) = (parent.template, !parent.call_stack.is_empty());
+        if let Some(wait) = event_nba_helper(self.st.ir, tmpl, in_frame, children, join) {
+            self.catch_up_waited(wait);
+        }
         let mut ready = Vec::new();
         let r = self.exec_fork_into(parent_aid, children, join, resume_bb, &mut ready);
         self.spawned.append(&mut ready);
@@ -927,6 +1027,12 @@ impl Scheduler<'_, '_> {
         } else {
             parent_tmpl
         };
+        // The mark of `a <= @(ev) b;` is no arm (`event_nba_helper`).
+        let (children, spawn_arm) =
+            match event_nba_helper(self.st.ir, parent_tmpl, parent_in_frame, children, join) {
+                Some(_) => (&children[..1], Some(self.st.change_seq.get())),
+                None => (children, None),
+            };
         // P1-7: missing sidecar entry → graceful FATAL stop (never a default mode).
         let Some(mode) = self.fork_mode(mode_key, join) else {
             self.fatal_fork_mode_missing(mode_key, join);
@@ -1051,6 +1157,8 @@ impl Scheduler<'_, '_> {
                 gen: 0,
                 static_level_live: false,
                 static_gen: 0,
+                edge_arm_seq: 0,
+                spawn_arm,
             };
             // Recycle a completed child slot when available (P3-1): a freed slot's
             // old activity has reported (it cannot be queued/waiting anywhere).

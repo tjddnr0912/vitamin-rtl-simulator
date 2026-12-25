@@ -491,7 +491,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **9.4 Procedural timing controls**
 - [ ] 9.4.1 Delay control — negative and over-u32 delays; §2 negative-delay-fires, §5.b DELAY-CLAMP
 - [x] 9.4.2 Edge event control in a process header
-- [ ] 9.4.2 In-body edge wait — a wait that begins in the time step of an edge, after it, takes that edge; the edge of a bit other than the lowest is refused; §3.b everyday-forms-refused; §2 fork-arm-takes-past-edge
+- [ ] 9.4.2 In-body edge wait — the edge of a bit other than the lowest is refused; §3.b everyday-forms-refused
 - [ ] 9.4.2 `edge` keyword — refused at parse; §3.b edge-event
 - [x] 9.4.2 Level event control on a whole net or variable
 - [ ] 9.4.2 Level event on a variable-index select — refused; §3.b level-select-var-index

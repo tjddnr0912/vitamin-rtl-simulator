@@ -222,6 +222,33 @@ pub(crate) fn edge_fires_slot(mask: u8, kind: EdgeKind) -> bool {
     }
 }
 
+/// CHANGE SEQUENCE of a net's last edge of each kind (posedge, negedge, any change
+/// of bit 0) — `SimState::last_edge_seq` and the tier-3 store's twin. The mask says
+/// THAT an edge of a kind happened since the last sweep; this says WHEN, which is
+/// what a wait that began in between has to know.
+pub(crate) type EdgeSeqs = [u64; 3];
+
+/// Record the transition `mask` (`edge_mask`) that landed at change sequence `seq`.
+#[inline]
+pub(crate) fn stamp_edges(at: &mut EdgeSeqs, mask: u8, seq: u64) {
+    for (k, s) in at.iter_mut().enumerate() {
+        if mask & (1 << k) != 0 {
+            *s = seq;
+        }
+    }
+}
+
+/// Did an edge of `kind` land after change sequence `arm`?
+#[inline]
+pub(crate) fn edge_after(at: &EdgeSeqs, kind: EdgeKind, arm: u64) -> bool {
+    let k = match kind {
+        EdgeKind::Posedge => 0,
+        EdgeKind::Negedge => 1,
+        EdgeKind::AnyEdge => 2,
+    };
+    at[k] > arm
+}
+
 /// MULTI-DRIVER: fold one driver value `d` into accumulator `acc` by IEEE 1364
 /// 4-state WIRE resolution, bitwise per word. Encoding (val,unk): (0,0)=0,
 /// (1,0)=1, (0,1)=X, (1,1)=Z. Z (=val&unk) is the identity — it yields to the

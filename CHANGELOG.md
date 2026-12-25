@@ -9,6 +9,16 @@ changed for a user of the simulator.
 
 ## [Unreleased]
 
+### Fixed — an edge wait that begins in the time step of an edge
+
+- `@(posedge clk)` and `@(negedge clk)` in a body take only an edge that comes after the wait began
+  (IEEE 1800-2017 9.4.2). `@(negedge clk); #5; @(posedge clk);` under
+  `always #5 clk = ~clk` went on at 15; it goes on at 25. The same for a `fork` arm that starts after
+  the edge, a wait in a task, a clock that comes through a port or a continuous assign, and an
+  `always @(posedge clk)` whose body ends on an edge.
+- A testbench that ended a delay on a clock edge and then waited for that same edge now waits one
+  clock longer, as in Icarus Verilog and Verilator.
+
 ### Added — `integer unsigned` function results, `priority0` as a name, `b` as a UDP state
 
 - `function integer unsigned f(…)` and `function integer signed f(…)` (IEEE 1800-2017 A.2.2.1, A.2.6)

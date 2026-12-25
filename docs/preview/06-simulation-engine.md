@@ -222,11 +222,12 @@ The ready-ordering key is `Ready.tie`, an engine-side field. It is **not** the
 2. Snapshot `(net, slot_edge[net], last_blocking_writer[net])` for every changed net.
 3. **(a) static edge wakes.** Walk the per-net edge-observer list and fire an observer
    when the intra-slot edge mask matches its kind, the target activity is not suspended
-   mid-body, and the writer is not the observer itself. A clocking-commit handler is
+   mid-body, the writer is not the observer itself, and the edge came after the observer
+   was last armed. A clocking-commit handler is
    diverted here instead of being queued. Multi-edge duplicates are collapsed through
    scratch mark arrays.
 4. **(b) in-body waiters.** `Level` waiters fire per the precomputed fire set, `Edge`
-   waiters from the intra-slot mask, `Expr` waiters when the predicate is now true. A
+   waiters on an edge of their kind that came after the wait began, `Expr` waiters when the predicate is now true. A
    fired waiter is consumed.
 5. **(c) refresh `prev`** for every changed net — last, so that every edge observer in
    this pass read the pre-change value.
@@ -234,6 +235,13 @@ The ready-ordering key is `Ready.tie`, an engine-side field. It is **not** the
 Edge masks are a `u8` per net: bit 0 records that a posedge occurred, bit 1 a negedge,
 bit 2 that the net changed at all. They are maintained only for nets that are actually
 edge targets, and reset when a net is first dirtied in a slot.
+
+The mask says which edges a slot had, not when. For that, each edge also records the change
+sequence of its write, per kind (`last_edge_seq`), and a wait records the sequence at which it
+began. An edge event is one that comes after the wait began (IEEE 1800-2017 §9.4.2), so
+`@(negedge clk); #5; @(posedge clk);` waits for the next posedge when the `#5` ends on one. A
+net that only copies another (a port, `assign w = clk;`) moves one settle later than its
+source; a wait that begins between the two takes the source's edge as already past.
 
 The "already woken this cluster" marks are **timestep-scoped, not per-delta**. They are
 reset at a `#0` Inactive promotion, at an NBA apply, and at time advance — the gated-clock

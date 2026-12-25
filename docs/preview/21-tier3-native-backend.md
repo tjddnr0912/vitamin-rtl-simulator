@@ -375,6 +375,7 @@ callers.
 | `dirty` | The nets that took a real bit change since the last sweep, in write order. Membership alone is the changed set — an A→B→A round trip inside one slot ends with `cur == prev` and is still a change the observer must see (IEEE 1364 §9 fires the glitch once). An endpoint comparison drops exactly those |
 | `last_blocking_writer` | Who authored the change, so a process is not re-fired on a net it blocking-wrote itself |
 | `slot_edge` | The intra-slot bit-0 edge summary, OR-accumulated per transition and reset on the net's first dirtying each slot. This recovers the edge kind for a glitch the endpoints lost. Maintained only for `is_edge_target` nets |
+| `last_edge_seq` | The change sequence of the last edge, per kind (posedge, negedge, any). An edge wait fires on an edge after the sequence it began at, and on no earlier one of the same slot |
 
 `note_change` takes the element word as well as the net, because an unpacked array has one VCD
 identifier per element, and the waveform record is emitted at the store point rather than at

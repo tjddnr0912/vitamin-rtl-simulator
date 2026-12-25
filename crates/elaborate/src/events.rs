@@ -207,7 +207,11 @@ impl Elaborator<'_> {
         let child_entry = b.new_block();
         self.record_fork_mode(ast::JoinKind::JoinNone, join_bb.raw());
         b.end_block_with(ir::Terminator::Fork {
-            children: vec![child_entry.raw()],
+            // The join block as a second child is the MARK of this helper: the engine
+            // arms the helper's first wait at the assignment, not when the helper
+            // gets to run (`sim_engine::sched::event_nba_helper`). No source `fork`
+            // produces it.
+            children: vec![child_entry.raw(), join_bb.raw()],
             join: join_bb.raw(),
             resume_bb: resume_bb.raw(),
         });
@@ -518,7 +522,11 @@ impl Elaborator<'_> {
         // N4: a bare `@(cb)` where `cb` names a clocking block lowers to the
         // clocking event (`@(posedge clk)`). Recurse with the substituted event.
         if let Some(ev) = self.clocking_event_subst(sens) {
-            return self.classify_event_list(Some(&ev), force_edge);
+            let mut s = self.classify_event_list(Some(&ev), force_edge);
+            for et in &mut s.edges {
+                et.net = self.clocking_event_net(et.net);
+            }
+            return s;
         }
         let list = match sens {
             Some(ast::Sensitivity::List(l)) => l.as_slice(),
@@ -1025,6 +1033,81 @@ impl Elaborator<'_> {
         Some(net)
     }
 
+    /// The net an `@(cb)` waits for, given the net of the clocking block's clock.
+    ///
+    /// `@(cb)` is not `@(posedge clk)`: the clocking block triggers its own event in
+    /// the Observed region, after it has updated its samples (IEEE 1800-2017 §14.13),
+    /// so a wait that begins in the time step of the clock edge, after the edge, still
+    /// takes it. `@(negedge clk); #5; @(cb);` goes on at the edge the `#5` ended on
+    /// (verilator 5.052; iverilog has no clocking blocks) where `@(posedge clk)` waits
+    /// for the next. So the event gets a net of its own, `assign $ia_tmp$<n>[0] =
+    /// clk;`, which moves in the settle after the batch that moved the clock.
+    ///
+    /// Bit 0 of TWO bits, on purpose: a driver of a part is not a second name for its
+    /// source, so no wait brings this net forward to the clock
+    /// (`sim_engine::alias::ArmCopies`), while it is still a move of bits and takes
+    /// the clock's time-0 status (`alias::copy_nets`).
+    fn clocking_event_net(&mut self, clk: u32) -> u32 {
+        if clk == POISON_NET {
+            return clk;
+        }
+        if let Some(&n) = self.clocking_event_nets.get(&clk) {
+            return n;
+        }
+        let net = self.nets.len() as u32;
+        self.add_net(
+            &format!("$ia_tmp${net}"),
+            ir::NetVar {
+                kind: ir::NetKind::Logic,
+                width: 2,
+                msb: 1,
+                lsb: 0,
+                signed: false,
+                array_len: 1,
+                dir: ir::PortDir::Internal,
+                init: default_init(ast::NetVarKind::Logic, 2),
+            },
+        );
+        if self.nets.len() as u32 == net {
+            return POISON_NET; // the net arena cap refused it (already loud)
+        }
+        let whole = self.push_expr(ir::Expr::Signal {
+            net: clk,
+            word: None,
+        });
+        let (zero, one) = (self.const_u32_expr(0, 32), self.const_u32_expr(1, 32));
+        let rhs = if self.nets[clk as usize].width == 1 {
+            whole
+        } else {
+            self.push_expr(ir::Expr::Select {
+                base: whole,
+                offset: zero,
+                width: one,
+                kind: ir::SelKind::PartIdxUp,
+            })
+        };
+        self.push_cont_assign(
+            ir::ContAssign {
+                lhs: ir::Lvalue {
+                    chunks: vec![ir::LvalChunk {
+                        net,
+                        word: None,
+                        offset: Some(zero),
+                        width: Some(one),
+                        kind: ir::SelKind::PartIdxUp,
+                    }],
+                },
+                rhs,
+                delay: None,
+            },
+            LEVEL_SELECT_KIND,
+            None,
+            None,
+        );
+        self.clocking_event_nets.insert(clk, net);
+        net
+    }
+
     // ── in-body @(...) / wait → WaitCause; #delay → (amount, region) ─
     /// In-body `@(...)` → ONE `WaitCause`. Single edge term → `Edge`; all bare →
     /// `Level`; multi-edge → ERROR (the frozen `WaitCause::Edge` carries one term;
@@ -1033,7 +1116,11 @@ impl Elaborator<'_> {
     pub(crate) fn lower_event_wait_cause(&mut self, ctrl: &ast::Sensitivity) -> ir::WaitCause {
         // N4: in-body `@(cb)` → the clocking event (`@(posedge clk)`).
         if let Some(ev) = self.clocking_event_subst(Some(ctrl)) {
-            return self.lower_event_wait_cause(&ev);
+            let mut cause = self.lower_event_wait_cause(&ev);
+            if let ir::WaitCause::Edge { net, .. } = &mut cause {
+                *net = self.clocking_event_net(*net);
+            }
+            return cause;
         }
         match ctrl {
             ast::Sensitivity::Star => {

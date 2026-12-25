@@ -18,17 +18,10 @@
 //! delivery unchanged); the initializers' nets are reset to 0 by the rollback (an initializer
 //! is no event, IEEE §6.21).
 //!
-//! NOT changed — the EDGE half, recorded with its prerequisite (ROADMAP §2): an in-body
-//! `@(posedge x)` still fires from the slot's accumulated mask, so an edge made earlier in the
-//! same batch wakes it. `initial #5 r = 1;` declared before `initial begin #5 @(posedge r);
-//! $display("late"); end` prints `late 5` and `reg clk; initial clk = 1;` before `initial begin
-//! @(posedge clk); … end` prints `saw 0` (both oracles nothing). The after-the-arm rule was
-//! built and reviewed for it and REVERTED: both oracles resume the processes due at one time
-//! in the order their delays were SCHEDULED, vita in declaration order, and under the rule
-//! the common testbench (a clock generator declared first, stimulus resuming from `#15` and
-//! arming `@(posedge clk)` in the edge's own batch) shifted by a whole cycle — `R 25 rst=0`
-//! where both oracles and PRE print `R 15 rst=0`. The edge half waits for the same-time
-//! resume order. Every such cell below is pinned at its PRE value and marked.
+//! The EDGE half follows the same rule since `last_edge_seq` (`edge_wait_after_arm.rs`): the
+//! edge cells below printed an edge made before the wait began (`late 5`, `saw 0`) until then.
+//! It needed the same-time resume order first (`same_time_resume_order.rs`): the common
+//! testbench cell at the end holds the two together.
 //!
 //! Every expected text below is printed by both oracles, except where marked:
 //! - The reverse declaration order (`@(posedge clk)` armed BEFORE `initial clk = 1;` runs) is
@@ -40,7 +33,6 @@
 //!   (`always @(b) …` declared before `always @(a) b = 0;`, both woken by one write of `a` and
 //!   `b`: two lines, the second reading `b=0`). iverilog runs `@(a)` first and prints one line
 //!   with `b=0`; verilator one line with `b=1`. Order-dependent (§4.7), PRE = POST.
-//! - The edge cells marked EDGE-HALF: vita's PRE value, both oracles nothing / a later time.
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -105,11 +97,11 @@ initial begin #1 a = 1; s = 1; #1 $finish; end endmodule
 
 #[test]
 fn a_level_waiter_armed_after_a_write_in_the_same_batch_does_not_see_it() {
-    // PRE: `S 1 s=0 n=1\nS 1 s=0 n=2` on the re-armed static waiter. EDGE-HALF: `late 5` and
-    // `saw 0` are PRE = POST (both oracles nothing).
+    // PRE: `S 1 s=0 n=1\nS 1 s=0 n=2` on the re-armed static waiter. The two
+    // edge waits printed `late 5` and `saw 0` until an edge wait took the same rule.
     check(&[
-        (LATE, "late 5\n"),
-        (SAW, "saw 0\n"),
+        (LATE, ""),
+        (SAW, ""),
         (REARM, "S 1 s=0 n=1\n"),
         // The same at time 0 and through nonblocking writes of `a` and `s`.
         (
@@ -142,10 +134,9 @@ initial #3 $finish; endmodule
 }
 
 #[test]
-fn an_edge_wait_keeps_the_slots_accumulated_mask() {
-    // EDGE-HALF. Four processes in one batch: `clk = 1`, arm `@(posedge clk)`, `clk = 0`, arm
-    // `@(negedge clk)`: both oracles nothing; vita `P 1` and `N 1` from the slot's mask (PRE =
-    // POST).
+fn an_edge_wait_takes_only_the_edges_after_it_began() {
+    // Four processes in one batch: `clk = 1`, arm `@(posedge clk)`, `clk = 0`, arm
+    // `@(negedge clk)`: nothing (`P 1` and `N 1` when the slot's whole mask was tested).
     check(&[
         (
             "module t; reg clk = 0;
@@ -155,7 +146,7 @@ initial begin #1 clk = 0; end
 initial begin #1 @(negedge clk); $display(\"N %0t\", $time); end
 initial #4 $finish; endmodule
 ",
-            "P 1\nN 1\n",
+            "",
         ),
         // A `#0` write after the arm is a new batch: the negedge fires.
         (
@@ -187,10 +178,8 @@ initial #4 $finish; endmodule
 ",
             "NBA 1\nZ 2\n",
         ),
-        // A wait inside a task and a forked wait armed after the write: EDGE-HALF, `T 5` and
-        // `F 5` (both oracles print nothing). The fork arm used to arm a delta later and miss
-        // the slot (`T 5` alone); it now runs right after the body that forked it, arms in the
-        // same batch as the task's wait, and shows the same residue.
+        // A wait inside a task and a forked wait, both begun after the write: nothing (`T 5`
+        // and `F 5` when the slot's whole mask was tested).
         (
             "module t; reg r = 0;
 task automatic w; @(posedge r); $display(\"T %0t\", $time); endtask
@@ -199,7 +188,7 @@ initial begin #5 w(); end
 initial begin #5 fork @(posedge r); join $display(\"F %0t\", $time); end
 initial #9 $finish; endmodule
 ",
-            "T 5\nF 5\n",
+            "",
         ),
         // The waiter's own write before its arm (the self-retrigger guard, PRE = POST).
         (
@@ -385,9 +374,10 @@ endmodule
 
 #[test]
 fn a_clocking_event_wait_armed_in_the_edges_batch_still_catches_it() {
-    // verilator: `CB 1 d=0`, `CB 5 n=1 d=0 …` — the slot's mask (PRE = POST); an after-the-arm
-    // rule printed `CB 3 d=1` / `CB 15 n=1 d=1 …` in round 1 of the review (IEEE §14.13
-    // delivers the clocking event in the Observed region of the edge's step).
+    // verilator: `CB 1 d=0`, `CB 5 n=1 d=0 …` — an after-the-arm rule on the clock
+    // itself printed `CB 3 d=1` / `CB 15 n=1 d=1 …` in round 1 of the review (IEEE §14.13
+    // delivers the clocking event in the Observed region of the edge's step). `@(cb)` waits on
+    // a net of its own that follows the clock, so the after-the-arm rule keeps these values.
     check(&[
         (
             "module t; reg clk = 0; reg d = 0;
@@ -407,24 +397,24 @@ initial begin #12 d = 1; #60 $finish; end endmodule
 ",
             "CB 5 n=1 d=0\nCB 15 n=2 d=1\nCB 25 n=3 d=1\n",
         ),
-        // The same position without a clocking block: EDGE-HALF, `PE 1 d=1` (both oracles
-        // `PE 3 d=1`).
+        // The same position without a clocking block takes the next edge (`PE 1 d=1`
+        // when the slot's whole mask was tested).
         (
             "module t; reg clk = 0; reg d = 0;
 initial begin #1 clk = 1; end
 initial begin #1 @(posedge clk); $display(\"PE %0t d=%b\", $time, d); end
 initial begin #1 d = 1; #1 clk = 0; #1 clk = 1; #1 clk = 0; #1 clk = 1; #2 $finish; end endmodule
 ",
-            "PE 1 d=1\n",
+            "PE 3 d=1\n",
         ),
     ]);
 }
 
 #[test]
-fn the_edge_half_stays_at_its_pre_value_on_the_review_cells() {
-    // EDGE-HALF, PRE = POST: a write to another bit after the arm (`P 1 w0=0`; both oracles
-    // nothing), two bit-0 transitions after the arm (`P 1 c=2`; both oracles `P 5 c=3`), and
-    // the 4-state `1'bx; 0` after a pre-arm posedge (`P 1 clk=0`; iverilog nothing).
+fn a_later_write_that_is_no_edge_does_not_bring_back_an_earlier_one() {
+    // After the wait began: a write to another bit, two bit-0 transitions with no edge of the
+    // vector's bit 0, and the 4-state `1'bx; 0`. They printed `P 1 w0=0`, `P 1 c=2` and
+    // `P 1 clk=0` when the slot's whole mask was tested.
     check(&[
         (
             "module t; reg [127:0] w = 0;
@@ -434,7 +424,7 @@ initial begin #1 w[100] = 1; w[0] = 0; end
 initial #10 $finish;
 endmodule
 ",
-            "P 1 w0=0\n",
+            "",
         ),
         (
             "module t; reg [1:0] c = 0;
@@ -442,7 +432,7 @@ initial begin #1 c = 1; end
 initial begin #1 @(posedge c); $display(\"P %0t c=%0d\", $time, c); end
 initial begin #1 c = 3; c = 2; #4 c = 3; #1 $finish; end endmodule
 ",
-            "P 1 c=2\n",
+            "P 5 c=3\n",
         ),
         (
             "module t; reg clk = 0;
@@ -452,7 +442,7 @@ initial begin #1 clk = 1'bx; clk = 0; end
 initial #10 $finish;
 endmodule
 ",
-            "P 1 clk=0\n",
+            "",
         ),
     ]);
 }
@@ -460,7 +450,7 @@ endmodule
 #[test]
 fn the_common_testbench_shape_and_the_same_time_resume_order_are_unchanged() {
     // Round-2 review B2: a clock generator declared FIRST and stimulus resuming from `#15` in
-    // the same step, arming `@(posedge clk)` in the edge's own batch. Both oracles and vita
+    // the same step, arming `@(posedge clk)` in the edge's own time step. Both oracles and vita
     // resume the stimulus first (its delay was scheduled first) and the wait catches the edge
     // — `R 15 rst=0 | N 20 | R2 25 | n=5` in all three tools (an after-the-arm edge rule
     // printed `R 25 … n=4` while vita resumed in declaration order). The mechanism cell pins

@@ -273,6 +273,7 @@ impl Scheduler<'_, '_> {
                         if self.check_call_fatal() {
                             return FinishReason::Error;
                         }
+                        self.cur_seq = r.seq;
                         let step = if !self.woken_waits.is_empty() && self.wait_went_false(r) {
                             Step::Suspended
                         } else {
@@ -360,6 +361,7 @@ impl Scheduler<'_, '_> {
                         }
                         i += 1;
                     }
+                    self.end_t0_order();
                     // Recycle the drained batch Vec when no process was woken
                     // mid-batch (the overwhelmingly common case).
                     batch.clear();

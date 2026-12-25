@@ -69,6 +69,7 @@ impl<'a> SimState<'a> {
             last_blocking_writer: vec![u32::MAX; nnets],
             change_seq: std::rc::Rc::new(std::cell::Cell::new(0)),
             last_change_seq: vec![0; nnets],
+            last_edge_seq: vec![[0; 3]; nnets],
             active_forces: std::collections::BTreeMap::new(),
             force_net_to_forces: std::collections::BTreeMap::new(),
             force_always_reeval: std::collections::BTreeSet::new(),
