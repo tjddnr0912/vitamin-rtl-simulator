@@ -322,8 +322,11 @@ fn local_work(dest: &Path) -> Result<(), String> {
             ));
         }
     }
-    let has_git = entries.iter().any(|n| n == ".git");
-    if !has_git || (git.is_dir() && holds_no_file(&git.join("objects"))) {
+    // By the path and not by the names listed: a disk may ignore case, and `.GIT` is one too.
+    let no_git = git
+        .symlink_metadata()
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+    if no_git || (git.is_dir() && holds_no_file(&git.join("objects"))) {
         return Ok(());
     }
     let fetched = git_on(&git)
@@ -347,12 +350,13 @@ fn local_work(dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether `dir` is missing or holds nothing but folders; `false` where that cannot be read.
-fn holds_no_file(dir: &Path) -> bool {
-    match std::fs::read_dir(dir) {
-        Ok(mut entries) => entries.all(|e| {
-            e.is_ok_and(|e| e.file_type().is_ok_and(|t| t.is_dir()) && holds_no_file(&e.path()))
-        }),
+/// Whether `path` is missing or a folder with nothing but folders in it. `false` for a link,
+/// whose target may be away for now, and where the answer cannot be read.
+fn holds_no_file(path: &Path) -> bool {
+    match path.symlink_metadata() {
+        Ok(m) if m.is_dir() => std::fs::read_dir(path)
+            .is_ok_and(|mut l| l.all(|e| e.is_ok_and(|e| holds_no_file(&e.path())))),
+        Ok(_) => false,
         Err(e) => e.kind() == std::io::ErrorKind::NotFound,
     }
 }
@@ -687,6 +691,16 @@ mod tests {
             "{e}"
         );
         assert!(t.0.join("bench/w/src/.git/objects/pack/p.pack").is_file());
+        // A store behind a link is not an empty one: its disk may be away.
+        #[cfg(unix)]
+        {
+            let objects = t.0.join("bench/w/src/.git/objects");
+            std::fs::remove_dir_all(&objects).expect("rm");
+            std::fs::create_dir(t.0.join("store")).expect("dir");
+            std::os::unix::fs::symlink(t.0.join("store"), &objects).expect("link");
+            clear_stale(&t.0, &row(), PIN).expect_err("must refuse");
+            assert!(objects.is_symlink());
+        }
 
         // A folder with nothing in it, and one that Finder has looked at: removed.
         let t = TempRoot::new("clear-empty");
@@ -935,6 +949,14 @@ mod tests {
         let e = r.clear().expect_err("must refuse");
         assert!(e.contains(why), "{e}");
         assert!(r.t.0.join("bench/w/src/.git").is_dir());
+
+        // A disk that ignores case opens `.GIT` for `.git`; on any other git finds nothing.
+        let r = Repos::new("own-case").expect("git ran above");
+        r.git("src", &commit);
+        let src = r.t.0.join("bench/w/src");
+        std::fs::rename(src.join(".git"), src.join(".GIT")).expect("mv");
+        r.clear().expect_err("must refuse");
+        assert!(src.join(".GIT").is_dir());
     }
 
     /// What `fetch --run` left at an earlier pin goes, also when that pin is on no remote

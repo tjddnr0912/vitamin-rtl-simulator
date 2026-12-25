@@ -2594,6 +2594,12 @@ _Section notes:_
 * fix = 🆕 AB's own-wave rule (round 4's build: 0.96–1.00× on both)
 * status: BLOCKED (🆕 AB (d))
 
+#### `CORPUS-FETCH-CUT` — a checkout killed while it writes files reads as local changes · **OPEN**
+* symptom: a `corpus-runner fetch --run` killed during its `git checkout` leaves files and no finished index, so `git status` lists the files of `HEAD` as deleted; every later `fetch --run` refuses the clone (`local_work` in `fetch.rs`, exit 1) until it is removed by hand (15 of 49 cuts of a picorv32 checkout)
+* fix: where the clone has no `.git/index`, compare the files that are there with the tree of `HEAD` instead of asking `git status`
+* source: the review of `CORPUS-FETCH-GUARD`'s repair (PR 17)
+* status: OPEN
+
 #### `STORE-STACK-POS` — store-path speed depends on where frames sit on the stack · **OPEN**
 * the store path's cost depends on where its frames sit on the stack: BASE's code (9483559e, 0.00 % more instructions) with every frame below `simulate` 48–96 B lower runs `real_store` / `int_store` +4–6 % cycles, and 112–160 B lower within ±1 % (a 128-B period: 4 of 8 placements slow), while picorv32 runs 6.5–7.3 % fewer cycles at 48–112 B lower (`k_schedule_nba_scalar`)
 * evidence: ENG-1c r3's two new `Scheduler` fields (+48 B in `simulate`'s frame) measured `real_store` +5.7–5.9 %, `int_store` +5.1–5.4 %, picorv32 -6.7–7.6 % wall vs BASE (both orders), and the landing (§4.5.628) keeps BASE's `Scheduler` size instead

@@ -484,7 +484,7 @@ manifest test holds to one plain path component unique among the upstream rows, 
 state is measured again before anything is removed. A stale clone is removed only when git,
 run on the clone's own repository, finds no work in it:
 
-- Files: `git status` lists nothing. Files that the clone's own `.gitignore` or
+- Files: `git status` lists nothing. Files that a `.gitignore` in the clone, tracked or not, or
   `.git/info/exclude` covers (build products) and Finder's `.DS_Store` do not count; files that
   only the user's global ignore file covers do. A clone holding only `.git` is not asked, and
   neither is an empty folder.
