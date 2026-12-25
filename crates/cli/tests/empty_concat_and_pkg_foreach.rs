@@ -266,3 +266,36 @@ fn foreach_over_what_is_no_package_array_is_refused_once() {
         "exceeds the array's unpacked dimensions",
     );
 }
+
+/// In the body of a loop over `k`, the user's own `p::e.next(k)` (the enum method, 6.19.5.3)
+/// is no step of the walk, though it has the index as its argument. Icarus 13.0 runs the first
+/// program and prints 0, 1 ; vita has no enum method on a package-scoped variable, so it says
+/// so and does not drop the statement. An array has no such method at all.
+#[test]
+fn a_method_of_a_package_variable_in_a_foreach_body_is_no_step_of_the_loop() {
+    for (body, needle) in [
+        ("r = p::e.next(k);", "a chained method call"),
+        ("r = p::e.first(k);", "a chained method call"),
+        ("x = p::A.next(k);", "a whole unpacked array has no value"),
+        ("x = p::A.first(k);", "a whole unpacked array has no value"),
+    ] {
+        for (decl, over) in [("int a [2];", "a[k]"), ("int a [2][2];", "a[k,j]")] {
+            refused(
+                &format!(
+                    "package p; typedef enum {{N, O, P}} e_t; e_t e = N; int A [2]; endpackage\n\
+                     module top; {decl} p::e_t r; int x; initial foreach ({over}) begin {body} \
+                     $display(\"%0d %0d\", r, x); end endmodule"
+                ),
+                needle,
+            );
+        }
+        refused(
+            &format!(
+                "package p; typedef enum {{N, O, P}} e_t; e_t e = N; int A [2]; endpackage\n\
+                 module top; p::e_t r; int x; initial foreach (p::A[k]) begin {body} \
+                 $display(\"%0d %0d\", r, x); end endmodule"
+            ),
+            needle,
+        );
+    }
+}

@@ -26,6 +26,14 @@ fn is_foreach_index(e: &ast::Expr) -> bool {
         if p.segments.len() == 1 && p.segments[0].name.starts_with("__foreach_"))
 }
 
+/// Is `lhs` the status variable the parser makes for a `foreach`? In the body of a loop
+/// over `k` the user's own `r = pkg::e.next(k)` (the enum method, IEEE 1800-2017 §6.19.5)
+/// has the index too ; only the variable on the left tells it from a step of the walk.
+fn is_foreach_status(lhs: &ast::Lvalue) -> bool {
+    matches!(lhs, ast::Lvalue::Ident(p)
+        if p.segments.len() == 1 && p.segments[0].name.starts_with("__foreach_st"))
+}
+
 /// The net name of the copy that an `input` dynamic-array formal of an inlined task holds.
 fn dyn_snapshot_name(snap: u32) -> String {
     format!("__dynsnap_{snap}")
@@ -986,7 +994,8 @@ impl Elaborator<'_> {
             ast::ExprKind::MethodCall { recv, method, args }
                 if matches!(method.name.as_str(), "first" | "next")
                     && matches!(recv.kind, ast::ExprKind::PkgScoped { .. })
-                    && args.first().is_some_and(is_foreach_index) =>
+                    && args.first().is_some_and(is_foreach_index)
+                    && is_foreach_status(lhs) =>
             {
                 self.lower_pkg_foreach_step(b, lhs, delay, recv, &method.name, args)
             }
