@@ -18,6 +18,12 @@ changed for a user of the simulator.
 - `b` (0 or 1) in the current-state field of a sequential UDP (IEEE 1800-2017 Table 29-1). It was
   E2002.
 
+### Fixed — `--hier-tree` and `--inst-paths` on a staged applet
+
+- `vcmp`, `velab` and `vrun` refuse `--hier-tree` and `--inst-paths` with exit 3, as they refuse
+  `--obs-dir` and `--probe`. They accepted both, wrote no file and exited 0. One-shot `vita` writes
+  them as before.
+
 ### Added — `q = {};` and `foreach (pkg::A[k])`
 
 - `{}`, the empty unpacked array concatenation (IEEE 1800-2017 7.10.4, 10.10), is read as `'{}`: it

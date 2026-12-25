@@ -2568,12 +2568,10 @@ _Section notes:_
 * fix = 🆕 AB's own-wave rule (round 4's build: 0.96–1.00× on both)
 * status: BLOCKED (🆕 AB (d))
 
-#### `CORPUS-FETCH-GUARD` — `corpus-runner fetch` removes clean clones it misreads as stale · **OPEN**
-* `corpus-runner fetch` (`fetch.rs:168` `clear_stale`, §4.5.603) judges a clone stale from a file parse of `.git/HEAD`: a reftable clone (`refs/heads/.invalid`), a `ref:` chain past one level and a worktree's gitfile read stale, so a clean clone at the pin is removed and re-cloned (fix: when the parse fails, `.git` is a file or `.git/reftable` exists, ask `git --git-dir <d>/.git rev-parse --verify --quiet HEAD^{commit}`)
-* symptom: a stale clone at a local, unpushed commit with a clean tree is deleted (refuse when `git --git-dir <d>/.git rev-list -n 1 HEAD --branches --not --remotes` prints)
-* fix: a removal should rename the clone aside first (`src.removing-<pid>`), re-check and rename back on refusal
-* symptom: an untracked `.DS_Store` makes a stale clone unremovable (exit 1)
-* source: bundle 1's review round 3 (R3-N1–N4)
+#### `CORPUS-FETCH-CUT` — a checkout killed while it writes files reads as local changes · **OPEN**
+* symptom: a `corpus-runner fetch --run` killed during its `git checkout` leaves files and no finished index, so `git status` lists the files of `HEAD` as deleted; every later `fetch --run` refuses the clone (`local_work` in `fetch.rs`, exit 1) until it is removed by hand (15 of 49 cuts of a picorv32 checkout)
+* fix: where the clone has no `.git/index`, compare the files that are there with the tree of `HEAD` instead of asking `git status`
+* source: the review of `CORPUS-FETCH-GUARD`'s repair (PR 17)
 * status: OPEN
 
 #### `STORE-STACK-POS` — store-path speed depends on where frames sit on the stack · **OPEN**
@@ -2628,7 +2626,7 @@ _Section notes:_
 * Non-goals: FSDB / UCDB, an embedded SQLite, a waveform GUI, UVM-specific rail hooks (running a UVM testbench is §7 UVM).
 * VCD stays the human-facing format.
 
-> The AI-agent observability track: six staged deliverables and ten open items beside them, ranked third behind §2 and §3.
+> The AI-agent observability track: six staged deliverables and nine open items beside them, ranked third behind §2 and §3.
 
 | stage | deliverable | size |
 |---|---|---|
@@ -2652,10 +2650,6 @@ _Section notes:_
 
 #### `builtin-call-site-rows` — per-call-site builtin rows are not emitted · **OPEN**
 * symptom: per-call-site builtin rows are not emitted
-* status: OPEN
-
-#### `staged-obs-flags-dropped` — a staged run silently drops `--hier-tree` and `--inst-paths` · **OPEN**
-* symptom: `--hier-tree` / `--inst-paths` are dropped silently on a staged run (not in `reject_obs_dir`)
 * status: OPEN
 
 #### `hier-tree-generate` — `--hier-tree` collapses generate scopes · **OPEN**

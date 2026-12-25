@@ -237,6 +237,43 @@ fn obs_dir_rejected_on_staged_applets() {
     }
 }
 
+/// `--hier-tree` and `--inst-paths` are one-shot too: on a staged applet each was dropped
+/// with exit 0 and no file. The inputs are good ones, so the flag is the only thing to
+/// refuse, and the same command without it passes.
+#[test]
+fn structure_exports_rejected_on_staged_applets() {
+    let d = std::env::temp_dir().join(format!("vita_structure_staged_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("t.sv"), PASS_SV).unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_vita"))
+            .args(args)
+            .current_dir(&d)
+            .output()
+            .expect("run vita")
+    };
+    for stage in [
+        &["vcmp", "t.sv", "-o", "t.vu"][..],
+        &["velab", "t.vu", "-o", "t.velab"][..],
+        &["vrun", "t.velab"][..],
+    ] {
+        for flag in ["--hier-tree", "--inst-paths"] {
+            let out = run(&[stage, &[flag, "x.txt"][..]].concat());
+            let err = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(out.status.code(), Some(3), "{stage:?} {flag}: {err}");
+            assert!(
+                err.contains(&format!("'{flag} x.txt'")) && err.contains(stage[0]),
+                "{stage:?} {flag}: {err}"
+            );
+            assert!(!d.join("x.txt").exists(), "{stage:?} {flag} wrote a file");
+        }
+        let out = run(stage);
+        assert_eq!(out.status.code(), Some(0), "{stage:?}: {out:?}");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 #[test]
 fn empty_obs_dir_is_rejected() {
     // Adversarial find (fixed): `--obs-dir ""` (e.g. a `--obs-dir $UNSET` slip)

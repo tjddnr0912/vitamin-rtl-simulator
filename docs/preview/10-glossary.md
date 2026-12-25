@@ -130,10 +130,9 @@ changes the simulation, stdout, the waveform or the exit code. Contract:
 | **`--hier-tree` / `--inst-paths`** | Plain-text dumps of the instance tree and of the flat instance-path list. |
 
 Status at HEAD: the rail is one-shot only. `--obs-dir`, `--probe`, `--probe-file`,
-`--obs-procs` and `--obs-procs-time` are refused on `vcmp`, `velab` and `vrun`; a design
-that calls `$vita_stage` is refused by `velab`, the stage that elaborates it.
-`--hier-tree` and `--inst-paths` are the exception: the staged applets accept them,
-exit `0`, and write no file.
+`--obs-procs`, `--obs-procs-time`, `--hier-tree` and `--inst-paths` are refused on `vcmp`,
+`velab` and `vrun`; a design that calls `$vita_stage` is refused by `velab`, the stage that
+elaborates it.
 
 ---
 

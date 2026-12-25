@@ -107,7 +107,9 @@ present only when its HEAD resolves to the pinned SHA (detached, or a branch who
 it) and every file the row lists inside it exists. Anything else there — a clone whose fetch
 or checkout failed half-way, another commit, a cone that misses a listed file — is reported
 as not the pinned checkout, and `fetch --run` removes it and clones again, unless it holds
-local changes: then nothing is removed and `fetch --run` fails for that row.
+local changes or commits of its own, or git cannot read it: then nothing is removed and
+`fetch --run` fails for that row. A checkout that was killed while it wrote files reads as
+local changes.
 
 ## Reading the run table
 

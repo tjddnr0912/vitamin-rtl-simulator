@@ -287,7 +287,7 @@ cargo run -p corpus-runner -- run --compare
 | Code | Every path that returns it |
 |---:|---|
 | **0** | `list`; `fetch` (with or without `--run`) where no command failed; `run` where at least one workload is present and no row is a failure |
-| **1** | `fetch --run` where a clone or a `prepare.sh` exits non-zero or fails to spawn, or a stale clone is left in place (local changes, an unreadable status) or cannot be removed; `run` where any row is a failure (stderr: `corpus-runner: {n} failing`) |
+| **1** | `fetch --run` where a clone or a `prepare.sh` exits non-zero or fails to spawn, or a stale clone is left in place (local changes, commits of its own, a repository git cannot read) or cannot be removed; `run` where any row is a failure (stderr: `corpus-runner: {n} failing`) |
 | **2** | `run` where `--filter` matched no workload; `run` where every job was `Absent` (`no workload is present on this machine — run 'corpus-runner fetch --run'`) |
 | **3** | no repository root found (no `bench/` above the crate); an unknown subcommand; `--filter` with no value; `--reps` with an unparseable value; no `vita` binary at `target/release/vita` or `target/debug/vita` |
 
@@ -471,20 +471,32 @@ A clone counts as present only when its HEAD resolves to the pinned SHA and ever
 row lists inside it exists (`clone_state()`). HEAD is read from the files git keeps
 (`resolve_head()`): the SHA itself for the detached checkout `fetch --run` leaves, otherwise
 the target of `ref: <r>` from the loose ref file or from `packed-refs`, so a clone made by
-hand on a branch at the pin is present too; a `ref:` that resolves nowhere is a clone whose
-checkout never ran. A directory that is anything else — a clone whose fetch, cone or
-checkout failed half-way, another commit, a cone missing a listed file — is reported with
-the reason, and `fetch --run` removes it and clones again. Testing the directory alone would
-print "already present" on every later fetch while `run` grades the row `absent`.
+hand on a branch at the pin is present too. Where the files give no commit (a reftable clone, a
+branch that is itself a `ref:`, a worktree, whose `.git` is a file) git is asked with
+`rev-parse`; a HEAD git cannot resolve either is a clone whose checkout never ran. A directory
+that is anything else — a clone whose fetch, cone or checkout failed half-way, another commit,
+a cone missing a listed file — is reported with the reason, and `fetch --run` removes it and
+clones again. Testing the directory alone would print "already present" on every later fetch
+while `run` grades the row `absent`.
 
 Removal is guarded (`clear_stale()`). The path is rebuilt from the row's root, which a
 manifest test holds to one plain path component unique among the upstream rows, and the
-state is measured again right before anything is removed. A stale clone that holds anything
-besides `.git` is removed only when `git status --porcelain --ignored=no`, run on the
-clone's own repository, succeeds and prints nothing: an edited or untracked file, or a
-status git cannot produce, leaves the clone in place, `fetch --run` reports it and goes on
-with the other rows, and exits 1. Files the clone's own `.gitignore` covers (build products)
-do not count as local changes. A clone holding only `.git` is removed without asking git.
+state is measured again before anything is removed. A stale clone is removed only when git,
+run on the clone's own repository, finds no work in it:
+
+- Files: `git status` lists nothing. Files that a `.gitignore` in the clone, tracked or not, or
+  `.git/info/exclude` covers (build products) and Finder's `.DS_Store` do not count; files that
+  only the user's global ignore file covers do. A clone holding only `.git` is not asked, and
+  neither is an empty folder.
+- Commits: everything HEAD, a branch or the stash reaches is on a remote-tracking branch or
+  reachable from `FETCH_HEAD` (the pin `fetch --run` fetched, which may be on no branch). A
+  commit that only a local tag or the reflog reaches is not seen. A `.git` with no object in
+  it, which a killed `git clone` leaves, is not asked.
+
+Anything else, or a question git cannot answer, leaves the clone in place: `fetch --run`
+reports it, goes on with the other rows, and exits 1. The removal renames the clone to
+`src.removing-<pid>`, asks the same questions once more there, and renames it back when the
+answer has changed. A run that is cut in between leaves that folder, which git ignores.
 
 A workload that is already present still re-runs its `prepare.sh` under `--run`: those
 scripts regenerate deliberately uncommitted artifacts and are idempotent.
@@ -671,14 +683,16 @@ cargo run -p corpus-runner --locked -- run --reps 1
 
 The test jobs run the manifest hygiene suite — `crates/corpus-runner/tests/manifest.rs`, fourteen
 tests — plus 19 unit tests inside `run.rs` covering the grading table, the reverse digest scan
-and the median, and nine inside `fetch.rs`: three hold the clone plan (the whole-tree recipe,
+and the median, and fifteen inside `fetch.rs`: three hold the clone plan (the whole-tree recipe,
 a sparse row's cone set before the checkout, each row's cone carried into its plan), one the
-plain-root rule, and five the presence check and the guarded removal: a checkout at the pin
-is present, also on a branch
-whose loose or packed ref holds the pin; a wrong `HEAD`, a branch at another commit, a branch
-that resolves nowhere, a missing listed file or a missing `.git` is stale; a present clone is
-never removed, an unfinished one (only `.git`) is, one whose status git cannot read is not,
-and on a real repository an untracked file blocks the removal that its absence allows.
+plain-root rule, and eleven the presence check and the guarded removal: a checkout at the pin
+is present, also on a branch whose loose or packed ref holds the pin and where only git can
+resolve `HEAD`; a wrong `HEAD`, a branch at another commit, a branch that resolves nowhere, a
+missing listed file or a missing `.git` is stale; a present clone is never removed, an
+unfinished one (only `.git`), an empty folder and a clone at an earlier pin are, one whose
+status git cannot read is not; on real repositories an untracked file, a commit of its own or
+a stash blocks the removal that its absence allows, a `.DS_Store` does not, a clone that
+changes before the removal is put back, and git ignores one that a cut run left renamed.
 
 | Test | Enforces |
 |---|---|

@@ -682,6 +682,20 @@ pub(crate) fn reject_obs_dir(stage: &str, io: &IoArgs) -> Result<(), i32> {
         );
         return Err(EXIT_CLI_ERROR);
     }
+    // The structure exports are written by the one-shot flow right after elaborate.
+    for (flag, path) in [
+        ("--hier-tree", &io.hier_tree),
+        ("--inst-paths", &io.inst_paths),
+    ] {
+        if let Some(path) = path {
+            eprintln!(
+                "error[{}]: '{flag} {path}' is a one-shot `vita` argument — '{stage}' does \
+                 not write the design-structure exports (a staged export is a follow-on)",
+                MsgCode::CliBadFlag.code_num()
+            );
+            return Err(EXIT_CLI_ERROR);
+        }
+    }
     Ok(())
 }
 

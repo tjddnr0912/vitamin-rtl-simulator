@@ -309,14 +309,14 @@ fn fetch(root: &std::path::Path, execute: bool) -> ExitCode {
         println!("nothing to fetch — the corpus is entirely first-party");
         return ExitCode::SUCCESS;
     }
-    // A stale clone that may not be removed (local changes, an unreadable status) fails
+    // A stale clone that may not be removed (local work, an unreadable repository) fails
     // its own row; the other rows are still fetched, and the exit is 1 at the end.
     let mut refused = 0usize;
     for s in &steps {
         if let CloneState::Stale(why) = &s.state {
             println!(
                 "# {} — {} is not the pinned checkout ({why}); `fetch --run` removes it, unless \
-                 it holds local changes, and clones again",
+                 it holds local changes or commits, and clones again",
                 s.name, s.dest
             );
             if execute {
@@ -387,7 +387,7 @@ fn fetch(root: &std::path::Path, execute: bool) -> ExitCode {
     }
     if refused > 0 {
         eprintln!(
-            "corpus-runner: {refused} stale clone(s) left in place; nothing was removed from them"
+            "corpus-runner: {refused} stale clone(s) not replaced; the reason is named above"
         );
         return ExitCode::from(1);
     }

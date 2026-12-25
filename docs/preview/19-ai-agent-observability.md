@@ -146,6 +146,7 @@ sufficient and yields a timed profile.
 | `--obs-dir` on `vcmp`/`velab`/`vrun` | ``'--obs-dir {dir}' is a one-shot `vita` argument — '{stage}' does not emit the obs rail (a staged-run manifest is a follow-on)`` | 3 |
 | `--probe`/`--probe-file` on a staged applet | ``'--probe'/'--probe-file' is a one-shot `vita` argument — '{stage}' does not emit the trace rail (staged probing is a follow-on)`` | 3 |
 | `--obs-procs`/`--obs-procs-time` on a staged applet | ``'--obs-procs'/'--obs-procs-time' is a one-shot `vita` argument — '{stage}' does not emit run.json (a staged-run manifest is a follow-on)`` | 3 |
+| `--hier-tree`/`--inst-paths` on a staged applet | ``'{flag} {path}' is a one-shot `vita` argument — '{stage}' does not write the design-structure exports (a staged export is a follow-on)`` | 3 |
 | `--obs-procs` without `--obs-dir` | ``'--obs-procs' requires '--obs-dir <D>' (the profile is published as run.json's `processes` object)`` | 3 |
 | `--probe` without `--obs-dir` | `'--probe' requires '--obs-dir <D>' (trace.jsonl is written there)` | 3 |
 | `--probe-file` unreadable | `cannot read --probe-file '{f}': {e}` | 3 |
@@ -880,9 +881,7 @@ are identical.
 generate segments appear in full, consistent with the VCD `$scope` structure — so this is the file
 to copy a scope or force target out of.
 
-Status at HEAD: these two flags are the one accept-and-drop on the rail. On a staged applet they
-parse, reach no writer, and the run exits 0 with no diagnostic and no file; every other obs surface
-is loud there (§4.2).
+A staged applet refuses both flags, like every other obs surface (§4.2).
 
 ```
 top
@@ -1042,7 +1041,7 @@ Each row is a present fact about this build, not a schedule. The order in which 
 | The call tree (`processes` decomposed to task granularity) | `processes.items[].domain` is `"process"` or `"assign"` only. The blocker is structural: an inlined subroutine leaves no call node, so a seam-based profile reports it 0 times, and `0` reads as *free* about the very thing the user is hunting. `subroutines` (§5.6) is the minimum form of the prerequisite — the elaborate-time record of which route each routine took |
 | Per-call-site builtin rows (`{"name":"$sscanf","file":…,"line":…}`) | The table is name-level aggregation. The system-task half could locate today; the system-function half cannot, because the effect carries no statement id and the pure evaluator has no statement context at all, and half a table locating is worse than none |
 | `--hier-tree` generate scopes | Collapsed: sibling generate instances render as identical lines (§10). `--inst-paths` carries the full path |
-| `--hier-tree` / `--inst-paths` on a staged applet | Accepted and dropped: the run exits 0, prints no diagnostic and writes no file. This is the one accept-and-drop on the rail; every other obs surface is loud on a staged applet |
+| `--hier-tree` / `--inst-paths` on a staged applet | Loud-rejected (§4.2) |
 
 ## 14. Tests that gate the schemas
 

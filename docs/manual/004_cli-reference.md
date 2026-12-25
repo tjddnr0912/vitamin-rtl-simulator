@@ -117,8 +117,8 @@ One parser serves all four applets. In the table below, **yes** means parsed and
 | `--obs-procs-time` | none | off | yes | rejected | rejected | rejected | implies `--obs-procs` and adds wall-clock fields |
 | `--probe` | net path, repeatable | — | yes | rejected | rejected | rejected | record every value change of one net to `trace.jsonl`. Requires `--obs-dir` |
 | `--probe-file` | file path | — | yes | rejected | rejected | rejected | read probe paths from a file, merged with `--probe` |
-| `--hier-tree` | non-empty path | — | yes | dropped | dropped | dropped | write the instance tree after elaboration |
-| `--inst-paths` | non-empty path | — | yes | dropped | dropped | dropped | write the full dotted instance-path list after elaboration |
+| `--hier-tree` | non-empty path | — | yes | rejected | rejected | rejected | write the instance tree after elaboration |
+| `--inst-paths` | non-empty path | — | yes | rejected | rejected | rejected | write the full dotted instance-path list after elaboration |
 | `-Wno-<CODE>` | attached | — | yes | yes | yes | yes | suppress that diagnostic (§7) |
 | `-Werror`, `-Werror=all`, `-Werror=<CODE>` | attached | — | yes | yes | yes | yes | promote warnings to errors (§7) |
 | `-q`, `--quiet` | none | verbosity 1 | yes | yes | yes | yes | verbosity 0: suppress the terminal copy of progress and RTL output. Diagnostics and the `--log` copy are unaffected |
@@ -186,15 +186,15 @@ Each rejection names the applet that owns the flag, so the message is the fix. A
 | `--obs-dir` | `vcmp`, `velab`, `vrun` | `'--obs-dir <dir>' is a one-shot vita argument — '<stage>' does not emit the obs rail` |
 | `--probe`, `--probe-file` | `vcmp`, `velab`, `vrun` | `'--probe'/'--probe-file' is a one-shot vita argument — '<stage>' does not emit the trace rail` |
 | `--obs-procs`, `--obs-procs-time` | `vcmp`, `velab`, `vrun` | `'--obs-procs'/'--obs-procs-time' is a one-shot vita argument — '<stage>' does not emit run.json` |
+| `--hier-tree`, `--inst-paths` | `vcmp`, `velab`, `vrun` | `'<flag> <path>' is a one-shot vita argument — '<stage>' does not write the design-structure exports` |
 | `--work`, `--workdir` | `vita`, `velab`, `vrun` | `--work/--workdir are vcmp flags — '<stage>' does not write libraries` |
 | `-L` | `vita`, `vcmp`, `vrun` | `-L is a velab flag — '<stage>' does not read libraries` |
 | `--top` | `vcmp`, `vrun` | `--top selects an elaboration root — '<stage>' has no root selection` |
 | a design that calls `$vita_stage` | `velab` | `` `$vita_stage` is a one-shot `vita` task — `velab` does not stage it `` |
 
-Four flags are accepted without effect rather than refused: `--upstream` on `vita`, `--threads`
-and `--timeout` on `vcmp` and `velab`, and `--hier-tree`/`--inst-paths` on all three staged
-applets. `vcmp --work` without `-o` also drops the plain `.vu` output and writes only the library
-blob.
+Three flags are accepted without effect rather than refused: `--upstream` on `vita`, and
+`--threads` and `--timeout` on `vcmp` and `velab`. `vcmp --work` without `-o` also drops the plain
+`.vu` output and writes only the library blob.
 
 ---
 
@@ -600,9 +600,8 @@ never changes the simulation, the transcript, the waveform, or the exit code. Th
 created if it does not exist, including nested components.
 
 **The whole rail is one-shot `vita` only.** `vcmp`, `velab` and `vrun` refuse `--obs-dir`,
-`--probe`, `--probe-file`, `--obs-procs` and `--obs-procs-time` with the messages in §3.4, and
-`velab` refuses a design that calls `$vita_stage`. `--hier-tree` and `--inst-paths` are the one
-exception to that loudness: the staged applets accept them and write nothing.
+`--probe`, `--probe-file`, `--obs-procs`, `--obs-procs-time`, `--hier-tree` and `--inst-paths` with
+the messages in §3.4, and `velab` refuses a design that calls `$vita_stage`.
 
 ```
 vita tb.sv --obs-dir obs/
