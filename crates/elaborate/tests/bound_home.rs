@@ -661,14 +661,13 @@ fn hits_w5(src: &str) -> Vec<(String, String)> {
                     match tx(j) {
                         "(" | "{" | "[" => d += 1,
                         ")" | "}" | "]" => d -= 1,
-                        "," if d == 1 => {
-                            if tx(j + 1) == "&"
-                                && tx(j + 3) == "."
-                                && field_at(&t, j + 4, &NINE)
-                                && j + 5 == close
-                            {
-                                out.push((format!("W5a:{}", tx(j + 4)), key.clone()));
-                            }
+                        "," if d == 1
+                            && tx(j + 1) == "&"
+                            && tx(j + 3) == "."
+                            && field_at(&t, j + 4, &NINE)
+                            && j + 5 == close =>
+                        {
+                            out.push((format!("W5a:{}", tx(j + 4)), key.clone()));
                         }
                         _ => {}
                     }

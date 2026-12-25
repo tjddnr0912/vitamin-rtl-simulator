@@ -667,7 +667,7 @@ impl Scopes {
     pub(crate) fn scope_swap_empty(&mut self) -> Saved {
         let saved = Saved {
             id: std::mem::replace(&mut self.cur, ScopeId(0)),
-            obj: std::mem::replace(&mut self.cur_obj, Some(obj::ROOT)),
+            obj: self.cur_obj.replace(obj::ROOT),
         };
         self.cur_prefix.clear();
         self.c_path();

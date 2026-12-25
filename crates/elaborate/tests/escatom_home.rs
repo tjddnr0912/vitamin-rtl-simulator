@@ -1526,7 +1526,7 @@ fn hrel_stmt_release(s: &syn::Stmt) -> bool {
 
 /// The value a block ends with in a release build (its statements off in release dropped).
 fn hrel_release_tail(b: &syn::Block) -> Option<&syn::Expr> {
-    match b.stmts.iter().filter(|s| hrel_stmt_release(s)).last() {
+    match b.stmts.iter().rfind(|s| hrel_stmt_release(s)) {
         Some(syn::Stmt::Expr(e, None)) => Some(e),
         _ => None,
     }

@@ -535,7 +535,12 @@ endmodule
         ("library", &library),
     ] {
         let _ = std::fs::remove_file(dir.join("o.vcd"));
-        let out = cmds.iter().map(|c| vita(&dir, c)).last().unwrap();
+        // Every command of the route runs, in order; the last one's output is checked.
+        let (last, before) = cmds.split_last().unwrap();
+        for c in before {
+            vita(&dir, c);
+        }
+        let out = vita(&dir, last);
         assert_eq!(lines(&out), ["5   30.0ns"], "{route}");
         let vcd = std::fs::read_to_string(dir.join("o.vcd")).unwrap();
         assert!(vcd.contains("$timescale 1ns $end"), "{route}:\n{vcd}");

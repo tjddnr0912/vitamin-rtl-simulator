@@ -2291,6 +2291,7 @@ Elaborator::with_call_scope	f	FnOnce	&mut Self	once
 # §5.2 Q-NAMERES S3 cost fix (2026-12-15): lexscope/bind.rs bind_unit, Bindings::formal / is_formal and file_formals re-pinned: the record's formals are one u32 slot per numbered occurrence (NOT_FORMAL / NO_ENTRY / ENTRY0 + k) instead of a map ; signatures unchanged
 # §5.2 Q-NAMERES S5.4 (2026-12-23)
 # §5.2 Q-NAMERES S5.5 (2026-12-23)
+# clippy 1.101 mem_replace_option_with_some (2026-12-25): scope_swap_empty takes the old `cur_obj` with Option::replace, the same operation as mem::replace(.., Some(..))
 file	fn	sha256
 lexscope/body.rs	BodyDecls::agrees_auto	23c60d1bdb21421955d95b96b20030a3053ae2d7aa77e0e76cb8419eedaa6a51
 lexscope/body.rs	BodyDecls::agrees_nested	1a8ba304321666e737fb36b21aa9fee70cc4ab781f3ab9712024c6a27b413481
@@ -2457,7 +2458,7 @@ lexscope/mod.rs	Scopes::scope_repoint	a6f80144cd0159a3f880a3cef7c5440c032d6575f9
 lexscope/mod.rs	Scopes::scope_restore	676b76c5935707b50476527c684cf37c696a06330ccd155bc0de5fe14ba60e2b
 lexscope/mod.rs	Scopes::scope_shown	67756b69828af1cdbe288b2ee12d610fb520a4193eac788b13255257200f079b
 lexscope/mod.rs	Scopes::scope_swap	bb8732f52f0d0c2bf69156cd9cbf78db75a64c42396cb34cc782d9356e3ba15f
-lexscope/mod.rs	Scopes::scope_swap_empty	e5887cadb19ece1766716833c835c9645969bc1b2107e152241637d11e289ea8
+lexscope/mod.rs	Scopes::scope_swap_empty	d1d9f0866696c9c65f064a8932240c32f3f4bcf35ccc97d21ba0b9f79fee6d08
 lexscope/mod.rs	Scopes::scope_swap_pkg	5376ab6a465bb409ab21ddda5585702401e3a429e94ef3a00553394e6cc27a61
 lexscope/mod.rs	Scopes::scope_swap_text	98fffa5c3aa8eeb83bee3ce7f13fcbe81d7e6886bf218c29fb92398b51cf8b2d
 lexscope/mod.rs	Scopes::scope_text	9a8686c48f59bc7ca18bc40c4ac97f4d361051c70fec1da39f10618bddd411ff

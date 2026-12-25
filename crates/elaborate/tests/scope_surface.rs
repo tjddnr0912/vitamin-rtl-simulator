@@ -981,13 +981,7 @@ fn vis_wider(v: &syn::Visibility, depth: usize) -> bool {
             match s.first().map(String::as_str) {
                 Some("self") => false,
                 Some("crate") => !(s.len() >= 2 && s[1] == MODULE),
-                Some("super") => {
-                    if s.iter().all(|x| x == "super") {
-                        s.len() > depth
-                    } else {
-                        true
-                    }
-                }
+                Some("super") if s.iter().all(|x| x == "super") => s.len() > depth,
                 _ => true,
             }
         }
@@ -7525,8 +7519,7 @@ fn pf_last(t: &str) -> String {
     let t = t.trim().trim_start_matches('.');
     let t = t.rsplit("::").next().unwrap_or(t);
     t.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-        .filter(|x| !x.is_empty())
-        .next_back()
+        .rfind(|x| !x.is_empty())
         .unwrap_or("")
         .to_string()
 }
