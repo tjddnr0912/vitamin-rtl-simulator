@@ -770,9 +770,19 @@ impl Elaborator<'_> {
                                     }
                                 }
                             }
-                            // Not folded by `const_eval_cast`, so unreachable with a
-                            // Some value — fall through to value-inference anyway.
-                            ast::CastTarget::Signing { .. } => {}
+                            // `const_eval_cast` folds a signing cast over a size cast
+                            // only, which is how the parser spells a cast to a vector
+                            // or enum type, `signed'|unsigned'(W'(e))`: W bits, the
+                            // type's own sign. Value inference made it 32 or 33 bits.
+                            ast::CastTarget::Signing { signed } => {
+                                if let ast::ExprKind::Cast { target: inner, .. } = &expr.kind {
+                                    if let Some(n) = self.cast_size_bits(inner) {
+                                        if let Ok(w) = u32::try_from(n) {
+                                            return Some((w, *signed));
+                                        }
+                                    }
+                                }
+                            }
                             // §3 ⑤ⓕ: same — not folded by `const_eval_cast`.
                             ast::CastTarget::SigningParam { .. } => {}
                         }

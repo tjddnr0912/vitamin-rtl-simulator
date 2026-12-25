@@ -178,6 +178,7 @@ crates/elaborate/src/params.rs	param_decl_width_opt	1
 crates/elaborate/src/params.rs	param_init_x	1
 crates/elaborate/src/value/arms.rs	const_eval_cast	1
 crates/elaborate/src/value/arms.rs	signing_over_size_cast	1
+crates/elaborate/src/value/enum_cast.rs	const_enum_region	1
 
 == F3_MUT
 # moved from bound_home.rs#F3_MUT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)

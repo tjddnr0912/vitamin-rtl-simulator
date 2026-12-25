@@ -7,9 +7,10 @@ impl Parser<'_, '_> {
     /// `(width, signed)`. `Some` only for a simple 4-state vector or
     /// enum-with-vector-base typedef whose range folds to a literal; `None`
     /// (→ honest-loud at the `Named` cast arm) for a struct / union / class /
-    /// multi-dim-packed / atom (no range, e.g. base-less enum / `int`) / 2-state
-    /// (`bit`) typedef — those need per-field or 2-state-coercion semantics the
-    /// size+sign desugar cannot reproduce.
+    /// multi-dim-packed / atom (no range, `typedef int T`) / 2-state (`bit`) typedef —
+    /// those need per-field or 2-state-coercion semantics the size+sign desugar cannot
+    /// reproduce. An enum over a keyword or 2-state base is `enum_type_cast`'s
+    /// (`enum_cast.rs`), which is asked first.
     pub(crate) fn simple_typedef_cast(&self, name: &str) -> Option<(i64, bool)> {
         let info = self.td(name)?;
         if info.class_name.is_some()
@@ -331,6 +332,7 @@ impl Parser<'_, '_> {
                 // `localparam A = 2` folded `C = A + 4` to 6 for `.first()` and
                 // rewrote `P[1]` through the module's `[1:0][3:0] P` layout.
                 self.unbind_struct_enum_name(&name.name);
+                self.note_const_bind(&name.name);
                 labels.push(EnumLabel { name, value });
                 if !self.eat(TokenKind::Comma) {
                     break;

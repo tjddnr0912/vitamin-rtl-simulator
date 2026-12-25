@@ -35,7 +35,13 @@ impl Parser<'_, '_> {
             ExprKind::PkgScoped { pkg, name } => Some(format!("{}::{}", pkg.name, name.name)),
             _ => None,
         };
+        // A constant declared or imported nearer than the type hides it: `T` is then a
+        // size (`localparam T = 8;` in a generate block, a module's own parameter).
+        let td_key = td_key.filter(|k| !self.constant_hides_type(k));
         if let Some(key) = &td_key {
+            if let Some(e) = self.enum_type_cast(key, &operand, start, end) {
+                return e;
+            }
             // §3 ⑤ ⓒ: a symbolic-layout struct casts to its width EXPRESSION.
             let sized = match self.simple_typedef_cast(key) {
                 Some((w, signed)) => Some((

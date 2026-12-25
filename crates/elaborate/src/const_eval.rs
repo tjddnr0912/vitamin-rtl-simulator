@@ -679,10 +679,7 @@ impl Elaborator<'_> {
                 let ast::ExprKind::AssignPattern(parts) = &init.kind else {
                     return None;
                 };
-                parts
-                    .iter()
-                    .map(|p| self.const_eval_in_scope(p))
-                    .collect::<Option<Vec<i64>>>()?
+                self.pattern_elem_vals(parts)?
             }
         };
         let zero_based_asc = decl.unpacked.len() == 1
@@ -700,6 +697,11 @@ impl Elaborator<'_> {
             .collect();
         let expected = self.const_array_elem_count(decl);
         (vals.len() as u32 == expected).then_some(vals)
+    }
+
+    /// The elements of a positional `'{…}`, each folded in the live scope.
+    fn pattern_elem_vals(&self, parts: &[ast::Expr]) -> Option<Vec<i64>> {
+        parts.iter().map(|p| self.const_eval_in_scope(p)).collect()
     }
 
     /// The ELEMENT width/signedness of an array parameter decl `d` — the flat packed
@@ -742,10 +744,7 @@ impl Elaborator<'_> {
     /// loudly when its target IS an array parameter.
     pub(crate) fn const_array_override_vals(&mut self, e: &ast::Expr) -> Option<Vec<i64>> {
         match &e.kind {
-            ast::ExprKind::AssignPattern(parts) => parts
-                .iter()
-                .map(|p| self.const_eval_in_scope(p))
-                .collect::<Option<Vec<i64>>>(),
+            ast::ExprKind::AssignPattern(parts) => self.pattern_elem_vals(parts),
             ast::ExprKind::Ident(_) | ast::ExprKind::PkgScoped { .. } => {
                 self.const_array_vals_of_base(e).cloned()
             }

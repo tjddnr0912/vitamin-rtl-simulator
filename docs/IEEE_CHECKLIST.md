@@ -327,7 +327,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 6.24.1 Size casts `N'(e)` — §2 Double call, §2 size-cast-of-instance-parameter
 - [x] 6.24.1 Signedness casts `signed'`, `unsigned'`
 - [x] 6.24.1 Narrowing 4-state cast
-- [ ] 6.24.1 Typedef casts — atom and `bit` typedefs refused; §3.b typedef-atom-cast
+- [ ] 6.24.1 Typedef casts — atom and `bit` typedefs refused; §3.b typedef-atom-cast, enum-cast-rest-refused
 - [ ] 6.24.1 `string'(…)` cast — literal lowers bare; §5.2 Q-STRCASTLIT
 - [ ] 6.24.2 `$cast` dynamic casting — direct right side only, integral; §4 class-static-cast, §2 cast-of-base-object-succeeds
 - [ ] 6.24.3 Bit-stream casting — status not recorded

@@ -67,7 +67,7 @@
 //! another kind's unpacked binding — `an_unpacked_cross_kind_twin_meets_the_typedef_arm`
 //! pins the equality it leaves), two wildcards of one scope (an oracle split), the
 //! value side of a repeated generate-block import, and a module value named like a unit
-//! typedef, which `$bits` and a cast still read as the type
+//! typedef, which `$bits` still reads as the type
 //! (`an_explicit_import_of_a_value_keeps_the_wildcard_type_out` pins that equality too).
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -870,19 +870,17 @@ fn an_explicit_import_of_a_value_keeps_the_wildcard_type_out() {
     // bits=16 cast=ffff`); all three oracles print `K=6 bits=32 cast=1f`.
     let body = "package p;\n  parameter int W = 5;\nendpackage\npackage q;\n  typedef logic [15:0] W;\nendpackage\nmodule m;\n  import p::W;\n  import q::*;\n  localparam int K = W + 1;\n  logic [31:0] x;\n  initial begin\n    x = 32'hFFFF_FFFF;\n    $display(\"VI K=%0d bits=%0d cast=%h\", K, $bits(W), W'(x));\n  end\nendmodule\n";
     assert_eq!(line(body, "VI"), "VI K=6 bits=32 cast=1f", "{body}");
-    // Out of this slice (docs/PROBE_CATALOG.md): a module value named like a UNIT
-    // typedef — an explicitly imported parameter, or a `localparam` with no import at
-    // all — does not shadow the unit's type in `$bits(W)` and `W'(x)` (`bits=8
-    // cast=ff`; sv2v → iverilog and verilator `bits=32 cast=1f`). With the unit
-    // typedef added, the wildcard is now a no-op and the design prints its
-    // import-free twin's line; PRE printed q's (`bits=16 cast=ffff`). The equality is
-    // the pin; neither side is the oracles'.
+    // A module value named like a UNIT typedef (an explicitly imported parameter, or a
+    // `localparam` with no import at all): `W'(x)` is a size cast by the value, as in sv2v
+    // → iverilog and verilator (`bits=32 cast=1f`). `$bits(W)` still reads the unit's type
+    // (docs/PROBE_CATALOG.md), so `bits=8` is not the oracles'. The wildcard is a no-op:
+    // the design prints its import-free twin's line.
     let unit = format!("typedef logic [7:0] W;\n{body}");
     let bare = unit.replace("  import q::*;\n", "");
     assert_eq!(line(&unit, "VI"), line(&bare, "VI"));
     assert_eq!(
         line(&bare, "VI"),
-        "VI K=6 bits=8 cast=ff",
+        "VI K=6 bits=8 cast=1f",
         "the value-over-unit-type defect moved: re-measure"
     );
 }

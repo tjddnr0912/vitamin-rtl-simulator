@@ -1869,7 +1869,7 @@
 * n7_prop_typed_width: PRE `FAIL pw t=5 | FAIL pb t=5 | P-PASS pu t=5`, verilator `P-PASS pw t=5 | P-PASS pb t=5 | P-PASS pu t=5`
 * IEEE 1800-2017 §16.8.1 (ieee1800-2017.txt:17366–17370); K2 Q-LETCAST's line "are E3010 today and stay" is corrected there
 
-## K7 — Accepted though IEEE forbids & driver checks (81)
+## K7 — Accepted though IEEE forbids & driver checks (82)
 
 ### `Q-HIERE3001` — a hierarchical call over an initialized variable is a false multi-driver error (`①`)
 * slot: after 75
@@ -2252,6 +2252,15 @@
 * 2 oracles
 * OPEN
 * moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 86): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
+
+### `variable-hides-cast-type` — a cast by a name that a variable hides is taken as the type's (`—` · state: `filed`)
+* `module t; typedef enum byte {A, B} q_t; int x = 32'h51ff; if (1) begin : g int q_t = 8; initial $display("%h", q_t'(x)); end endmodule` prints `ff` at rc 0
+* oracles: verilator 5.054 `Expecting expression to be constant, but variable isn't const: 'q_t'`; iverilog 13.0 `syntax error`
+* IEEE 1800-2017 §6.24.1: the casting type is a type, a constant or a signing
+* cause: `hdl-parser/src/enum_cast.rs` `constant_hides_type` counts constants only, because a plain block's variables have no scope of their own in the parser
+* pre-existing for a vector typedef; for an enum it was E3009, as every cast to one was
+* source: closing `enum-type-cast-refused` (2026-12-26)
+* OPEN
 
 ### `illegal-function-result-type` — a function header with a signing word or a range at a place the grammar has none is accepted (`—` · state: `filed`)
 * `function automatic unsigned integer f(input int n);`, `int unsigned signed f`, `[3:0] integer f` and `logic [31:0] signed f` run at rc 0 without a message: with `f = n;`, `$display("%0d", f(-2))` prints `4294967294`, `-2`, `-2`, `-2`

@@ -10,7 +10,9 @@
 //! `chains` a consumer's sequence of lanes, once: `param_decl_fold` (module body, package, generate scope, and the header after its
 //!          override channels ; the header asks step 1, the untyped fill, only when the default binds) ; `range_bounds_checked` (VAL-3:
 //!          a declared range's two bounds folded by the range router, then checked, msb first -- the four loud declaration sites).
-//! `lanes`  a core asked in a named scope: `fold_self_wide` (REG, live scope ; the eleven adapters' first fold).
+//! `enum_cast` the parser's shape of a cast to an enum type, read whole by REG (`sized_enum_cast`) and, for an operator over one, by
+//!          IN (`const_enum_region`: REG at two contexts, then a walk that keeps the region's width and sign).
+//! `lanes`  a core asked in a named scope: `fold_self_wide` (REG, live scope ; the eleven adapters' first fold) ; `region_i64` (REG, live scope, a given context width).
 //!          Release build (VAL-2 D5): `fold_self_wide` has no symbol (inlined, each adapter's size unchanged) ; `param_decl_fold`
 //!          is one out-of-line fn, one call per declaration in each binder.  (VAL-3 B4) `range_bounds_checked` has no symbol
 //!          (inlined at its four sites ; packed_extents 468, check_param_decl_range 156, array_dim_extents 684 bytes unchanged,
@@ -66,4 +68,5 @@
 
 pub(crate) mod arms;
 pub(crate) mod chains;
+pub(crate) mod enum_cast;
 pub(crate) mod lanes;

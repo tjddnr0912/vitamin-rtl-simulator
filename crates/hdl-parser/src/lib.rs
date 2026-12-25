@@ -100,6 +100,7 @@ mod const_fold;
 mod cover;
 mod decl_key;
 mod decls;
+mod enum_cast;
 mod enums;
 mod expr;
 mod expr_primary;
@@ -304,15 +305,16 @@ struct TypeInfo {
     /// package twin copies it with the entry, keeping the package's own order. An
     /// unpacked record of the name, which writes no entry here, records its number in
     /// the name's `record_bind` slot (`type_rec.rs`); a typed assignment pattern takes
-    /// `T` as the packed struct only when this entry is the fresher of the two. Read by
-    /// nothing else.
+    /// `T` as the packed struct only when this entry is the fresher of the two. A constant
+    /// of the name hides the type from a cast by the same order (`enum_cast.rs`).
     bind: u64,
 }
 
 impl TypeInfo {
     /// A 4-state vector kind, or an enum over a 2-state vector base: the types a
     /// `T'(e)` size cast is lowered for. A 2-state vector typedef that is not an enum
-    /// stays out (the size cast would not coerce X/Z).
+    /// stays out (the size cast would not coerce X/Z); an enum over one comes here only
+    /// when `enum_type_cast` declines it (a range by name, or past 64 bits).
     fn takes_size_cast(&self) -> bool {
         matches!(self.kind, NetVarKind::Logic | NetVarKind::Reg)
             || (self.enum_type && self.kind == NetVarKind::Bit)
@@ -688,6 +690,9 @@ struct PkgBindings {
     /// DECLARED (`const_locals` ∩ its own declarations — an imported constant is
     /// not re-exported), replayed on import into `const_locals`.
     consts: Vec<(String, ConstEntry)>,
+    /// Every constant name the package DECLARES (`Parser::const_binds` ∩ its own
+    /// declarations), foldable at parse time or not: an import of it can hide a type.
+    const_names: Vec<String>,
 }
 /// A snapshot of the parser's lexically-scoped registries, used to give a
 /// procedural block its own scope: snapshotted at the block's first body-local
@@ -727,6 +732,8 @@ struct ScopeSnapshot {
     local_decl_names: std::collections::HashSet<String>,
     scope_type_names: std::collections::HashSet<String>,
     const_locals: std::collections::HashMap<String, ConstEntry>,
+    const_binds: std::rc::Rc<std::collections::HashMap<String, u64>>,
+    scope_reg_floor: u64,
     // §5.2 row 67a: the class records of the classes this scope declared (and its
     // enclosing scopes', down to the unit's), for an `extends` or a with-block to
     // replay; the class-handle bindings (V10).
@@ -1020,6 +1027,15 @@ pub struct Parser<'t, 's> {
     /// width-aware twin `try_const_index_w` can fold a member-width expression at
     /// the width IEEE §11.6 gives it (a 32-bit `W + 2` wraps; the i64 fold did not).
     const_locals: std::collections::HashMap<String, ConstEntry>,
+    /// When each constant name in scope (a parameter, a genvar, an enum label, an
+    /// imported constant) was last declared, numbered by the counter every type
+    /// registration draws from (`next_type_reg`): the later of a constant and a type
+    /// of one name is the one the name denotes (`constant_hides_type`). Shared, so a
+    /// scope snapshot copies it only when the scope declares a constant.
+    const_binds: std::rc::Rc<std::collections::HashMap<String, u64>>,
+    /// The counter's value where the innermost module or generate block began: a
+    /// registration above it belongs to that scope.
+    scope_reg_floor: u64,
     /// §3 ⑤ ⓓ: `"pkg::W"` → value for every constant a package exported
     /// (`const_locals` at its `endpackage`, own declarations only). Unit-scoped,
     /// like `packed_md_scoped`; read by `try_const_index` for a `pkg::W` operand.
@@ -1290,6 +1306,8 @@ impl<'t, 's> Parser<'t, 's> {
             decl_types: std::collections::HashMap::new(),
             typed_pattern_lowering: false,
             const_locals: std::collections::HashMap::new(),
+            const_binds: std::rc::Rc::default(),
+            scope_reg_floor: 0,
             pkg_const_scoped: std::collections::HashMap::new(),
             has_param_header: false,
             member_pattern_ty: None,

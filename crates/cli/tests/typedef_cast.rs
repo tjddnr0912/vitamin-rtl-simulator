@@ -140,13 +140,14 @@ fn struct_typedef_cast_sizes_to_the_struct() {
 }
 
 #[test]
-fn baseless_enum_cast_is_loud() {
-    // A base-less enum (int storage, 2-state) has no simple range — honest-loud.
-    let (_o, ok) = run(
+fn baseless_enum_cast_runs() {
+    // A base-less enum is an `int` (IEEE 1800-2017 §6.19). It was E3009 until the row
+    // `enum-type-cast-refused` closed; the census is `enum_type_cast.rs`. Both oracles.
+    let (o, ok) = run(
         "package p; typedef enum {A,B,C} e_t; endpackage\n\
          module tb; import p::*; int r; initial begin r=e_t'(1); $display(\"R:%0d\", r); $finish; end endmodule",
     );
-    assert!(!ok, "a base-less enum cast must be loud (v1)");
+    assert!(ok && o == "1", "got:\n{o}");
 }
 
 #[test]
