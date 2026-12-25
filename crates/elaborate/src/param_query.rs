@@ -832,10 +832,14 @@ impl Elaborator<'_> {
             .all(|c| self.const_ctx_within_i64_context(c))
     }
 
+    /// `const_self_width` with no local names.
+    pub(crate) fn module_self_width(&self, e: &ast::Expr) -> Option<u32> {
+        self.const_self_width(e, &ConstWidths::new())
+    }
+
     /// A KNOWN self width past 64 bits.
     fn is_wider_than_i64(&self, e: &ast::Expr) -> bool {
-        self.const_self_width(e, &ConstWidths::new())
-            .is_some_and(|w| w > 64)
+        self.module_self_width(e).is_some_and(|w| w > 64)
     }
 
     pub(crate) fn const_ctx_within_i64(&self, e: &ast::Expr) -> bool {

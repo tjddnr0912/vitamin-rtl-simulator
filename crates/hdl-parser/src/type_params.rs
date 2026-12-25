@@ -850,7 +850,13 @@ impl Parser<'_, '_> {
                 || (self.has_td(&key)
                     && !self.const_locals.contains_key(&key)
                     && !self.overridable_params.contains(&key));
-            if !is_type {
+            // `T'(e)` is a cast, an expression whatever `T` names (IEEE 1800-2017
+            // §6.24.1): an enum or struct type is no type override here, and was
+            // refused as one before its `'` was seen.
+            let after = if key.contains("::") { 3 } else { 1 };
+            let cast = self.peek_at(after) == Some(TokenKind::Apostrophe)
+                && self.peek_at(after + 1) == Some(TokenKind::LParen);
+            if !is_type || cast {
                 return false;
             }
         } else if self.net_var_kind().is_none() {

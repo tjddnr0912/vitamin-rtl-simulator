@@ -29,6 +29,8 @@ impl Parser<'_, '_> {
             local_decl_names: self.local_decl_names.clone(),
             scope_type_names: self.scope_type_names.clone(),
             const_locals: self.const_locals.clone(),
+            const_binds: self.const_binds.clone(),
+            scope_reg_floor: self.scope_reg_floor,
             class_records: self.class_records.clone(),
             var_class: self.var_class.clone(),
             cur_container: self.cur_container,
@@ -111,6 +113,8 @@ impl Parser<'_, '_> {
         self.local_decl_names = s.local_decl_names;
         self.scope_type_names = s.scope_type_names;
         self.const_locals = s.const_locals;
+        self.const_binds = s.const_binds;
+        self.scope_reg_floor = s.scope_reg_floor;
         self.class_records = s.class_records;
         self.var_class = s.var_class;
         self.cur_container = s.cur_container;
@@ -145,6 +149,8 @@ impl Parser<'_, '_> {
         self.local_decl_names = s.local_decl_names;
         self.scope_type_names = s.scope_type_names;
         self.const_locals = s.const_locals;
+        self.const_binds = s.const_binds;
+        self.scope_reg_floor = s.scope_reg_floor;
         // §5.2 row 67a: a unit's class records are unit-local (full restore): a
         // module's own classes are no base for the next unit's.
         self.class_records = s.class_records;
@@ -157,6 +163,7 @@ impl Parser<'_, '_> {
     /// snapshotted the scope; the restore at the block's end gives the set back.
     pub(crate) fn enter_generate_type_scope(&mut self) {
         self.scope_type_names.clear();
+        self.scope_reg_floor = self.type_reg_last;
     }
 
     /// Map a member SOURCE bit index `e` onto the field part-select `pv[w-1:0]`.

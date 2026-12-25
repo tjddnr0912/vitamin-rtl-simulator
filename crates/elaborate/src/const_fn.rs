@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::value::arms::{self, ArmLane};
+use crate::value::enum_cast;
 
 pub(crate) fn const_eval_i64_lit(e: &ast::Expr) -> Option<i64> {
     let ast::ExprKind::IntLit {
@@ -133,6 +134,10 @@ pub(crate) fn const_eval_u32(e: &ast::Expr) -> Option<u32> {
 
 impl Elaborator<'_> {
     pub(crate) fn const_eval_in_scope(&self, e: &ast::Expr) -> Option<i64> {
+        // The one arm that needs the region's width and sign; its leaves re-enter here.
+        if enum_cast::region_holds_enum_cast(e) {
+            return self.const_enum_region(e);
+        }
         match &e.kind {
             ast::ExprKind::IntLit { .. } => const_eval_i64_lit(e),
             // §11.4.12 concatenation / §11.4.12.1 replication of constants:
@@ -333,7 +338,10 @@ impl Elaborator<'_> {
             // this arm `int'(7)` was NOT a foldable constant, so every bound/count
             // site fell back to a weaker folder and degraded SILENTLY (a part-select
             // width collapsed to 1, a replication count to 0).
-            ast::ExprKind::Cast { target, expr } => self.const_eval_cast(target, expr),
+            // The 64-bit enum bases are past the signing cast's fold, so the bit walk reads them.
+            ast::ExprKind::Cast { target, expr } => self
+                .const_eval_cast(target, expr)
+                .or_else(|| self.const_keyword_enum_cast(e)),
             ast::ExprKind::Binary { op, lhs, rhs } => {
                 // §11.6.1 Table 11-21: a comparison / equality / logical operator
                 // delivers ONE bit and sizes its operands against EACH OTHER, so the

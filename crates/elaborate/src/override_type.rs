@@ -141,7 +141,8 @@ impl Elaborator<'_> {
 
     /// The `(width, signed)` an integral override top states by itself, for the tops
     /// the operator channel's certified walk declines (its accept set needs every leaf
-    /// width): a prim cast — its type (`byte'` 8 signed, `int'` 32 signed, `bit'` 1); a
+    /// width): a prim cast — its type (`byte'` 8 signed, `int'` 32 signed, `bit'` 1); a cast
+    /// to a vector or enum type — its width and sign; a
     /// comparison, a logical operator, `!` or a reduction — one unsigned bit (Table
     /// 11-21); unary `+`, `-` and `~` over any of those — the operand's type. At most 64
     /// bits; everything else is `None`.
@@ -164,6 +165,18 @@ impl Elaborator<'_> {
                 ast::CastPrim::Bit | ast::CastPrim::Logic | ast::CastPrim::Reg => (1, false),
                 ast::CastPrim::Time => (64, false),
                 ast::CastPrim::Real => return None,
+            },
+            // A cast to a vector or enum type, which the parser spells
+            // `signed'|unsigned'(W'(e))` with a literal W.
+            K::Cast {
+                target: ast::CastTarget::Signing { signed },
+                expr,
+            } => match &expr.kind {
+                K::Cast {
+                    target: ast::CastTarget::Size(n),
+                    ..
+                } => (u32::try_from(const_eval_i64_lit(n)?).ok()?, *signed),
+                _ => return None,
             },
             K::Binary {
                 op:

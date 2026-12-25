@@ -24,6 +24,7 @@ impl Parser<'_, '_> {
         // place (`import p::*` exporting `gi`, `genvar gi; … gg[gi]` folded p's 2).
         for id in &names {
             self.unbind_struct_enum_name(&id.name);
+            self.note_const_bind(&id.name);
         }
         ModuleItem::Genvar {
             names,
@@ -122,6 +123,8 @@ impl Parser<'_, '_> {
         // — a header genvar's scope is the loop; review A k03: `localparam int i`
         // read as `g[i].x` after the loop must still fold to the localparam).
         let shadowed = self.const_locals.remove(&init.lvalue.name);
+        let outer_binds = self.const_binds.clone();
+        self.note_const_bind(&init.lvalue.name);
         self.expect(TokenKind::Semi, "';' after generate-for init");
         let cond = self.expr(0);
         self.expect(TokenKind::Semi, "';' after generate-for cond");
@@ -131,6 +134,7 @@ impl Parser<'_, '_> {
             .push((init.lvalue.name.clone(), IdxKind::Genvar));
         let (label, body) = self.parse_gen_branch();
         self.idx_scope.pop();
+        self.const_binds = outer_binds;
         if let Some(v) = shadowed {
             self.const_locals.insert(init.lvalue.name.clone(), v);
         }

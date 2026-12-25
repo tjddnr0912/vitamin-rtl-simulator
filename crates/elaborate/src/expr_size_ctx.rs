@@ -37,23 +37,7 @@ impl Elaborator<'_> {
     pub(crate) fn is_size_ctx_operation(e: &ast::Expr) -> bool {
         match &e.kind {
             ast::ExprKind::Paren { inner } => Self::is_size_ctx_operation(inner),
-            ast::ExprKind::Binary { op, .. } => matches!(
-                op,
-                ast::BinOp::Add
-                    | ast::BinOp::Sub
-                    | ast::BinOp::Mul
-                    | ast::BinOp::Div
-                    | ast::BinOp::Mod
-                    | ast::BinOp::BitAnd
-                    | ast::BinOp::BitOr
-                    | ast::BinOp::BitXor
-                    | ast::BinOp::BitXnor
-                    | ast::BinOp::Shl
-                    | ast::BinOp::Shr
-                    | ast::BinOp::AShl
-                    | ast::BinOp::AShr
-                    | ast::BinOp::Pow
-            ),
+            ast::ExprKind::Binary { op, .. } => binop_result_is_context_determined(*op),
             ast::ExprKind::Unary { op, .. } => {
                 matches!(op, ast::UnOp::Plus | ast::UnOp::Minus | ast::UnOp::BitNot)
             }

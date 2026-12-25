@@ -673,6 +673,7 @@ impl Parser<'_, '_> {
         // concat, and `E.name()` resolves the enum's labels. A union stays bound
         // for member reads but never pattern-desugared (same as the variable path).
         self.unbind_struct_enum_name(&name.name);
+        self.note_const_bind(&name.name);
         if !md_dims.is_empty() {
             // §3 ⑤ⓐ: a positional `'{…}` value becomes the concatenation the flat
             // declaration carries (`packed_md_pattern_value`). Not for a 2-state (`bit`)
@@ -843,6 +844,7 @@ impl Parser<'_, '_> {
         // Same walk as `parse_typed_decl`: a local declaration ends any wildcard
         // struct/enum binding of this name, then the declared type binds it anew.
         self.unbind_struct_enum_name(&name.name);
+        self.note_const_bind(&name.name);
         if let Some(tn) = tyname.as_deref() {
             if let Some(ty) = is_struct.then(|| self.var_struct_ref(tn)).flatten() {
                 self.var_struct.insert(name.name.clone(), ty.clone());

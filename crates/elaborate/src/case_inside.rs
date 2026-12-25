@@ -24,33 +24,7 @@ use sim_ir::pretag::PreTag;
 /// `&& ||`, and `?:`? The §12.5 context pass of `lower_case` re-lowers only these
 /// (`case_operand_takes_ctx`); the case-inside guard asks the same question.
 pub(crate) fn case_ctx_operator(e: &ast::Expr) -> bool {
-    let mut n = e;
-    while let ast::ExprKind::Paren { inner } = &n.kind {
-        n = inner;
-    }
-    match &n.kind {
-        ast::ExprKind::Binary { op, .. } => !matches!(
-            op,
-            ast::BinOp::Eq
-                | ast::BinOp::Ne
-                | ast::BinOp::CaseEq
-                | ast::BinOp::CaseNe
-                | ast::BinOp::WildEq
-                | ast::BinOp::WildNe
-                | ast::BinOp::InsideEq
-                | ast::BinOp::Lt
-                | ast::BinOp::Le
-                | ast::BinOp::Gt
-                | ast::BinOp::Ge
-                | ast::BinOp::LogAnd
-                | ast::BinOp::LogOr
-        ),
-        ast::ExprKind::Unary { op, .. } => {
-            matches!(op, ast::UnOp::Plus | ast::UnOp::Minus | ast::UnOp::BitNot)
-        }
-        ast::ExprKind::Ternary { .. } => true,
-        _ => false,
-    }
+    Elaborator::is_size_ctx_operation(e)
 }
 
 /// One lowered element of an item: a value `v`, or a range `[lo : hi]`.

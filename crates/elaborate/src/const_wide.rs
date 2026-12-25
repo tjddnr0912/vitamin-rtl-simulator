@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::const_eval::fill_literal_ast;
+use crate::value::enum_cast;
 
 // ── wide (>64-bit) CARRY-FREE constant folding ───────────────────────────────
 //
@@ -560,6 +561,20 @@ fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> 
             expr,
         } => {
             let n = cap(u64::from(fold_count(w, name)?))?;
+            // A cast to an enum type: the inner size cast's bits, a 2-state type's x and z
+            // as 0, signed as the keyword cast this size cast inherits from.
+            if let Some((sized, p)) =
+                enum_cast::sized_enum_cast(expr, |m| fold_count(m, name) == Some(n))
+            {
+                let (_, signed, two_state) = cast_prim_wsign(p).filter(|(pw, ..)| *pw >= n)?;
+                let (mut b, bw, _) = fold_bits_at0(sized, name)?;
+                for i in 0..bw as usize {
+                    if two_state && bp_get(&b, i).1 {
+                        bp_set(&mut b, i, false, false);
+                    }
+                }
+                return Some((b, bw, signed));
+            }
             // A cast IS a context (§11.6.1) — `ctx` stops here and `n` takes over.
             let (b, bw, sg) = fold_bits_at(expr, n, name)?;
             // ⚠️⚠️ A size cast is a CONTEXT for its operand (§11.6.1: the operand is
@@ -1609,20 +1624,7 @@ impl Elaborator<'_> {
         if !wide_top_is_self_determined(e) {
             return None;
         }
-        let (b, w, sg) = self.fold_self_wide(e)?;
-        if w > 64 || bp_any_unknown(&b, w) {
-            return None;
-        }
-        let raw = b.val.first().copied().unwrap_or(0);
-        // ⚠️ Exactly 64 UNSIGNED bits with the top one SET has no i64 reading — the
-        // same edge `const_placement_env` documents. Without this the bound
-        // `[L64[63:0]:0]` over `64'hFFFF_FFFF_FFFF_FF34` wrapped to a negative and
-        // sized a 205-bit net, where the pinned answer (and iverilog's own
-        // "verinum::as_long() truncated 64 bits to 63") is to decline.
-        if w == 64 && !sg && raw >> 63 == 1 {
-            return None;
-        }
-        Some(coerce_i64_to_width(raw as i64, w, sg))
+        Self::wide_bits_i64(self.fold_self_wide(e)?)
     }
 }
 

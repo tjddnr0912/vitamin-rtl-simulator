@@ -1444,6 +1444,22 @@
 * pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
 
+#### `negative-cast-in-unsigned-constant` — a negative cast to a signed type beside an unsigned constant keeps its sign · **OPEN**
+* symptom: `localparam P = v_t'(5) ^ 64'h0;` with `typedef logic signed [2:0] v_t` (or `enum bit signed [2:0]`) is `fffffffffffffffd`; `byte'(200) + 16'd0` is `ffc8` (`Q-PRIMCAST` holds that one). Run-time expressions are right
+* right: `0000000000000005`, `00c8` (IEEE 1800-2017 §11.8.2); oracles: iverilog 13.0 = verilator 5.054
+* cause: `const_eval_in_scope` has no width and no sign for an operand. A cast to an enum with a keyword base is read by width and sign (`elaborate/src/value/enum_cast.rs`), and the same route could take these
+* pre-existing: `4d0bf895` prints the same
+* source: closing `enum-type-cast-refused` (2026-12-26)
+* status: OPEN
+
+#### `enum-bit-cast-keeps-x` — a cast to an `enum bit` with a parameter in its range, or wider than 64 bits, keeps x · **OPEN**
+* symptom: `module t #(parameter N = 3); typedef enum bit [N-1:0] {A, B} n_t;`: `n_t'(4'b1x1z)` is `x1z`; the same for `enum bit [71:0]`. A literal range of at most 64 bits is right
+* right: `010` (IEEE 1800-2017 §6.24.1, §6.3.1); oracles: verilator 5.054 (2-state); iverilog 13.0 on `enum bit [2:0]`, and it asserts on the 72-bit one
+* cause: `hdl-parser/src/enum_cast.rs` leaves both to the plain size cast, as no keyword cast to 2-state is that wide or has a width by name
+* pre-existing: `4d0bf895` prints the same
+* source: closing `enum-type-cast-refused` (2026-12-26)
+* status: OPEN
+
 #### `size-cast-of-instance-parameter` — a size cast of a parameter read through an instance keeps x above the parameter's width · **OPEN**
 * symptom: `module sub #(parameter logic [7:0] P = 8'd7)(); endmodule` as `u`: `16'(u.P)` is xx07, so `16'(u.P) == 7` is false; right is 0007
 * IEEE 1800-2017 §6.24.1; oracles: iverilog 13.0 = verilator 5.054 (iverilog prints 07 for `%h`)

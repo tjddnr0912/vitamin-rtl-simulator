@@ -2231,14 +2231,13 @@ _Section notes:_
 * source: batch 10's S4 differential review (lens-diff F5)
 * status: OPEN
 
-#### `enum-type-cast-refused` — a cast to an enum type, `e_t'(2)`, is refused · **OPEN**
-* symptom: `q_t'(expr)` with `q_t` an enum typedef is E3009 for a module's own enum, for one imported by name or by wildcard from a package, and `pa42::q_t'(2)` with the scoped name is E3009 with another text ("size cast width must be a positive constant expression")
-* witness: pa42, `package pa42; typedef logic [9:0] w_t; typedef enum {Q0, Q1, Q2} q_t; endpackage`, `module t; pa42::q_t q; initial begin q = pa42::q_t'(2); $display("%0d %s %0d", $bits(pa42::w_t), q.name(), q); end`: main = pre `error[VITA-E3009] E-ELAB-UNSUPPORTED: size cast width must be a positive constant expression`; the module's own `typedef enum {Q0, Q1, Q2} q_t;` with `q = q_t'(2)`, and `import pa42::*` or `import pa42::q_t` with `q_t'(2)` or `q_t'(k)`: `error[VITA-E3009] … typedef/class cast `name'(expr)` is outside the v1 cast scope`
-* oracles: iverilog 13.0 = verilator 5.054 `10 Q2 2` (pa42), `2 Q2` on the others
-* IEEE 1800-2017 §6.24.1 (a cast to any type, including an enumeration type)
-* cause (read at `3ac5fb47`): `elaborate/src/expr_cast.rs:216` (the typedef-cast refusal) and :96 (the scoped spelling reaches the size-cast arm); `hdl-parser/src/typedefs.rs:13` `simple_typedef_cast` answers only atom and `bit` typedefs (`typedef-atom-cast` is its sibling)
-* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
-* source: batch 10's S4 differential review (lens-diff F4; the module-own and imported forms measured at the landing docs)
+#### `enum-cast-rest-refused` — what is left of a cast to an enum type, refused · **OPEN**
+* symptom: `e_t'(expr)` runs for every base type; still E3009 are (1) a real operand, `q_t'(2.6)`, (2) a cast in a function whose call must be a constant, `localparam q_t P = f(1);`, (3) an x or z bit in the operand of a constant, `localparam P = q_t'(4'b1x10);`, (4) a few constant expressions around a cast whose value depends on a width vita does not know there, `localparam P = o_t'(1) - 32'd7;`
+* witness: `module t; typedef enum {Q0, Q1, Q2} q_t; function automatic q_t f(int i); return q_t'(i + 1); endfunction localparam q_t P = f(1); initial $display("%0d", P); endmodule`: vita ``parameter `P` value is not a constant: `f(…)` has no constant-fold arm``
+* oracles: (1) verilator 5.054 rounds, 3 (iverilog 13.0 asserts on the design it was run in); (2) iverilog 13.0 `2`; (3) and (4) not both
+* IEEE 1800-2017 §6.24.1, §13.4.3
+* cause: `elaborate/src/expr_cast.rs` (a size cast over a real), `elaborate/src/const_fn.rs` `eval_const_env` (no keyword or signing cast), `elaborate/src/value/enum_cast.rs` `const_enum_region`
+* source: closing `enum-type-cast-refused` (2026-12-26)
 * status: OPEN
 
 #### `foreach-packed-array-refused` — `foreach` over a packed array is refused with an enum text · **OPEN**

@@ -365,30 +365,5 @@ pub(crate) fn wide_ext_invariant_bitwise(e: &ast::Expr) -> bool {
 /// "self-determined width past 64 bits", so an operator top at or below 64 bits never
 /// binds through the wide fold.
 pub(crate) fn wide_operator_top(e: &ast::Expr) -> bool {
-    match &e.kind {
-        ast::ExprKind::Paren { inner } => wide_operator_top(inner),
-        ast::ExprKind::Unary {
-            op: ast::UnOp::BitNot | ast::UnOp::Minus | ast::UnOp::Plus,
-            ..
-        } => true,
-        ast::ExprKind::Binary { op, .. } => matches!(
-            op,
-            ast::BinOp::BitAnd
-                | ast::BinOp::BitOr
-                | ast::BinOp::BitXor
-                | ast::BinOp::BitXnor
-                | ast::BinOp::Add
-                | ast::BinOp::Sub
-                | ast::BinOp::Mul
-                | ast::BinOp::Div
-                | ast::BinOp::Mod
-                | ast::BinOp::Shl
-                | ast::BinOp::AShl
-                | ast::BinOp::Shr
-                | ast::BinOp::AShr
-                | ast::BinOp::Pow
-        ),
-        ast::ExprKind::Ternary { .. } => true,
-        _ => false,
-    }
+    Elaborator::is_size_ctx_operation(e)
 }

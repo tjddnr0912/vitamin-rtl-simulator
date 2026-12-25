@@ -9,6 +9,20 @@ changed for a user of the simulator.
 
 ## [Unreleased]
 
+### Added — a cast to an enum type, `e_t'(expr)`
+
+- A cast to an enum of any base type runs (IEEE 1800-2017 6.24.1): a module's own enum, one imported
+  by name or by wildcard, `pkg::e_t'(…)`, and as a constant, a range bound or a parameter override.
+  `enum {…}` and every keyword base were E3009 (E2002 as an override).
+
+### Fixed — casts to a typedef
+
+- A cast to an `enum bit [N]` reads x and z as 0; it kept them.
+- `T'(x)` is a size cast where a constant named `T` is declared nearer than the type (a parameter, a
+  `localparam` of a generate block, a genvar, an enum label, an import). It was silently the type's.
+- An untyped parameter whose value is a cast to a vector or enum typedef has the type's width:
+  `localparam P = w_t'(-1);` over `logic [31:0]` was 33 bits, a 3-bit type 32.
+
 ### Added — `integer unsigned` function results, `priority0` as a name, `b` as a UDP state
 
 - `function integer unsigned f(…)` and `function integer signed f(…)` (IEEE 1800-2017 A.2.2.1, A.2.6)
