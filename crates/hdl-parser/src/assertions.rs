@@ -504,12 +504,7 @@ impl Parser<'_, '_> {
         // such keyword) is the same twin of `priority`. Both parse as the PLAIN
         // if/case with no synthetic warn injection (hand-IEEE: Icarus rejects
         // `unique0 if` outright and ignores the unique/unique0 distinction on case).
-        let suppress_no_match = matches!(
-            self.peek(),
-            Some(TokenKind::Word(WordKind::Keyword(
-                Kw::Unique0 | Kw::Priority0
-            )))
-        );
+        let suppress_no_match = self.at_kw(Kw::Unique0) || self.at_priority0_qualifier();
         // The multiple-match check is the cut named above: say so, once per parse.
         if matches!(
             self.peek(),

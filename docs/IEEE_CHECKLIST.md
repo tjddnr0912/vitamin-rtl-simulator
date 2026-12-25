@@ -39,7 +39,7 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 9 | Processes | 20 / 51 |
 | 10 | Assignment statements | 5 / 25 |
 | 11 | Operators and expressions | 21 / 57 |
-| 12 | Procedural programming statements | 11 / 27 |
+| 12 | Procedural programming statements | 12 / 27 |
 | 13 | Tasks and functions (subroutines) | 4 / 21 |
 | 14 | Clocking blocks | 3 / 16 |
 | 15 | Interprocess synchronization and communication | 2 / 8 |
@@ -56,7 +56,7 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 26 | Packages | 3 / 15 |
 | 27 | Generate constructs | 1 / 9 |
 | 28 | Gate-level and switch-level modeling | 6 / 21 |
-| 29 | User-defined primitives | 10 / 15 |
+| 29 | User-defined primitives | 11 / 15 |
 | 30 | Specify blocks | 0 / 5 |
 | 31 | Timing checks | 0 / 7 |
 | 32 | Backannotation using the standard delay format | 0 / 6 |
@@ -70,7 +70,7 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 40 | Code coverage control and API | 0 / 3 |
 | 41 | Data read API | 0 / 1 |
 | Annex | Annexes | 0 / 12 |
-| total | | 258 / 908 |
+| total | | 260 / 908 |
 
 ## 3 Design and verification building blocks
 
@@ -1193,7 +1193,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 29.3.4 UDP state table
 - [x] 29.3.5 Z values in UDP
 - [x] 29.3.6 Summary of symbols: level, edge, next-state
-- [ ] 29.3.6 `b` in the current-state field of a sequential UDP — refused; §3 udp-state-b-in-state-field
+- [x] 29.3.6 `b` in the current-state field of a sequential UDP
 - [ ] 29.3.6 `b` and `*` inside an explicit `(vw)` edge — refused; not filed
 - [x] 29.4 Combinational UDPs
 - [x] 29.5 Level-sensitive sequential UDPs

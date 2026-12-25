@@ -508,13 +508,14 @@ Total recorded entries: **164**.
 
 - **Defect & Repro:** vita accepts `priority0`, a keyword IEEE 1800-2017 does not define (its `unique_priority` qualifiers are `unique`, `unique0` and `priority`; A.6.6, recalled), as `priority` with the no-match report suppressed, where both oracles reject it: `priority0 case (r)` matching no item (`r = 2'b11`, items `2'b00` / `2'b01`) prints `y=9`, exit 0, and so does `priority0 if (a) y = 1; else if (b) y = 2;` with `a = b = 0` (p0/a_case, p0/a_if), where iverilog 13.0 says `t.sv:6: syntax error` (exit 6 and 4) and verilator 5.052 `%Error: t.sv:6:15: syntax error, unexpected case` / `%Error: t.sv:6:15: syntax error, unexpected if` (exit 1); manual 003 and 006 §1.4 document it as vita's non-standard keyword (PRE = POST)
 - **Measured by:** differential lens P3 (e04), soundness lens round 2 (Q-e); implementer cells p0/a_case, p0/a_if
-- **Code site:** `hdl-lexer/src/lib.rs:705` (`"priority0" => Priority0`); `hdl-parser/src/assertions.rs` `parse_unique_priority`
+- **Code site:** `hdl-parser/src/lib.rs` `at_priority0_qualifier`; `hdl-parser/src/assertions.rs` `parse_unique_priority`
 
 ### PC-084 — §4.5.586 review
 
 - **Defect & Repro:** `priority0` is a reserved word in vita only: `logic priority0;` with `priority0 = 1'b1;` and `$display("p=%0d", priority0);` (p0/b_ident) is eight E2002, the first `t.sv:2:9: error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected identifier, found keyword 'priority0'`, exit 1, where iverilog 13.0 and verilator 5.052 print `p=1` (PRE = POST)
 - **Measured by:** implementer cell p0/b_ident (after differential lens P3)
 - **Code site:** `hdl-lexer/src/lib.rs:705`
+- **Fixed:** `priority0` is an identifier; the program prints `p=1` (`cli/tests/small_grammar_accepts.rs`)
 
 ### PC-085 — §4.5.586 review
 

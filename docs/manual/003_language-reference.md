@@ -841,7 +841,7 @@ Measured values: `$bits(42)` is 32, `$bits('hFF)` is 32, `$bits('h1FFFFFFFF)` is
 | `do … while ( … );` | Supported | A parse-time desugar. |
 | `foreach` | Supported | See §6.4. |
 | `unique` / `priority` on `if` and `case` | Supported | A runtime no-match injects a report: `W-RUN-UNIQUE-VIOLATION` / `VITA-W4031`, text `value is unhandled for priority or unique case statement`. On `if` in procedural code outside a function or task body, the report covers the whole `else if` series (Limitations §1.4). Multi-match checking is a documented cut — the lowered cascade is first-match-wins, so an overlap is unobservable; `I-PARSE-UNIQUE-OVERLAP-UNCHECKED` / `VITA-I2021` (Info) says so once per parse, at the first `unique` / `unique0` (Limitations §1.4). |
-| `unique0` / `priority0` | Supported | They keep the qualifier's intent and suppress the no-match report. A `unique0` is not checked for overlaps either, so it counts for `VITA-I2021`; vita's non-standard `priority0` does not. |
+| `unique0` / `priority0` | Supported | They keep the qualifier's intent and suppress the no-match report. A `unique0` is not checked for overlaps either, so it counts for `VITA-I2021`; vita's non-standard `priority0` does not. `priority0` is no reserved word (IEEE 1800 Table B.1): it is the qualifier only right before `if` / `case` / `casez` / `casex`, and a name everywhere else. |
 | A `unique`/`priority` qualifier on anything but `if`/`case` | Loud | `VITA-E2002` |
 | `break;` / `continue;` | Supported | Contextual: recognised only in that exact shape, so a legacy net named `break` keeps working. |
 | `return [expr];` | Supported | `return <expr>` in a void task, or `return` outside a subroutine body, is Loud. |
@@ -921,6 +921,7 @@ and are exempt.
 | `function [signed] [range] name (…); … endfunction` | Supported | ANSI and non-ANSI formal lists; range and `signed` qualifiers. |
 | `task name (…); … endtask` | Supported | May consume time. |
 | `function void f(...)` | Supported | Desugars to a task. |
+| `function integer unsigned f(...)`, `integer signed` | Supported | 32 bits, 4-state. |
 | `function string f(...)` | Supported | The return net is a `string`. |
 | 2-state return type | Supported | The return assignment coerces x/z to 0 (IEEE 1800 §6.11.3). |
 | Body-local declarations, including `typedef enum` | Supported | |
@@ -1185,6 +1186,7 @@ instantiates like any other design unit.
 | Input level symbols | Supported | `0 1 x X ? b B` |
 | Edge symbols | Supported | `r R` = `(01)`, `f F` = `(10)`, `p P` = `{(01),(0x),(x1)}`, `n N` = `{(10),(1x),(x0)}`, `*` = any change, and explicit `(vw)` pairs. |
 | `(vw)` endpoints | Supported | `0 1 x X ?` only; `b`, `z` and `*` are Loud. |
+| Current-state symbols | Supported | `0 1 x X ? b B`; `b` is 0 or 1 (Table 29-1). |
 | Next-state symbols | Supported | `0 1 x`, and `-` (hold) in a sequential table. |
 | Matching semantics | Supported | 4-state exact, not `casez`: `0`/`1`/`x` match only that value, `?` matches anything including `z`, `b` matches 0 or 1, and the `x` symbol matches both `x` and `z` (§29.3.4). |
 | Combinational conflict resolution | Supported | Order-independent priority 0 > 1 > x. |

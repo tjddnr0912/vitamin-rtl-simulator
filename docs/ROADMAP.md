@@ -102,4 +102,4 @@ Next goal `G-PATTGEN` (ready after `G-EH1`; rows share active specs in `roadmap/
 | [loud-promotions.md](backlog/loud-promotions.md) | `§0`, `§3`, `§4` SVA, `§5` perf/hardening, `§6` G2 observability, `§7` triggers, `§8` non-goals |
 | [dormant-and-offchain.md](backlog/dormant-and-offchain.md) | Later goals (`G-OT5`..`G-EL2`) and `K1–K9` dormant/off-chain rows |
 | [PROBE_CATALOG.md](PROBE_CATALOG.md) | 164 structured pre-existing off-path probe findings with oracle outputs |
-| [IEEE_CHECKLIST.md](IEEE_CHECKLIST.md) | IEEE 1800-2017 clause-by-clause checklist (`258 / 908` checked) |
+| [IEEE_CHECKLIST.md](IEEE_CHECKLIST.md) | IEEE 1800-2017 clause-by-clause checklist (`260 / 908` checked) |

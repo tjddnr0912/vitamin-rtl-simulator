@@ -347,8 +347,9 @@ impl Parser<'_, '_> {
                     ['1'] => StateSym::One,
                     ['x'] | ['X'] => StateSym::X,
                     ['?'] => StateSym::Q,
+                    ['b'] | ['B'] => StateSym::B,
                     _ => {
-                        self.error_at(row_start, "a UDP state symbol (0 1 x ?)");
+                        self.error_at(row_start, "a UDP state symbol (0 1 x ? b)");
                         return None;
                     }
                 };
@@ -503,6 +504,7 @@ impl Parser<'_, '_> {
                 StateSym::One => Some(match_one(e)),
                 StateSym::X => Some(match_x(e)),
                 StateSym::Q => None,
+                StateSym::B => Some(match_b(e)),
             }
         };
         // endpoint case-eq against current value `e` (z→x for `x`; `?` ⇒ None).

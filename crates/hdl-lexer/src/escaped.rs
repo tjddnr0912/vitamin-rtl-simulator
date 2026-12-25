@@ -9,8 +9,8 @@
 //! the same rule (`cli` `stage_args::argv_name`), so there is one home for it.
 
 /// IEEE 1800-2017 Annex B, Table B.1 (reserved keywords), byte-sorted for
-/// `binary_search`. The lexer's own keyword table (`Kw::classify`) is a subset of it
-/// plus vita's `priority0` ; the parser reads the rest (`join_any`, `inside`, ...) by text.
+/// `binary_search`. The lexer's own keyword table (`Kw::classify`) is a subset of it ;
+/// the parser reads the rest (`join_any`, `inside`, ...) by text.
 #[rustfmt::skip]
 const RESERVED: [&str; 248] = [
     "accept_on", "alias", "always", "always_comb", "always_ff", "always_latch", "and", "assert",
@@ -49,8 +49,6 @@ const RESERVED: [&str; 248] = [
 /// simple identifier `<body>`? Yes when `body` is a simple identifier (5.6:
 /// `[A-Za-z_][A-Za-z0-9_$]*`) and not a Table B.1 keyword (`RESERVED`): an escaped
 /// keyword is no keyword (5.6.2) and has no nonescaped spelling, so it keeps its `\`.
-/// vita's own `priority0` is not excluded (5.6.2 names IEEE's keywords): `\priority0 `
-/// is the identifier `priority0`.
 pub fn simple_escaped_body(body: &str) -> bool {
     let mut bytes = body.bytes();
     matches!(bytes.next(), Some(c) if c.is_ascii_alphabetic() || c == b'_')
@@ -114,8 +112,8 @@ mod tests {
 
     /// IEEE 1800-2017 5.6.2: an escaped keyword is an identifier, never the keyword, and has no
     /// nonescaped spelling: it stays escaped (the parser's by-text readers of `inside` /
-    /// `join_any` must not see it). vita's non-IEEE `priority0` is no Table B.1 word: both
-    /// oracles print `top.priority0` for `leaf \priority0 ();` (cell u2_kw0).
+    /// `join_any` must not see it). `priority0` is no Table B.1 word, so both spellings are the
+    /// identifier: both oracles print `top.priority0` for `leaf \priority0 ();` (cell u2_kw0).
     #[test]
     fn an_escaped_keyword_stays_escaped() {
         for src in ["\\inside ", "\\join_any ", "\\int ", "\\begin ", "\\xor "] {
@@ -125,17 +123,13 @@ mod tests {
                 "{src:?}"
             );
         }
-        assert_eq!(
-            toks("\\priority0 "),
-            vec![(TokenKind::Word(WordKind::Ident), "priority0".to_string())]
-        );
-        assert_eq!(
-            toks("priority0"),
-            vec![(
-                TokenKind::Word(WordKind::Keyword(Kw::Priority0)),
-                "priority0".to_string()
-            )]
-        );
+        for src in ["\\priority0 ", "priority0"] {
+            assert_eq!(
+                toks(src),
+                vec![(TokenKind::Word(WordKind::Ident), "priority0".to_string())],
+                "{src:?}"
+            );
+        }
     }
 
     /// IEEE 1800-2017 5.8: a time literal's unit touches the number. `#1\ns ;` is `#1` and the
@@ -189,8 +183,7 @@ mod tests {
 
     /// `RESERVED` is IEEE 1800-2017 Annex B Table B.1: 248 words, strictly byte-sorted (the
     /// `binary_search` needs it), each word lexes as a keyword or a by-text identifier, and every
-    /// word of the lexer's own table (`Kw::classify`, read from this crate's source) but vita's
-    /// `priority0` is in it.
+    /// word of the lexer's own table (`Kw::classify`, read from this crate's source) is in it.
     #[test]
     fn reserved_is_table_b1() {
         assert_eq!(RESERVED.len(), 248);
@@ -206,10 +199,10 @@ mod tests {
         let b = a + src[a..].find("_ => return WordKind::Ident").unwrap();
         let mut kw: Vec<&str> = src[a..b].split('"').skip(1).step_by(2).collect();
         kw.sort_unstable();
-        assert_eq!(kw.len(), 168);
+        assert_eq!(kw.len(), 167);
         for w in &kw {
             assert!(matches!(Kw::classify(w), WordKind::Keyword(_)), "{w}");
-            assert_eq!(RESERVED.binary_search(w).is_ok(), *w != "priority0", "{w}");
+            assert!(RESERVED.binary_search(w).is_ok(), "{w}");
         }
         // The 81 Table B.1 words the lexer leaves to the parser's text readers.
         let by_text = RESERVED

@@ -50,13 +50,14 @@ enum UdpOutSym {
     One,
     X,
 }
-/// A sequential current-STATE column symbol (`?` = wildcard).
+/// A sequential current-STATE column symbol (`?` = wildcard, `b` = 0 or 1).
 #[derive(Clone, Copy)]
 enum UdpStateSym {
     Zero,
     One,
     X,
     Q,
+    B,
 }
 /// A sequential NEXT-state symbol (`-` = no-change / hold).
 #[derive(Clone, Copy)]
@@ -1428,6 +1429,19 @@ impl<'t, 's> Parser<'t, 's> {
     fn at_ident_kw(&self, name: &str) -> bool {
         matches!(self.peek(), Some(TokenKind::Word(WordKind::Ident))) && self.cur_name() == name
     }
+    /// Is the cursor on vita's non-standard qualifier `priority0`? The word is no keyword
+    /// (IEEE 1800-2017 Table B.1), so it is the qualifier only right before `if` / `case` /
+    /// `casez` / `casex`, where no statement may have an identifier; an escaped `\priority0 `
+    /// is always the name.
+    fn at_priority0_qualifier(&self) -> bool {
+        matches!(
+            self.peek_at(1),
+            Some(TokenKind::Word(WordKind::Keyword(
+                Kw::If | Kw::Case | Kw::Casez | Kw::Casex
+            )))
+        ) && matches!(self.peek(), Some(TokenKind::Word(WordKind::Ident)))
+            && self.cur_text() == "priority0"
+    }
     /// True if the next token is a lexer error sentinel (verdict: dedicated handling —
     /// the lexer already emitted the LexError, so we recover WITHOUT re-reporting).
     fn at_lex_error(&self) -> bool {
@@ -1578,9 +1592,9 @@ impl<'t, 's> Parser<'t, 's> {
     /// names the lexer classifies as a keyword because it reuses an operator/
     /// qualifier spelling (`and`/`or`/`xor` reductions §7.12.3, `unique` locator
     /// §7.12.1), OR a qualifier keyword accepted defensively so a legacy member
-    /// literally named `unique0`/`priority0` keeps parsing in dot position now
-    /// that those are keywords. Reading the source span keeps the segment name
-    /// intact regardless of token kind.
+    /// literally named `unique0` keeps parsing in dot position now that it is a
+    /// keyword. Reading the source span keeps the segment name intact regardless of
+    /// token kind.
     fn member_ident(&mut self) -> Option<Ident> {
         if self.is_ident()
             || self.at_kw(Kw::And)
@@ -1588,7 +1602,6 @@ impl<'t, 's> Parser<'t, 's> {
             || self.at_kw(Kw::Xor)
             || self.at_kw(Kw::Unique)
             || self.at_kw(Kw::Unique0)
-            || self.at_kw(Kw::Priority0)
         {
             let t = self.bump().unwrap();
             Some(Ident {

@@ -9,6 +9,15 @@ changed for a user of the simulator.
 
 ## [Unreleased]
 
+### Added — `integer unsigned` function results, `priority0` as a name, `b` as a UDP state
+
+- `function integer unsigned f(…)` and `function integer signed f(…)` (IEEE 1800-2017 A.2.2.1, A.2.6)
+  are read; they were E2002. The result is 32 bits, 4-state, unsigned or signed as written.
+- `priority0` is an identifier (it is not in IEEE 1800-2017 Table B.1); it was a reserved word, E2002.
+  vita's non-standard qualifier `priority0 if` / `priority0 case` still works.
+- `b` (0 or 1) in the current-state field of a sequential UDP (IEEE 1800-2017 Table 29-1). It was
+  E2002.
+
 ### Added — `q = {};` and `foreach (pkg::A[k])`
 
 - `{}`, the empty unpacked array concatenation (IEEE 1800-2017 7.10.4, 10.10), is read as `'{}`: it

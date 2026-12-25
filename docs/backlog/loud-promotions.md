@@ -2127,14 +2127,6 @@ _Section notes:_
 * note: batch 8's boundary differential review lens-diff F-D7; the whole `u.s` and `$bits(u.s)` (line 5) are not refused
 * status: LOUD
 
-#### `udp-state-b-in-state-field` — `b` in a sequential UDP's current-state column is refused · **OPEN**
-* cause: `hdl-parser/src/udp.rs` accepts only `0 1 x ?` in the current-state field
-* witness: a03 (`0 ? : b : - ;`) and udp_state_b__sp; PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `t.sv:7:5: error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected a UDP state symbol (0 1 x ?), found keyword 'endtable'` (a03)
-* oracles: iverilog 13.0 = verilator 5.054 `A03 q=1` `A03 q=1` `A03 q=0`
-* IEEE 1800-2017 Table 29-1 (ieee1800-2017.txt:38243-38245): `b` is "Permitted in the input fields of all UDPs and in the current state field of sequential UDPs"
-* note: batch 9's differential review, round 2 (F-L2-2) and its fix round's re-plan (F-UDPSTATE-B); `docs/IEEE_CHECKLIST.md` 29.3.6
-* status: OPEN
-
 #### `udp-instance-delay-read-as-params` — a UDP instance's delay `#(d1, d2)` is read as a parameter override · **OPEN**
 * cause: the instance path treats a UDP instance's `#(...)` as parameter overrides
 * witness: a10 (`inv1 #(d1, d2) g (o, a);` on a UDP `inv1`); PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `t.sv:13:20: error[VITA-E3002] E-ELAB-PORT-MISMATCH: more positional parameter overrides than module parameters [in top.g]`
@@ -2163,14 +2155,6 @@ _Section notes:_
 * oracles: iverilog 13.0 = verilator 5.054 `A89 v=1`
 * IEEE 1800-2017 §22.14 (ieee1800-2017.txt:31440-31443)
 * note: batch 9's differential review, round 1 (F11)
-* status: OPEN
-
-#### `priority0-is-not-a-keyword` — a plain identifier `priority0` is refused as a keyword · **OPEN**
-* cause: `hdl-lexer/src/lib.rs:705` (`"unique0" => Unique0, "priority0" => Priority0`): `priority0` is in vita's keyword table, not in Table B.1
-* witness: a27_priority0's plain twin (`logic [3:0] priority0;`); the escaped cell `\priority0 ` runs `A27 v=7 top` on both; PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `t.sv:1:25: error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected identifier, found keyword 'priority0'`
-* oracles: iverilog 13.0 and verilator 5.054 run the escaped cell `A27 v=7 top`
-* IEEE 1800-2017 Annex B, Table B.1 (no `priority0`)
-* note: batch 9's differential review, round 1 (F2); the same root as the PROBE_CATALOG `priority0` rows
 * status: OPEN
 
 #### `nested-sformatf-refused` — a `$sformatf` nested in another one's arguments is refused · **OPEN**
@@ -2245,16 +2229,6 @@ _Section notes:_
 * cause (read at `3ac5fb47`): `elaborate/src/expr_cast.rs:216` (the typedef-cast refusal) and :96 (the scoped spelling reaches the size-cast arm); `hdl-parser/src/typedefs.rs:13` `simple_typedef_cast` answers only atom and `bit` typedefs (`typedef-atom-cast` is its sibling)
 * pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
 * source: batch 10's S4 differential review (lens-diff F4; the module-own and imported forms measured at the landing docs)
-* status: OPEN
-
-#### `integer-unsigned-return-refused` — a function whose return type is `integer unsigned` is a parse error · **OPEN**
-* symptom: `function automatic integer unsigned f(...)` is E2002 "expected identifier, found keyword 'unsigned'" and a cascade; `int unsigned`, `byte unsigned` and `integer unsigned` as a parameter or variable type run
-* witness: integer_u__ashr, `package pk; function automatic integer unsigned f(input int n); f = 32'hFFFF_FFF0; f = f + n; endfunction … endpackage`, `localparam longint Q = pk::f(1) >>> 4;`: main = pre `error[VITA-E2002] E-PARSE-UNEXPECTED-TOKEN: expected identifier, found keyword 'unsigned'` at the return type, then `expected ';' after function header` and `expected statement`
-* oracles: iverilog 13.0 = verilator 5.054 `R=268435455` (integer_u__param_cmp: `R=1`)
-* IEEE 1800-2017 §6.11.1, A.2.6 (`function_data_type_or_implicit` takes `data_type`, whose `integer_vector_type`/`integer_atom_type` carries `[ signing ]`)
-* note: the source of the BLKLEAK row's measurement F10 said the parser "loses `unsigned`" (read, not run); run at the landing docs it is a refusal
-* pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
-* source: batch 10's BLKLEAK row measures (its F10)
 * status: OPEN
 
 #### `foreach-packed-array-refused` — `foreach` over a packed array is refused with an enum text · **OPEN**

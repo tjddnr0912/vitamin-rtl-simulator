@@ -102,6 +102,8 @@ impl Parser<'_, '_> {
         // multi-dim packed rewrite table for the body, exactly like a multi-dim
         // packed formal (§4.5.418).
         let mut ret_md: Vec<Range> = Vec::new();
+        // An `integer` return has read its signing keyword: a second one is no header.
+        let mut signing_read = false;
         let is_void = self.eat_kw(Kw::Void);
         if is_void {
             // `function void f(...)`: no return value. In module/package scope the
@@ -241,9 +243,22 @@ impl Parser<'_, '_> {
                 }
                 // `integer` defaults SIGNED; an explicit qualifier wins.
                 signed = sign_kw.unwrap_or(matches!(ret_type, ParamType::Integer));
+                // `integer unsigned f` (A.2.2.1 `integer_atom_type [ signing ]`) is carried as
+                // `logic [31:0]`, the same 4-state 32-bit unsigned value (Table 6-8).
+                // `ParamType::Integer` would not do: `const_fn_ret_wsign` reads it as signed.
+                // `integer signed f` is `integer f`.
+                if sign_kw.is_none() && range.is_none() && matches!(ret_type, ParamType::Integer) {
+                    let s = self.opt_signed();
+                    signing_read = s.is_some();
+                    if s == Some(false) {
+                        ret_type = ParamType::Implicit;
+                        range = Some(Self::dec_range(31));
+                        signed = false;
+                    }
+                }
             }
             // a second `signed` after an integer-ish return is tolerated.
-            signed = signed || self.opt_signed().unwrap_or(false);
+            signed = signed || (!signing_read && self.opt_signed().unwrap_or(false));
         }
         let name = self.ident().unwrap_or_else(|| Ident {
             id: hdl_ast::UseId::UNNUMBERED,

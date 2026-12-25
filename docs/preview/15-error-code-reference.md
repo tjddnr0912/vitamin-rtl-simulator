@@ -394,7 +394,7 @@ and issues no report. The check is a documented cut (manual 006 §1.4), and this
 that a clean log does not read as "checked". The other check is unaffected: a `unique` or
 `priority` statement that matches nothing still reports `VITA-W4031`, and `unique0` (with
 vita's non-standard `priority0`) still suppresses it. `priority` never prints this line,
-because IEEE defines no multiple-match rule for it. `priority0`, a vita keyword that IEEE 1800
+because IEEE defines no multiple-match rule for it. `priority0`, a vita qualifier that IEEE 1800
 does not define, never prints it either.
 ```
 module m;

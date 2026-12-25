@@ -164,9 +164,7 @@ impl Parser<'_, '_> {
                 // P2-E: unique/priority QUALIFIERS on if/case — the violation
                 // check desugars to a synthesized `$warning` arm (IEEE
                 // §12.4/12.5: a no-match is a runtime violation warning).
-                Kw::Unique | Kw::Priority | Kw::Unique0 | Kw::Priority0 => {
-                    self.parse_unique_priority()
-                }
+                Kw::Unique | Kw::Priority | Kw::Unique0 => self.parse_unique_priority(),
                 Kw::Foreach => self.parse_foreach(),
                 Kw::Repeat => self.parse_repeat(),
                 Kw::Forever => self.parse_forever(),
@@ -212,6 +210,7 @@ impl Parser<'_, '_> {
             _ if self.at_ident_kw("continue") && self.peek_at(1) == Some(TokenKind::Semi) => {
                 self.parse_break_continue(false)
             }
+            _ if self.at_priority0_qualifier() => self.parse_unique_priority(),
             // IEEE 1800-2017 §9.3.5: a statement label `L: stmt`. See
             // `parse_labeled_stmt` for the desugar (a named block around the statement).
             _ if self.is_ident() && self.peek_at(1) == Some(T::Colon) => self.parse_labeled_stmt(),
