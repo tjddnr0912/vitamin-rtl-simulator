@@ -302,6 +302,8 @@ pub struct DirtyChannel {
     /// change stamped after its arm.
     pub change_seq: std::rc::Rc<std::cell::Cell<u64>>,
     pub last_change_seq: Vec<u64>,
+    /// The engine's `SimState::last_edge_seq` over this store.
+    pub last_edge_seq: Vec<crate::sched::EdgeSeqs>,
     /// The activity currently executing a body, when the write is a BLOCKING
     /// procedural one. `None` for NBA / continuous-assign / clocking writers.
     pub blocking_writer: Option<u32>,
@@ -391,6 +393,7 @@ impl DirtyChannel {
             last_blocking_writer: vec![u32::MAX; n],
             change_seq: std::rc::Rc::new(std::cell::Cell::new(0)),
             last_change_seq: vec![0; n],
+            last_edge_seq: vec![[0; 3]; n],
             blocking_writer: None,
             ca_of_net: Vec::new(),
             ca_dirty: DirtyBits::default(),
@@ -501,7 +504,10 @@ impl NetArena {
     /// twelve 4-state transitions.
     pub(crate) fn accumulate_edge(&mut self, net: u32, old_b0: FourState) {
         let new_b0 = self.scalar_bit0(net);
-        self.ch.slot_edge[net as usize] |= crate::state::edge_mask(old_b0, new_b0);
+        let mask = crate::state::edge_mask(old_b0, new_b0);
+        let seq = self.ch.change_seq.get();
+        self.ch.slot_edge[net as usize] |= mask;
+        crate::sched::stamp_edges(&mut self.ch.last_edge_seq[net as usize], mask, seq);
     }
 
     /// The arena's twin of `SimState::commit_clocking_sample` — commit a

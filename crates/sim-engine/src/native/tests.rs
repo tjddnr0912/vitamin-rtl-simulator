@@ -1905,6 +1905,7 @@ fn compare_wake(
     wake.wake(
         &changed,
         &arena.ch.last_change_seq,
+        &arena.ch.last_edge_seq,
         &mut native_woken,
         &mut native_clocked,
     );

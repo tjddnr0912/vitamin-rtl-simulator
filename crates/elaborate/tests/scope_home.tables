@@ -848,6 +848,7 @@ edge_gate.rs	variable_named_in	call	walk_key_wide	1	key
 edge_gate.rs	wide_lsb_range_of	call	walk_key_wide_value_or_net	1	key
 edge_gate.rs	wide_param_named_in	call	walk_key_wide	1	key
 elab_task.rs	elab_task_message	fmt-tempname	format	1	display
+events.rs	clocking_event_net	fmt-tempname	format	1	spelling
 events.rs	level_select_net	fmt-tempname	format	2	spelling
 events.rs	sens_event_net	join	join	2	spelling
 expr_main.rs	lower_expr_ungated	join	join	1	spelling
@@ -1038,7 +1039,7 @@ lexscope/rtn.rs	with_task_scope	fmt-tempname	format	1	segment
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [mints 281 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 42, "fmt-tempname": 26, "join": 85, "push": 12} tags {"display": 22, "key": 123, "scope": 18, "segment": 12, "spelling": 106}]
 # R10-42: was [mints 287 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 46, "fmt-tempname": 26, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 12, "spelling": 106}]
 # R10-68: was [mints 289 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 47, "fmt-tempname": 27, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 14, "spelling": 106}]
-mints 290 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 47, "fmt-tempname": 28, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 15, "spelling": 106}
+mints 291 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 47, "fmt-tempname": 29, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 15, "spelling": 107}
 == HS_STORES
 # HS: the store set — every `Elaborator` field whose type is a map / set keyed by `String`
 # (through Option / RefCell / Rc / Box / Bound) ; g3 name_keyed_fields.txt's 86 less its

@@ -929,6 +929,166 @@ pub(crate) fn alias_read_needs_restamp(ir: &SimIr, copy: u32, root: u32) -> bool
     }
 }
 
+/// A copy net that is a second NAME for its source: one driver, the whole net on
+/// both sides (or one whole array word). See [`whole_copy`].
+struct WholeCopy {
+    ci: usize,
+    src: u32,
+    word: Option<u32>,
+}
+
+/// Is `cn` a rename of a whole net (or of one constant array word), and of which?
+/// The one test behind [`copy_alias`] (what a read of the copy reads) and
+/// [`ArmCopies`] (how far the copy has moved when a wait on it begins).
+fn whole_copy(ir: &SimIr, cn: &CopyNet) -> Option<WholeCopy> {
+    let [ci] = cn.cas.as_slice() else {
+        return None;
+    };
+    let [src] = cn.srcs.as_slice() else {
+        return None;
+    };
+    let ca = &ir.cont_assigns[*ci];
+    let [c] = ca.lhs.chunks.as_slice() else {
+        return None;
+    };
+    if c.word.is_some() || c.offset.is_some() || c.width.is_some() {
+        return None;
+    }
+    let word: Option<u32> = match ir.exprs.get(ca.rhs as usize) {
+        Some(sim_ir::Expr::Signal { word, .. }) => *word,
+        // A full-range part-select of the (flat, non-array) source is the whole
+        // net: `copied_source` already admitted it to the rename set on width;
+        // the alias asks that the slice start at bit 0 and cover every bit.
+        Some(sim_ir::Expr::Select {
+            base,
+            offset,
+            width,
+            kind,
+        }) => {
+            // The two base shapes `copied_source` admits: a flat net (the
+            // alias is the whole net, word `None`) and an array WORD
+            // (`assign c = m[1][7:0]`), whose alias carries the SAME word
+            // expression the plain `assign c = m[1]` spelling would.
+            //
+            // ⚠️ The lockstep that matters is FLAT vs WORD, not this function
+            // against `copied_source`. Those two ask different questions and are
+            // deliberately not equal: `copied_source` decides membership in
+            // `copy_nets` (is this driver a pure bit MOVE — a same-width slice
+            // at any offset is one), this decides RENAMING (is the destination a
+            // second NAME for the source — only the whole element is). A
+            // narrower `assign c = v[15:8]` into an 8-bit `c` has sat on that
+            // boundary since the flat arm existed, and the word arm inherits it
+            // for the same reason (measured: `m[1][15:8]` into 8 bits is
+            // PRE == POST == iverilog). What must not diverge is the two BASE
+            // shapes: whatever the flat spelling does with a given
+            // (offset, width), the word spelling must do too, or one read has
+            // two answers depending on how it is written.
+            let (b, word) = match ir.exprs.get(*base as usize) {
+                Some(sim_ir::Expr::Signal { net: b, word: None }) if flat(ir, *b) => (*b, None),
+                Some(sim_ir::Expr::Signal {
+                    net: b,
+                    word: Some(weid),
+                }) if ir.nets[*b as usize].array_len > 1 => (*b, Some(*weid)),
+                _ => return None,
+            };
+            if b != *src {
+                return None;
+            }
+            // The slice must start at bit 0 and cover every bit OF THE ELEMENT
+            // (`nets[b].width` is the element width for an array net), which is
+            // what makes it the word under another spelling. A partial slice
+            // stays computed — an oracle split.
+            let nw = ir.nets[b as usize].width;
+            match const_slice(ir, *kind, Some(*offset), Some(*width), nw) {
+                Some((0, w)) if w == nw => word,
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    Some(WholeCopy {
+        ci: *ci,
+        src: *src,
+        word,
+    })
+}
+
+/// For every net that is a second name for another ([`whole_copy`]): the assign that
+/// moves it and the net it follows. A wait that begins on such a net asks how far the
+/// SOURCE has moved (`Scheduler::catch_up_copy` and its tier-3 twin), because the
+/// copy itself moves only in the settle after the batch.
+///
+/// Wider than [`copy_alias`] on purpose: a 2-state copy and a forced one are members.
+/// The assign is evaluated through the ordinary write funnel, which coerces the one
+/// and leaves the other pinned, where a renamed READ would do neither.
+pub(crate) struct ArmCopies {
+    /// net → `(assign, source)`; `u32::MAX` = not a copy. Empty without any copy.
+    via: Vec<(u32, u32)>,
+}
+
+impl ArmCopies {
+    pub(crate) fn build(ir: &SimIr, copies: &[CopyNet]) -> ArmCopies {
+        let mut via = Vec::new();
+        for cn in copies {
+            if let Some(w) = whole_copy(ir, cn) {
+                if via.is_empty() {
+                    via = vec![(u32::MAX, u32::MAX); ir.nets.len()];
+                }
+                via[cn.dst as usize] = (w.ci as u32, w.src);
+            }
+        }
+        ArmCopies { via }
+    }
+
+    #[inline]
+    fn step(&self, net: u32) -> Option<(u32, u32)> {
+        self.via
+            .get(net as usize)
+            .copied()
+            .filter(|v| v.0 != u32::MAX)
+    }
+
+    /// The net at the head of `net`'s chain of copies (`net` itself when it is none).
+    pub(crate) fn root(&self, net: u32) -> u32 {
+        let mut n = net;
+        while let Some((_, src)) = self.step(n) {
+            n = src;
+        }
+        n
+    }
+
+    /// The assigns that carry `net`'s root to it, root first, if any of them is
+    /// `dirty` (its source moved and it has not run since); empty otherwise, which
+    /// is nearly every wait and allocates nothing. No cycle: [`copy_nets`] drops
+    /// the members of one.
+    #[inline]
+    pub(crate) fn behind(&self, net: u32, dirty: impl Fn(usize) -> bool) -> Vec<u32> {
+        let Some(first) = self.step(net) else {
+            return Vec::new();
+        };
+        let mut at = Some(first);
+        while let Some((ci, src)) = at {
+            if dirty(ci as usize) {
+                return self.chain(first);
+            }
+            at = self.step(src);
+        }
+        Vec::new()
+    }
+
+    #[cold]
+    fn chain(&self, first: (u32, u32)) -> Vec<u32> {
+        let mut out = Vec::new();
+        let mut at = Some(first);
+        while let Some((ci, src)) = at {
+            out.push(ci);
+            at = self.step(src);
+        }
+        out.reverse();
+        out
+    }
+}
+
 /// `net → the net it is a WHOLE-NET copy of` (its root source), identity elsewhere —
 /// the runtime half of the rename set (ROADMAP §2 row 33) — and, beside it, `net →
 /// the index expression of the array WORD it copies` (`u32::MAX` = a whole net),
@@ -968,7 +1128,11 @@ pub(crate) fn alias_read_needs_restamp(ir: &SimIr, copy: u32, root: u32) -> bool
 /// [`sign_extending_copies`] — it is not a bit move, so it is not in
 /// [`copy_nets`] and the runtime rename set is untouched; only a procedural read
 /// that follows the writer's own write of `v` is redirected.
-pub(crate) fn copy_alias(ir: &SimIr, two_state: &[bool]) -> (Vec<u32>, Vec<u32>) {
+pub(crate) fn copy_alias(
+    ir: &SimIr,
+    two_state: &[bool],
+    copies: &[CopyNet],
+) -> (Vec<u32>, Vec<u32>) {
     let mut alias: Vec<u32> = (0..ir.nets.len() as u32).collect();
     let mut alias_word: Vec<u32> = vec![u32::MAX; ir.nets.len()];
     let forced: std::collections::BTreeSet<u32> = ir
@@ -993,72 +1157,14 @@ pub(crate) fn copy_alias(ir: &SimIr, two_state: &[bool]) -> (Vec<u32>, Vec<u32>)
         }
         alias[dst as usize] = src;
     }
-    for cn in copy_nets(ir) {
-        let [ci] = cn.cas.as_slice() else { continue };
-        let [src] = cn.srcs.as_slice() else { continue };
-        let ca = &ir.cont_assigns[*ci];
-        let [c] = ca.lhs.chunks.as_slice() else {
+    for cn in copies {
+        let Some(WholeCopy { src, word, .. }) = whole_copy(ir, cn) else {
             continue;
-        };
-        if c.word.is_some() || c.offset.is_some() || c.width.is_some() {
-            continue;
-        }
-        let word: Option<u32> = match ir.exprs.get(ca.rhs as usize) {
-            Some(sim_ir::Expr::Signal { word, .. }) => *word,
-            // A full-range part-select of the (flat, non-array) source is the whole
-            // net: `copied_source` already admitted it to the rename set on width;
-            // the alias asks that the slice start at bit 0 and cover every bit.
-            Some(sim_ir::Expr::Select {
-                base,
-                offset,
-                width,
-                kind,
-            }) => {
-                // The two base shapes `copied_source` admits: a flat net (the
-                // alias is the whole net, word `None`) and an array WORD
-                // (`assign c = m[1][7:0]`), whose alias carries the SAME word
-                // expression the plain `assign c = m[1]` spelling would.
-                //
-                // ⚠️ The lockstep that matters is FLAT vs WORD, not this function
-                // against `copied_source`. Those two ask different questions and are
-                // deliberately not equal: `copied_source` decides membership in
-                // `copy_nets` (is this driver a pure bit MOVE — a same-width slice
-                // at any offset is one), this decides RENAMING (is the destination a
-                // second NAME for the source — only the whole element is). A
-                // narrower `assign c = v[15:8]` into an 8-bit `c` has sat on that
-                // boundary since the flat arm existed, and the word arm inherits it
-                // for the same reason (measured: `m[1][15:8]` into 8 bits is
-                // PRE == POST == iverilog). What must not diverge is the two BASE
-                // shapes: whatever the flat spelling does with a given
-                // (offset, width), the word spelling must do too, or one read has
-                // two answers depending on how it is written.
-                let (b, word) = match ir.exprs.get(*base as usize) {
-                    Some(sim_ir::Expr::Signal { net: b, word: None }) if flat(ir, *b) => (*b, None),
-                    Some(sim_ir::Expr::Signal {
-                        net: b,
-                        word: Some(weid),
-                    }) if ir.nets[*b as usize].array_len > 1 => (*b, Some(*weid)),
-                    _ => continue,
-                };
-                if b != *src {
-                    continue;
-                }
-                // The slice must start at bit 0 and cover every bit OF THE ELEMENT
-                // (`nets[b].width` is the element width for an array net), which is
-                // what makes it the word under another spelling. A partial slice
-                // stays computed — an oracle split.
-                let nw = ir.nets[b as usize].width;
-                match const_slice(ir, *kind, Some(*offset), Some(*width), nw) {
-                    Some((0, w)) if w == nw => word,
-                    _ => continue,
-                }
-            }
-            _ => continue,
         };
         if two_state.get(cn.dst as usize).copied().unwrap_or(false) || forced.contains(&cn.dst) {
             continue;
         }
-        let root = alias[*src as usize];
+        let root = alias[src as usize];
         // A REAL root is not a second name for an integral copy: the store
         // converts (`coerce_assign`'s round arm), so a read redirected to the
         // root would hand back the IEEE-754 word. Measured: `real rv = 300.0;
@@ -1076,7 +1182,7 @@ pub(crate) fn copy_alias(ir: &SimIr, two_state: &[bool]) -> (Vec<u32>, Vec<u32>)
         // either this driver's or the source's.
         alias_word[cn.dst as usize] = match word {
             Some(weid) => weid,
-            None => alias_word[*src as usize],
+            None => alias_word[src as usize],
         };
     }
     (alias, alias_word)
@@ -1227,7 +1333,7 @@ mod tests {
     fn a_constant_in_range_array_word_is_a_copy_and_the_alias_names_the_word() {
         let (ir, k) = ir_word_copy(1, 4, 8);
         assert_eq!(shape(&copy_nets(&ir)), vec![(1, vec![0])]);
-        let (alias, words) = copy_alias(&ir, &[false, false]);
+        let (alias, words) = copy_alias(&ir, &[false, false], &copy_nets(&ir));
         assert_eq!(alias, vec![0, 0]);
         assert_eq!(words, vec![u32::MAX, k]);
     }
@@ -1273,7 +1379,7 @@ mod tests {
     fn an_all_z_whole_net_constant_driver_is_ignored() {
         let ir = ir_with_z(8, 0xff, 0xff);
         assert_eq!(shape(&copy_nets(&ir)), vec![(1, vec![0])]);
-        let (alias, words) = copy_alias(&ir, &[false, false]);
+        let (alias, words) = copy_alias(&ir, &[false, false], &copy_nets(&ir));
         assert_eq!(alias, vec![0, 0]);
         assert_eq!(words, vec![u32::MAX, u32::MAX]);
         // narrower (`4'hz` zero-extends), partial (`8'hzx`) and `x` all compute
@@ -1459,10 +1565,10 @@ mod tests {
     #[test]
     fn a_sign_extending_copy_lands_in_the_alias_table() {
         let ir = ir_widen(8, true, 16);
-        let (alias, word) = copy_alias(&ir, &[false, false]);
+        let (alias, word) = copy_alias(&ir, &[false, false], &copy_nets(&ir));
         assert_eq!(alias, vec![0, 0]);
         assert_eq!(word, vec![u32::MAX, u32::MAX]);
-        let (alias, _) = copy_alias(&ir, &[false, true]);
+        let (alias, _) = copy_alias(&ir, &[false, true], &copy_nets(&ir));
         assert_eq!(alias, vec![0, 1]);
     }
 

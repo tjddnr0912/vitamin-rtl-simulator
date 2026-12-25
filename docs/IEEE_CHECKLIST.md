@@ -27,7 +27,8 @@ naming its illegal accept (an accept is neither a refusal nor a wrong value). Ba
 checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12-25): the batch's own commits re-read the clauses their rows touch as they landed
 (7 leaves more, 6 boxes net), and the landing re-read 6.16, 6.21, 6.24, 7.9.3, 7.10, 7.12, 8.7, 8.16, 9.3.2, 9.4.2, 9.4.3, 9.6.2, 10.4.1, 10.6.2, 10.9.1, 11.4.6, 11.4.11, 11.12, 12.7.2, 13.3–13.5,
 21.2–21.4, 23.2.2.2, 23.9, 26.3, 27.4, 27.5, 28.10 and 28.12: thirteen boxes emptied, each on an entry the batch's reviews and its bug hunt filed, whose program batch 9's binary answers the same way; one checked, 9.4.5's delay in overlapping calls of an automatic task, with a leaf split from it for what stays. The reviews of pull requests 15 to 18
-(2026-12-26) added two empty leaves on forms batch 10's binary answers the same way, 12.7.3's index named `st` and 29.3.2's initial value in an output declaration; no box moved.
+(2026-12-26) added two empty leaves on forms batch 10's binary answers the same way, 12.7.3's index named `st` and 29.3.2's initial value in an output declaration; no box moved. The edge-wait rule (2026-12-26) re-read 9.4.2, 9.4.3 and 14.10:
+14.10 emptied on an entry whose program `4d0bf895` answers the same way.
 
 | clause | title | checked / leaves |
 |---|---|---|
@@ -42,7 +43,7 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 11 | Operators and expressions | 21 / 57 |
 | 12 | Procedural programming statements | 12 / 28 |
 | 13 | Tasks and functions (subroutines) | 4 / 21 |
-| 14 | Clocking blocks | 3 / 16 |
+| 14 | Clocking blocks | 2 / 16 |
 | 15 | Interprocess synchronization and communication | 2 / 8 |
 | 16 | Assertions | 11 / 64 |
 | 17 | Checkers | 0 / 3 |
@@ -71,7 +72,7 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 40 | Code coverage control and API | 0 / 3 |
 | 41 | Data read API | 0 / 1 |
 | Annex | Annexes | 0 / 12 |
-| total | | 260 / 910 |
+| total | | 259 / 910 |
 
 ## 3 Design and verification building blocks
 
@@ -491,7 +492,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **9.4 Procedural timing controls**
 - [ ] 9.4.1 Delay control — negative and over-u32 delays; §2 negative-delay-fires, §5.b DELAY-CLAMP
 - [x] 9.4.2 Edge event control in a process header
-- [ ] 9.4.2 In-body edge wait — a wait that begins in the time step of an edge, after it, takes that edge; the edge of a bit other than the lowest is refused; §3.b everyday-forms-refused; §2 fork-arm-takes-past-edge
+- [ ] 9.4.2 In-body edge wait — the edge of a bit other than the lowest is refused; §3.b everyday-forms-refused
 - [ ] 9.4.2 `edge` keyword — refused at parse; §3.b edge-event
 - [x] 9.4.2 Level event control on a whole net or variable
 - [ ] 9.4.2 Level event on a variable-index select — refused; §3.b level-select-var-index
@@ -503,7 +504,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 9.4.2.2 Implicit event_expression list `@*` — §5.2 Q-FRAMESTAR, §2 at-star-dyn-handle
 - [ ] 9.4.2.3 Conditional event controls (`iff`) — a loop variable read E3010; §5.2 ENG-4, §3.b iff-loop-variable, §2 iff-only-read-keeps-value
 - [ ] 9.4.2.4 Sequence events — status not recorded
-- [ ] 9.4.3 Level-sensitive `wait` on integral expressions — a condition that reads only the time never goes on; §2 wait-on-time-never-wakes
+- [ ] 9.4.3 Level-sensitive `wait` on integral expressions — a condition that reads only the time never goes on, one that reads a port or a continuous-assign copy in the time step of its change reads the old value; §2 wait-on-time-never-wakes, wait-level-reads-stale-copy
 - [x] 9.4.3 `wait` on strings and heap containers
 - [ ] 9.4.4 Level-sensitive sequence controls — status not recorded
 - [x] 9.4.5 Intra-assignment delay (`= #d`, `<= #d`) in module processes
@@ -715,7 +716,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 14.6 Signals in multiple clocking blocks — mangled names collide; §2 23
 - [ ] 14.7 Clocking block scope and lifetime — status not recorded
 - [ ] 14.9 Interfaces and clocking blocks — clocking in an interface refused; not filed
-- [x] 14.10 Clocking block events `@(cb)`
+- [ ] 14.10 Clocking block events `@(cb)` — a wait that begins right after `@(posedge clk)` misses the event of that clock; §2 clocking-event-after-its-edge
 - [ ] 14.11 Cycle delay `##` — status not recorded
 - [x] 14.12 Default clocking
 - [ ] 14.10, 14.12, 16.15 `@(cb)`, default clocking and default disable iff used in a generate block — bound where used; §2 clocking-event-bound-at-use

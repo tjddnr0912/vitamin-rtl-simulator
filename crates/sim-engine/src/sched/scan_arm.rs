@@ -669,7 +669,9 @@ impl<'a, 'ir> Scheduler<'a, 'ir> {
         let mut t0_hold = t0_hold;
         t0_hold.index_lanes(&ca_always, &md_nets, &delayed_ca_idx);
         // §2 row 33: procedural read-through of whole-net copies (`crate::alias`).
-        let (alias, alias_word) = crate::alias::copy_alias(st.ir, &st.two_state);
+        let copies = crate::alias::copy_nets(st.ir);
+        let (alias, alias_word) = crate::alias::copy_alias(st.ir, &st.two_state, &copies);
+        let arm_copies = crate::alias::ArmCopies::build(st.ir, &copies);
         st.wt.install_read_alias(crate::levelize::proc_read_alias(
             st.ir,
             &alias,
@@ -696,6 +698,9 @@ impl<'a, 'ir> Scheduler<'a, 'ir> {
             nba_seq: 0,
             next_seq: 0,
             wake_seq: 0,
+            start_seq: 0,
+            cur_cohort: 0,
+            batch_start: 0,
             spawned: Vec::new(),
             native_scratch: std::cell::RefCell::new(Default::default()),
             #[cfg(feature = "jit")]
@@ -706,6 +711,7 @@ impl<'a, 'ir> Scheduler<'a, 'ir> {
             jit_bodies: std::cell::RefCell::new(Default::default()),
             wheel: BTreeMap::new(),
             waiters: Vec::new(),
+            arm_copies,
             n_expr_waiters: 0,
             n_level_waiters: 0,
             woken_waits: Default::default(),
@@ -1366,6 +1372,10 @@ impl<'a, 'ir> Scheduler<'a, 'ir> {
                 gen: 0,
                 static_level_live: false,
                 static_gen: 0,
+                edge_arm_seq: 0,
+                spawn_arm: None,
+                cohort: 0,
+                next_cohort: 0,
             })
             .collect();
     }
@@ -1638,7 +1648,7 @@ impl<'a, 'ir> Scheduler<'a, 'ir> {
         let init_set: std::collections::BTreeSet<u32> = inits.iter().copied().collect();
 
         // The time-0 seeds are one wake group: one `seq`, declaration order by `tie`.
-        let seq = self.take_seq();
+        let seq = self.take_start_seq();
         for aid in 0..self.activities.len() as u32 {
             let tmpl = self.activities[aid as usize].template as usize;
             // P2-E: `final` blocks are Initial-shaped in the IR but never

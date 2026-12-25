@@ -14,7 +14,9 @@
 //! Oracles: iverilog 13 and verilator 5.052 print every line pinned below (cells `k*` of the
 //! row-7 grounding). Recorded, not changed: the order WITHIN a wake group is an oracle split
 //! (iverilog resumes waiters in reverse arm order, verilator runs coroutine waiters before
-//! static `always` blocks); time-0 start order across the hierarchy is a split; a zero-delay
+//! static `always` blocks; at the first edge both run a waiting body before an `always` that
+//! stands above it, so what the body reads after its wait is one step ahead in vita. The edge
+//! it waits for next is not: `edge_wait_after_arm.rs`); time-0 start order across the hierarchy is a split; a zero-delay
 //! continuous-assign landing mixed with promoted `#0` resumes follows verilator (the promoted
 //! resumes, then the landing's wakes). Every cell runs on all three backends.
 use std::process::Command;

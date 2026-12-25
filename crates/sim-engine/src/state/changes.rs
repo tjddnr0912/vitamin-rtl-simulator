@@ -202,7 +202,9 @@ impl SimState<'_> {
     /// write.
     pub(crate) fn accumulate_edge(&mut self, net: usize, old_b0: sim_ir::FourState) {
         let new_b0 = scalar_bit0(&self.nets[net].cur);
-        self.slot_edge[net] |= edge_mask(old_b0, new_b0);
+        let mask = edge_mask(old_b0, new_b0);
+        self.slot_edge[net] |= mask;
+        crate::sched::stamp_edges(&mut self.last_edge_seq[net], mask, self.change_seq.get());
     }
 
     /// Emit a VCD value_change for the net word that changed. Arrays carry one

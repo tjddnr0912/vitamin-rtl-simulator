@@ -467,7 +467,7 @@ pub(crate) fn run(k: &mut NativeKernel, ir: &SimIr) -> FinishReason {
                 }
                 t0_first_batch_done = true;
                 // Wake-group refresh point (2): every batch take.
-                k.sched.refresh_wake_seq();
+                k.sched.begin_batch();
                 // Index-based: the fork arms a body spawns at `now` are spliced in
                 // right after it (`NativeKernel::spawned`), as in the engine.
                 let mut i = 0;
@@ -497,6 +497,7 @@ pub(crate) fn run(k: &mut NativeKernel, ir: &SimIr) -> FinishReason {
                     // its own copy in `Scheduler::run_body`, one level up; this is
                     // that same line for the executor that does not go through it.
                     k.sched.st.blocking_writer = Some(r.proc);
+                    k.sched.begin_slice(r.proc, r.seq);
                     let tmpl = k.act_template(r.proc);
                     let step = if !k.sched.woken_waits.is_empty() && wait_went_false(k, r) {
                         Step::Suspended
@@ -1306,7 +1307,7 @@ fn arm_t0(k: &mut NativeKernel, ir: &SimIr, t0_b0: &[sim_ir::FourState]) -> bool
     }
     let init_set: std::collections::BTreeSet<u32> = inits.iter().copied().collect();
     // The time-0 seeds are one wake group: one `seq`, declaration order by `tie`.
-    let seq = k.sched.take_seq();
+    let seq = k.sched.take_start_seq();
     for pi in 0..ir.processes.len() as u32 {
         if init_set.contains(&pi) {
             continue;
@@ -1543,6 +1544,7 @@ fn propagate(k: &mut NativeKernel) {
     k.wake.wake(
         &changed,
         &k.arena.ch.last_change_seq,
+        &k.arena.ch.last_edge_seq,
         &mut woken,
         &mut clocked,
     );
@@ -1729,9 +1731,17 @@ fn fire_waiters_in<const UNITS: bool>(
             // `clk = ~clk; @(posedge clk);` leaves the mask set by the waiter's
             // own write, and without the guard the wait resumes on the edge it
             // just caused (measured — the design is in the adversarial set).
-            // Not the change sequence: `Waiter::arm_seq` says why.
+            // AFTER THE ARM: only an edge stamped after the wait began
+            // (`Waiter::arm_seq`).
             sim_ir::WaitCause::Edge { net, kind } => changed.iter().any(|&(n, mask, wr)| {
-                n == *net && crate::sched::edge_fires_slot(mask, *kind) && wr != w.proc
+                n == *net
+                    && crate::sched::edge_fires_slot(mask, *kind)
+                    && wr != w.proc
+                    && crate::sched::edge_after(
+                        &k.arena.ch.last_edge_seq[n as usize],
+                        *kind,
+                        w.arm_seq,
+                    )
             }),
             sim_ir::WaitCause::Expr { expr } if !UNITS => crate::exec::Kernel::k_truthy(k, *expr),
             // A static `Level` cannot be here — those live in the wake table —
@@ -1758,10 +1768,15 @@ fn fire_waiters_in<const UNITS: bool>(
             }
             woken.push(NativeReady {
                 seq: gseq,
-                // The wake table's waiters are per PROCESS — a child activity has
-                // no static sensitivity — so the woken activity is always the
-                // base one and its tie is its process id.
-                tie: w.proc,
+                // The ACTIVITY's tie, as the engine's `Waiter::ready` carries it: a
+                // waiting fork arm has an id of its own, given in the order the arms
+                // were made, and its place in the wake group is its parent's and its
+                // own number among the arms.
+                tie: k
+                    .sched
+                    .activities
+                    .get(w.proc as usize)
+                    .map_or(w.proc, |a| a.tie),
                 proc: w.proc,
                 block: w.block,
             });

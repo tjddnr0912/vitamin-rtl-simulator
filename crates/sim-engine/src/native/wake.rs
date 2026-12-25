@@ -79,6 +79,9 @@ pub struct WakeTable {
     /// below it is not this waiter's event (a write made earlier in the batch
     /// the process ran in).
     level_arm_seq: Vec<u64>,
+    /// The engine's `Activity::edge_arm_seq`: where an edge-sensitive process came
+    /// back to its event control from a body that suspended (0: never).
+    edge_arm_seq: Vec<u64>,
     /// Does this process have a NON-EMPTY sensitivity read set?
     ///
     /// `arm_sensitivity` builds its waiter only `if !nets.is_empty()`, so a
@@ -174,6 +177,7 @@ impl WakeTable {
                 })
                 .collect(),
             level_arm_seq: vec![0; ir.processes.len()],
+            edge_arm_seq: vec![0; ir.processes.len()],
             has_level_nets,
             busy: vec![false; ir.processes.len()],
             seen: vec![false; ir.processes.len()],
@@ -216,6 +220,7 @@ impl WakeTable {
         &mut self,
         changed: &[ChangedNet],
         last_change_seq: &[u64],
+        last_edge_seq: &[crate::sched::EdgeSeqs],
         out: &mut Vec<u32>,
         clocked: &mut Vec<u32>,
     ) {
@@ -228,6 +233,11 @@ impl WakeTable {
                     continue;
                 }
                 if self.busy[proc as usize] || writer == proc {
+                    continue;
+                }
+                // AFTER THE ARM, the engine's test in the same place.
+                let arm = self.edge_arm_seq[proc as usize];
+                if arm != 0 && !crate::sched::edge_after(&last_edge_seq[net as usize], kind, arm) {
                     continue;
                 }
                 // N4 clocking: a marked commit handler fired on its clocking
@@ -299,6 +309,12 @@ impl WakeTable {
         }
         self.level_armed[proc as usize] = true;
         self.level_arm_seq[proc as usize] = arm_seq;
+    }
+
+    /// An edge-sensitive process came back to its event control at change sequence
+    /// `seq` from a body that had suspended.
+    pub(crate) fn stamp_edge_arm(&mut self, proc: u32, seq: u64) {
+        self.edge_arm_seq[proc as usize] = seq;
     }
 
     /// Deliver the implicit time-0 pass of `always_comb` / `always_latch` `proc` as a

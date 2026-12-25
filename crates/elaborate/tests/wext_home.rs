@@ -2244,13 +2244,19 @@ fn h6_the_write_shape_producers() {
         .filter(|r| r.0 == "H6:LvalChunk")
         .map(|r| r.3)
         .sum();
-    assert_eq!(n, 43, "premise judge 1 K1: 43 `LvalChunk` constructions");
+    assert_eq!(
+        n, 44,
+        "premise judge 1 K1: 43 `LvalChunk` constructions, and `clocking_event_net`"
+    );
     let c: usize = H6
         .iter()
         .filter(|r| r.0 == "H6:ContAssign")
         .map(|r| r.3)
         .sum();
-    assert_eq!(c, 8, "premise judge 1 K1: 8 `ContAssign` constructions");
+    assert_eq!(
+        c, 9,
+        "premise judge 1 K1: 8 `ContAssign` constructions, and `clocking_event_net`"
+    );
 }
 
 /// Each rule fires on its planted shape, on a real site spelled back into another fn, and
@@ -3395,6 +3401,7 @@ const H5: &[(&str, &str, &str, usize, &str)] = &[
 const H6: &[(&str, &str, &str, usize, &str)] = &[
     ("H6:ContAssign", "const_level_header.rs", "t0_pulse_net", 1, ""),
     ("H6:ContAssign", "cont_array.rs", "cont_assign_whole_array", 1, ""),
+    ("H6:ContAssign", "events.rs", "clocking_event_net", 1, ""),
     ("H6:ContAssign", "events.rs", "level_select_net", 1, ""),
     ("H6:ContAssign", "netdecl.rs", "elaborate_cont_assign", 1, ""),
     ("H6:ContAssign", "ports.rs", "wire_array_port", 1, ""),
@@ -3406,6 +3413,7 @@ const H6: &[(&str, &str, &str, usize, &str)] = &[
     ("H6:LvalChunk", "cont_array.rs", "cont_assign_whole_array", 1, ""),
     ("H6:LvalChunk", "dynarr_method.rs", "lower_dyn_method_stmt", 1, ""),
     ("H6:LvalChunk", "events.rs", "capture_lvalue_indices_now", 1, ""),
+    ("H6:LvalChunk", "events.rs", "clocking_event_net", 1, ""),
     ("H6:LvalChunk", "hier.rs", "build_hier_sel_write_chunk", 5, ""),
     ("H6:LvalChunk", "hier_defer/task_call.rs", "build_hier_array_unpacks", 1, ""),
     ("H6:LvalChunk", "hier_defer/write.rs", "resolve_deferred_hier_sel_write", 1, ""),
@@ -3465,6 +3473,7 @@ const H7: &[(&str, &str, &str, usize, &str)] = &[
 #[rustfmt::skip]
 const H13: &[(&str, &str, &str, usize, &str)] = &[
     ("H13:push_cont_assign:None", "const_level_header.rs", "t0_pulse_net", 1, "`t0_pulse`: a synthesized net no reader prints"),
+    ("H13:push_cont_assign:None", "events.rs", "clocking_event_net", 1, "`clocking_event`: a synthesized net no reader prints"),
     ("H13:push_cont_assign:None", "events.rs", "level_select_net", 1, "`event_select`: a synthesized holder no reader prints"),
     ("H13:push_cont_assign:None", "var_init.rs", "elaborate_net_init_drivers", 1, "`net_init`: a kind no reader prints (PLAN O8)"),
     ("H13:push_cont_assign:Some(lv.span())", "cont_array.rs", "cont_assign_whole_array", 1, "`assign`: the one target every element row writes (the fn's own parameter `lv`)"),
