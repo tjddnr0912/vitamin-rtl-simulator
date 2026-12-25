@@ -471,20 +471,28 @@ A clone counts as present only when its HEAD resolves to the pinned SHA and ever
 row lists inside it exists (`clone_state()`). HEAD is read from the files git keeps
 (`resolve_head()`): the SHA itself for the detached checkout `fetch --run` leaves, otherwise
 the target of `ref: <r>` from the loose ref file or from `packed-refs`, so a clone made by
-hand on a branch at the pin is present too; a `ref:` that resolves nowhere is a clone whose
-checkout never ran. A directory that is anything else — a clone whose fetch, cone or
+hand on a branch at the pin is present too. Where the files give no commit (a reftable clone, a
+branch that is itself a `ref:`, a worktree, whose `.git` is a file) git is asked with
+`rev-parse`; a HEAD git cannot resolve either is a clone whose checkout never ran. A directory that is anything else — a clone whose fetch, cone or
 checkout failed half-way, another commit, a cone missing a listed file — is reported with
 the reason, and `fetch --run` removes it and clones again. Testing the directory alone would
 print "already present" on every later fetch while `run` grades the row `absent`.
 
 Removal is guarded (`clear_stale()`). The path is rebuilt from the row's root, which a
 manifest test holds to one plain path component unique among the upstream rows, and the
-state is measured again right before anything is removed. A stale clone that holds anything
-besides `.git` is removed only when `git status --porcelain --ignored=no`, run on the
-clone's own repository, succeeds and prints nothing: an edited or untracked file, or a
-status git cannot produce, leaves the clone in place, `fetch --run` reports it and goes on
-with the other rows, and exits 1. Files the clone's own `.gitignore` covers (build products)
-do not count as local changes. A clone holding only `.git` is removed without asking git.
+state is measured again before anything is removed. A stale clone is removed only when git,
+run on the clone's own repository, finds no work in it:
+
+- Files: `git status` lists nothing. Files the clone's own `.gitignore` covers (build
+  products) and Finder's `.DS_Store` do not count. A clone holding only `.git` is not asked.
+- Commits: everything HEAD, a branch or the stash reaches is on a remote-tracking branch or
+  reachable from `FETCH_HEAD` (the pin `fetch --run` fetched, which may be on no branch). A
+  commit that only a local tag reaches is not seen.
+
+Anything else, or a question git cannot answer, leaves the clone in place: `fetch --run`
+reports it, goes on with the other rows, and exits 1. The removal renames the clone to
+`src.removing-<pid>`, asks the same questions once more there, and renames it back when the
+answer has changed.
 
 A workload that is already present still re-runs its `prepare.sh` under `--run`: those
 scripts regenerate deliberately uncommitted artifacts and are idempotent.

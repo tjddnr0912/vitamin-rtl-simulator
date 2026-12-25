@@ -2594,14 +2594,6 @@ _Section notes:_
 * fix = 🆕 AB's own-wave rule (round 4's build: 0.96–1.00× on both)
 * status: BLOCKED (🆕 AB (d))
 
-#### `CORPUS-FETCH-GUARD` — `corpus-runner fetch` removes clean clones it misreads as stale · **OPEN**
-* `corpus-runner fetch` (`fetch.rs:168` `clear_stale`, §4.5.603) judges a clone stale from a file parse of `.git/HEAD`: a reftable clone (`refs/heads/.invalid`), a `ref:` chain past one level and a worktree's gitfile read stale, so a clean clone at the pin is removed and re-cloned (fix: when the parse fails, `.git` is a file or `.git/reftable` exists, ask `git --git-dir <d>/.git rev-parse --verify --quiet HEAD^{commit}`)
-* symptom: a stale clone at a local, unpushed commit with a clean tree is deleted (refuse when `git --git-dir <d>/.git rev-list -n 1 HEAD --branches --not --remotes` prints)
-* fix: a removal should rename the clone aside first (`src.removing-<pid>`), re-check and rename back on refusal
-* symptom: an untracked `.DS_Store` makes a stale clone unremovable (exit 1)
-* source: bundle 1's review round 3 (R3-N1–N4)
-* status: OPEN
-
 #### `STORE-STACK-POS` — store-path speed depends on where frames sit on the stack · **OPEN**
 * the store path's cost depends on where its frames sit on the stack: BASE's code (9483559e, 0.00 % more instructions) with every frame below `simulate` 48–96 B lower runs `real_store` / `int_store` +4–6 % cycles, and 112–160 B lower within ±1 % (a 128-B period: 4 of 8 placements slow), while picorv32 runs 6.5–7.3 % fewer cycles at 48–112 B lower (`k_schedule_nba_scalar`)
 * evidence: ENG-1c r3's two new `Scheduler` fields (+48 B in `simulate`'s frame) measured `real_store` +5.7–5.9 %, `int_store` +5.1–5.4 %, picorv32 -6.7–7.6 % wall vs BASE (both orders), and the landing (§4.5.628) keeps BASE's `Scheduler` size instead
@@ -2654,7 +2646,7 @@ _Section notes:_
 * Non-goals: FSDB / UCDB, an embedded SQLite, a waveform GUI, UVM-specific rail hooks (running a UVM testbench is §7 UVM).
 * VCD stays the human-facing format.
 
-> The AI-agent observability track: six staged deliverables and ten open items beside them, ranked third behind §2 and §3.
+> The AI-agent observability track: six staged deliverables and nine open items beside them, ranked third behind §2 and §3.
 
 | stage | deliverable | size |
 |---|---|---|
@@ -2678,10 +2670,6 @@ _Section notes:_
 
 #### `builtin-call-site-rows` — per-call-site builtin rows are not emitted · **OPEN**
 * symptom: per-call-site builtin rows are not emitted
-* status: OPEN
-
-#### `staged-obs-flags-dropped` — a staged run silently drops `--hier-tree` and `--inst-paths` · **OPEN**
-* symptom: `--hier-tree` / `--inst-paths` are dropped silently on a staged run (not in `reject_obs_dir`)
 * status: OPEN
 
 #### `hier-tree-generate` — `--hier-tree` collapses generate scopes · **OPEN**

@@ -896,11 +896,10 @@ flags; they refuse them, so the difference is loud rather than silent:
 | `--obs-dir` (`run.json`, `results.jsonl`, `coverage.json`) | supported | refused on `vcmp`, `velab`, `vrun`, exit 3 |
 | `--probe` / `--probe-file` (`trace.jsonl`) | supported | refused, exit 3 |
 | `--obs-procs` / `--obs-procs-time` (the `run.json` process objects) | supported | refused, exit 3 |
+| `--hier-tree` / `--inst-paths` (design-structure exports) | supported | refused on `vcmp`, `velab`, `vrun`, exit 3 |
 | `$vita_stage` (`stage.jsonl`) | supported | `velab` refuses a design that uses it, exit 3 |
 
-Each refusal message names the stage and says where the flag belongs. `--hier-tree` and
-`--inst-paths` are accepted by the staged applets and do nothing, which is the one place the rail
-is quiet rather than loud.
+Each refusal message names the stage and says where the flag belongs.
 
 The other per-stage refusals follow the same principle — a flag whose bucket does not match the
 invoking stage is refused, never dropped: preprocess buckets on `velab` and `vrun`, runtime
