@@ -120,7 +120,9 @@ impl Scheduler<'_, '_> {
             // Re-enqueue the parent at resume_bb THIS instant (Active region).
             // Surplus children (join_any) stay live and run to completion; their
             // later on_child_complete sees `fired == true` → no-op.
-            // A resume event: its own scheduling-order number.
+            // A resume event: its own scheduling-order number, and the cohort of the
+            // child that completed.
+            self.activities[parent as usize].next_cohort = self.cur_cohort;
             let seq = self.take_seq();
             ready.push(Ready {
                 seq,
@@ -150,6 +152,7 @@ impl Scheduler<'_, '_> {
         if let Some(resume_bb) = wf_resume {
             self.activities[parent_aid as usize].wait_fork = None;
             let tie = self.activities[parent_aid as usize].tie;
+            self.activities[parent_aid as usize].next_cohort = self.cur_cohort;
             let seq = self.take_seq();
             ready.push(Ready {
                 seq,

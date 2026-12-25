@@ -6,6 +6,10 @@
 //! sequence it began at, and it fires on a later edge only. Until then the edges of a batch
 //! went to every edge wait armed by the end of the batch.
 //!
+//! A wait beside a writer that one event woke with it is the one exception: vita runs the two in
+//! declaration order, and where the writer stands first both oracles still let the wait begin
+//! first, so it takes the edges its batch has made so far (`Scheduler::tied_writer`).
+//!
 //! Oracles: iverilog 13.0 and verilator 5.052, each cell run on both; where they part the test
 //! says whose answer is pinned. Every cell runs on all three backends.
 use std::process::Command;
@@ -333,10 +337,10 @@ module t; logic [1:0] ck=0; always #5 ck=~ck; c u(ck); endmodule
 
 #[test]
 fn the_time_zero_start_order_of_two_scopes_costs_no_edge() {
-    // `always #5 clk = ~clk;` in one scope, `initial begin #5; @(posedge clk); ..` in another: both
-    // delays were scheduled at time 0, in a start order IEEE 1800-2017 4.7 leaves open. Both oracles
-    // give the wait the edge at 5 (`Scheduler::start_order_race`). The last cell is iverilog's
-    // answer: inside one scope the declaration order stands (verilator 5).
+    // `always #5 clk = ~clk;` in one scope, `initial begin #5; @(posedge clk); ..` in another: the
+    // two started at time 0 and scheduled the same delay in the same batch, in an order IEEE
+    // 1800-2017 4.7 leaves open. Both oracles give the wait the edge at 5. The last cell parts them:
+    // inside one scope the declaration order stands, 15 as iverilog (verilator 5).
     check(&[
         // h1
         (
@@ -375,6 +379,447 @@ module t; logic clk; always begin clk=0; #5; clk=1; #5; end c u(clk); endmodule
 module t; logic clk=0; always #5 clk=~clk; initial begin #5; @(posedge clk); $display("%0t",$time); $finish; end endmodule
 "#,
             "15",
+        ),
+    ]);
+}
+
+#[test]
+fn bodies_that_kept_step_since_time_zero_are_still_tied() {
+    // The same after two equal delays, in an arm of a `fork .. join`, in a parent its join resumed, in
+    // the helper of `a <= @(ev) b;`, and for a level wait. Both oracles; `wait fork` splits them, 5 as
+    // iverilog (verilator 15).
+    check(&[
+        // alw_d2_child
+        (
+            r#"`timescale 1ns/1ns
+module wt(input logic clk); logic a=0; task tt; #5; @(posedge clk); endtask initial begin #5; #5; @(negedge clk); $display("w %0t",$time); end endmodule
+module top; logic clk=0; always #5 clk = ~clk; wt u(clk);
+initial #60 $finish; endmodule
+"#,
+            "w 10",
+        ),
+        // arm
+        (
+            r#"`timescale 1ns/1ns
+module tb(input clk); initial begin #5; fork begin @(posedge clk); $display("g %0t", $time); end join $finish; end endmodule
+module top; reg clk = 0; always #5 clk = ~clk; tb t(clk); endmodule
+"#,
+            "g 5",
+        ),
+        // joined
+        (
+            r#"`timescale 1ns/1ns
+module tb(input clk); initial begin fork #5; join @(posedge clk); $display("g %0t", $time); $finish; end endmodule
+module top; reg clk = 0; always #5 clk = ~clk; tb t(clk); endmodule
+"#,
+            "g 5",
+        ),
+        // alw_jf_child
+        (
+            r#"`timescale 1ns/1ns
+module wt(input logic clk); logic a=0; task tt; #5; @(posedge clk); endtask initial begin fork #5; join @(posedge clk); $display("w %0t",$time); end endmodule
+module top; logic clk=0; always #5 clk = ~clk; wt u(clk);
+initial #60 $finish; endmodule
+"#,
+            "w 5",
+        ),
+        // helper
+        (
+            r#"`timescale 1ns/1ns
+module tb(input clk); reg a = 0;
+  initial begin #5 a <= @(posedge clk) 1; end
+  always @(a) $display("a %b %0t", a, $time);
+endmodule
+module top; reg clk = 0; always #5 clk = ~clk; tb t(clk); initial #40 $finish; endmodule
+"#,
+            "a 1 5",
+        ),
+        // alw_nb_child
+        (
+            r#"`timescale 1ns/1ns
+module wt(input logic clk); logic a=0; task tt; #5; @(posedge clk); endtask initial begin #5; a <= @(posedge clk) 1; @(a); $display("w %0t",$time); end endmodule
+module top; logic clk=0; always #5 clk = ~clk; wt u(clk);
+initial #60 $finish; endmodule
+"#,
+            "w 5",
+        ),
+        // level
+        (
+            r#"`timescale 1ns/1ns
+module c(input logic clk); initial begin #5; @(clk); $display("%0t", $time); $finish; end endmodule
+module top; logic clk = 0; always #5 clk = ~clk; c u(clk); endmodule
+"#,
+            "5",
+        ),
+        // wait_fork
+        (
+            r#"`timescale 1ns/1ns
+module c(input logic clk); initial begin fork #1; #5; join_any wait fork; @(posedge clk); $display("w %0t", $time); $finish; end endmodule
+module top; logic clk = 0; always #5 clk = ~clk; c u(clk); endmodule
+"#,
+            "w 5",
+        ),
+    ]);
+}
+
+#[test]
+fn a_wait_takes_the_edge_of_a_body_the_same_event_woke() {
+    // One event wakes the writer, which stands first, and the waiter. vita runs them in declaration
+    // order, both oracles let the wait begin first, so the wait takes the edge (`Scheduler::tied_writer`). When the wait was
+    // only stamped, `done_hang` never ended. Both oracles.
+    check(&[
+        // divider
+        (
+            r#"`timescale 1ns/1ns
+module top;
+  reg clk = 0, clk2 = 0;
+  always #5 clk = ~clk;
+  always @(posedge clk) clk2 = ~clk2;
+  initial begin @(posedge clk); $display("a %0t", $time); @(posedge clk2); $display("b %0t", $time); @(negedge clk2); $display("c %0t", $time); $finish; end
+endmodule
+"#,
+            "a 5|b 5|c 15",
+        ),
+        // div_wf
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk=0; always #5 clk=~clk;  reg s=0;
+always @(posedge clk) s=~s;
+initial begin #20; @(posedge clk); @(posedge s); $display("w %0t",$time); #11; @(posedge clk); @(posedge s); $display("x %0t",$time); end
+initial #150 $finish; endmodule
+"#,
+            "w 25|x 45",
+        ),
+        // done_hang
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk=0, done=0; integer c=0; always #5 clk=~clk;
+always @(posedge clk) begin c=c+1; if(c==3) done=1; end
+initial begin repeat(3) @(posedge clk); @(posedge done); $display("done %0t",$time); $finish; end
+endmodule
+"#,
+            "done 25",
+        ),
+        // sib_req_ack
+        (
+            r#"`timescale 1ns/1ns
+module dut(input clk, input req, output reg ack); initial ack=0; always @(posedge clk) ack=req; endmodule
+module tb(input clk, output reg req, input ack); initial begin req=0; @(negedge clk); req=1; @(posedge clk); @(posedge ack); $display("ack %0t",$time); req=0; $finish; end initial #500 begin $display("timeout"); $finish; end endmodule
+module top; reg clk=0; wire req,ack; always #5 clk=~clk; dut d(clk,req,ack); tb t(clk,req,ack); endmodule
+"#,
+            "ack 15",
+        ),
+        // ripple
+        (
+            r#"`timescale 1ns/1ns
+module d0(input wire a, output wire y); reg q=0; assign y=q; always @(posedge a) q=~q; endmodule
+module d1(input wire a, output wire y); reg q=0; assign y=q; always @(negedge a) q=~q; endmodule
+module tb0(input wire clk, input wire s0, input wire s1, input wire cw);
+initial begin #5;
+  @(posedge cw);
+  $display("T0.0 %0t",$time);
+  @(negedge clk); @(negedge s0);
+  $display("T0.1 %0t",$time);
+  @(posedge s1);
+  $display("T0.2 %0t",$time);
+  #5; @(posedge cw);
+  $display("T0.3 %0t",$time);
+  @(posedge clk); @(posedge cw);
+  $display("T0.4 %0t",$time);
+  @(posedge clk); @(posedge cw);
+  $display("T0.5 %0t",$time);
+end
+endmodule
+module top;
+reg clk=0;
+wire s0;
+wire s1;
+wire cw=clk;
+always begin #5 clk=1; #5 clk=0; end
+d0 u0(clk,s0);
+d1 u1(s0,s1);
+tb0 t0(clk,s0,s1,cw);
+initial #242 $finish;
+endmodule
+"#,
+            "T0.0 5|T0.1 15|T0.2 15|T0.3 25|T0.4 45|T0.5 65",
+        ),
+        // level_divider
+        (
+            r#"`timescale 1ns/1ns
+module top;
+  reg clk = 0, clk2 = 0;
+  always #5 clk = ~clk;
+  always @(posedge clk) clk2 = ~clk2;
+  initial begin @(posedge clk); $display("a %0t", $time); @(clk2); $display("b %0t", $time); $finish; end
+endmodule
+"#,
+            "a 5|b 5",
+        ),
+        // lvl_flag
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk=0, done=0; integer c=0; always #5 clk=~clk;
+always @(posedge clk) begin c=c+1; if(c==3) done=1; end
+initial begin repeat(3) @(posedge clk); @(done); $display("done %0t",$time); $finish; end
+initial #400 begin $display("timeout"); $finish; end
+endmodule
+"#,
+            "done 25",
+        ),
+        // evt_tick
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk=0; always #5 clk=~clk; event tk; always @(posedge clk) ->tk; initial begin @(posedge clk); @(tk); $display("t %0t",$time); $finish; end endmodule
+"#,
+            "t 5",
+        ),
+        // always_comes_back
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk = 0, s = 0; integer n = 0; always #5 clk = ~clk;
+always @(posedge clk) s = ~s;
+always @(posedge s) begin @(negedge s); @(posedge clk); n = n + 1; end
+initial #202 begin $display("%0d", n); $finish; end endmodule
+"#,
+            "9",
+        ),
+        // earlier_write: tied, but the write is of an earlier batch
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk = 0, s = 0; integer c = 0; always #5 clk = ~clk;
+always @(posedge clk) begin c = c + 1; if (c == 1) s = 1; if (c == 4) s = 0; end
+initial begin repeat (2) @(posedge clk); @(s); $display("s %0t", $time); $finish; end endmodule
+"#,
+            "s 35",
+        ),
+    ]);
+}
+
+#[test]
+fn bodies_one_event_woke_stay_tied_over_equal_delays_and_forks() {
+    // Woken by one event, then the same delay from the same batch; an arm, and a parent its join
+    // resumed. Both oracles.
+    check(&[
+        // ord_multi
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk=0; always #5 clk=~clk; reg a=0; 
+always @(posedge clk) begin #5 a=~a; end
+initial begin @(posedge clk); #5; @(posedge a); $display("a %0t",$time); #10; @(negedge a); $display("na %0t",$time); $finish; end
+initial #300 $finish; endmodule
+"#,
+            "a 10|na 20",
+        ),
+        // ord_pulsegen
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk=0,p=0; always #5 clk=~clk; 
+always @(posedge clk) begin p=1; #10; p=0; end
+initial begin @(posedge clk); #10; @(negedge p); $display("np %0t",$time); #20; @(posedge p); $display("pp %0t",$time); $finish; end
+initial #300 $finish; endmodule
+"#,
+            "np 15|pp 35",
+        ),
+        // both_child
+        (
+            r#"`timescale 1ns/1ns
+module a(input clk, output reg q); initial q=0; always @(posedge clk) begin #5; q=~q; end endmodule
+module b(input clk, input q); initial begin @(posedge clk); #5; @(posedge q); $display("q %0t",$time); #10; @(negedge clk); $display("n %0t",$time); #20; @(q); $display("cq %0t",$time); end endmodule
+module top; reg clk=0; wire q; always #5 clk=~clk; a ia(clk,q); b ib(clk,q); initial #300 $finish; endmodule
+"#,
+            "q 10|n 20|cq 40",
+        ),
+        // delayed_clk
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk=0, dclk=0; always #5 clk=~clk; always @(posedge clk) begin #2 dclk=1; #5 dclk=0; end
+initial begin @(posedge clk); #2; @(posedge dclk); $display("d %0t",$time); #20; @(posedge clk); #7; @(negedge dclk); $display("nd %0t",$time); $finish; end endmodule
+"#,
+            "d 7|nd 42",
+        ),
+        // arm
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk = 0, s = 0; always #5 clk = ~clk;
+always @(posedge clk) #2 s = ~s;
+initial begin @(posedge clk); fork begin #2; @(posedge s); $display("w %0t", $time); $finish; end join end endmodule
+"#,
+            "w 7",
+        ),
+        // joined
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk = 0, s = 0; always #5 clk = ~clk;
+always @(posedge clk) #2 s = ~s;
+initial begin @(posedge clk); fork #2; join @(posedge s); $display("w %0t", $time); $finish; end endmodule
+"#,
+            "w 7",
+        ),
+    ]);
+}
+
+#[test]
+fn a_wait_that_is_not_tied_to_the_writer_misses_its_edge() {
+    // The writer runs ahead of the wait in both oracles: a delay that was scheduled later, a
+    // level-sensitive writer, and an arm of `join_none`, which starts on its own. The last one splits
+    // them, 25 as iverilog (verilator 5).
+    check(&[
+        // later_delay
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk = 0, s = 0; always #5 clk = ~clk;
+initial begin @(posedge clk); #5; #5; s = 1; #8 s = 0; #8 s = 1; end
+initial begin @(posedge clk); #7; #3; @(posedge s); $display("%0t", $time); $finish; end initial #60 $finish; endmodule
+"#,
+            "31",
+        ),
+        // level_writer
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk = 0, q = 0; always #5 clk = ~clk;
+always @(clk) q = clk;
+initial begin @(posedge clk); @(posedge q); $display("%0t", $time); $finish; end endmodule
+"#,
+            "15",
+        ),
+        // join_none
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk = 0, s = 0; always #5 clk = ~clk;
+always @(posedge clk) s = ~s;
+initial begin @(posedge clk); fork begin @(posedge s); $display("arm %0t", $time); $finish; end join_none end endmodule
+"#,
+            "arm 25",
+        ),
+    ]);
+}
+
+#[test]
+fn the_arms_of_one_process_run_in_source_order() {
+    // Two arms that one event woke, or an arm and its parent, are not tied: both oracles run them in
+    // source order. The native back end took the arms of a second `fork` last to first. Both oracles, but for
+    // `fork_twice` (iverilog never ends its first `check`) and `other_order` (iverilog misses the edge):
+    // verilator.
+    check(&[
+        // fork1_same
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk=0, s=0; always #5 clk=~clk;
+initial begin
+  fork
+    begin @(posedge clk); s = 1; #20 s = 0; end
+    begin @(posedge clk); @(posedge s); $display("arm2 %0t",$time); end
+  join_any
+  #60 $display("end %0t",$time); $finish; end
+endmodule
+"#,
+            "end 85",
+        ),
+        // fork_drvmon
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk=0, v=0; reg [7:0] d=0; integer i; always #5 clk=~clk;
+initial begin
+  for(i=0;i<3;i=i+1) fork
+      begin @(posedge clk); d = d+1; v = 1; #12 v = 0; end
+      begin @(posedge clk); @(posedge v); $display("mon %0d %0t",d,$time); end
+      begin repeat(4) @(posedge clk); end
+    join_any
+  #100 $display("end %0t",$time); $finish; end
+endmodule
+"#,
+            "mon 2 25|mon 3 45|end 157",
+        ),
+        // arm_after_parent
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk = 0, c = 0; always #5 clk = ~clk;
+initial begin @(posedge clk); c = 1; fork begin @(posedge c); $display("arm %0t", $time); end join $finish; end
+initial begin #20 c = 0; #7 c = 1; end initial #60 $finish; endmodule
+"#,
+            "arm 27",
+        ),
+        // parent_after_arm
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk = 0, c = 0; always #5 clk = ~clk;
+initial begin @(posedge clk); fork c = 1; join @(posedge c); $display("par %0t", $time); $finish; end
+initial begin #20 c = 0; #7 c = 1; end initial #60 $finish; endmodule
+"#,
+            "par 27",
+        ),
+        // fork2_apart_r
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk=0, s=0; always #5 clk=~clk;
+initial begin
+  fork #1; #2; join
+  fork
+    begin @(posedge clk); @(posedge s); $display("arm1 %0t",$time); end
+    begin @(posedge clk); s = 1; #20 s = 0; end
+  join_any
+  #60 $display("end %0t",$time); $finish; end
+endmodule
+"#,
+            "arm1 5|end 65",
+        ),
+        // fork_twice
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk=0, v=0; reg [7:0] d=0; always #5 clk=~clk;
+task automatic check(input integer k); begin @(posedge clk); @(posedge v); $display("check %0d d=%0d %0t",k,d,$time); end endtask
+task automatic drive(input [7:0] x); begin @(posedge clk); d = x; v = 1; @(posedge clk); v = 0; end endtask
+initial begin
+  fork check(1); drive(8'd11); join
+  fork check(2); drive(8'd22); join
+  fork check(3); drive(8'd33); join
+  $display("done %0t",$time); $finish; end
+initial #500 begin $display("timeout"); $finish; end
+endmodule
+"#,
+            "check 1 d=11 5|check 2 d=22 25|check 3 d=33 45|done 55",
+        ),
+        // second_fork
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk = 0; always #5 clk = ~clk;
+  task automatic t(input int k); @(posedge clk); $display("t%0d %0t", k, $time); endtask
+  initial begin fork #1; #2; join fork t(3); t(4); join $finish; end
+endmodule
+"#,
+            "t3 5|t4 5",
+        ),
+        // second_fork_wait
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk = 0; always #5 clk = ~clk;
+  int tick = 0, tl = 1000;
+  always @(posedge clk) tick = tick + 1;
+  initial begin
+    fork #1; #2; join
+    fork
+      begin wait (tick >= 3); tl = 3; $display("a %0d", tick); end
+      begin wait (tick >= 3); $display("b %0d %0d", tick, tl); end
+      begin wait (tick >= tl); $display("c %0d", tick); end
+    join_none
+    #60 $finish;
+  end
+endmodule
+"#,
+            "a 3|b 3 3|c 3",
+        ),
+        // other_order
+        (
+            r#"`timescale 1ns/1ns
+module top;
+  reg c = 0, x = 0;
+  initial begin #2 fork begin @(posedge c); x = 1; end join end
+  initial begin #1 fork begin @(posedge c); @(posedge x); $display("hit %0t", $time); end join end
+  initial begin #5 c = 1; #5 $display("end"); $finish; end
+endmodule
+"#,
+            "hit 5|end",
         ),
     ]);
 }
@@ -426,6 +871,22 @@ module t; logic clk=0; always #5 clk=~clk; logic a=0; initial begin @(negedge cl
 module t; logic c=0,a=0; initial begin #1; fork begin @(posedge c) $display("k %0t",$time); end join_none c = 1; #1 c=0; #1 c=1; #1 $finish; end endmodule
 "#,
             "k 3",
+        ),
+        // port
+        (
+            r#"`timescale 1ns/1ns
+module c(input logic clk); logic a = 0; initial begin @(negedge clk); #5; a <= @(posedge clk) 1; end always @(a) $display("a %0t", $time); endmodule
+module top; logic clk = 0; always #5 clk = ~clk; c u(clk); initial #60 $finish; endmodule
+"#,
+            "a 25",
+        ),
+        // tied: a wait of the assigning body itself would take the edge
+        (
+            r#"`timescale 1ns/1ns
+module top; reg clk = 0, s = 0, a = 0; always #5 clk = ~clk; always @(posedge clk) s = ~s;
+initial begin @(posedge clk); a <= @(posedge s) 1; end always @(a) $display("a %0t", $time); initial #60 $finish; endmodule
+"#,
+            "a 5",
         ),
     ]);
 }

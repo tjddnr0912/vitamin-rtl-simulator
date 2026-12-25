@@ -259,8 +259,8 @@ impl Scheduler<'_, '_> {
                         self.t0_hold.begin_release();
                     }
                     t0_first_batch_done = true;
-                    self.refresh_wake_seq(); // wake-group refresh point (2): batch take
-                                             // Index-based: a body's `spawned` arms are spliced in after it.
+                    self.begin_batch(); // wake-group refresh point (2): batch take
+                                        // Index-based: a body's `spawned` arms are spliced in after it.
                     let mut i = 0;
                     while i < batch.len() {
                         let r = batch[i];
@@ -273,7 +273,7 @@ impl Scheduler<'_, '_> {
                         if self.check_call_fatal() {
                             return FinishReason::Error;
                         }
-                        self.cur_seq = r.seq;
+                        self.begin_slice(r.proc, r.seq);
                         let step = if !self.woken_waits.is_empty() && self.wait_went_false(r) {
                             Step::Suspended
                         } else {
@@ -361,7 +361,6 @@ impl Scheduler<'_, '_> {
                         }
                         i += 1;
                     }
-                    self.end_t0_order();
                     // Recycle the drained batch Vec when no process was woken
                     // mid-batch (the overwhelmingly common case).
                     batch.clear();

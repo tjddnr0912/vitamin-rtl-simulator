@@ -243,6 +243,18 @@ began. An edge event is one that comes after the wait began (IEEE 1800-2017 §9.
 net that only copies another (a port, `assign w = clk;`) moves one settle later than its
 source; a wait that begins between the two takes the source's edge as already past.
 
+One group of waits is stamped otherwise. Bodies that one event woke run in declaration order
+here, and where the writer stands first both reference simulators still let the wait of the
+other begin before the write. So each activity carries the *cohort* of its slice: the wake
+group that started it, the start of the simulation, or, after a delay, a mix of the cohort
+and the batch that scheduled the delay. A `fork .. join` arm takes its parent's cohort, and
+a parent that a join resumes takes the arm's. A wait on a net whose last blocking writer is
+of the same cohort is *tied* to it, and takes the edges its batch has made so far
+(`Scheduler::tied_writer`, `arm_point`). The arms of one process are never tied, nor is a
+level-sensitive or combinational writer. Bodies in step since time 0 are tied only across
+scopes; within one scope the declaration order stands, which is Icarus Verilog's answer and
+not Verilator's.
+
 The "already woken this cluster" marks are **timestep-scoped, not per-delta**. They are
 reset at a `#0` Inactive promotion, at an NBA apply, and at time advance — the gated-clock
 rule.

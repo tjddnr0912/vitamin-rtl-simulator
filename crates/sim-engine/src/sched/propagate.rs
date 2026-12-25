@@ -581,6 +581,7 @@ impl Scheduler<'_, '_> {
         // `seq` is taken HERE, when the resume is scheduled, so a wheel bucket and
         // the Inactive queue drain in scheduling order (FIFO) through `push_sorted`.
         let tie = self.activities[proc as usize].tie;
+        self.hand_on_cohort(proc);
         let seq = self.take_seq();
         let ready = Ready {
             seq,
@@ -655,23 +656,10 @@ impl Scheduler<'_, '_> {
 
     /// The change sequence an in-body wait that begins now is armed at.
     fn arm_now(&mut self, proc: u32, cause: &WaitCause) -> u64 {
-        let race = match cause {
-            WaitCause::Edge { net, .. } => {
-                if self.start_order_race(proc, *net, &self.st.last_blocking_writer) {
-                    // Every edge the next sweep delivers, this batch's included.
-                    return 0;
-                }
-                false
-            }
-            // A level wait keeps the rule it has always had beside the writer, and
-            // through a port the copy's own later move.
-            WaitCause::Level { nets } => nets
-                .iter()
-                .any(|&n| self.start_order_race(proc, n, &self.st.last_blocking_writer)),
-            _ => return self.st.change_seq.get(),
-        };
-        if !race {
-            self.catch_up_waited(cause);
+        match self.arm_point(proc, cause, &self.st.last_blocking_writer) {
+            ArmPoint::BatchStart => return self.batch_start,
+            ArmPoint::Now => {}
+            ArmPoint::AfterCopies => self.catch_up_waited(cause),
         }
         self.st.change_seq.get()
     }
@@ -852,7 +840,9 @@ impl Scheduler<'_, '_> {
         // The body suspended (`busy` still stands: `Step::Done` clears it after
         // this), so the batch it returns in may have moved what it waits for.
         let came_back = self.activities[proc as usize].busy;
-        if came_back {
+        let tied =
+            came_back && self.return_is_tied(proc, &sens.edges, &self.st.last_blocking_writer);
+        if came_back && !tied {
             for et in &sens.edges {
                 self.catch_up_copy(et.net);
             }
@@ -861,7 +851,11 @@ impl Scheduler<'_, '_> {
             // permanent net_to_edge entry: do NOT re-register, stamp the return.
             SensKind::Edge => {
                 if came_back {
-                    self.activities[proc as usize].edge_arm_seq = self.st.change_seq.get();
+                    self.activities[proc as usize].edge_arm_seq = if tied {
+                        self.batch_start
+                    } else {
+                        self.st.change_seq.get()
+                    };
                 }
             }
             // one-shot
@@ -979,11 +973,10 @@ impl Scheduler<'_, '_> {
     ) -> Option<u32> {
         let parent = &self.activities[parent_aid as usize];
         let (tmpl, in_frame) = (parent.template, !parent.call_stack.is_empty());
-        if let Some(wait) = event_nba_helper(self.st.ir, tmpl, in_frame, children, join) {
-            self.catch_up_waited(wait);
-        }
+        let helper = event_nba_helper(self.st.ir, tmpl, in_frame, children, join);
+        let spawn_arm = helper.map(|wait| self.arm_now(parent_aid, wait));
         let mut ready = Vec::new();
-        let r = self.exec_fork_into(parent_aid, children, join, resume_bb, &mut ready);
+        let r = self.exec_fork_into(parent_aid, children, join, resume_bb, spawn_arm, &mut ready);
         self.spawned.append(&mut ready);
         r
     }
@@ -997,13 +990,16 @@ impl Scheduler<'_, '_> {
     /// all queue-independent — and the tie ORDER is the part a second spelling
     /// would get subtly wrong, because it is what makes sibling arms
     /// deterministic. Only "where does a runnable child go" belongs to the
-    /// caller's queue.
+    /// caller's queue. `spawn_arm` is where the first wait of an `a <= @(ev) b;` helper
+    /// begins (`Activity::spawn_arm`), asked of the caller's store: where a wait of
+    /// the parent itself would. `None` for a user's `fork`.
     pub(crate) fn exec_fork_into(
         &mut self,
         parent_aid: u32,
         children: &[u32],
         join: u32,
         resume_bb: u32,
+        spawn_arm: Option<u64>,
         ready: &mut Vec<Ready>,
     ) -> Option<u32> {
         let parent_tmpl = self.activities[parent_aid as usize].template;
@@ -1028,11 +1024,10 @@ impl Scheduler<'_, '_> {
             parent_tmpl
         };
         // The mark of `a <= @(ev) b;` is no arm (`event_nba_helper`).
-        let (children, spawn_arm) =
-            match event_nba_helper(self.st.ir, parent_tmpl, parent_in_frame, children, join) {
-                Some(_) => (&children[..1], Some(self.st.change_seq.get())),
-                None => (children, None),
-            };
+        let children = match spawn_arm {
+            Some(_) => &children[..1],
+            None => children,
+        };
         // P1-7: missing sidecar entry → graceful FATAL stop (never a default mode).
         let Some(mode) = self.fork_mode(mode_key, join) else {
             self.fatal_fork_mode_missing(mode_key, join);
@@ -1159,6 +1154,12 @@ impl Scheduler<'_, '_> {
                 static_gen: 0,
                 edge_arm_seq: 0,
                 spawn_arm,
+                cohort: 0,
+                // An arm the parent waits for keeps step with it.
+                next_cohort: match mode {
+                    JoinMode::All | JoinMode::Any => self.cur_cohort,
+                    JoinMode::None => 0,
+                },
             };
             // Recycle a completed child slot when available (P3-1): a freed slot's
             // old activity has reported (it cannot be queued/waiting anywhere).

@@ -228,14 +228,21 @@ pub(crate) struct Activity {
     /// body returned in started it again: `always @(posedge clk) begin #5; #5; … end`
     /// ran on every edge where IEEE 1800-2017 §9.4.2 gives it every second one. A
     /// body that never suspended needs no stamp: the cluster marker
-    /// (`scratch_edge_seen`) already keeps it from a second start.
+    /// (`scratch_edge_seen`) already keeps it from a second start. A return beside a
+    /// tied writer is stamped at the batch's start (`Scheduler::return_is_tied`).
     pub edge_arm_seq: u64,
     /// The helper of `a <= @(ev) b;` waits from the moment the ASSIGNMENT ran
     /// (IEEE 1800-2017 §9.4.5), and it runs only after the assigning body yields:
-    /// `a <= @(posedge c) 1; c = 1;` takes that edge (both oracles). The change
-    /// sequence at its spawn; its first wait consumes it. `None` for every other
-    /// activity: an arm the user forked begins to wait when it runs.
+    /// `a <= @(posedge c) 1; c = 1;` takes that edge (both oracles). This is where
+    /// a wait of the assigning body itself would begin; the helper's first wait
+    /// consumes it. `None` for every other activity: an arm the user forked begins to
+    /// wait when it runs.
     pub spawn_arm: Option<u64>,
+    /// The cohort of the slice this activity ran last (`Scheduler::tied_writer`).
+    pub cohort: u64,
+    /// The cohort of its next slice, set by whoever schedules it; 0: none was handed
+    /// on, the slice takes its `Ready::seq` (a wake group's number, or its own).
+    pub next_cohort: u64,
 }
 
 /// The first wait of a helper `a <= @(ev) b;` spawns, or `None` for a user's `fork`.
@@ -371,7 +378,8 @@ struct Waiter {
     /// fired from the slot's mask alone, so it took the edge it had just missed. The
     /// rule needs same-time resumes in SCHEDULING order (`Ready::seq`): tried while
     /// they still ran in declaration order, it moved a stimulus that resumes ahead
-    /// of the clock by a cycle.
+    /// of the clock by a cycle. Where that order is still declaration order, inside a
+    /// wake group and at time 0, `Scheduler::arm_point` decides.
     arm_seq: u64,
     /// A static waiter's `Activity::static_gen` when it was pushed (an in-body
     /// waiter's is 0 and never read): it is live only while the two agree.
@@ -466,13 +474,14 @@ pub(crate) struct Scheduler<'a, 'ir> {
     /// the tick's wheel resumes (scheduled earlier). Tier-3 reads it through
     /// `sched`.
     pub(crate) wake_seq: u64,
-    /// `Ready::seq` of the body that is running; set by both run loops.
-    pub(crate) cur_seq: u64,
-    /// The first scheduling number handed out after the first time-0 batch
-    /// (`u64::MAX` until then). A resume below it was scheduled by a process's very
-    /// first slice, so its place in line is the time-0 START order
-    /// ([`Scheduler::start_order_race`]).
-    pub(crate) t0_order_end: u64,
+    /// `Ready::seq` of the time-0 seeds: a body that starts with it is of the cohort
+    /// of the start (`COHORT_START`).
+    start_seq: u64,
+    /// The cohort of the slice that is running ([`Scheduler::begin_slice`]).
+    cur_cohort: u64,
+    /// `SimState::change_seq` when the running batch was taken. A wait stamped with
+    /// it takes the edges this batch has made so far ([`ArmPoint::BatchStart`]).
+    pub(crate) batch_start: u64,
     /// Resume events made runnable at `now` by the body that is running: fork
     /// arms in arm order (`exec_fork`), and a parent resumed by its join or
     /// `wait fork` (`on_child_complete`). The batch loop splices them in right
@@ -728,41 +737,144 @@ impl Scheduler<'_, '_> {
         self.wake_seq = self.take_seq();
     }
 
-    /// A batch has run: what is scheduled from here on is not in time-0 start order.
+    /// A batch is taken: a new wake group, and where the change sequence stands.
+    pub(crate) fn begin_batch(&mut self) {
+        self.refresh_wake_seq();
+        self.batch_start = self.st.change_seq.get();
+    }
+
+    /// The scheduling number the time-0 seeds share (`start_seq`).
+    pub(crate) fn take_start_seq(&mut self) -> u64 {
+        self.start_seq = self.take_seq();
+        self.start_seq
+    }
+
+    /// The body queued as `Ready { proc, seq, .. }` starts its slice: find its cohort.
     #[inline]
-    pub(crate) fn end_t0_order(&mut self) {
-        if self.t0_order_end == u64::MAX {
-            self.t0_order_end = self.next_seq;
+    pub(crate) fn begin_slice(&mut self, proc: u32, seq: u64) {
+        // `.get_mut`: the tier-3 body differential has no activity arena.
+        let Some(a) = self.activities.get_mut(proc as usize) else {
+            return;
+        };
+        let handed = std::mem::take(&mut a.next_cohort);
+        let cohort = if handed != 0 {
+            handed
+        } else if seq == self.start_seq {
+            COHORT_START
+        } else {
+            seq
+        };
+        a.cohort = cohort;
+        self.cur_cohort = cohort;
+    }
+
+    /// The running body schedules its own resume (`#d`, `#0`).
+    #[inline]
+    pub(crate) fn hand_on_cohort(&mut self, proc: u32) {
+        let next = delayed_cohort(self.cur_cohort, self.wake_seq);
+        if let Some(a) = self.activities.get_mut(proc as usize) {
+            a.next_cohort = next;
         }
     }
 
-    /// Does the running activity `proc` owe its place behind the last writer of
-    /// `net` to the time-0 START order of two scopes?
+    /// If the last blocking writer of `net` (of its source, for a copy) and the
+    /// running activity `proc` are of one cohort, the kind of the writer's process.
     ///
-    /// Processes all start at time 0 "in any order" (IEEE 1800-2017 §4.7), and which
-    /// scope starts first is where the oracles part: iverilog starts an instance's
-    /// processes before its parent's, verilator and vita the parent's first (and
-    /// verilator an `always` after every `initial`). Delays taken in that first slice
-    /// inherit the order, so `always #5 clk = ~clk;` in the testbench ran ahead of an
-    /// instance's `initial begin #5; @(posedge clk); … end` and the wait would miss
-    /// the edge at 5 that both oracles give it. Between two scopes such a wait takes
-    /// the edge of its own time step, as if it had begun first; inside one scope the
-    /// declaration order is iverilog's and stands. Every later delay is scheduled in
-    /// an order the design itself decides.
-    pub(crate) fn start_order_race(&self, proc: u32, net: u32, last_writer: &[u32]) -> bool {
-        if self.cur_seq >= self.t0_order_end {
-            return false;
-        }
+    /// A cohort is the bodies one event set going (or the start of the simulation)
+    /// and that have kept step since. IEEE 1800-2017 §4.7 leaves their order open,
+    /// and vita runs them in declaration order: `always @(posedge clk) clk2 = ~clk2;`
+    /// before `initial begin @(posedge clk); @(posedge clk2); .. end`, so the write
+    /// comes before the wait that both iverilog and verilator have begun by then. A
+    /// wait tied to its writer takes the writer's edge of this batch.
+    ///
+    /// Three limits. The arms of one process are not tied, nor an arm and its parent:
+    /// when one event wakes two arms, both oracles run them in source order, as vita
+    /// does (two arms that START together split them). Bodies in step since time
+    /// 0 are tied only across scopes: inside one scope iverilog runs them in
+    /// declaration order as vita does (verilator does not). And a level-sensitive or
+    /// combinational writer ties nothing: after `always @(clk) q = clk;` both oracles
+    /// give a wait that `clk` woke the next edge of `q`.
+    fn tied_writer(&self, proc: u32, net: u32, last_writer: &[u32]) -> Option<SensKind> {
         let writer = last_writer[self.arm_copies.root(net) as usize];
-        let scope = |aid: u32| {
-            let tmpl = self.activities.get(aid as usize)?.template;
-            self.st.proc_scopes.get(tmpl as usize)
-        };
-        match (scope(writer), scope(proc)) {
-            (Some(w), Some(p)) => w != p,
-            _ => false,
+        let w = self.activities.get(writer as usize)?;
+        if w.cohort != self.cur_cohort {
+            return None;
+        }
+        let me = self.activities.get(proc as usize)?.template;
+        if w.template == me {
+            return None;
+        }
+        let kind = self.st.ir.processes[w.template as usize].sensitivity.kind;
+        if self.cur_cohort & COHORT_START != 0 {
+            let scope = |tmpl: u32| self.st.proc_scopes.get(tmpl as usize);
+            return (scope(w.template)? != scope(me)?).then_some(kind);
+        }
+        match kind {
+            SensKind::Edge | SensKind::Initial => Some(kind),
+            SensKind::Level | SensKind::Comb | SensKind::Latch => None,
         }
     }
+
+    /// Where a wait of the running activity `proc` on `cause` begins. The one answer
+    /// for both kernels; `last_writer` is the caller's store's `last_blocking_writer`.
+    #[inline]
+    pub(crate) fn arm_point(&self, proc: u32, cause: &WaitCause, last_writer: &[u32]) -> ArmPoint {
+        match cause {
+            WaitCause::Edge { net, .. } => match self.tied_writer(proc, *net, last_writer) {
+                Some(_) => ArmPoint::BatchStart,
+                None => ArmPoint::AfterCopies,
+            },
+            // A level wait takes the batch's changes only from an `always @(edge ..)`:
+            // beside any other tied writer it keeps the rule it has always had, and
+            // through a port the copy's own later move.
+            WaitCause::Level { nets } => {
+                let mut at = ArmPoint::AfterCopies;
+                for &n in nets {
+                    match self.tied_writer(proc, n, last_writer) {
+                        Some(SensKind::Edge) => return ArmPoint::BatchStart,
+                        Some(_) => at = ArmPoint::Now,
+                        None => {}
+                    }
+                }
+                at
+            }
+            _ => ArmPoint::Now,
+        }
+    }
+
+    /// Does the event control of an `always` that came back wait for the edge of a
+    /// tied writer?
+    pub(crate) fn return_is_tied(&self, proc: u32, edges: &[EdgeTerm], last: &[u32]) -> bool {
+        edges
+            .iter()
+            .any(|et| self.tied_writer(proc, et.net, last).is_some())
+    }
+}
+
+/// [`Scheduler::arm_point`]: the change sequence an in-body wait is stamped with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ArmPoint {
+    /// `Scheduler::batch_start`: what this batch has moved so far still counts.
+    BatchStart,
+    /// The present one, with the waited copies as they stand.
+    Now,
+    /// The present one, after `catch_up_copy`: the source's edge is past.
+    AfterCopies,
+}
+
+/// Cohort flag: in step since the start of the simulation.
+const COHORT_START: u64 = 1 << 63;
+/// Cohort flag: a mix (`delayed_cohort`), no scheduling number.
+const COHORT_DELAYED: u64 = 1 << 62;
+
+/// The cohort of a body that comes back from a delay it scheduled in cohort `c`, in
+/// the batch of wake group `batch`. Two bodies get the same one if they were in one
+/// cohort and scheduled in one batch; two that were not would need a collision of 62
+/// mixed bits. The delays need not be equal: bodies that resume at different times
+/// never look at each other's writes in one batch.
+fn delayed_cohort(c: u64, batch: u64) -> u64 {
+    let mix = (c ^ batch.rotate_left(32)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    (mix >> 2) | COHORT_DELAYED | (c & COHORT_START)
 }
 
 /// TEST-ONLY windows into scheduler state, for the tier-3 decision differential:

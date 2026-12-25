@@ -192,7 +192,7 @@ fn a_format_37_velab_is_stale() {
     );
     let bytes = std::fs::read(d.join("t.velab")).unwrap();
     let (mut h, body) = vita_artifact::read_velab(&bytes).unwrap();
-    assert_eq!(h.format_version, 40);
+    assert_eq!(h.format_version, 41);
     h.format_version = 37;
     std::fs::write(d.join("old.velab"), vita_artifact::write_velab(&h, body)).unwrap();
     let o = vita(&d, &["vrun", "old.velab"]);

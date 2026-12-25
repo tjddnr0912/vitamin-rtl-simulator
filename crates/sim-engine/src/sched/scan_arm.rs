@@ -698,8 +698,9 @@ impl<'a, 'ir> Scheduler<'a, 'ir> {
             nba_seq: 0,
             next_seq: 0,
             wake_seq: 0,
-            cur_seq: 0,
-            t0_order_end: u64::MAX,
+            start_seq: 0,
+            cur_cohort: 0,
+            batch_start: 0,
             spawned: Vec::new(),
             native_scratch: std::cell::RefCell::new(Default::default()),
             #[cfg(feature = "jit")]
@@ -1373,6 +1374,8 @@ impl<'a, 'ir> Scheduler<'a, 'ir> {
                 static_gen: 0,
                 edge_arm_seq: 0,
                 spawn_arm: None,
+                cohort: 0,
+                next_cohort: 0,
             })
             .collect();
     }
@@ -1645,7 +1648,7 @@ impl<'a, 'ir> Scheduler<'a, 'ir> {
         let init_set: std::collections::BTreeSet<u32> = inits.iter().copied().collect();
 
         // The time-0 seeds are one wake group: one `seq`, declaration order by `tie`.
-        let seq = self.take_seq();
+        let seq = self.take_start_seq();
         for aid in 0..self.activities.len() as u32 {
             let tmpl = self.activities[aid as usize].template as usize;
             // P2-E: `final` blocks are Initial-shaped in the IR but never

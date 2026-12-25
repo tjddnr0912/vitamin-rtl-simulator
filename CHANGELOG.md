@@ -16,8 +16,15 @@ changed for a user of the simulator.
   `always #5 clk = ~clk` went on at 15; it goes on at 25. The same for a `fork` arm that starts after
   the edge, a wait in a task, a clock that comes through a port or a continuous assign, and an
   `always @(posedge clk)` whose body ends on an edge.
-- A testbench that ended a delay on a clock edge and then waited for that same edge now waits one
-  clock longer, as in Icarus Verilog and Verilator.
+- A testbench that ends a delay on a clock edge and then waits for that same edge now waits one clock
+  longer. One common form splits Icarus Verilog and Verilator:
+  `always #5 clk = ~clk; initial begin #5; @(posedge clk); … end` in one module goes on at 15 as in
+  Icarus Verilog; it went on at 5, as in Verilator.
+- When one event wakes two processes, the wait of the one takes an edge that the other makes in the
+  same step: `always @(posedge clk) clk2 = ~clk2;` beside
+  `initial begin @(posedge clk); @(posedge clk2); … end` goes on at 5, as before. The same holds after
+  equal delays, and for `@(clk2)` without an edge, which waited for the next change until now.
+- The native back end wakes the arms of a second `fork` in source order, as the other two do.
 
 ### Added — `integer unsigned` function results, `priority0` as a name, `b` as a UDP state
 

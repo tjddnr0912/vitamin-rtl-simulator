@@ -2494,10 +2494,11 @@
 * pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
 
-#### `wait-level-reads-stale-copy` — `wait (expr)` on an input port or a continuous-assign copy of a clock goes on at once in the time step of the clock's edge · **OPEN**
+#### `wait-level-reads-stale-copy` — `wait (expr)` on an input port or a continuous-assign copy of a clock goes on at once in the time step of the clock's edge, and a plain read of it is one step old · **OPEN**
 * symptom: `@(negedge clk); #5; wait (clk === 0);` in a module whose input port `clk` the parent drives with `always #5 clk = ~clk` goes on at 15, right is 20 (n1); the same through `wire w; assign w = clk;` and `wait (w === 0)` (n2)
-* cause: the condition is tested before the settle has moved the new value into the copy. An edge wait brings the copy forward first (`ArmCopies`, `catch_up_copy`); the first test of a `wait` does not
-* right: `wait (clk === 0)` on the clock itself: 20 (n3)
+* symptom: a plain read there: `module c (input logic clk); initial begin @(negedge clk); #5; $display("%0b", clk); end endmodule` under the same clock prints 0, right is 1 (r1)
+* cause: the condition, or the read, comes before the settle has moved the new value into the copy. An edge wait brings the copy forward first (`ArmCopies`, `catch_up_copy`); the first test of a `wait` and a read do not
+* right: `wait (clk === 0)` on the clock itself: 20 (n3); a `#0` before the `wait`: 20; a vector port or a continuous-assign copy that counts, read after `#10; #5;` that began at time 0: 2 (r2, r3)
 * IEEE 1800-2017 §9.4.3; oracles: iverilog 13.0 = verilator 5.052
 * pre-existing: main `4d0bf895` prints the same lines
 * status: OPEN
@@ -2515,6 +2516,13 @@
 * oracles: iverilog 13.0 = verilator 5.052; main `4d0bf895` prints 5
 * status: OPEN
 
+#### `sibling-scopes-t0-edge` — two sibling scopes that started at time 0 with equal delays: the wait of the later one takes the edge of the earlier one · **OPEN**
+* symptom: `if (1) begin : h initial forever #5 clk = ~clk; end` before `if (1) begin : g initial begin #5; @(posedge clk); $display("v %0t", $time); end end`: 5, right is 15 (s10)
+* cause: bodies in step since time 0 are tied when they stand in two scopes (`Scheduler::tied_writer`), whichever scopes they are. A parent's clock and a child's wait need that (both oracles 5); the two siblings here run in source order in both
+* IEEE 1800-2017 §4.7 leaves the order open; oracles: iverilog 13.0 = verilator 5.052
+* pre-existing: main `4d0bf895` prints 5
+* status: OPEN
+
 #### `output-port-initial-value-lost` — the initial value of an `output reg q = 8'h10` port is lost · **OPEN**
 * symptom: `module cnt (input logic clk, output reg [7:0] q = 8'h10); always @(posedge clk) q <= q + 8'd1; endmodule`: `q` is xx for the whole run, right are 10, 11, 12
 * right: the initial value in an `initial` block. `Q-PORTDEFAULT` (K6) is the default of an INPUT port
@@ -2526,13 +2534,6 @@
 * symptom: `for (int i = 0; i < 2; i++) begin automatic int k; @(posedge clk iff k == 0) $display("%0t i %0d", $time, i); k = 1; end` prints one line and stops there, right are two
 * cause: the test that a variable is read before its first write never looks at an `iff`. Teaching it alone refuses programs that are right today; the block needs a write of the default at its entry
 * IEEE 1800-2017 §6.21; oracle: verilator 5.054
-* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
-* status: OPEN
-
-#### `native-wait-order` — the native back end re-checks three arms' `wait` in another order than interp and vm · **OPEN**
-* symptom: three `join_none` arms that share module variables and wait on `wait (tick >= tl)`, where another arm writes `tl` in the same step: native prints `910 6`, interp, vm, iverilog and verilator `910 7`
-* the program has a race, but the back ends must agree, and native is the default
-* same kind: the arms of a process's SECOND fork wake last to first on native and in source order elsewhere (`fork #1; #2; join fork t(3); t(4); join` with a clock wait in `t`: `t4 t3` for `t3 t4`)
 * pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
 
@@ -2964,7 +2965,9 @@
 
 #### `same-time-resume-order` — same-time resume order
 * same-time resume order (wake group, fork arms, t0 hierarchy, `wire #0`) — split
-* a difference between vita's own back ends in that order: `native-wait-order`
+* wake group: what a wait does is settled (it takes the edge of a body the same event woke, `Scheduler::tied_writer`), what the woken body READS is not: `always @(posedge clk) n = n + 1;` before `initial begin repeat (3) begin @(posedge clk); $display("n %0d", n); end end` with `n` 0 at the start prints 1, 2, 3
+* oracles: at the first edge both let the waiting body go first and print 0, so vita is one step ahead there. Then they part: iverilog 13.0 `0 2 2`, verilator 5.052 `0 1 2`; with the `initial` first iverilog `1 1 3`, verilator = vita `0 1 2`
+* pre-existing: main `4d0bf895` prints the same lines; IEEE 1800-2017 §4.7 leaves the order open
 
 #### `strobe-before-monitor` — `$strobe` before the first monitored change
 * `$strobe` before the first monitored change — split (vita = verilator)

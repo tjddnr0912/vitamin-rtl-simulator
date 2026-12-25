@@ -115,7 +115,7 @@ use sim_ir::{LvalChunk, Lvalue, SimIr, SysTaskId};
 use crate::builtins::Ctl;
 use crate::exec::{Kernel, Offsets};
 use crate::native::arena::NetArena;
-use crate::sched::{NbaLhs, NbaUpdate};
+use crate::sched::{ArmPoint, NbaLhs, NbaUpdate};
 use crate::value::Value;
 
 // ⭐⭐ **`gate_refused!` IS GONE (A4-d), AND ITS ABSENCE IS THE MILESTONE.**
@@ -944,20 +944,10 @@ impl<'i, 'a, 'b> NativeKernel<'i, 'a, 'b> {
     /// The engine's `Scheduler::arm_now` over this store.
     fn arm_now(&mut self, proc: u32, cause: &sim_ir::WaitCause) -> u64 {
         let writers = &self.arena.ch.last_blocking_writer;
-        let race = match cause {
-            sim_ir::WaitCause::Edge { net, .. } => {
-                if self.sched.start_order_race(proc, *net, writers) {
-                    return 0;
-                }
-                false
-            }
-            sim_ir::WaitCause::Level { nets } => nets
-                .iter()
-                .any(|&n| self.sched.start_order_race(proc, n, writers)),
-            _ => return self.arena.ch.change_seq.get(),
-        };
-        if !race {
-            self.catch_up_waited(cause);
+        match self.sched.arm_point(proc, cause, writers) {
+            ArmPoint::BatchStart => return self.sched.batch_start,
+            ArmPoint::Now => {}
+            ArmPoint::AfterCopies => self.catch_up_waited(cause),
         }
         self.arena.ch.change_seq.get()
     }
@@ -2397,6 +2387,7 @@ impl Kernel for NativeKernel<'_, '_, '_> {
         // drained only after the timestep it belongs to had already ended.
         // The `seq` is taken HERE, at scheduling time — the engine's rule — so a
         // wheel bucket and the Inactive queue drain in scheduling order.
+        self.sched.hand_on_cohort(proc);
         let r = NativeReady {
             seq: self.sched.take_seq(),
             tie: self.act_tie(proc),
@@ -2455,7 +2446,9 @@ impl Kernel for NativeKernel<'_, '_, '_> {
         // The engine's `rearm`: a body that suspended comes back in a batch that may
         // have moved what it waits for (`busy` still stands here).
         let came_back = self.wake.busy[tmpl];
-        if came_back {
+        let writers = &self.arena.ch.last_blocking_writer;
+        let tied = came_back && self.sched.return_is_tied(proc, &sens.edges, writers);
+        if came_back && !tied {
             for et in &sens.edges {
                 self.catch_up_copy(et.net);
             }
@@ -2463,7 +2456,11 @@ impl Kernel for NativeKernel<'_, '_, '_> {
         match sens.kind {
             sim_ir::SensKind::Edge => {
                 if came_back {
-                    let seq = self.arena.ch.change_seq.get();
+                    let seq = if tied {
+                        self.sched.batch_start
+                    } else {
+                        self.arena.ch.change_seq.get()
+                    };
                     self.wake.stamp_edge_arm(proc, seq);
                 }
             }
@@ -2527,13 +2524,11 @@ impl Kernel for NativeKernel<'_, '_, '_> {
         let parent = &self.sched.activities[act as usize];
         let (tmpl, in_frame) = (parent.template, !parent.call_stack.is_empty());
         let helper = crate::sched::event_nba_helper(self.ir, tmpl, in_frame, children, join);
-        if let Some(wait) = helper {
-            self.catch_up_waited(wait);
-        }
+        let spawn_arm = helper.map(|wait| self.arm_now(act, wait));
         let mut ready = Vec::new();
         let cont = self
             .sched
-            .exec_fork_into(act, children, join, resume_bb, &mut ready);
+            .exec_fork_into(act, children, join, resume_bb, spawn_arm, &mut ready);
         // …and the queue is ours. The arms go to `spawned`, in arm order, as the
         // engine's `exec_fork` does: the run loop runs them right after the
         // forking body yields, ahead of the rest of the batch.
