@@ -428,6 +428,11 @@ output becomes fresh*, and the reader of that output is the flop the cone exists
 violated is vita's own pin to Icarus Verilog, which puts this on the silent-wrong rung of
 vita's own ladder.
 
+Since 2026-12-26 a clocked process runs behind the combinational ones of its time step in many
+designs ([preview/06](06-simulation-engine.md), "The order inside a wake group"). There the unfused
+build prints `0000017c` too, as Verilator does. A design that runs in declaration order (one `#0` is
+enough) prints `xxxxxxxx` as before, and so the counterexample stands.
+
 Pinned as `sim-engine::backend_equiv::a_comb_chain_output_is_sampled_mid_propagation`. The
 same transform is legitimate as a **declared mode** with a hazard detector, which is
 [preview/20](20-cycle-mode-feasibility.md).

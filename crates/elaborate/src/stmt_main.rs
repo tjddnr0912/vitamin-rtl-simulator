@@ -58,6 +58,9 @@ impl Elaborator<'_> {
         // ENG-2 (`read_set.rs`): a compound assignment's implicit lvalue read is marked
         // once the statement has lowered (§9.4.2.2 leaves it out of an `@*`).
         let compound_from = s.is_compound_assign_desugar().then_some(self.stmts.len());
+        if let Some(d) = s.own_delay() {
+            self.note_delay(d);
+        }
         self.lower_stmt_inner(b, s);
         if let Some(first) = compound_from {
             self.mark_compound_lvalue_copy(first);

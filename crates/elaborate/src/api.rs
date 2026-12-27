@@ -285,6 +285,12 @@ pub fn elaborate_located_units(
             net_decl_ranges: std::mem::take(&mut el.net_decl_range),
             file_directed_stmts: std::mem::take(&mut el.file_directed_stmts),
             init_procs: el.init_procs(),
+            list_kinds: el.list_kinds(),
+            order_notes: OrderNotes {
+                delays_above_zero: !el.delay_can_be_zero,
+                monitor: el.monitor || monitor_in_routine(unit),
+                clocking_wait: el.clocking_wait,
+            },
             final_procs: el.final_procs.clone(),
             defer_marks: std::mem::take(&mut el.defer_marks),
             defer_acts: std::mem::take(&mut el.defer_acts),

@@ -672,6 +672,11 @@ impl<'a, 'ir> Scheduler<'a, 'ir> {
         let copies = crate::alias::copy_nets(st.ir);
         let (alias, alias_word) = crate::alias::copy_alias(st.ir, &st.two_state, &copies);
         let arm_copies = crate::alias::ArmCopies::build(st.ir, &copies);
+        let wake_classes = wake_order::WakeClasses::one(st);
+        arm_copies.mark_edge_sources(&mut st.edge_dated);
+        for (target, dated) in st.is_edge_target.iter_mut().zip(&st.edge_dated) {
+            *target |= dated;
+        }
         st.wt.install_read_alias(crate::levelize::proc_read_alias(
             st.ir,
             &alias,
@@ -698,8 +703,10 @@ impl<'a, 'ir> Scheduler<'a, 'ir> {
             nba_seq: 0,
             next_seq: 0,
             wake_seq: 0,
+            wake_classes,
+            later_classes: None,
+            has_classes: false,
             start_seq: 0,
-            cur_cohort: 0,
             batch_start: 0,
             spawned: Vec::new(),
             native_scratch: std::cell::RefCell::new(Default::default()),
@@ -721,6 +728,7 @@ impl<'a, 'ir> Scheduler<'a, 'ir> {
             activities: Vec::new(),
             barriers: Vec::new(),
             free_activities: Vec::new(),
+            by_source_armed: Default::default(),
             free_barriers: Vec::new(),
             fork_modes,
             last_ca: vec![None; nca],
@@ -1373,9 +1381,8 @@ impl<'a, 'ir> Scheduler<'a, 'ir> {
                 static_level_live: false,
                 static_gen: 0,
                 edge_arm_seq: 0,
-                spawn_arm: None,
-                cohort: 0,
-                next_cohort: 0,
+                slice: Slice::fresh(0),
+                next_slice: None,
             })
             .collect();
     }
@@ -1521,6 +1528,7 @@ impl<'a, 'ir> Scheduler<'a, 'ir> {
                 self.st.write_lvalue(&lhs, v, &offs);
             }
         }
+        self.find_classes();
 
         // …and drop what those writes made dirty. "Before any process is armed" means the
         // initialization is not a transition anyone can observe: `reg clk = 0;` must not

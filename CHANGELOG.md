@@ -13,18 +13,50 @@ changed for a user of the simulator.
 
 - `@(posedge clk)` and `@(negedge clk)` in a body take only an edge that comes after the wait began
   (IEEE 1800-2017 9.4.2). `@(negedge clk); #5; @(posedge clk);` under
-  `always #5 clk = ~clk` went on at 15; it goes on at 25. The same for a `fork` arm that starts after
-  the edge, a wait in a task, a clock that comes through a port or a continuous assign, and an
-  `always @(posedge clk)` whose body ends on an edge.
+  `always #5 clk = ~clk` went on at 15; it goes on at 25. The same for a wait in a task, a clock that
+  comes through a port or a continuous assign, and an `always @(posedge clk)` whose body ends on an
+  edge.
 - A testbench that ends a delay on a clock edge and then waits for that same edge now waits one clock
   longer. One common form splits Icarus Verilog and Verilator:
   `always #5 clk = ~clk; initial begin #5; @(posedge clk); … end` in one module goes on at 15 as in
   Icarus Verilog; it went on at 5, as in Verilator.
-- When one event wakes two processes, the wait of the one takes an edge that the other makes in the
-  same step: `always @(posedge clk) clk2 = ~clk2;` beside
-  `initial begin @(posedge clk); @(posedge clk2); … end` goes on at 5, as before. The same holds after
-  equal delays, and for `@(clk2)` without an edge, which waited for the next change until now.
-- The native back end wakes the arms of a second `fork` in source order, as the other two do.
+- One exception: when one event wakes two processes, the wait of the one takes an edge that the other
+  makes in the same step. `always @(posedge clk) clk2 = ~clk2;` beside
+  `initial begin @(posedge clk); @(posedge clk2); … end` goes on at 5, as before and as in both tools.
+  The same holds after equal delays that began in one time step.
+- A wait for any change (`@(s)`) of a port, of a net that a continuous assign copies, or of one element of
+  an array (`@(m[1])`) no longer takes a change that was made before it began. A port or such a net
+  keeps the change of a process that the same event woke.
+- The processes that one clock edge wakes run in a new order: combinational blocks first, then the
+  processes that wait in their body, then the clocked `always` blocks. A test bench that writes
+  `@(posedge clk); en = 1;` now reaches `always @(posedge clk) if (en) …` at the same edge, as in
+  Verilator; it reached it one clock later. (IEEE 1800-2017 4.7 leaves the order open. Icarus Verilog
+  turns its own round at every edge, so there every second edge has the one answer and the rest the
+  other.) Two processes that print at one time can print their lines in another order than before.
+- At time 0 the processes run in the order in which they are written, as before. Four kinds of
+  designs keep that order throughout. One in which a clocked `always` writes with `=` what a
+  sensitivity list, a wait or logic reads (a divided clock, `clk2 = ~clk2;`), or writes with `=` at
+  all beside a `$monitor`. One with a delay that is not visibly above zero: `#0`, and every amount
+  that is not made of literals and parameters alone, such as `#(k)` with a variable `k` or
+  `#(f(3))`. One with a clocking block that has inputs, or with an `@(cb)`. And one with a `fork`
+  anywhere, or with `a <= @(posedge clk) b;`, which makes one. Such a design keeps its edge waits as
+  well: `@(negedge clk); #5; @(posedge clk);` goes on at 15 there.
+- So a reset that a test bench holds for one clock edge and releases with `=` (`rst = 1; @(posedge
+  clk); rst = 0;`) no longer reaches a synchronous `if (rst)`: the design sees `rst` 0 at that edge,
+  as in Verilator, and its registers stay x (Verilator starts them at 0). In Icarus Verilog the order
+  of the text decides whether the reset works. Hold it for two edges, or release it with `<=` or at
+  the other edge.
+- A concurrent assertion, a `cover property` and a clocked covergroup read their signals ahead of
+  the processes that their clock wakes, so they do not see what a test bench writes with `=` at that
+  edge (IEEE 1800-2017 16.5.1, 19.3; Verilator samples a covergroup behind the test bench);
+  `$sampled` in an action gives the value that the check used. Actions run behind the clocked
+  `always` blocks, as in Verilator, so what an action writes with `=` reaches a flop at the next
+  edge (4.4.2.7; in Verilator at the same one). The condition of a `disable iff` is read there too
+  and no longer with the samples, and it ends an attempt also when it is true only between two
+  clocks (16.12).
+- With this order `@(q)` beside an `always @(posedge clk)` that changes q with `<=` takes that change
+  wherever the two stand. `@(posedge q)` beside `always @(clk) q = clk;` waits for the next
+  edge; it took the one that had just been.
 
 ### Added — `integer unsigned` function results, `priority0` as a name, `b` as a UDP state
 

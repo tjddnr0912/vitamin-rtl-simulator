@@ -15,8 +15,8 @@
 //! in an eligible design activities are 1:1 with `ir.processes`,
 //! `tie == proc == template`, and the resume block is always the process entry.
 //! A ready entry collapses to the process id, and `push_sorted`'s tie ordering
-//! collapses to ascending process id inside one wake group (`NativeReady::seq`
-//! orders the groups and the resume events).
+//! collapses to ascending process id inside one class of a wake group
+//! (`NativeReady::seq` orders the classes, the groups and the resume events).
 //!
 //! ⚠️ Clocking USED to be rejected too, and this file said the engine's
 //! `commit_clocking` intercept — which consumes an edge and returns before the
@@ -216,11 +216,10 @@ impl WakeTable {
     /// sort makes the input order irrelevant. (An earlier version of this
     /// comment claimed the two orders "agree by construction"; a mutation that
     /// reversed the input and still passed showed that was not the reason.)
-    pub fn wake(
+    pub(crate) fn wake(
         &mut self,
         changed: &[ChangedNet],
-        last_change_seq: &[u64],
-        last_edge_seq: &[crate::sched::EdgeSeqs],
+        after: crate::sched::After<'_>,
         out: &mut Vec<u32>,
         clocked: &mut Vec<u32>,
     ) {
@@ -237,7 +236,7 @@ impl WakeTable {
                 }
                 // AFTER THE ARM, the engine's test in the same place.
                 let arm = self.edge_arm_seq[proc as usize];
-                if arm != 0 && !crate::sched::edge_after(&last_edge_seq[net as usize], kind, arm) {
+                if arm != 0 && !after.edge(net, kind, arm) {
                     continue;
                 }
                 // N4 clocking: a marked commit handler fired on its clocking
@@ -269,7 +268,7 @@ impl WakeTable {
                 let proc = self.net_to_level[net as usize][k];
                 if !self.level_armed[proc as usize]
                     || writer == proc
-                    || last_change_seq[net as usize] <= self.level_arm_seq[proc as usize]
+                    || !after.change(net, self.level_arm_seq[proc as usize])
                 {
                     continue;
                 }

@@ -10,7 +10,7 @@ impl Elaborator<'_> {
     /// false, so there is no spurious violation before any value has been sampled.
     pub(crate) fn fresh_sva_reg(&mut self, width: u32, tag: &str) -> String {
         let w = width.max(1);
-        let name = format!("__sva_{tag}_{}", self.nets.len());
+        let name = self.sva_net_name(tag);
         let nv = ir::NetVar {
             kind: ir::NetKind::Reg,
             width: w,
@@ -30,7 +30,7 @@ impl Elaborator<'_> {
     /// `pend` poison the end-of-sim `if (pend)` check), mirroring `fresh_cover_counter`.
     pub(crate) fn fresh_sva_reg0(&mut self, width: u32, tag: &str) -> String {
         let w = width.max(1);
-        let name = format!("__sva_{tag}_{}", self.nets.len());
+        let name = self.sva_net_name(tag);
         let nwords = w.div_ceil(64).max(1) as usize;
         let nv = ir::NetVar {
             kind: ir::NetKind::Reg,
@@ -47,6 +47,129 @@ impl Elaborator<'_> {
         };
         self.add_net(&name, nv);
         name
+    }
+
+    /// The name of the next net of a checker. One that only hands a value on to another of its
+    /// bodies has the sigil that keeps it out of a wave file.
+    pub(crate) fn sva_net_name(&self, tag: &str) -> String {
+        let n = self.nets.len();
+        match tag {
+            "act" | "dis" | "now" => format!("$ia_tmp${n}"),
+            _ => format!("__sva_{tag}_{n}"),
+        }
+    }
+
+    /// Push the process of a checker or of a clocked covergroup (`ListKind::Checker`): it takes its
+    /// samples ahead of the bodies that its clock wakes.
+    pub(crate) fn push_checker(&mut self, proc: ir::Process) {
+        self.checker_procs.push(self.processes.len() as u32);
+        self.push_process(proc);
+    }
+
+    /// The condition of a `disable iff` as a net, `assign dis = |(cond) === 1'b1;`. An x or a z
+    /// does not disable (16.13.5), so a real violation is not silently masked.
+    pub(crate) fn disable_net(
+        &mut self,
+        cond: &ast::Expr,
+        regs: &mut SvaRegs,
+        sp: ast::Span,
+    ) -> ast::Expr {
+        let cond = sva_match(self.rewrite_sampled(cond, regs), sp);
+        let rhs = self.lower_expr(&cond);
+        let net = self.nets.len() as u32;
+        let name = self.fresh_sva_reg(1, "dis");
+        self.push_cont_assign(
+            ir::ContAssign {
+                lhs: whole_net_lvalue(net),
+                rhs,
+                delay: None,
+            },
+            "sva",
+            Some(sp),
+            None,
+        );
+        sva_ident_expr(&name, sp)
+    }
+
+    /// The action of a checker, as a body of its own that runs behind those that the clock
+    /// wakes, and the statement that wakes it. `dis` is the `disable iff`: no sampled value, so
+    /// that body asks it.
+    pub(crate) fn act_later(
+        &mut self,
+        action: ast::Stmt,
+        dis: Option<&ast::Expr>,
+        sp: ast::Span,
+    ) -> ast::Stmt {
+        let action = match dis {
+            None => action,
+            Some(d) => sva_if(sva_unary(ast::UnOp::LogNot, d.clone(), sp), action, sp),
+        };
+        self.run_later(action, None, sp)
+    }
+
+    /// What `disable iff` does to the attempts under way: the registers that `nbas` write go to
+    /// 0 when the condition becomes true, and at every clock while it is. Returns the statement
+    /// that asks it at a clock.
+    pub(crate) fn abort_later(
+        &mut self,
+        dis: &ast::Expr,
+        nbas: &[ast::Stmt],
+        sp: ast::Span,
+    ) -> Option<ast::Stmt> {
+        let clear: Vec<ast::Stmt> = nbas
+            .iter()
+            .map(|nba| match nba.clone() {
+                ast::Stmt::NonBlocking {
+                    lhs,
+                    delay,
+                    event,
+                    span,
+                    ..
+                } => ast::Stmt::NonBlocking {
+                    lhs,
+                    delay,
+                    event,
+                    rhs: sva_zero(sp),
+                    span,
+                },
+                other => unreachable!("an obligation is a nonblocking assign: {other:?}"),
+            })
+            .collect();
+        if clear.is_empty() {
+            return None;
+        }
+        let body = sva_if(dis.clone(), sva_block_or_single(clear, sp), sp);
+        Some(self.run_later(body, Some(dis), sp))
+    }
+
+    /// `body` as `always @(turn, also)`, and the statement `-> turn;`. An event, so that the body
+    /// is a clocked one for the engine whatever it does (`ListKind::Event`).
+    fn run_later(&mut self, body: ast::Stmt, also: Option<&ast::Expr>, sp: ast::Span) -> ast::Stmt {
+        let net = self.nets.len() as u32;
+        let name = self.fresh_sva_reg0(64, "act");
+        self.event_nets.insert(net);
+        let turn = sva_ident_expr(&name, sp);
+        let list = std::iter::once(&turn).chain(also);
+        let pb = ast::ProceduralBlock {
+            kind: ast::ProcKind::Always,
+            sensitivity: Some(ast::Sensitivity::List(
+                list.map(|e| ast::EventExpr {
+                    edge: ast::Edge::NoEdge,
+                    expr: e.clone(),
+                    iff: None,
+                    span: sp,
+                })
+                .collect(),
+            )),
+            body: Box::new(body),
+            span: sp,
+        };
+        let proc = self.lower_synth_proc(&pb, "sva");
+        self.push_process(proc);
+        let ast::ExprKind::Ident(name) = turn.kind else {
+            unreachable!("sva_ident_expr makes a name");
+        };
+        ast::Stmt::EventTrigger { name, span: sp }
     }
 
     /// v8 SVA: drain `pending_sva` into synthesized clocked checker processes.
@@ -225,25 +348,26 @@ impl Elaborator<'_> {
         };
         let pass_action_raw = sva.pass;
         // `disable iff (expr)` reset (slice S12): a 1-bit reduction of the
-        // (sampled) condition. When present, fire conditions are gated with
-        // `!dis` and every obligation NBA is reset to 0 on the dis clock, so
-        // in-flight attempts are aborted. Absent → the body is byte-identical
-        // to the pre-S12 checker.
+        // condition. When present, the actions ask `!dis` and every obligation
+        // register goes to 0 while it holds, so in-flight attempts are aborted.
+        // The condition is not a sampled value (16.12): the bodies that run
+        // behind the design read it (`act_later`, `abort_later`).
         let dis = sva
             .disable_iff
             .as_ref()
-            // §16.13.5: an X/Z disable condition is NOT definitely-true → it does
-            // NOT disable (X-strict), so a real violation is not silently masked.
-            .map(|e| sva_match(self.rewrite_sampled(e, &mut regs), sp));
+            .map(|e| self.disable_net(e, &mut regs, sp));
         // Action-block sampled values (slice A2): rewrite $past/$rose/$fell/$stable
         // inside the fail/pass action statements to the SAME shared prev-regs the
         // property body uses. Done AFTER the antecedent/consequent/disable rewrites
         // so those keep the lower net IDs and an action `$past(sig)` of an
         // already-sampled signal dedups onto the existing prev-reg (regs.by_signal).
         // A no-sampled action allocates ZERO nets → byte-identical to pre-A2.
-        let fail_stmt = self.rewrite_sampled_stmt(&fail_stmt_raw, &mut regs);
-        let pass_action =
-            pass_action_raw.map(|ps| Box::new(self.rewrite_sampled_stmt(&ps, &mut regs)));
+        let fail_stmt = self.rewrite_sampled_action(&fail_stmt_raw, &mut regs);
+        let fail_stmt = self.act_later(fail_stmt, dis.as_ref(), sp);
+        let pass_action = pass_action_raw.map(|ps| {
+            let ps = self.rewrite_sampled_action(&ps, &mut regs);
+            Box::new(self.act_later(ps, dis.as_ref(), sp))
+        });
         let (cond_lhs, pending_nba) = match sva.kind {
             ast::ImplicationKind::Overlap => (ante, None),
             ast::ImplicationKind::NonOverlap => {
@@ -276,7 +400,7 @@ impl Elaborator<'_> {
         // consequent is an obligation chain whose due-delay regs are
         // obligation state (reset by `disable iff` like the antecedent).
         let mut cons_chain_nbas: Vec<ast::Stmt> = Vec::new();
-        let (violation_core, success_core) = match cons_boolean {
+        let (violation, success) = match cons_boolean {
             Some(cons) => {
                 // §16.13.5: the consequent matches only when it is definitely
                 // true (X/Z = non-match → violation). `sva_match` makes the X
@@ -297,39 +421,15 @@ impl Elaborator<'_> {
                 self.build_seq_consequent(&sva.cons, &cond_lhs, &mut regs, &mut cons_chain_nbas, sp)
             }
         };
-        // violation gated by `!dis`.
-        let mut violation = violation_core;
-        if let Some(d) = &dis {
-            violation = sva_binary(
-                ast::BinOp::LogAnd,
-                sva_unary(ast::UnOp::LogNot, d.clone(), sp),
-                violation,
-                sp,
-            );
-        }
-        let if_fail = ast::Stmt::If {
-            cond: violation,
-            then_s: Box::new(fail_stmt),
-            else_s: None,
-            span: sp,
-            assertion: None,
-        };
+        let if_fail = sva_if(violation, fail_stmt, sp);
         // Clocked body: check FIRST (reads the prior clock's prev/pend), then
         // the NBA updates apply in the NBA region for the next clock.
-        let mut stmts = vec![if_fail];
+        let mut stmts = std::mem::take(&mut regs.keeps);
+        stmts.push(if_fail);
         // Pass action (if any) runs on a NON-VACUOUS success: antecedent
         // matched AND consequent held (vacuous success — antecedent false —
-        // does not fire it; a hand-IEEE choice, documented). Also gated `!dis`.
+        // does not fire it; a hand-IEEE choice, documented).
         if let Some(ps) = pass_action {
-            let mut success = success_core;
-            if let Some(d) = &dis {
-                success = sva_binary(
-                    ast::BinOp::LogAnd,
-                    sva_unary(ast::UnOp::LogNot, d.clone(), sp),
-                    success,
-                    sp,
-                );
-            }
             stmts.push(ast::Stmt::If {
                 cond: success,
                 then_s: ps,
@@ -338,31 +438,17 @@ impl Elaborator<'_> {
                 assertion: None,
             });
         }
+        stmts.extend(regs.nbas);
         // `disable iff` reset: clear in-flight obligation state (antecedent
         // pipeline + consequent chain + |=> pend NBAs) when dis is true. The
         // prev-sampling NBAs (regs.nbas) keep sampling — only the attempt
         // obligations are aborted.
-        let (pipeline_nbas, cons_chain_nbas, pending_nba) = if let Some(d) = &dis {
-            (
-                pipeline_nbas
-                    .into_iter()
-                    .map(|s| gate_nba_with_disable(s, d, sp))
-                    .collect::<Vec<_>>(),
-                cons_chain_nbas
-                    .into_iter()
-                    .map(|s| gate_nba_with_disable(s, d, sp))
-                    .collect::<Vec<_>>(),
-                pending_nba.map(|s| gate_nba_with_disable(s, d, sp)),
-            )
-        } else {
-            (pipeline_nbas, cons_chain_nbas, pending_nba)
-        };
-        stmts.extend(regs.nbas);
-        stmts.extend(pipeline_nbas);
-        stmts.extend(cons_chain_nbas);
-        if let Some(nba) = pending_nba {
-            stmts.push(nba);
-        }
+        let mut obligations = pipeline_nbas;
+        obligations.extend(cons_chain_nbas);
+        obligations.extend(pending_nba);
+        let abort = dis.and_then(|d| self.abort_later(&d, &obligations, sp));
+        stmts.extend(obligations);
+        stmts.extend(abort);
         let body = if stmts.len() == 1 {
             stmts.pop().unwrap()
         } else {
@@ -380,7 +466,7 @@ impl Elaborator<'_> {
             span: sp,
         };
         let proc = self.lower_synth_proc(&pb, "sva");
-        self.push_process(proc);
+        self.push_checker(proc);
     }
 
     /// A fresh DATA-tracking register (slice N2c) of the given width/sign, X-init
@@ -716,9 +802,10 @@ impl Elaborator<'_> {
             sp,
         );
         let fail_stmt = match sva.fail {
-            Some(s) => self.rewrite_sampled_stmt(&s, &mut regs),
+            Some(s) => self.rewrite_sampled_action(&s, &mut regs),
             None => sva_error_stmt(sp),
         };
+        let fail_stmt = self.act_later(fail_stmt, None, sp);
         let if_fail = ast::Stmt::If {
             cond: violation,
             then_s: Box::new(fail_stmt),
@@ -737,7 +824,8 @@ impl Elaborator<'_> {
             );
             return;
         }
-        let mut stmts = vec![if_fail];
+        let mut stmts = regs.keeps;
+        stmts.push(if_fail);
         stmts.extend(regs.nbas);
         stmts.extend(pipeline_nbas);
         if let Some(nba) = pending_nba {
@@ -760,7 +848,7 @@ impl Elaborator<'_> {
             span: sp,
         };
         let proc = self.lower_synth_proc(&pb, "sva");
-        self.push_process(proc);
+        self.push_checker(proc);
     }
 
     /// The per-clock VIOLATION expression of a property expression (true ⇒ the

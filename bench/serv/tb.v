@@ -48,7 +48,8 @@ module tb;
 
       rst = 1'b1;
       repeat (16) @(posedge clk);
-      rst = 1'b0;
+      // `<=`: a `=` on the edge the flops read races every one of them.
+      rst <= 1'b0;
       repeat (4*n + 4000) @(posedge clk);
       $display("WATCHDOG");
       $finish;

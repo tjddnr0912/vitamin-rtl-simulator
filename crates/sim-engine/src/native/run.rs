@@ -37,6 +37,7 @@
 //! module net, a call in a system-task argument or in a delayed assign
 //! (`native::frames` names each in its own words).
 
+use crate::sched::wake_order;
 use sim_ir::SimIr;
 
 use crate::exec::{Kernel, Step};
@@ -466,8 +467,14 @@ pub(crate) fn run(k: &mut NativeKernel, ir: &SimIr) -> FinishReason {
                     k.sched.t0_hold.begin_release();
                 }
                 t0_first_batch_done = true;
+                k.active = wake_order::hold_later(&mut batch, |r| r.seq);
                 // Wake-group refresh point (2): every batch take.
-                k.sched.begin_batch();
+                if k.sched.begin_batch() {
+                    // The wake table's processes need none: it asks only for a net that
+                    // moved since the last sweep, and that move is later than any arm.
+                    let arms = k.waiters.iter_mut().map(|w| &mut w.arm_seq);
+                    crate::sched::settle_by_source(arms, k.sched.batch_start);
+                }
                 // Index-based: the fork arms a body spawns at `now` are spliced in
                 // right after it (`NativeKernel::spawned`), as in the engine.
                 let mut i = 0;
@@ -724,7 +731,7 @@ pub(crate) fn run(k: &mut NativeKernel, ir: &SimIr) -> FinishReason {
         k.sched.st.now = next;
         // Wake-group refresh point (3): time advance, before the delayed-assign
         // landing, so what it wakes sorts after this tick's wheel resumes.
-        k.sched.refresh_wake_seq();
+        k.sched.begin_step();
         k.wake.reset_edge_seen();
         // N4 clocking: the PREPONED snapshot of every clocking input, taken at
         // the start of the new slot — before any slot activity, so each source
@@ -1221,6 +1228,7 @@ fn arm_t0(k: &mut NativeKernel, ir: &SimIr, t0_b0: &[sim_ir::FourState]) -> bool
             k.write_settled(lhs, v);
         }
     }
+    k.sched.find_classes();
 
     // Drop what the INITIALIZERS made dirty — and only that. The engine splits
     // its dirty list at a mark taken before it runs them, and the reason is
@@ -1537,14 +1545,13 @@ fn propagate(k: &mut NativeKernel) {
     }
     // The current batch's wake group `seq` (`Scheduler::wake_seq`, the one the
     // engine's `propagate_changes` uses): the static wakes and the in-body
-    // waiters this pass fires carry it.
+    // waiters this pass fires carry it plus their class.
     let gseq = k.sched.wake_seq;
     let mut woken = std::mem::take(&mut k.scratch_woken);
     let mut clocked = std::mem::take(&mut k.scratch_clocked);
     k.wake.wake(
         &changed,
-        &k.arena.ch.last_change_seq,
-        &k.arena.ch.last_edge_seq,
+        k.sched.after(k.arena.ch.moves()),
         &mut woken,
         &mut clocked,
     );
@@ -1574,7 +1581,7 @@ fn propagate(k: &mut NativeKernel) {
         push_sorted_native(
             &mut k.active,
             NativeReady {
-                seq: gseq,
+                seq: gseq + k.sched.wake_classes.lists[p as usize],
                 tie: p,
                 proc: p,
                 block: k.ir.processes[p as usize].entry,
@@ -1619,7 +1626,7 @@ fn drain_heap_marks(k: &mut NativeKernel) {
         if !crate::state::heap_mark_is_event(seq) {
             continue;
         }
-        k.arena.ch.last_blocking_writer[net as usize] = writer;
+        k.arena.ch.stamp_author(net as usize, writer);
         k.arena.ch.stamp_staged(net as usize, seq);
     }
     k.scratch_dyn_dirty = buf;
@@ -1707,6 +1714,9 @@ fn fire_waiters_in<const UNITS: bool>(
     // `Expr`, evaluates through it), which cannot happen while `waiters` is
     // being drained. Same shape as the engine, which pre-computes `expr_now`
     // and `level_fire` for exactly this reason.
+    let after = k.sched.after(k.arena.ch.moves());
+    // `take_changed` hands them over ascending; the edge arm looks a net up.
+    debug_assert!(changed.is_sorted_by(|a, b| a.0 < b.0));
     let fires: Vec<bool> = k
         .waiters
         .iter()
@@ -1722,8 +1732,7 @@ fn fire_waiters_in<const UNITS: bool>(
             // per net, where a scan of `changed` was quadratic (review §4.5.537
             // measured 2.0× on 800 waiters × 200 nets).
             sim_ir::WaitCause::Level { nets } => nets.iter().any(|&n| {
-                k.arena.ch.last_change_seq[n as usize] > w.arm_seq
-                    && k.arena.ch.last_blocking_writer[n as usize] != w.proc
+                after.change(n, w.arm_seq) && k.arena.ch.last_blocking_writer[n as usize] != w.proc
             }),
             // GLITCH: an in-body `@(posedge x)` fires from the intra-slot MASK,
             // so a pulse that returns to its old value still wakes the waiter.
@@ -1732,17 +1741,15 @@ fn fire_waiters_in<const UNITS: bool>(
             // own write, and without the guard the wait resumes on the edge it
             // just caused (measured — the design is in the adversarial set).
             // AFTER THE ARM: only an edge stamped after the wait began
-            // (`Waiter::arm_seq`).
-            sim_ir::WaitCause::Edge { net, kind } => changed.iter().any(|&(n, mask, wr)| {
-                n == *net
-                    && crate::sched::edge_fires_slot(mask, *kind)
-                    && wr != w.proc
-                    && crate::sched::edge_after(
-                        &k.arena.ch.last_edge_seq[n as usize],
-                        *kind,
-                        w.arm_seq,
-                    )
-            }),
+            // (`Waiter::arm_seq`). Asked first: it is one load and false for most
+            // waits, and spares them the look-up in `changed`.
+            sim_ir::WaitCause::Edge { net, kind } => {
+                after.edge(*net, *kind, w.arm_seq)
+                    && changed.binary_search_by_key(net, |c| c.0).is_ok_and(|i| {
+                        let (_, mask, wr) = changed[i];
+                        crate::sched::edge_fires_slot(mask, *kind) && wr != w.proc
+                    })
+            }
             sim_ir::WaitCause::Expr { expr } if !UNITS => crate::exec::Kernel::k_truthy(k, *expr),
             // A static `Level` cannot be here — those live in the wake table —
             // and `Named`/`Fork` are refused by `body_is_walkable`.
@@ -1766,17 +1773,14 @@ fn fire_waiters_in<const UNITS: bool>(
                 let stamp = k.sched.st.wait_wake_stamp(*expr);
                 k.sched.woken_waits.note(w.proc, *expr, stamp);
             }
+            if let Some(a) = k.sched.activities.get_mut(w.proc as usize) {
+                a.next_slice = Some(crate::sched::Slice::fresh(gseq));
+            }
             woken.push(NativeReady {
-                seq: gseq,
-                // The ACTIVITY's tie, as the engine's `Waiter::ready` carries it: a
-                // waiting fork arm has an id of its own, given in the order the arms
-                // were made, and its place in the wake group is its parent's and its
-                // own number among the arms.
-                tie: k
-                    .sched
-                    .activities
-                    .get(w.proc as usize)
-                    .map_or(w.proc, |a| a.tie),
+                seq: gseq + k.sched.wake_classes.resumed,
+                // The activity id. Of a `fork` arm it can be that of one that has ended: not the
+                // order of the text then.
+                tie: w.proc,
                 proc: w.proc,
                 block: w.block,
             });

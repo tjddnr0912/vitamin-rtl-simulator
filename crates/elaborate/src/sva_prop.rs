@@ -54,6 +54,21 @@ pub(crate) struct SvaRegs {
     pub(crate) by_signal: Vec<(String, String)>,
     /// `prev <= signal;` NBA updates appended to the checker's clocked body.
     pub(crate) nbas: Vec<ast::Stmt>,
+    /// `now = signal;` for a `$sampled` in an action: it runs later in the step than the
+    /// checker, whose body begins with these.
+    pub(crate) keeps: Vec<ast::Stmt>,
+    /// signal name → `now`.
+    kept: Vec<(String, String)>,
+    /// What `rewrite_sampled` walks is an action, or the argument of a `$sampled` in one.
+    pub(crate) place: SvaPlace,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(crate) enum SvaPlace {
+    #[default]
+    Property,
+    Action,
+    Kept,
 }
 
 /// A flattened FIXED-DELAY antecedent term carrying sequence local-variable
@@ -689,7 +704,8 @@ impl Elaborator<'_> {
                 span: sp,
             },
         };
-        let fail_stmt = self.rewrite_sampled_stmt(&fail_stmt_raw, &mut regs);
+        let fail_stmt = self.rewrite_sampled_action(&fail_stmt_raw, &mut regs);
+        let fail_stmt = self.act_later(fail_stmt, None, sp);
         let if_fail = ast::Stmt::If {
             cond: violation,
             then_s: Box::new(fail_stmt),
@@ -699,7 +715,8 @@ impl Elaborator<'_> {
         };
         // Check FIRST (reads the prior clock's pend/prev regs), then the NBA updates
         // apply in the NBA region for the next clock.
-        let mut stmts = vec![if_fail];
+        let mut stmts = regs.keeps;
+        stmts.push(if_fail);
         stmts.extend(regs.nbas);
         stmts.extend(pend_nbas);
         let body = if stmts.len() == 1 {
@@ -719,7 +736,7 @@ impl Elaborator<'_> {
             span: sp,
         };
         let proc = self.lower_synth_proc(&pb, "sva");
-        self.push_process(proc);
+        self.push_checker(proc);
     }
 
     /// Extract the boolean expression of a sequence operand in a property tree
@@ -923,22 +940,7 @@ impl Elaborator<'_> {
     ) -> Option<String> {
         let sp = sig_expr.span;
         let rise_fall = ast::sysfn::sva_lsb_edge(func);
-        let mut src = None;
-        let held = match self.bare_ident_route(&crate::lexscope::Use::spelt(sig), sp) {
-            BareIdentRoute::Real(_) => Some(Held::Real),
-            BareIdentRoute::Str(_) => Some(Held::String),
-            BareIdentRoute::Param { .. } | BareIdentRoute::Wide(_) => Some(Held::Integral),
-            BareIdentRoute::OutSubst(net) => {
-                src = Some(net);
-                Some(self.held_of_storage(net, false))
-            }
-            BareIdentRoute::Other => {
-                // `lower_expr`'s tail: a `let` binds only where no net does.
-                src = self.lookup_net_scoped(&crate::lexscope::Use::spelt(sig));
-                src.map(|net| self.held_of_storage(net, false))
-            }
-            BareIdentRoute::ArrayItem { .. } | BareIdentRoute::Subst(_) => None,
-        };
+        let (held, src) = self.sva_held(sig, sp);
         let why = match held {
             Some(Held::Real) if rise_fall => Some((
                 "a `real`",
@@ -969,35 +971,7 @@ impl Elaborator<'_> {
         if let Some((_, prev)) = regs.by_signal.iter().find(|(s, _)| s == sig) {
             return Some(prev.clone());
         }
-        let prev = match (held, src) {
-            (Some(h @ (Held::Real | Held::String)), _) => {
-                let name = format!("__sva_prev_{}", self.nets.len());
-                self.add_typed_holder(&name, h)?;
-                name
-            }
-            // The resolver bound a net in the arena: its width and signedness.
-            (Some(Held::Integral | Held::NoHolder(_) | Held::Deferred), Some(net)) => {
-                let (width, signed) = {
-                    let nv = &self.nets[net as usize];
-                    (nv.width, nv.signed)
-                };
-                let id = self.nets.len();
-                let prev = self.fresh_sva_reg(width, "prev");
-                if let Some(nv) = self.nets.get_mut(id) {
-                    nv.signed = signed;
-                }
-                prev
-            }
-            // Neither a variable nor a constant (a `let`, an implicit net, an inline
-            // formal): the unsigned register at the net walk's width, else 1 bit.
-            (Some(Held::Integral | Held::NoHolder(_) | Held::Deferred), None) | (None, _) => {
-                let width = self
-                    .lookup_net_scoped(&crate::lexscope::Use::spelt(sig))
-                    .map(|id| self.nets[id as usize].width)
-                    .unwrap_or(1);
-                self.fresh_sva_reg(width, "prev")
-            }
-        };
+        let prev = self.sva_holder(sig, held, src, "prev")?;
         let prev_path = ast::HierPath {
             segments: vec![ast::Ident {
                 id: hdl_ast::UseId::FORGED,
@@ -1015,5 +989,91 @@ impl Elaborator<'_> {
         });
         regs.by_signal.push((sig.to_string(), prev.clone()));
         Some(prev)
+    }
+
+    /// `sig` as the clock found it, for a `$sampled` in an action (`SvaRegs::keeps`). `None`:
+    /// no register holds it (a constant, a whole array, a `let`), so its name stands.
+    pub(crate) fn sva_kept_for(
+        &mut self,
+        sig: &str,
+        sig_expr: &ast::Expr,
+        regs: &mut SvaRegs,
+    ) -> Option<String> {
+        if let Some((_, now)) = regs.kept.iter().find(|(s, _)| s == sig) {
+            return Some(now.clone());
+        }
+        let sp = sig_expr.span;
+        let (held, src) = self.sva_held(sig, sp);
+        let src = src.filter(|_| !matches!(held, None | Some(Held::NoHolder(_))))?;
+        let id = self.nets.len();
+        let now = self.sva_holder(sig, held, Some(src), "now")?;
+        // A select counts the bits as the declaration does.
+        let (msb, lsb) = (self.nets[src as usize].msb, self.nets[src as usize].lsb);
+        if let Some(nv) = self.nets.get_mut(id) {
+            (nv.msb, nv.lsb) = (msb, lsb);
+        }
+        regs.keeps.push(sva_blocking(&now, sig_expr.clone(), sp));
+        regs.kept.push((sig.to_string(), now.clone()));
+        Some(now)
+    }
+
+    /// What a read of `sig` gives, and the net it reads.
+    pub(crate) fn sva_held(&mut self, sig: &str, sp: ast::Span) -> (Option<Held>, Option<u32>) {
+        let mut src = None;
+        let held = match self.bare_ident_route(&crate::lexscope::Use::spelt(sig), sp) {
+            BareIdentRoute::Real(_) => Some(Held::Real),
+            BareIdentRoute::Str(_) => Some(Held::String),
+            BareIdentRoute::Param { .. } | BareIdentRoute::Wide(_) => Some(Held::Integral),
+            BareIdentRoute::OutSubst(net) => {
+                src = Some(net);
+                Some(self.held_of_storage(net, false))
+            }
+            BareIdentRoute::Other => {
+                // `lower_expr`'s tail: a `let` binds only where no net does.
+                src = self.lookup_net_scoped(&crate::lexscope::Use::spelt(sig));
+                src.map(|net| self.held_of_storage(net, false))
+            }
+            BareIdentRoute::ArrayItem { .. } | BareIdentRoute::Subst(_) => None,
+        };
+        (held, src)
+    }
+
+    /// A fresh register of the type that [`Self::sva_held`] answered.
+    fn sva_holder(
+        &mut self,
+        sig: &str,
+        held: Option<Held>,
+        src: Option<u32>,
+        tag: &str,
+    ) -> Option<String> {
+        Some(match (held, src) {
+            (Some(h @ (Held::Real | Held::String)), _) => {
+                let name = self.sva_net_name(tag);
+                self.add_typed_holder(&name, h)?;
+                name
+            }
+            // The resolver bound a net in the arena: its width and signedness.
+            (Some(Held::Integral | Held::NoHolder(_) | Held::Deferred), Some(net)) => {
+                let (width, signed) = {
+                    let nv = &self.nets[net as usize];
+                    (nv.width, nv.signed)
+                };
+                let id = self.nets.len();
+                let reg = self.fresh_sva_reg(width, tag);
+                if let Some(nv) = self.nets.get_mut(id) {
+                    nv.signed = signed;
+                }
+                reg
+            }
+            // Neither a variable nor a constant (a `let`, an implicit net, an inline
+            // formal): the unsigned register at the net walk's width, else 1 bit.
+            (Some(Held::Integral | Held::NoHolder(_) | Held::Deferred), None) | (None, _) => {
+                let width = self
+                    .lookup_net_scoped(&crate::lexscope::Use::spelt(sig))
+                    .map(|id| self.nets[id as usize].width)
+                    .unwrap_or(1);
+                self.fresh_sva_reg(width, tag)
+            }
+        })
     }
 }

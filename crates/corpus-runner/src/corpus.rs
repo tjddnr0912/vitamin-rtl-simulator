@@ -268,10 +268,10 @@ pub static CORPUS: &[Workload] = &[
         plusargs: &["+N=400000"],
         digest: "DIGEST=68d30f61bf9bf1d4",
         expect: Expect::Runs { exit: 0 },
-        // Not verilator: picorv32's register file starts uninitialised, so the design
-        // genuinely depends on 4-state semantics and verilator's 2-state
-        // approximation disagrees (17b6f447736ac50d). Recorded, not hidden.
-        oracle: "iverilog 13.0",
+        // `tbd.v` releases `resetn` with `<=`. A `=` on the edge the flops read is a
+        // race: iverilog and verilator answered it differently, and the row once read
+        // that as a 4-state effect.
+        oracle: "iverilog 13.0 (verilator 5.054 agrees)",
         note: "the reference RISC-V workload; tbd.v accumulates, tb.v does not",
     },
     Workload {
@@ -407,19 +407,18 @@ pub static CORPUS: &[Workload] = &[
         ],
         data: &["src/sw/blinky.hex"],
         plusargs: &["+N=500000"],
-        digest: "DIGEST=f3f45af36093b2b1",
+        digest: "DIGEST=e7e8b5e6c1276563",
         // ⭐ PROMOTED 2026-08-25 (§4.5.382). The row's history is the corpus doing its
         // job: §4.5.370 folded the string constant domain and removed all SEVEN E3009s
         // it originally pinned, leaving three E3010s that were already there in PRE;
-        // §4.5.373 built the reduction operators that close those, measured this exact
-        // digest — and REVERTED, because the reduction read its operand's width out of
+        // §4.5.373 built the reduction operators that close those, measured the digest
+        // of that day — and REVERTED, because the reduction read its operand's width out of
         // `param_meta`, where inferred widths live. It runs now because the width comes
         // from `param_range` instead, which records only declared provenance.
         expect: Expect::Runs { exit: 0 },
-        // Not verilator: SERV reads an uninitialised register file and drives x
-        // deliberately, so its 2-state result (e7e8b5e6c1276563) is a different
-        // design's answer. iverilog and vita's probe build agree.
-        oracle: "iverilog 13.0",
+        // `tb.v` releases `rst` with `<=`: with a `=` on the edge the flops read,
+        // iverilog answered f3f45af36093b2b1 and verilator this digest.
+        oracle: "iverilog 13.0 (verilator 5.054 agrees)",
         note: "bit-serial, ~35 clk/insn — a scheduler-throughput workload.",
     },
     Workload {

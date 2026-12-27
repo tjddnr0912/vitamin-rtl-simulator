@@ -97,6 +97,23 @@ impl Elaborator<'_> {
         (rise, fall, toff, self.cur_time_mult, self.cur_prec_mult)
     }
 
+    /// Note whether this delay can be zero, as far as its text shows
+    /// ([`OrderNotes::delays_above_zero`]). It cannot if every amount in it is a constant above zero
+    /// after rounding that literals, names of constants and operators alone make
+    /// ([`Self::delay_provably_constant`]). Asked of every delay that is lowered, whatever becomes of
+    /// it: one that is folded or dropped later counts too.
+    ///
+    /// The engine takes verilator's order of the bodies that one event wakes only where verilator
+    /// knows that no delay is zero, and it does not know it of all that vita folds (a call of a
+    /// function). A design with an amount that is not recognized here only keeps the order of
+    /// declaration.
+    pub(crate) fn note_delay(&mut self, d: &ast::Delay) {
+        let above_zero = |e: &ast::Expr| {
+            self.delay_provably_constant(e) && self.ca_delay_value(e).is_some_and(|ticks| ticks > 0)
+        };
+        self.delay_can_be_zero |= !d.values.iter().all(above_zero);
+    }
+
     /// Fold + runtime-lower a structural delay for one declaration, in the one
     /// order both callers need: the `(uniform, rft)` pair the frozen
     /// `ContAssign.delay` and the `ca_delays` sidecar take, plus the runtime
@@ -113,6 +130,9 @@ impl Elaborator<'_> {
     /// `assign #(dv) w = a;` cannot answer differently — they are one construct
     /// (IEEE §6.1.3) and the gate primitives desugar to the second.
     pub(crate) fn fold_ca_delay_rt(&mut self, delay: Option<&ast::Delay>) -> FoldedCaDelay {
+        if let Some(d) = delay {
+            self.note_delay(d);
+        }
         let (uniform, rft, zero_scope) = self.fold_ca_delay(delay);
         if !self.ca_delay_is_runtime(delay) {
             return (uniform, rft, None, zero_scope);

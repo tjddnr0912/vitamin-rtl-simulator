@@ -14,6 +14,36 @@ pub enum JoinMode {
     None,
 }
 
+/// What the sensitivity list of a process says that the IR does not keep.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ListKind {
+    /// Inferred: `always_comb`, `always_latch`, `always @*`.
+    Inferred,
+    /// It names an event (`event e`).
+    Event,
+    /// The inputs of a sequential UDP.
+    Udp,
+    /// The clock of a concurrent assertion or of a covergroup.
+    Checker,
+}
+
+/// By ProcId; the other processes have no entry.
+pub type ListKindTable = std::collections::BTreeMap<u32, ListKind>;
+
+/// What else decides the order of the bodies that one event wakes, and the IR does not show: how the
+/// source writes a delay, and text that the elaborator drops.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct OrderNotes {
+    /// No delay of the design can be zero, as far as its text shows
+    /// (`Elaborator::note_delay`).
+    pub delays_above_zero: bool,
+    /// A task of the `$monitor` family stands in the text of a process, or of any task or function,
+    /// whether the elaborator lowers it or not.
+    pub monitor: bool,
+    /// Something waits for the event of a clocking block, `@(cb)`.
+    pub clocking_wait: bool,
+}
+
 /// Join-mode side table: `(template ProcId, join_bb)` → [`JoinMode`]. A
 /// deterministic `BTreeMap` so it is 3-OS byte-stable when serialized; it NEVER
 /// enters the golden `SimIr` root. The key is globally unique because each
@@ -604,6 +634,10 @@ pub struct Sidecars {
     /// order. The engine runs them as a pre-arm phase (IEEE 1800 §6.21) in the measured
     /// scope order, which the elaboration pass structure cannot produce.
     pub init_procs: Vec<u32>,
+    /// Which of the bodies that one event wakes run first hangs on it (`Elaborator::list_kinds`).
+    pub list_kinds: ListKindTable,
+    /// As `list_kinds`.
+    pub order_notes: OrderNotes,
     /// P2-E: ProcIds of `final` blocks (skip arming; run at end of sim).
     pub final_procs: std::collections::BTreeSet<u32>,
     /// §16.4 deferred-assert flush markers: marker StmtId → region.

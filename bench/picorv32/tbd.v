@@ -73,7 +73,8 @@ module tb;
 		mem[7]  = 32'hfe000ce3; // beq  x0, x0, -8      <- back to mem[2]
 		resetn = 0;
 		repeat (4) @(posedge clk);
-		resetn = 1;
+		// `<=`: a `=` on the edge the flops read races every one of them.
+		resetn <= 1;
 	end
 
 	always #5 clk = ~clk;

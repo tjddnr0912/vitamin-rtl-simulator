@@ -1813,7 +1813,7 @@ fn r4_no_built_definitions() {
     let v = r4_violations(&census());
     assert!(v.is_empty(), "R4: {v:?}");
     let n: usize = R4.iter().map(|r| r.3).sum();
-    assert_eq!(n, 15, "L3: 15 built `ProceduralBlock`");
+    assert_eq!(n, 16, "L3: 16 built `ProceduralBlock`");
 }
 
 /// The R4 rows of a census table outside the rule: any kind but `ProceduralBlock`, or one
@@ -1853,8 +1853,8 @@ fn h15f_the_statement_fields() {
     let n = |c: &str| H15F.iter().filter(|r| r.4 == c).map(|r| r.3).sum::<usize>();
     assert_eq!(
         (n("OWNED"), n("REF")),
-        (17, 18),
-        "L3: 17 owned, 18 references (§5.2 Q-SCOPEBIND B1-0: + RoutineRef's two ; Q-NAMERES S1: the ModuleMap alias is a struct of two fields, + 1 ; S5.4b: the binder's Branch, + 1 ; Q-TASKARGINST: Def, a borrowed definition of either kind, + 2 ; R10-68: the scan of a static task's calls, + 3)"
+        (18, 18),
+        "L3: 18 owned, 18 references (§5.2 Q-SCOPEBIND B1-0: + RoutineRef's two ; Q-NAMERES S1: the ModuleMap alias is a struct of two fields, + 1 ; S5.4b: the binder's Branch, + 1 ; Q-TASKARGINST: Def, a borrowed definition of either kind, + 2 ; R10-68: the scan of a static task's calls, + 3 ; SvaRegs.keeps, + 1 owned)"
     );
 }
 
@@ -1972,8 +1972,8 @@ fn h15_the_node_constructions() {
     };
     assert_eq!(
         (stmt("REWRITE"), stmt("BUILT")),
-        (28, 77),
-        "H15: 28 rewrites, 77 built (P1)"
+        (28, 76),
+        "H15: 28 rewrites, 76 built (P1)"
     );
     let all = kind_counts(H15, None);
     assert_eq!(
@@ -1983,7 +1983,7 @@ fn h15_the_node_constructions() {
             all.get("ConnSite"),
             all.len()
         ),
-        (Some(&105), Some(&1), Some(&3), 3),
+        (Some(&104), Some(&1), Some(&3), 3),
         "H15 totals (L2)"
     );
 }
@@ -2244,10 +2244,7 @@ fn h6_the_write_shape_producers() {
         .filter(|r| r.0 == "H6:LvalChunk")
         .map(|r| r.3)
         .sum();
-    assert_eq!(
-        n, 44,
-        "premise judge 1 K1: 43 `LvalChunk` constructions, and `clocking_event_net`"
-    );
+    assert_eq!(n, 43, "premise judge 1 K1: 43 `LvalChunk` constructions");
     let c: usize = H6
         .iter()
         .filter(|r| r.0 == "H6:ContAssign")
@@ -2255,7 +2252,7 @@ fn h6_the_write_shape_producers() {
         .sum();
     assert_eq!(
         c, 9,
-        "premise judge 1 K1: 8 `ContAssign` constructions, and `clocking_event_net`"
+        "premise judge 1 K1: 8 `ContAssign` constructions, and `disable_net`"
     );
 }
 
@@ -3156,20 +3153,23 @@ const REC_SET: &[&str] = &[
 /// `Stmt` / `ProceduralBlock` after `->` or in a `& mut` parameter, or whose `& mut`
 /// parameter is a crate struct with such a field: L2). A drift list.
 const EXPORTERS: &[&str] = &[
+    "abort_later",
     "cov_auto_sample_stmt",
     "cov_counter_then",
     "cov_set_bit_stmt",
     "desugar_event_iff",
     "dyn_decl_init_stmts",
-    "gate_nba_with_disable",
     "hoist_stmt_general",
     "hoist_stmt_rhs_only",
     "hoist_stmt_top",
     "prop_expr_violation",
     "rewrite_sampled_stmt",
+    "run_later",
     "seq_delay_reg",
     "sva_block_or_single",
+    "sva_blocking",
     "sva_error_stmt",
+    "sva_if",
     "sva_nb",
     "sva_nb_set",
     "sva_nba_1bit",
@@ -3184,6 +3184,7 @@ const R4: &[(&str, &str, &str, usize, &str)] = &[
     ("R4:ProceduralBlock", "cover_synth.rs", "materialize_one_cover", 2, "a synthesized body, handed to `lower_synth_proc` (masked) in this fn"),
     ("R4:ProceduralBlock", "events.rs", "desugar_event_iff", 1, "the `always @(.. iff ..)` desugar: the parsed block with its body wrapped in `if (guard)` (the one shell)"),
     ("R4:ProceduralBlock", "sva_check.rs", "materialize_one_sva", 1, "a synthesized body, handed to `lower_synth_proc` (masked) in this fn"),
+    ("R4:ProceduralBlock", "sva_check.rs", "run_later", 1, "a synthesized body, handed to `lower_synth_proc` (masked) in this fn"),
     ("R4:ProceduralBlock", "sva_check.rs", "synth_local_var_assert", 1, "a synthesized body, handed to `lower_synth_proc` (masked) in this fn"),
     ("R4:ProceduralBlock", "sva_clocking.rs", "lower_clocking_blocks", 1, "a synthesized body, handed to `lower_synth_proc` (masked) in this fn"),
     ("R4:ProceduralBlock", "sva_clocking.rs", "synth_crossclock", 2, "a synthesized body, handed to `lower_synth_proc` (masked) in this fn"),
@@ -3232,6 +3233,7 @@ const H15F: &[(&str, &str, &str, usize, &str, &str)] = &[
     ("H15f:RtnTables.task:TaskDef", "iface_rtn_scope.rs", "-", 1, "REF", "a borrow of a table or body held elsewhere (a reader)"),
     ("H15f:StaticScopedCarry.func_table:FunctionDef", "iface_rtn_scope.rs", "-", 1, "OWNED", "a carried routine table: parsed definitions"),
     ("H15f:StaticScopedCarry.task_table:TaskDef", "iface_rtn_scope.rs", "-", 1, "OWNED", "a carried routine table: parsed definitions"),
+    ("H15f:SvaRegs.keeps:Stmt", "sva_prop.rs", "-", 1, "OWNED", "built copies of what the clock found, lowered in a synthesized body (masked)"),
     ("H15f:SvaRegs.nbas:Stmt", "sva_prop.rs", "-", 1, "OWNED", "built register updates, lowered in a synthesized body (masked)"),
 ];
 
@@ -3401,11 +3403,11 @@ const H5: &[(&str, &str, &str, usize, &str)] = &[
 const H6: &[(&str, &str, &str, usize, &str)] = &[
     ("H6:ContAssign", "const_level_header.rs", "t0_pulse_net", 1, ""),
     ("H6:ContAssign", "cont_array.rs", "cont_assign_whole_array", 1, ""),
-    ("H6:ContAssign", "events.rs", "clocking_event_net", 1, ""),
     ("H6:ContAssign", "events.rs", "level_select_net", 1, ""),
     ("H6:ContAssign", "netdecl.rs", "elaborate_cont_assign", 1, ""),
     ("H6:ContAssign", "ports.rs", "wire_array_port", 1, ""),
     ("H6:ContAssign", "ports.rs", "wire_ports", 2, ""),
+    ("H6:ContAssign", "sva_check.rs", "disable_net", 1, ""),
     ("H6:ContAssign", "var_init.rs", "elaborate_net_init_drivers", 1, ""),
     ("H6:LvalChunk", "arrays.rs", "array_assign_special", 1, ""),
     ("H6:LvalChunk", "arrays.rs", "collect_array_write", 4, ""),
@@ -3413,7 +3415,6 @@ const H6: &[(&str, &str, &str, usize, &str)] = &[
     ("H6:LvalChunk", "cont_array.rs", "cont_assign_whole_array", 1, ""),
     ("H6:LvalChunk", "dynarr_method.rs", "lower_dyn_method_stmt", 1, ""),
     ("H6:LvalChunk", "events.rs", "capture_lvalue_indices_now", 1, ""),
-    ("H6:LvalChunk", "events.rs", "clocking_event_net", 1, ""),
     ("H6:LvalChunk", "hier.rs", "build_hier_sel_write_chunk", 5, ""),
     ("H6:LvalChunk", "hier_defer/task_call.rs", "build_hier_array_unpacks", 1, ""),
     ("H6:LvalChunk", "hier_defer/write.rs", "resolve_deferred_hier_sel_write", 1, ""),
@@ -3473,8 +3474,8 @@ const H7: &[(&str, &str, &str, usize, &str)] = &[
 #[rustfmt::skip]
 const H13: &[(&str, &str, &str, usize, &str)] = &[
     ("H13:push_cont_assign:None", "const_level_header.rs", "t0_pulse_net", 1, "`t0_pulse`: a synthesized net no reader prints"),
-    ("H13:push_cont_assign:None", "events.rs", "clocking_event_net", 1, "`clocking_event`: a synthesized net no reader prints"),
     ("H13:push_cont_assign:None", "events.rs", "level_select_net", 1, "`event_select`: a synthesized holder no reader prints"),
+    ("H13:push_cont_assign:None", "sva_check.rs", "disable_net", 1, "`sva`: a synthesized net no reader prints"),
     ("H13:push_cont_assign:None", "var_init.rs", "elaborate_net_init_drivers", 1, "`net_init`: a kind no reader prints (PLAN O8)"),
     ("H13:push_cont_assign:Some(lv.span())", "cont_array.rs", "cont_assign_whole_array", 1, "`assign`: the one target every element row writes (the fn's own parameter `lv`)"),
     ("H13:push_cont_assign:Some(lv.span())", "netdecl.rs", "elaborate_cont_assign", 1, "`assign`: this assignment's own target (a gate: its output terminal), not the statement"),
@@ -3633,19 +3634,22 @@ const H15: &[(&str, &str, &str, usize, &str, &str)] = &[
     ("H15:Stmt:sp", "cover_synth.rs", "cov_auto_sample_stmt", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:sp", "cover_synth.rs", "cov_counter_then", 4, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:sp", "cover_synth.rs", "cov_set_bit_stmt", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
-    ("H15:Stmt:sp", "cover_synth.rs", "materialize_one_cover", 3, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
+    ("H15:Stmt:sp", "cover_synth.rs", "materialize_one_cover", 2, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:sp", "frames_call/emit.rs", "emit_frame_task_call", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:sp", "sva_ast.rs", "sva_block_or_single", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
+    ("H15:Stmt:sp", "sva_ast.rs", "sva_blocking", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:sp", "sva_ast.rs", "sva_error_stmt", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
+    ("H15:Stmt:sp", "sva_ast.rs", "sva_if", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:sp", "sva_ast.rs", "sva_nb", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:sp", "sva_ast.rs", "sva_nb_set", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:sp", "sva_ast.rs", "sva_nba_1bit", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
-    ("H15:Stmt:sp", "sva_check.rs", "materialize_one_sva", 5, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
+    ("H15:Stmt:sp", "sva_check.rs", "materialize_one_sva", 4, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:sp", "sva_check.rs", "prop_expr_violation", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
+    ("H15:Stmt:sp", "sva_check.rs", "run_later", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:sp", "sva_check.rs", "synth_local_var_assert", 2, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:sp", "sva_clocking.rs", "synth_crossclock", 7, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
-    ("H15:Stmt:sp", "sva_clocking.rs", "synth_multiclock", 7, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
-    ("H15:Stmt:sp", "sva_liveness.rs", "synth_liveness", 4, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
+    ("H15:Stmt:sp", "sva_clocking.rs", "synth_multiclock", 6, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
+    ("H15:Stmt:sp", "sva_liveness.rs", "synth_liveness", 3, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:sp", "sva_prop.rs", "sva_prev_for", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:sp", "sva_prop.rs", "synth_prop_expr", 3, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:sp", "sva_seq.rs", "seq_delay_reg", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
@@ -3655,7 +3659,7 @@ const H15: &[(&str, &str, &str, usize, &str, &str)] = &[
     ("H15:Stmt:span", "events.rs", "lower_intra_event_assign", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:span", "events.rs", "lower_intra_event_nba", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:span", "frames_body.rs", "emit_frame_local_inits", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
-    ("H15:Stmt:span", "sva_ast.rs", "gate_nba_with_disable", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
+    ("H15:Stmt:span", "sva_check.rs", "abort_later", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
     ("H15:Stmt:span", "var_init.rs", "flush_pending_var_inits", 1, "BUILT", "a statement vita builds: lowered by the plain entry or in a synthesized body, no interval (fix S)"),
 ];
 

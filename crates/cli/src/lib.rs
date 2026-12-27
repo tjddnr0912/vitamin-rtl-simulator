@@ -560,6 +560,13 @@ struct StagedExtraSidecars {
     stmt_units: std::collections::BTreeMap<u32, u64>,
     #[serde(default)]
     expr_units: std::collections::BTreeMap<u32, (u64, u64)>,
+    /// v41: what a sensitivity list says that the IR does not keep (see `SimOpts::list_kinds`).
+    /// Without it a STAGED run could run an `always @*` behind a wait of the same event.
+    #[serde(default)]
+    list_kinds: elaborate::ListKindTable,
+    /// v41: as `list_kinds` (see `SimOpts::order_notes`).
+    #[serde(default)]
+    order_notes: elaborate::OrderNotes,
 }
 
 impl StagedExtraSidecars {
@@ -607,6 +614,8 @@ impl StagedExtraSidecars {
             ca_delay_exprs: sc.ca_delay_exprs.clone(),
             stmt_units: sc.stmt_units.clone(),
             expr_units: sc.expr_units.clone(),
+            list_kinds: sc.list_kinds.clone(),
+            order_notes: sc.order_notes.clone(),
         }
     }
 }

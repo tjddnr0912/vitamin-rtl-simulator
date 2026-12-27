@@ -165,7 +165,7 @@ pub(super) fn expr_signals(ir: &SimIr, eid: u32, f: &mut dyn FnMut(u32, u32)) {
 /// in during round-19 — here it would only cost levelization (a missed edge lowers a
 /// rank, which degrades to the pre-levelize order), but the habit is the point: a new
 /// `Expr` variant must fail to compile here rather than quietly read as "reads nothing".
-fn expr_nets(ir: &SimIr, eid: u32, out: &mut BTreeSet<u32>) {
+pub(crate) fn expr_nets(ir: &SimIr, eid: u32, out: &mut BTreeSet<u32>) {
     use sim_ir::Expr as E;
     match &ir.exprs[eid as usize] {
         E::Signal { net, word } => {

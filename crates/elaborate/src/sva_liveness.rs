@@ -121,13 +121,8 @@ impl Elaborator<'_> {
                     sva_unary(ast::UnOp::RedOr, vr.clone(), sp),
                     sp,
                 );
-                check_stmts.push(ast::Stmt::If {
-                    cond: safety,
-                    then_s: Box::new(sva_error_stmt(sp)),
-                    else_s: None,
-                    span: sp,
-                    assertion: None,
-                });
+                let fail_stmt = self.act_later(sva_error_stmt(sp), None, sp);
+                check_stmts.push(sva_if(safety, fail_stmt, sp));
                 // Liveness target = held(rhs) = !viol(rhs); arm every clock.
                 let held = sva_unary(ast::UnOp::LogNot, sva_unary(ast::UnOp::RedOr, vr, sp), sp);
                 (sva_one(sp), held)
@@ -172,7 +167,7 @@ impl Elaborator<'_> {
             span: sp,
         };
         let proc = self.lower_synth_proc(&pb, "sva");
-        self.push_process(proc);
+        self.push_checker(proc);
         // End-of-sim obligation: `final if (pend) $error`. A separate `final` process
         // (registered in `final_procs`) reads the module-level `pend` reg.
         let final_body = ast::Stmt::If {

@@ -10,6 +10,8 @@
 # §5.2 Q-NAMERES S5.4 (2026-12-23): block_labels, the labelled blocks of a process that are names of the scope around it (26.3 a, 9.3.4): the descent is for_each_nested_stmt's ; a labelled block or one with a declaration ends it, being a scope itself
 file	fn	class	arms	catch_all	calls_FENS	carriers_to_catch_all	KIND	MODEL	ROLE
 ast_query.rs	collect_callee_stmt	WALKER-OWN	Block,Blocking,Case,DelayCtrl,EventCtrl,For,Forever,Fork,If,NonBlocking,Repeat,Return,SysTaskCall,UserTaskCall,Wait,While	_1 bind0 guarded0	n	DeferredAssert,ConcurrentAssert	COLLECTOR-SKIP	Flat	COLLECTOR
+# §9.4.2 the order inside a wake group (2026-12-27): ast_query.rs stmt_monitors, does a $monitor stand in this body
+ast_query.rs	stmt_monitors	WALKER-OWN	ALL	n	n	-	-	-	-
 # R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
 auto_calls.rs	any_stmt	WALKER-FENS		n	y	-	-	-	-
 # R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
@@ -97,6 +99,8 @@ respell.rs	visit	WALKER-FENS	Block,Fork	n	y	-	-	-	-
 select_scope.rs	actions	WALKER-FENS	ConcurrentAssert,DeferredAssert	_1 bind0 guarded0	y	If,Case,For,While,Repeat,Forever,Block,Fork,DelayCtrl,EventCtrl,Wait	-	Flat	COLLECTOR
 select_scope.rs	blocks	HAND	gather_nested_block_locals,actions	-	-	-	-	Flat	COLLECTOR
 stmt_main.rs	lower_stmt_inner	WALKER-OWN	ALL	n	n	-	-	LEXICAL	LEX-PRODUCER
+# §9.4.2 the order inside a wake group (2026-12-27): stmt_flow.rs is_sequential_udp, is this the body the parser gives a sequential UDP (it looks at the last statement of the outer block)
+stmt_flow.rs	is_sequential_udp	WALKER-OWN	Block,Blocking	n	n	-	-	-	-
 sva_decl.rs	rewrite_sampled_stmt	WALKER-OWN	Block,Blocking,Case,If,NonBlocking,SysTaskCall,UserTaskCall	_0 bind1 guarded0	n	For,While,Repeat,Forever,Fork,DelayCtrl,EventCtrl,Wait,DeferredAssert,ConcurrentAssert	COLLECTOR-SKIP	-	-
 == H2_COUNTS
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 14, "WALKER-OWN": 49, "WALKER-VIA-HELPER": 1} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}] ; respell.rs visit, kept, select_guessed visit
@@ -105,7 +109,8 @@ sva_decl.rs	rewrite_sampled_stmt	WALKER-OWN	Block,Blocking,Case,If,NonBlocking,S
 # R10-84: was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 20, "WALKER-OWN": 52, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}] ; + fork_locals.rs started::walk
 # R10-96: was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 21, "WALKER-OWN": 52, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}] ; + held.rs reserve_frame_captures
 # R10-107: was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 22, "WALKER-OWN": 52, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}] ; + held.rs fork_and_repeat_round_a_delayed_write
-{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 23, "WALKER-OWN": 52, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
+# §9.4.2 the order inside a wake group: was [{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 23, "WALKER-OWN": 52, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}]
+{"HAND": 1, "THE-DESCENT": 1, "WALKER-FENS": 23, "WALKER-OWN": 54, "WALKER-VIA-HELPER": 2} kinds {"COLLECTOR-SKIP": 7, "DESCEND": 3, "GATED": 4, "INTENDED": 1, "LEAF-ONLY": 1, "PREDICATE-DECLINE": 11, "PREDICATE-PERMISSIVE": 11} models {"Flat": 30, "FlatLastWins": 1, "LEXICAL": 10} roles {"BINDER": 2, "COLLECTOR": 5, "COLLECTOR+MEMBERSHIP": 2, "COLLECTOR+ONE-DECL": 1, "LEX-COLLECTOR": 5, "LEX-COMPARER": 3, "LEX-PRODUCER": 2, "MEMBERSHIP": 7, "ONE-DECL": 14}
 == H3
 # H3: the 25 sites of u0 T2.txt:281-315 (kinds in source order of the sites ;
 # DEFINITION = driver.rs run's per-definition census pass, T2 "definition context" ;
@@ -425,7 +430,8 @@ sva_prop.rs	flatten_prop_consequent	D	XKIND
 sva_prop.rs	chain_consequent_property	D	XKIND
 sva_prop.rs	flatten_overlap_property	D	XKIND
 sva_prop.rs	prop_bool_operand	D	RNS
-sva_prop.rs	sva_prev_for	D	SAME
+# §9.4.2 the order inside a wake group (2026-12-27): the routes of sva_prev_for are asked in sva_held
+sva_prop.rs	sva_held	D	SAME
 lexscope/rtn.rs	resolve_rtn_key	D	RNS
 # §5.2 Q-ESCATOM EA1 (probe P1'): 4 row(s) the test asked for
 lexscope/rtn.rs	rec_entry	D	OWN
@@ -521,7 +527,8 @@ select_scope.rs	Elaborator::select_base_is_packed	2	root=2
 select_scope.rs	Elaborator::signing_operand_admitted	3	root=3
 string_array_route.rs	Elaborator::has_fixed_string_array_storage	1	asked=1
 sva_clocking.rs	Elaborator::lower_clocking_blocks	4	item=2+made=2
-sva_prop.rs	Elaborator::sva_prev_for	3	asked=3
+sva_prop.rs	Elaborator::sva_held	2	asked=2
+sva_prop.rs	Elaborator::sva_holder	1	asked=1
 lexscope/rtn.rs	Elaborator::formal_is_hidden	1	asked=1
 lexscope/rtn.rs	Elaborator::value_means	1	asked=1
 == HSPELT_WHY
@@ -848,7 +855,6 @@ edge_gate.rs	variable_named_in	call	walk_key_wide	1	key
 edge_gate.rs	wide_lsb_range_of	call	walk_key_wide_value_or_net	1	key
 edge_gate.rs	wide_param_named_in	call	walk_key_wide	1	key
 elab_task.rs	elab_task_message	fmt-tempname	format	1	display
-events.rs	clocking_event_net	fmt-tempname	format	1	spelling
 events.rs	level_select_net	fmt-tempname	format	2	spelling
 events.rs	sens_event_net	join	join	2	spelling
 expr_main.rs	lower_expr_ungated	join	join	1	spelling
@@ -1004,6 +1010,8 @@ strings.rs	fresh_string_temp	fmt-tempname	format	1	spelling
 strings.rs	is_string_array_base	call	walk_shadowed_string_array_elem	1	key
 strings.rs	string_array_elem_net	call	walk_shadowed_string_array_elem	1	key
 struct_arm.rs	struct_arm_rhs	call	walk_key_net	1	key
+# §9.4.2 the order inside a wake group (2026-12-27): the nets between the bodies of a checker have the sigil that keeps them out of a wave file
+sva_check.rs	sva_net_name	fmt-tempname	format	1	spelling
 sva_clocking.rs	lower_clocking_blocks	fmt	format	3	spelling
 sva_clocking.rs	lower_clocking_blocks	join	join	2	spelling
 systask.rs	lower_systask	join	join	1	spelling
@@ -1259,6 +1267,8 @@ lexscope/elab.rs	walk_rtn_scopes_text	strip_prefix	'.'	1	scope	B3r
 lexscope/elab.rs	walk_rtn_scopes_text	strip_prefix	<inst>	1	scope	B3r
 lexscope/mod.rs	rec_key_scope	contains	'.'	1	key	-
 lexscope/mod.rs	rec_key_scope	starts_with	<t>	1	key	-
+# §9.4.2 the order inside a wake group (2026-12-27): the names the parser gives the copies of a UDP's inputs (hdl-ast UDP_SHADOW_PREFIX)
+stmt_flow.rs	is_sequential_udp	starts_with	<UDP_SHADOW_PREFIX>	1	spelling	-
 lexscope/rtn.rs	birth_r2	find	'$'	1	key	-
 lexscope/rtn.rs	birth_r2	find	'['	1	key	-
 lexscope/rtn.rs	birth_r2	split_once	"::"	1	key	-
@@ -1272,7 +1282,8 @@ lexscope/hier.rs	hier_resolve	split	'.'	1	scope	walk
 # §5.2 Q-SCOPEBIND B3k-off (owner R7-5, 2026-12-11): was [tests 100 tags {"display": 9, "key": 25, "scope": 38, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}]
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [tests 106 tags {"display": 9, "key": 25, "scope": 44, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}]
 # R10-68: was [tests 107 tags {"display": 9, "key": 25, "scope": 44, "spelling": 29} units {"-": 42, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}]
-tests 108 tags {"display": 9, "key": 25, "scope": 44, "spelling": 30} units {"-": 43, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}
+# §9.4.2 the order inside a wake group: was [tests 108 tags {"display": 9, "key": 25, "scope": 44, "spelling": 30} units {"-": 43, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}]
+tests 109 tags {"display": 9, "key": 25, "scope": 44, "spelling": 31} units {"-": 44, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}
 == H5
 # H5: the name-typed fields — census_fields.rs's rule: the structs reached from Elaborator and ConstFrame
 # through field types (aliases expanded), each field whose type names String / str / Symbol / Ident ; 215 =
@@ -3192,7 +3203,8 @@ attr	allow	46
 # R10-42: was [attr	derive	197] ; ConstAt (Default)
 # R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
 # R10-73 (2026-12-25): was [attr	derive	202] ; RealConst (Clone, Copy, PartialEq, Debug) is gone, a real constant is an f64 again
-attr	derive	201
+# §9.4.2 the order inside a wake group (2026-12-27): was [attr	derive	201] ; ListKind (as JoinMode), OrderNotes (Debug, Clone, Default, PartialEq, Eq) and SvaPlace (Clone, Copy, Default, PartialEq)
+attr	derive	204
 # §5.2 Q-NAMERES S4.3 (2026-12-18): attr · inline 35 -> 37: const_fn.rs's release twins of const_seed_read and const_seed (`#[cfg(not(debug_assertions))] #[inline(always)]` no-ops)
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · inline 37 -> 38: frame_dual.rs's frame_seen hook (`#[inline(always)]`, a no-op until S4.4b's record)
 attr	inline	43

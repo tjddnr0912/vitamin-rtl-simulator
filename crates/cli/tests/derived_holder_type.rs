@@ -506,7 +506,7 @@ endmodule\n\
     );
 }
 
-/// F1 (E1-b-t0): the `@(ra[1])` holder is a copy net at time 0 = iv's lines (iv orders the two t=5 / t=8 wakes both ways: a §4.7 race).
+/// F1 (E1-b-t0): the `@(ra[1])` holder is a copy net at time 0 = iv's lines (iv orders the two t=5 / t=8 wakes both ways: a §4.7 race; the order here is vl's, `wake_group_order.rs`).
 /// Cell `H09_holder_nonzero_decl_init` (W/eng1/lens-diff-r1/o7/H09_holder_nonzero_decl_init). Oracles: iv "X t=5 r=0.750000 | W t=5 r=0.750000 | W t=8 r=1.000000 | X t=8 r=1.000000 | A end"; s2v "does not run ((no sv2v->iverilog binary))"; vl "W t=0 r=0.500000 | X t=5 r=0.750000 | W t=5 r=0.750000 | X t=8 r=1.000000 | W t=8 r=1.000000 | A end".
 /// PRE "W t=0 r=0.500000 | A end"; r1 "W t=0 r=0.500000 | W t=5 r=0.750000 | X t=5 r=0.750000 | W t=8 r=1.000000 | X t=8 r=1.000000 | A end". §6.8 (ieee1800-2017.txt:4228-4230): a variable initializer is no event; a copy net takes its source's time-0 status.
 #[test]
@@ -520,10 +520,10 @@ fn eng1r2_f1_h09_select_holder_nonzero_init_no_t0() {
 endmodule
 "##,
         &[
-            r##"W t=5 r=0.750000"##,
             r##"X t=5 r=0.750000"##,
-            r##"W t=8 r=1.000000"##,
+            r##"W t=5 r=0.750000"##,
             r##"X t=8 r=1.000000"##,
+            r##"W t=8 r=1.000000"##,
             r##"A end"##,
         ],
     );

@@ -406,6 +406,7 @@ endmodule\n\
 }
 
 /// iv = s2v "C t=0 | W t=3 | C t=3"; vl "C t=0 | W t=0 | W t=3" (t0 artifact). PRE "W t=0 | C t=0 | C t=0 | W t=3 | C t=3".
+/// At t=3 `always_comb` runs first (`wake_group_order.rs`).
 /// Cell `R24_t0_negzero_event`.
 #[test]
 fn r24_time_zero_store_is_no_event() {
@@ -418,7 +419,7 @@ fn r24_time_zero_store_is_no_event() {
   initial begin #3 r = 1.0; #2 $display(\"A end\"); $finish; end\n\
 endmodule\n\
 ",
-        &["C t=0", "W t=3", "C t=3", "A end"],
+        &["C t=0", "C t=3", "W t=3", "A end"],
     );
 }
 
@@ -892,7 +893,7 @@ endmodule\n\
     );
 }
 
-/// Control: iv = s2v = PRE.
+/// Control: iv = s2v, but for the order at t=3: there `always_comb` runs first, as in vl (`wake_group_order.rs`).
 /// Cell `E22_decl_init_negzero`.
 #[test]
 fn e22_declaration_initialiser_control() {
@@ -906,8 +907,8 @@ endmodule\n\
 ",
         &[
             "C t=0 bits=8000000000000000",
-            "W t=3 bits=3ff0000000000000",
             "C t=3 bits=3ff0000000000000",
+            "W t=3 bits=3ff0000000000000",
             "A end",
         ],
     );
@@ -931,8 +932,8 @@ endmodule\n\
     );
 }
 
-/// Control (mutant M14): a 64-bit INTEGRAL sign bit over zero is an event on all three tools. iv orders "C" before "L" at
-/// t=5 and t=8 (a pre-existing resume-order split; PRE has this order).
+/// Control (mutant M14): a 64-bit INTEGRAL sign bit over zero is an event on all three tools. iv orders "C" between "W"
+/// and "L" at t=5 and t=8; here `always_comb` runs first (`wake_group_order.rs`; vl does not run it again).
 /// Cell `I01_logic64_signbit`.
 #[test]
 fn i01_integral_sign_bit_is_an_event() {
@@ -947,12 +948,12 @@ endmodule\n\
 ",
         &[
             "C t=0",
+            "C t=5",
             "W t=5 v=8000000000000000",
             "L t=5 l=8000000000000000",
-            "C t=5",
+            "C t=8",
             "W t=8 v=0000000000000000",
             "L t=8 l=0000000000000000",
-            "C t=8",
             "A end",
         ],
     );

@@ -13,7 +13,7 @@ on every cycle. The cross-corpus timing table is
 | Licence | ISC (`src/COPYING`) |
 | Clone path | `bench/picorv32/src/` — byte-identical to upstream at that SHA |
 | Top module | `tb`, in `tbd.v` (written here, not upstream) |
-| Oracle | iverilog 13.0 — not verilator, see below |
+| Oracle | iverilog 13.0; Verilator 5.054 prints the same digest |
 | Expected | `DIGEST=68d30f61bf9bf1d4` at `+N=400000` |
 
 Reconstruct the clone:
@@ -76,10 +76,11 @@ sed -i '' "1240s/reg_op1 + reg_op2/reg_op1 + reg_op2 + 32'd1/" <copy>/picorv32.v
 The digest must change. A digest that survives a mutation of its own design is
 measuring nothing and looks exactly like one that is.
 
-## Verilator is not an oracle here
+## The reset is released with `<=`
 
-`verilator --binary --timing` produces `DIGEST=d1a61ec37f37e3a8`, which is not a
-disagreement about picorv32 — it is a different design. The register file starts
-uninitialised and the core reads x from it, so this workload genuinely depends on
-4-state semantics that verilator's 2-state model approximates away. iverilog and vita
-agree exactly, and the manifest records iverilog as the sole oracle for this row.
+`tbd.v` waits for a rising edge and writes `resetn <= 1`. With `resetn = 1` the write
+races every flop that reads `resetn` on that edge (IEEE 1800-2017 §4.7): iverilog's
+flops still saw the reset (`68d30f61bf9bf1d4`), Verilator's no longer did
+(`d1a61ec37f37e3a8`). With `<=` iverilog, vita and Verilator 5.054 print one digest, at
+`+N=400000` and at `+N=100000` (`635606e5d87ce34a`), and Verilator prints it with random
+start values too: the uninitialised register file does not reach the digest.

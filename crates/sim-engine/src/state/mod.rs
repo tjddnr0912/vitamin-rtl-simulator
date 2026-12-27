@@ -14,7 +14,7 @@ use crate::value::{nwords, top_mask, Value, Words};
 
 // ---- split parts (mechanical refactor) ----
 mod changes;
-pub(crate) use changes::{dyn_slot_eq, edge_target_nets, heap_wake_nets};
+pub(crate) use changes::{dated_edge_nets, dyn_slot_eq, edge_target_nets, heap_wake_nets};
 mod frame_eval;
 mod heap_move;
 pub(crate) use heap_move::{dyn_changed_move, dyn_elem_move, heap_mark_is_event, HeapMove};
@@ -350,18 +350,21 @@ pub(crate) struct SimState<'a> {
     /// armed — is not an event for it (both oracles print one line for `always
     /// @(a) s = 0;` beside `always @(s) …` when one batch writes `a` and `s`).
     /// The time-0 rollback resets the initializers' nets to 0: an initializer
-    /// is not an event (IEEE §6.21). An edge wait asks the same of
-    /// `last_edge_seq`.
+    /// is not an event (IEEE §6.21). An edge wait asks the same of `last_edges`.
     /// SHARED with the native store's `DirtyChannel::change_seq` (one `Rc`,
     /// installed at `NativeKernel::new`): a heap mark is staged by this state and
     /// stamped for whichever store drains it, so the two stores' changes and the
     /// heap's must be one sequence.
     pub change_seq: Rc<Cell<u64>>,
     pub last_change_seq: Vec<u64>,
-    /// Per net, the change sequence of its last posedge, negedge and bit-0 change;
-    /// kept for `is_edge_target` nets only. An edge wait fires on an edge stamped
-    /// after it began (`sched::edge_after`).
-    pub last_edge_seq: Vec<crate::sched::EdgeSeqs>,
+    /// Per net, its last posedge, negedge and bit-0 change; kept for `edge_dated` nets only.
+    /// An edge wait fires on an edge stamped after it began (`sched::After`).
+    pub last_edges: Vec<crate::sched::Edges>,
+    /// The nets of `last_edges` (`changes::dated_edge_nets`, and what they copy).
+    pub edge_dated: Vec<bool>,
+    /// Per net, the change sequence of the last change by another author than
+    /// `last_blocking_writer`.
+    pub last_change_other: Vec<u64>,
     /// IEEE §9.3.2 continuous-force registry: net → (whole-net lvalue, rhs
     /// ExprId, forcing module's time multiplier). BTreeMap ⇒ deterministic
     /// re-evaluation order; empty unless a force is live (zero steady cost).
@@ -486,6 +489,10 @@ pub(crate) struct SimState<'a> {
     /// §4.5.256 per-ProcId t0 ordering key; EMPTY ⇒ `tie == ProcId`. Consumed once by
     /// `arm_processes`, which is why it is taken rather than read.
     pub init_procs: Vec<u32>,
+    /// From `SimOpts.list_kinds`.
+    pub list_kinds: elaborate::ListKindTable,
+    /// From `SimOpts.order_notes`.
+    pub order_notes: elaborate::OrderNotes,
     /// Per-ProcId `S = 10^(prec − global)` (from `SimOpts.proc_prec_mults`);
     /// empty ⇒ S=1 ⇒ two-stage `#delay` rounding degenerates to `round(d × M)`.
     pub proc_prec_mults: Vec<u64>,

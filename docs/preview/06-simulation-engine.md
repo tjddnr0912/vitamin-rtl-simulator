@@ -190,9 +190,11 @@ No hash-map iteration ever decides execution order.
 
 | Mechanism | Rule |
 |---|---|
-| Ready ordering | `Ready { tie, proc, block }`; the insert point is `partition_point(\|x\| x.tie <= r.tie)`, so a queue is sorted by `tie` and equal ties keep insertion order |
+| Ready ordering | `Ready { seq, tie, proc, block }`; a queue is sorted by `(seq, tie)` and equal keys keep insertion order |
+| Scheduling order (`seq`) | a resume (a `#d` or `#0`, a fork arm, a parent whose arms ended) takes a number of its own when it is scheduled, so those of one tick run in the order in which they were scheduled |
+| Wake group | the bodies that events wake between two batch takes share one group of numbers and run by class: see "The order inside a wake group" |
 | Top-level tie | `tie == template == declaration index`; activities are seeded 1:1 with `ir.processes` |
-| Fork-child tie | `compose_child_tie(parent, i) = ((parent + 1) << 16) \| (i & 0xFFFF)` — children sort strictly after their parent, siblings in declaration order |
+| Fork-child tie | `compose_child_tie(parent, i) = ((parent + 1) << 16) \| (i & 0xFFFF)` — children sort strictly after their parent, siblings in declaration order. The native back end sorts the arms that one event wakes by the numbers of their activities (backlog entry `native-wait-order`) |
 | Tie-encoding cap | at most 65534 top-level processes and 65536 arms per fork; either overflow is a graceful fatal, never a silent alias |
 | Time wheel | `BTreeMap`, drained in insertion order within a tick |
 | NBA batch | sorted by `seq`, a single monotonic counter shared by same-tick and transport updates |
@@ -204,8 +206,71 @@ No hash-map iteration ever decides execution order.
 | Postponed order | frozen: every strobe in call order, then the monitor lines |
 | Slot recycling | the activity and barrier free lists are a pure function of the (deterministic) execution, and the ids they hand out are internal |
 
-The ready-ordering key is `Ready.tie`, an engine-side field. It is **not** the
+The ready-ordering keys are engine-side fields of `Ready`. They are **not** the
 `tie_break` field of the IR's `WakeKey`, which nothing reads (§12).
+
+### The order inside a wake group
+
+IEEE 1800-2017 §4.7 leaves open which of two bodies runs first that one event woke, and a
+program can see it. A test bench writes `@(posedge clk); en = 1;`, the design has
+`always @(posedge clk) if (en) n <= n + 1;`. Verilator always runs the bench first, so the design
+sees the new `en` at this edge. Icarus Verilog turns its order round at every edge: the bench runs
+first at every second one, and the text decides whether the first edge is one of them. vitamin
+follows Verilator (`sched/wake_order.rs`). The bodies have three classes:
+
+1. Bodies that only compute values from the nets they are sensitive to: `always_comb`,
+   `always_latch`, `always @*`, and an explicit list without edges and named events if the body
+   assigns with `=`, does nothing else, and reads only what the list names or what it has written
+   itself before.
+2. Bodies that wait: those that an event resumes, and an `always` with a timing control in its body
+   or in a task that it calls (a delay, a wait, `q <= #1 d`).
+3. Every other body: clocked ones, and the other explicit lists.
+
+A class is held until no body of an earlier one is left to run. The continuous assigns and ports
+whose sources changed settle in between, so that the value reaches a design in another module too.
+Inside a class the declaration order decides. What a later batch woke in the second or the third
+class comes behind, after a settle of its own. A body that a delay resumes runs with the first class.
+The classes begin with the first time step after 0. At time 0 the bodies of every design run in
+declaration order, what the settle before them woke in front.
+
+The checker of a concurrent assertion or a `cover property` belongs to the first class: it takes its
+values ahead of the bodies that its clock wakes. So does a covergroup with a clocking event, which
+IEEE 1800-2017 §19.3 has sampled the instant that event takes place. What must not run that early is a
+body of its own, which the checker wakes and which runs behind the third class, before the nonblocking
+updates: the action, and whatever asks the condition of a `disable iff`, which is no sampled value
+(IEEE 1800-2017 §16.12). A `$sampled` in an action reads a register that the checker filled.
+
+A design has only one class if one of these holds:
+
+- A body of the third class wakes somebody at once. At once: it writes with `=`, `->` or `force`, by
+  an output of a call, or by a system task that fills a variable. Somebody: a sensitivity list, an
+  event control or a `wait`, a `force`, or the logic of a continuous assign, a gate or an `inout`
+  port reads what it writes. A port and an `assign w = s;` without a delay are the net itself. A
+  `$monitor` counts as one of every net, wherever it stands in the text of a process or a routine:
+  Verilator makes a body of it before it drops what nobody reaches or calls.
+- A delay can be zero, and every delay can that is not a constant above 0 for all to see: its amount
+  has to be made of literals and of parameters of the module, of `$unit` or of a package, and come to
+  one time step at least. `#0`, `#0.2` that rounds to 0, a variable, a net, an element of an array
+  and a call do not qualify, whatever value they have. Verilator computes some of these and some
+  not; the simulator does not try to tell them apart (`Elaborator::note_delay`).
+- A clocking block has inputs, or something waits for its event (`@(cb)`). The samples and the event
+  of the block come with the clock edge here, not in the Observed region (IEEE 1800-2017 §14.13), and
+  a bench that has read a new sample must not write before the design has run (backlog entry
+  `clocking-samples-at-the-edge`).
+- It has a `fork`, or an `a <= @(ev) b;`, which makes one. The native back end sorts the arms that one
+  event wakes by their numbers and gives the number of an arm that has ended to the next one. With the
+  classes a `fork` would run at another place among the ends of other arms than in declaration order,
+  and the arms would change places (backlog entry `native-wait-order`).
+
+In such a design declaration order decides for all bodies but the checkers, which stay in front. A
+wait for an edge takes every one that its batch makes, also one from before the wait began (backlog
+entry `fork-arm-takes-past-edge`). In the first two kinds Verilator runs some of the clocked bodies
+among the waits, and its optimizer decides which ones; Icarus Verilog goes by the text. The bench of
+`always @(posedge clk) clk2 = ~clk2;`, and that of a design with a `fork`, reaches the design at the
+next edge if it stands behind it (backlog entry `one-class-design-runs-ahead-of-its-bench`).
+
+A sequential UDP is a body of the third class that writes its output with `=`. Its output follows as
+that of a flop does, so it wakes nobody at once. Its list counts as every other.
 
 ---
 
@@ -236,24 +301,42 @@ Edge masks are a `u8` per net: bit 0 records that a posedge occurred, bit 1 a ne
 bit 2 that the net changed at all. They are maintained only for nets that are actually
 edge targets, and reset when a net is first dirtied in a slot.
 
-The mask says which edges a slot had, not when. For that, each edge also records the change
-sequence of its write, per kind (`last_edge_seq`), and a wait records the sequence at which it
-began. An edge event is one that comes after the wait began (IEEE 1800-2017 §9.4.2), so
-`@(negedge clk); #5; @(posedge clk);` waits for the next posedge when the `#5` ends on one. A
-net that only copies another (a port, `assign w = clk;`) moves one settle later than its
-source; a wait that begins between the two takes the source's edge as already past.
+The mask says which edges a slot had, not when. For that, each net also keeps, per kind of
+edge, the change sequence of the last one and who made it (`last_edges`), and a wait records the
+sequence at which it began (`sched/arm_point.rs`; 0 for an edge wait in a design of one class). An
+edge event is one that comes after the wait began (IEEE 1800-2017 §9.4.2), so
+`@(negedge clk); #5; @(posedge clk);` waits for the next posedge when the `#5` ends on one. An
+`always` that comes back to its event control after it suspended begins to wait again at that point.
+A net that only copies another (a port, `assign w = clk;`) moves in the settle after the batch; its
+edge is as old as the one its source made in that batch, unless a `force` or a `release` somewhere
+names the net. Only nets that a wait can ask about keep their edges (`dated_edge_nets`): every edge wait inside a body, and the event
+control of an `always` whose body can suspend. A wait for any change (`@(s)`) begins at its
+place in the same way.
 
-One group of waits is stamped otherwise. Bodies that one event woke run in declaration order
-here, and where the writer stands first both reference simulators still let the wait of the
-other begin before the write. So each activity carries the *cohort* of its slice: the wake
-group that started it, the start of the simulation, or, after a delay, a mix of the cohort
-and the batch that scheduled the delay. A `fork .. join` arm takes its parent's cohort, and
-a parent that a join resumes takes the arm's. A wait on a net whose last blocking writer is
-of the same cohort is *tied* to it, and takes the edges its batch has made so far
-(`Scheduler::tied_writer`, `arm_point`). The arms of one process are never tied, nor is a
-level-sensitive or combinational writer. Bodies in step since time 0 are tied only across
-scopes; within one scope the declaration order stands, which is Icarus Verilog's answer and
-not Verilator's.
+One group of waits begins earlier: at the start of the batch. Two bodies of one class that one
+event woke run in declaration order here, and where the writer stands first one of the reference
+simulators lets the wait of the other begin before the write. Such an edge is *tied* to the
+wait, and the wait takes it (`Scheduler::tied`). Each activity carries a record of its slice for
+this:
+
+| Two bodies | Tied |
+|---|---|
+| woken by one event, or in step since (equal delays from one batch) | yes |
+| after equal delays that both scheduled in one step, each in a slice that an event began | yes, whichever events led there |
+| the body itself | no |
+| in step since time 0, in one scope: declaration order | no |
+| in step since time 0, in two scopes | yes |
+| woken by different events, or by delays that different batches scheduled (but see the second row) | no |
+
+The second row is there because the number of batches from a clock edge to a body is not the same
+here as in the simulators: an `always_comb` costs a batch, a continuous assign none. Which of two
+delays was scheduled first is then not known, and the wait keeps the edge.
+
+An edge is also taken as tied if two authors made one on the net in the batch. A tied change does
+not reach a wait without an edge (`@(s)`) on the net itself; on a copy of it, it does, with the
+settle. The forms where this is not what the simulators do are in the backlog
+(`level-wait-through-a-port-beside-its-writer`, `edge-wait-behind-a-spelled-out-copy`,
+`equal-delays-behind-different-logic`, `edge-wait-on-a-released-copy`).
 
 The "already woken this cluster" marks are **timestep-scoped, not per-delta**. They are
 reset at a `#0` Inactive promotion, at an NBA apply, and at time advance — the gated-clock

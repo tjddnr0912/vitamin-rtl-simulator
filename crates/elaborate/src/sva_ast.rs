@@ -120,33 +120,32 @@ pub(crate) fn sva_nb_set(name: &str, one: bool, sp: ast::Span) -> ast::Stmt {
     }
 }
 
-/// Wrap an obligation NBA's RHS in `dis ? 1'b0 : rhs` so a `disable iff (dis)`
-/// reset clears in-flight pipeline/pending state on the clock it is asserted
-/// (slice S12). Only NonBlocking stmts occur in the obligation list; any other
-/// stmt (none expected) passes through unchanged.
-pub(crate) fn gate_nba_with_disable(stmt: ast::Stmt, dis: &ast::Expr, sp: ast::Span) -> ast::Stmt {
-    match stmt {
-        ast::Stmt::NonBlocking {
-            lhs,
-            delay,
-            event,
-            rhs,
-            span,
-        } => ast::Stmt::NonBlocking {
-            lhs,
-            delay,
-            event,
-            rhs: ast::Expr {
-                kind: ast::ExprKind::Ternary {
-                    cond: Box::new(dis.clone()),
-                    then_e: Box::new(sva_zero(sp)),
-                    else_e: Box::new(rhs),
-                },
+/// `<name> = <rhs>;`
+pub(crate) fn sva_blocking(name: &str, rhs: ast::Expr, sp: ast::Span) -> ast::Stmt {
+    ast::Stmt::Blocking {
+        lhs: ast::Lvalue::Ident(ast::HierPath {
+            segments: vec![ast::Ident {
+                id: hdl_ast::UseId::FORGED,
+                name: name.to_string(),
                 span: sp,
-            },
-            span,
-        },
-        other => other,
+            }],
+            span: sp,
+        }),
+        delay: None,
+        event: None,
+        rhs,
+        span: sp,
+    }
+}
+
+/// `if (<cond>) <then_s>`
+pub(crate) fn sva_if(cond: ast::Expr, then_s: ast::Stmt, sp: ast::Span) -> ast::Stmt {
+    ast::Stmt::If {
+        cond,
+        then_s: Box::new(then_s),
+        else_s: None,
+        span: sp,
+        assertion: None,
     }
 }
 

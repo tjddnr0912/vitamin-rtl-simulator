@@ -1886,6 +1886,7 @@ N n3:top.$func$f.t Logic w=4 alen=1 dims=n decl=-
 }
 
 /// premise judge line 2: a concurrent assertion's action-block writes are a synthesized body (sva): ` at=-`.
+/// Each action is a body of its own ; the checker wakes it by a write to its `$ia_tmp$<k>`.
 #[test]
 fn wb_assert_action() {
     let src = r#"module top;
@@ -1900,16 +1901,20 @@ endmodule
     pin(
         src,
         "\
-WEXT writes=7 bits=7 geo=0 word=0 undecided=0 poison=0
+WEXT writes=9 bits=9 geo=0 word=0 undecided=0 poison=0
 W P0:var_init blk s0 c0 n0:top.clk bits[0:0] via=direct at=-
 W P0:var_init blk s1 c0 n1:top.v bits[3:0] via=direct at=-
 W P2:initial blk s2 c0 n0:top.clk bits[0:0] via=direct at=181
 W P2:initial blk s3 c0 n0:top.clk bits[0:0] via=direct at=193
 W P2:initial blk s4 c0 n0:top.clk bits[0:0] via=direct at=205
 W P3:sva blk s7 c0 n1:top.v bits[2:2] via=direct at=-
-W P3:sva blk s8 c0 n1:top.v bits[1:1] via=direct at=-
+W P4:sva blk s8 c0 n1:top.v bits[1:1] via=direct at=-
+W P5:sva blk s9 c0 n2:top.$ia_tmp$2 bits[63:0] via=direct at=-
+W P5:sva blk s10 c0 n3:top.$ia_tmp$3 bits[63:0] via=direct at=-
 N n0:top.clk Logic w=1 alen=1 dims=n decl=Module/Logic/Internal
 N n1:top.v Logic w=4 alen=1 dims=n decl=Module/Logic/Internal
+N n2:top.$ia_tmp$2 Reg w=64 alen=1 dims=n decl=-
+N n3:top.$ia_tmp$3 Reg w=64 alen=1 dims=n decl=-
 ",
     );
     stmts_at(src, &[("s2", "7:20", "clk = 1")]);
@@ -1930,14 +1935,18 @@ endmodule
     pin(
         src,
         "\
-WEXT writes=5 bits=5 geo=0 word=0 undecided=0 poison=0
+WEXT writes=7 bits=7 geo=0 word=0 undecided=0 poison=0
 W P0:var_init blk s0 c0 n0:top.clk bits[0:0] via=direct at=-
 W P0:var_init blk s1 c0 n1:top.v bits[3:0] via=direct at=-
 W P2:initial blk s2 c0 n0:top.clk bits[0:0] via=direct at=154
 W P2:initial blk s3 c0 n0:top.clk bits[0:0] via=direct at=166
-W P4:sva blk s8 c0 n1:top.v bits[1:1] via=task at=66
+W P5:sva blk s8 c0 n1:top.v bits[1:1] via=task at=66
+W P6:sva blk s9 c0 n2:top.$ia_tmp$2 bits[63:0] via=direct at=-
+W P6:sva blk s10 c0 n3:top.$ia_tmp$3 bits[63:0] via=direct at=-
 N n0:top.clk Logic w=1 alen=1 dims=n decl=Module/Logic/Internal
 N n1:top.v Logic w=4 alen=1 dims=n decl=Module/Logic/Internal
+N n2:top.$ia_tmp$2 Reg w=64 alen=1 dims=n decl=-
+N n3:top.$ia_tmp$3 Reg w=64 alen=1 dims=n decl=-
 ",
     );
     stmts_at(src, &[("s8", "4:14", "v[1] = 1")]);

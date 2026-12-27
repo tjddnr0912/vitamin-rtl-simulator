@@ -53,6 +53,11 @@ pub const UNIQUE_VIOLATION_TASK: &str = "$__vita_unique_violation";
 /// rendered from constant arguments and `$fatal`/`$error` fail elaboration.
 pub const ELAB_TASK_PREFIX: &str = "$__vita_elab_";
 
+/// The parser makes an `always` of a sequential UDP (IEEE 1800-2017 §29.5) that keeps the last
+/// value of every input in a variable of its own. The names of these variables begin so, and only
+/// they tell elaborate where such an `always` comes from.
+pub const UDP_SHADOW_PREFIX: &str = "__p_udp_";
+
 /// System-FUNCTION name the parser synthesizes for a right-to-left streaming
 /// concatenation `{<<N{…}}` (IEEE 1800-2017 §11.4.14), same reserved `$__vita_`
 /// channel and same reason as [`UNIQUE_VIOLATION_TASK`]: the producer
@@ -2330,6 +2335,15 @@ impl Stmt {
                     && matches!(&rhs.kind, ExprKind::Binary { lhs: copy, .. } if copy.span == lhs.span())
             }
             _ => false,
+        }
+    }
+
+    /// The delay of the statement itself: `#d ..`, `q = #d e`, `q <= #d e`. Not one inside its body.
+    pub fn own_delay(&self) -> Option<&Delay> {
+        match self {
+            Stmt::Blocking { delay, .. } | Stmt::NonBlocking { delay, .. } => delay.as_ref(),
+            Stmt::DelayCtrl { delay, .. } => Some(delay),
+            _ => None,
         }
     }
 

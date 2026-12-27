@@ -672,6 +672,17 @@ struct Elaborator<'s> {
     /// hierarchical index (`y = dut.mem[idx]` / `dut.mem[idx] = v`) — invisible
     /// behind a sentinel at lowering time — enters the sensitivity list.
     comb_inferred_procs: Vec<u32>,
+    /// The processes that the parser made of a sequential UDP (`ListKind::Udp`).
+    udp_procs: Vec<u32>,
+    /// The processes that check a concurrent assertion or sample a clocked covergroup
+    /// (`ListKind::Checker`).
+    checker_procs: Vec<u32>,
+    /// A delay of the design can be zero (`Elaborator::note_delay`).
+    delay_can_be_zero: bool,
+    /// A `$monitor` stands in the text of a process.
+    monitor: bool,
+    /// An event control or a sensitivity list names a clocking block.
+    clocking_wait: bool,
     /// ENG-2: the provenance `comb_read_set_in` reads (`read_set.rs`) — which
     /// expressions, statements and call sites came from an assertion action, an inlined
     /// task / function / void-function body, a compound assignment's lvalue copy; the
@@ -1512,9 +1523,6 @@ struct Elaborator<'s> {
     /// one), everywhere else it is a `#0` assign. Elaboration-local.
     ca_zero_scope: std::collections::BTreeSet<u32>,
     clocking_events: std::collections::BTreeMap<String, ast::Sensitivity>,
-    /// Clock net → the net an `@(cb)` on that clock waits for
-    /// (`Elaborator::clocking_event_net`), made at the first `@(cb)`.
-    clocking_event_nets: std::collections::BTreeMap<u32, u32>,
     /// This module's `default clocking` event (IEEE 1800 §14.12), or `None`.
     /// MODULE-LOCAL: `lower_clocking_blocks` clears it alongside `clocking_events`,
     /// and the only reader (`materialize_sva_checkers`) runs later in the SAME

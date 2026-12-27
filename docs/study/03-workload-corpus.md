@@ -127,9 +127,9 @@ an error: the row printed the correct digest and exited 1, pinned `Runs { exit: 
 
 **`picorv32`** — the reference RISC-V workload; two files. It uses `tbd.v`, not the older
 `tb.v`, because that one prints final state only and is blind to a divergence the core later
-overwrites. Its oracle is Icarus Verilog only: picorv32's register file starts
-uninitialised, so the design genuinely depends on 4-state semantics and Verilator's 2-state
-approximation produces a different answer (`17b6f447736ac50d`).
+overwrites. Icarus Verilog and Verilator 5.054 print the same digest. Until the bench
+released `resetn` with `<=` they did not: a `=` on the edge the flops read is a race
+(`bench/picorv32/RUN.md`), not a 4-state effect.
 
 **`darkriscv`** — core only; the full SoC (darksocv, darkuart and the rest) runs and agrees
 with Icarus Verilog, but its UART's `$fgetc` path depends on host file state, so it is not a
@@ -150,9 +150,8 @@ scheduler-throughput workload. 27 source files, data `src/sw/blinky.hex` (byte-i
 upstream's own copy, so also not committed). `--top tb` / `-s tb` is not optional: the file
 list has three uninstantiated roots (`tb`, `serv_rf_top`, `servile_rf_mem_if`), and without
 the flag the oracle elaborates three designs where vita elaborates one, so the comparison
-stops being between the same thing. Its oracle is Icarus Verilog only: SERV reads an
-uninitialised register file and drives x deliberately, so Verilator's 2-state result
-(`e7e8b5e6c1276563`) is a different design's answer.
+stops being between the same thing. Icarus Verilog and Verilator 5.054 print the same
+digest, since the bench releases `rst` with `<=` (`bench/serv/RUN.md`).
 
 **`verilog-axi`** — a 2×2 crossbar, elaboration- and generate-heavy, ten files. It
 elaborates and runs, and its digest is not the oracle's. §6.1 covers the ruling.
@@ -236,7 +235,7 @@ census's 200-vector digest at `+N=200`. Recipe:
 | `picorv32` | `DIGEST=68d30f61bf9bf1d4` |
 | `darkriscv` | `DIGEST=59370cf8b1d0503d` |
 | `biriscv` | `DIGEST=22481d1cacf87584` |
-| `serv` | `DIGEST=f3f45af36093b2b1` |
+| `serv` | `DIGEST=e7e8b5e6c1276563` |
 | `verilog-axi` | `DIGEST=3b9321d5ea42f302` (oracle) and `DIGEST=fd90a1407928ebc8` (vita) |
 | `verilog-ethernet` | `DIGEST=ca4945d0044f74d8` |
 | `keccak`, `keccak-arr` | `perms=2000 lane0=54aa20c46ef0e0f6 lane1=b19e9f995e1f41d3 acc=767c5ab6776c4bde` |
@@ -552,10 +551,11 @@ for nothing else — a digest that merely fails to match is a finding, not a spl
 ### 6.2 Which oracle applies to which row
 
 Verilator is a half oracle and the manifest records per row which tool arbitrates it. It
-agrees on sha256, aes, verilog-ethernet and darkriscv. It disagrees on picorv32
-(`17b6f447736ac50d`) and serv (`e7e8b5e6c1276563`), and in both cases the design reads an
-uninitialised register file on purpose, so a 2-state approximation is answering a different
-question. `--compare` therefore invokes Icarus Verilog only; on `ibex` and `opentitan-prims` it
+agrees on sha256, aes, verilog-ethernet, darkriscv, picorv32 and serv. The last two were
+recorded as disagreements over an uninitialised register file; the cause was the bench, which
+released the reset with `=` on the edge the flops read, and with `<=` Verilator prints the
+pinned digest with random start values too. It has no x, so it cannot arbitrate a design that
+prints one: `--compare` invokes Icarus Verilog only; on `ibex` and `opentitan-prims` it
 prints the Icarus Verilog error and is not a failure. Those two are the rows Verilator
 arbitrates, under rule 2's x-invariance condition, with sv2v + Icarus Verilog as their 4-state
 cross-check; the commands are in `bench/ibex/RUN.md` and `bench/opentitan-prims/RUN.md`

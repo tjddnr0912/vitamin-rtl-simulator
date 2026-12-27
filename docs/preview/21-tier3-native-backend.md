@@ -190,7 +190,7 @@ Sidecars that bind to `_` fall into three groups.
 | Group | Members |
 |---|---|
 | Configuration knobs, not design features | `vcd_path_override`, `timescale_unit`, `vcd_date`, `max_deltas`, `max_body_steps`, `max_class_objs`, `time_limit`, `backend`, `threads`, `plusargs` |
-| Core sidecars the backend supports | `net_names`, `net_dims`, `net_decl_ranges`, `proc_multipliers`, `proc_prec_mults`, `global_prec_exp`, `proc_scopes`, `proc_inst_scopes`, `ca_delays`, `assign_ranks`, `two_state_nets`, `wired_and_nets`, `wired_or_nets`, `radixes`, `severities`, `init_procs`, `final_procs`, `timeformat_stmts`, `stmt_locs`, `stmt_scopes`, `expr_scopes` |
+| Core sidecars the backend supports | `net_names`, `net_dims`, `net_decl_ranges`, `proc_multipliers`, `proc_prec_mults`, `global_prec_exp`, `proc_scopes`, `proc_inst_scopes`, `ca_delays`, `assign_ranks`, `two_state_nets`, `wired_and_nets`, `wired_or_nets`, `radixes`, `severities`, `init_procs`, `list_kinds`, `order_notes`, `final_procs`, `timeformat_stmts`, `stmt_locs`, `stmt_scopes`, `expr_scopes` |
 | Feature families routed rather than refused | `func_table`, `func_names`, `task_calls_proc`, `task_calls_func`, `fork_modes`, `assert_fire`, `assert_ctl`, `queue_slice_stmts`, `queue_bounds`, `coverage_manifest`, `clocking_inputs`, `clocking_commit`, `clocking_outputs`, `defer_marks`, `defer_acts`, `handle_copy_stmts`, `file_directed_stmts`, `real_elem_dyn_nets`, `string_elem_dyn_nets`, the twelve `class_*` / `randomize_with` tables, `probed_nets`, `stage_stmts`, `proc_profile` |
 
 Three entries in the third group carry a rule worth stating outright, because comments elsewhere
@@ -375,7 +375,8 @@ callers.
 | `dirty` | The nets that took a real bit change since the last sweep, in write order. Membership alone is the changed set — an A→B→A round trip inside one slot ends with `cur == prev` and is still a change the observer must see (IEEE 1364 §9 fires the glitch once). An endpoint comparison drops exactly those |
 | `last_blocking_writer` | Who authored the change, so a process is not re-fired on a net it blocking-wrote itself |
 | `slot_edge` | The intra-slot bit-0 edge summary, OR-accumulated per transition and reset on the net's first dirtying each slot. This recovers the edge kind for a glitch the endpoints lost. Maintained only for `is_edge_target` nets |
-| `last_edge_seq` | The change sequence of the last edge, per kind (posedge, negedge, any). An edge wait fires on an edge after the sequence it began at, and on no earlier one of the same slot |
+| `last_edges` | Per kind of edge (posedge, negedge, any): the change sequence of the last one, its author, and the last one by another author. An edge wait fires on an edge after the sequence it began at, and on no earlier one of the same slot. Kept for the nets of `edge_dated` only, those that a wait can ask about |
+| `last_change_other` | The change sequence of the last change by another author than `last_blocking_writer` |
 
 `note_change` takes the element word as well as the net, because an unpacked array has one VCD
 identifier per element, and the waveform record is emitted at the store point rather than at

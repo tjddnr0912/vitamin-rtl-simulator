@@ -145,7 +145,7 @@ impl Elaborator<'_> {
                 span: sp,
             },
         );
-        self.push_process(proc_a);
+        self.push_checker(proc_a);
 
         // PROCESS B @ c2: CHECK + DISCHARGE — `if (handoff) begin if (!cons)
         // $error(...); handoff <= 1'b0; end` — so each match is consumed at EXACTLY
@@ -157,20 +157,7 @@ impl Elaborator<'_> {
         let fire = ast::Stmt::If {
             // §16.13.5: consequent X/Z = non-match → fire (sva_match makes X a hard 0).
             cond: sva_unary(ast::UnOp::LogNot, sva_match(cons_b, sp), sp),
-            then_s: Box::new(ast::Stmt::SysTaskCall {
-                name: ast::Ident {
-                    id: hdl_ast::UseId::FORGED,
-                    name: "$error".to_string(),
-                    span: sp,
-                },
-                args: vec![ast::Expr {
-                    kind: ast::ExprKind::StrLit {
-                        raw: "\"Assertion property violation\"".to_string(),
-                    },
-                    span: sp,
-                }],
-                span: sp,
-            }),
+            then_s: Box::new(self.act_later(sva_error_stmt(sp), None, sp)),
             else_s: None,
             span: sp,
             assertion: None,
@@ -205,7 +192,7 @@ impl Elaborator<'_> {
                 span: sp,
             },
         );
-        self.push_process(proc_b);
+        self.push_checker(proc_b);
     }
 
     /// Cross-clock SEQUENCE antecedent (slices N2a-1, N2a-2): a `##1`-connected chain
@@ -333,7 +320,7 @@ impl Elaborator<'_> {
                     span: sp,
                 },
             );
-            self.push_process(proc);
+            self.push_checker(proc);
         }
 
         // Segments 1..n: one process per `##1` boundary, @ segment i's clock, consuming
@@ -363,7 +350,7 @@ impl Elaborator<'_> {
                             ast::Stmt::If {
                                 // §16.13.5: consequent X/Z = non-match → fire.
                                 cond: sva_unary(ast::UnOp::LogNot, sva_match(c_b, sp), sp),
-                                then_s: Box::new(sva_error_stmt(sp)),
+                                then_s: Box::new(self.act_later(sva_error_stmt(sp), None, sp)),
                                 else_s: None,
                                 span: sp,
                                 assertion: None,
@@ -402,7 +389,7 @@ impl Elaborator<'_> {
                             sva_unary(ast::UnOp::LogNot, sva_match(c_b, sp), sp),
                             sp,
                         ),
-                        then_s: Box::new(sva_error_stmt(sp)),
+                        then_s: Box::new(self.act_later(sva_error_stmt(sp), None, sp)),
                         else_s: None,
                         span: sp,
                         assertion: None,
@@ -441,7 +428,7 @@ impl Elaborator<'_> {
                     span: sp,
                 },
             );
-            self.push_process(proc);
+            self.push_checker(proc);
         }
     }
 

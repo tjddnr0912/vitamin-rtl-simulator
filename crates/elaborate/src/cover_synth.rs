@@ -270,44 +270,27 @@ impl Elaborator<'_> {
         let dis = cov
             .disable_iff
             .as_ref()
-            // §16.13.5: an X/Z disable condition is NOT definitely-true → it does
-            // NOT disable (X-strict), so a real violation is not silently masked.
-            .map(|e| sva_match(self.rewrite_sampled(e, &mut regs), sp));
-        // hit condition (1-bit), gated by `!dis`.
-        let mut hit = sva_unary(ast::UnOp::RedOr, matched, sp);
-        if let Some(d) = &dis {
-            hit = sva_binary(
-                ast::BinOp::LogAnd,
-                sva_unary(ast::UnOp::LogNot, d.clone(), sp),
-                hit,
-                sp,
-            );
-        }
+            .map(|e| self.disable_net(e, &mut regs, sp));
+        // hit condition (1-bit)
+        let hit = sva_unary(ast::UnOp::RedOr, matched, sp);
         // 32-bit 0-init hit counter (`fresh_cover_counter`).
         let cnt = self.fresh_cover_counter(32);
         let cnt_e = sva_ident_expr(&cnt, sp);
         // `if (hit) cnt <= cnt + 1;`
-        let incr = ast::Stmt::If {
-            cond: hit,
-            then_s: Box::new(sva_nba_1bit(
-                &cnt,
-                sva_binary(ast::BinOp::Add, cnt_e.clone(), sva_one(sp), sp),
-                sp,
-            )),
-            else_s: None,
-            span: sp,
-            assertion: None,
-        };
-        let mut stmts = vec![incr];
-        stmts.extend(regs.nbas);
-        // `disable iff`: clear the antecedent pipeline obligations on the dis clock.
-        if let Some(d) = &dis {
-            for s in pipeline_nbas {
-                stmts.push(gate_nba_with_disable(s, d, sp));
-            }
-        } else {
-            stmts.extend(pipeline_nbas);
+        let mut count = sva_nba_1bit(
+            &cnt,
+            sva_binary(ast::BinOp::Add, cnt_e.clone(), sva_one(sp), sp),
+            sp,
+        );
+        if dis.is_some() {
+            count = self.act_later(count, dis.as_ref(), sp);
         }
+        let mut stmts = vec![sva_if(hit, count, sp)];
+        stmts.extend(regs.nbas);
+        // `disable iff`: clear the antecedent pipeline obligations while it holds.
+        let abort = dis.and_then(|d| self.abort_later(&d, &pipeline_nbas, sp));
+        stmts.extend(pipeline_nbas);
+        stmts.extend(abort);
         let body = if stmts.len() == 1 {
             stmts.pop().unwrap()
         } else {
@@ -325,7 +308,7 @@ impl Elaborator<'_> {
             span: sp,
         };
         let proc = self.lower_synth_proc(&pb, "covergroup");
-        self.push_process(proc);
+        self.push_checker(proc);
         // End-of-sim coverage report: `final $display("Cover ...: %0d hits", cnt);`.
         let report = ast::Stmt::SysTaskCall {
             name: ast::Ident {

@@ -114,7 +114,7 @@ pub(crate) fn edge_b0_snapshot(
 /// node whose value is not a function of literals and nets alone (a call, a
 /// system function, an array-method item). Exhaustive on purpose: a new `Expr`
 /// variant is a compile error here, not a silent "constant".
-fn closed_reads(ir: &SimIr, eid: u32, out: &mut BTreeSet<u32>) -> bool {
+pub(crate) fn closed_reads(ir: &SimIr, eid: u32, out: &mut BTreeSet<u32>) -> bool {
     use sim_ir::Expr as E;
     let Some(e) = ir.exprs.get(eid as usize) else {
         return false;

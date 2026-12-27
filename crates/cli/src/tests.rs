@@ -90,6 +90,17 @@ fn staged_extra_sidecars_wire_shape_is_pinned() {
     )]);
     s.stmt_units.insert(43, 1_000);
     s.expr_units.insert(44, (100_000, 10));
+    s.list_kinds = std::collections::BTreeMap::from([
+        (3u32, elaborate::ListKind::Inferred),
+        (5, elaborate::ListKind::Event),
+        (6, elaborate::ListKind::Udp),
+        (7, elaborate::ListKind::Checker),
+    ]);
+    s.order_notes = elaborate::OrderNotes {
+        delays_above_zero: true,
+        monitor: true,
+        clocking_wait: true,
+    };
     let bytes = postcard::to_stdvec(&s).expect("postcard encode");
     let got = blake3::hash(&bytes).to_hex().to_string();
     // REGEN_GOLDEN=1 cargo test -p cli staged_extra_sidecars_wire_shape -- --nocapture
@@ -97,7 +108,7 @@ fn staged_extra_sidecars_wire_shape_is_pinned() {
         println!("REGEN StagedExtraSidecars wire = {got}");
         return;
     }
-    const EXPECTED: &str = "5a89e4aafb27404a0dd5aeeae2eeb9d8d811209496eb0fd005759f1d9217c857";
+    const EXPECTED: &str = "7f2672d39a0c93c6b1e378ea0469209930dda8167028de9becfcb452df9f6f3f";
     assert_eq!(
         got, EXPECTED,
         "StagedExtraSidecars wire shape changed — a field was added / removed / \

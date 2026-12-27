@@ -302,8 +302,10 @@ pub struct DirtyChannel {
     /// change stamped after its arm.
     pub change_seq: std::rc::Rc<std::cell::Cell<u64>>,
     pub last_change_seq: Vec<u64>,
-    /// The engine's `SimState::last_edge_seq` over this store.
-    pub last_edge_seq: Vec<crate::sched::EdgeSeqs>,
+    /// The engine's `SimState::last_edges` and `last_change_other` over this store.
+    pub(crate) last_edges: Vec<crate::sched::Edges>,
+    pub(crate) edge_dated: Vec<bool>,
+    pub(crate) last_change_other: Vec<u64>,
     /// The activity currently executing a body, when the write is a BLOCKING
     /// procedural one. `None` for NBA / continuous-assign / clocking writers.
     pub blocking_writer: Option<u32>,
@@ -365,6 +367,28 @@ pub struct DirtyChannel {
 }
 
 impl DirtyChannel {
+    /// The engine's `SimState::moves` over this store.
+    #[inline]
+    pub(crate) fn moves(&self) -> crate::sched::Moves<'_> {
+        crate::sched::Moves {
+            edges: &self.last_edges,
+            #[cfg(debug_assertions)]
+            edge_dated: &self.edge_dated,
+            change_seq: &self.last_change_seq,
+            change_other: &self.last_change_other,
+            change_by: &self.last_blocking_writer,
+        }
+    }
+
+    /// The engine's `SimState::stamp_author`.
+    #[inline]
+    pub(crate) fn stamp_author(&mut self, i: usize, author: u32) {
+        if self.last_blocking_writer[i] != author {
+            self.last_blocking_writer[i] = author;
+            self.last_change_other[i] = self.last_change_seq[i];
+        }
+    }
+
     /// CHANGE SEQUENCE: record one value change of net `i` — the engine's
     /// `SimState::stamp_change`, called from `note_change` and the heap-mark
     /// drain alike.
@@ -393,7 +417,9 @@ impl DirtyChannel {
             last_blocking_writer: vec![u32::MAX; n],
             change_seq: std::rc::Rc::new(std::cell::Cell::new(0)),
             last_change_seq: vec![0; n],
-            last_edge_seq: vec![[0; 3]; n],
+            last_edges: vec![crate::sched::Edges::NONE; n],
+            edge_dated: crate::state::dated_edge_nets(ir),
+            last_change_other: vec![0; n],
             blocking_writer: None,
             ca_of_net: Vec::new(),
             ca_dirty: DirtyBits::default(),
@@ -450,7 +476,8 @@ impl NetArena {
             self.ch.slot_edge[i] = 0;
         }
         if event {
-            self.ch.last_blocking_writer[i] = self.ch.blocking_writer.unwrap_or(u32::MAX);
+            self.ch
+                .stamp_author(i, self.ch.blocking_writer.unwrap_or(u32::MAX));
             self.ch.stamp_change(i);
         }
         // DIRTY-SETTLE: this net moved, so every continuous assign that reads it
@@ -505,9 +532,12 @@ impl NetArena {
     pub(crate) fn accumulate_edge(&mut self, net: u32, old_b0: FourState) {
         let new_b0 = self.scalar_bit0(net);
         let mask = crate::state::edge_mask(old_b0, new_b0);
-        let seq = self.ch.change_seq.get();
-        self.ch.slot_edge[net as usize] |= mask;
-        crate::sched::stamp_edges(&mut self.ch.last_edge_seq[net as usize], mask, seq);
+        let ch = &mut self.ch;
+        let (n, author) = (net as usize, ch.blocking_writer.unwrap_or(u32::MAX));
+        ch.slot_edge[n] |= mask;
+        if ch.edge_dated[n] {
+            ch.last_edges[n].stamp(mask, ch.change_seq.get(), author);
+        }
     }
 
     /// The arena's twin of `SimState::commit_clocking_sample` — commit a

@@ -374,6 +374,11 @@ pub struct SimOpts {
     /// them, so initialization precedes every user process and produces no event
     /// (IEEE 1800 §6.21). EMPTY ⇒ no declaration initializers ⇒ nothing changes.
     pub init_procs: Vec<u32>,
+    /// What the sensitivity lists say that the IR does not keep. Which of the bodies that one
+    /// event wakes run first hangs on it (`sched::wake_order`).
+    pub list_kinds: elaborate::ListKindTable,
+    /// As `list_kinds`.
+    pub order_notes: elaborate::OrderNotes,
     /// Worker-thread budget (P4-T1, CLI `--threads`/`-j`). `1` (the default) is
     /// the exact single-thread path; `≥2` moves VCD file writes onto a dedicated
     /// writer thread behind an order-preserving bounded FIFO. CONTRACT: output
@@ -531,6 +536,8 @@ impl Default for SimOpts {
             net_decl_ranges: NetDeclRangeTable::new(),
             file_directed_stmts: std::collections::BTreeSet::new(),
             init_procs: Vec::new(),
+            list_kinds: elaborate::ListKindTable::new(),
+            order_notes: elaborate::OrderNotes::default(),
             threads: 1,
             plusargs: Vec::new(),
             final_procs: std::collections::BTreeSet::new(),
@@ -888,6 +895,8 @@ pub fn simulate(ir: &SimIr, sink: &dyn LogSink, opts: SimOpts) -> SimResult {
     st.net_decl_ranges = opts.net_decl_ranges.clone();
     st.file_directed_stmts = opts.file_directed_stmts.clone();
     st.init_procs = opts.init_procs.clone();
+    st.list_kinds = opts.list_kinds.clone();
+    st.order_notes = opts.order_notes.clone();
     st.threads = opts.threads;
     st.plusargs = opts.plusargs.clone();
     // OBS-3: `$vita_stage` captures to stage.jsonl only under `+STAGE_TRACE`; without

@@ -107,6 +107,7 @@ impl Elaborator<'_> {
     ///   $fell(x)   → `( prev_x[0] & ~x[0])` (LSB 1→0)
     pub(crate) fn rewrite_sampled(&mut self, e: &ast::Expr, regs: &mut SvaRegs) -> ast::Expr {
         let sp = e.span;
+        let kept = regs.place == SvaPlace::Kept;
         match &e.kind {
             ast::ExprKind::SysCall { name, args } if ast::sysfn::is_sva_sampled_fn(&name.name) => {
                 if args.len() != 1 {
@@ -116,12 +117,19 @@ impl Elaborator<'_> {
                     );
                     return e.clone();
                 }
-                // $sampled(e) = e (identity): the sampled value equals the current
-                // value in our region model (no Preponed region — same approximation
-                // as the existing $past family). Accepts any expression and recurses
-                // so a nested sampled fn still resolves to its prev-register.
+                // $sampled(e) = e (identity) in a property: the checker reads ahead of
+                // the bodies that its clock wakes (`ListKind::Checker`). In an action,
+                // which runs behind them, the names in `e` read what the checker kept.
+                // Accepts any expression and recurses so a nested sampled fn still
+                // resolves to its prev-register.
                 if name.name == "$sampled" {
-                    return self.rewrite_sampled(&args[0], regs);
+                    let place = regs.place;
+                    if place == SvaPlace::Action {
+                        regs.place = SvaPlace::Kept;
+                    }
+                    let e = self.rewrite_sampled(&args[0], regs);
+                    regs.place = place;
+                    return e;
                 }
                 let ast::ExprKind::Ident(path) = &args[0].kind else {
                     self.error(
@@ -200,11 +208,84 @@ impl Elaborator<'_> {
                 },
                 span: sp,
             },
+            // In a `$sampled` of an action a name reads the register that the checker filled, and
+            // so does a select of a plain vector.
+            ast::ExprKind::Ident(path) if kept && path.segments.len() == 1 => {
+                match self.sva_kept_for(&path.segments[0].name, e, regs) {
+                    Some(now) => sva_ident_expr(&now, sp),
+                    None => e.clone(),
+                }
+            }
+            ast::ExprKind::Concat { parts } if kept => ast::Expr {
+                kind: ast::ExprKind::Concat {
+                    parts: parts
+                        .iter()
+                        .map(|p| self.rewrite_sampled(p, regs))
+                        .collect(),
+                },
+                span: sp,
+            },
+            ast::ExprKind::BitSelect { base, index } if kept => ast::Expr {
+                kind: ast::ExprKind::BitSelect {
+                    base: self.rewrite_kept_base(base, regs),
+                    index: Box::new(self.rewrite_sampled(index, regs)),
+                },
+                span: sp,
+            },
+            ast::ExprKind::PartSelect { base, msb, lsb } if kept => ast::Expr {
+                kind: ast::ExprKind::PartSelect {
+                    base: self.rewrite_kept_base(base, regs),
+                    msb: msb.clone(),
+                    lsb: lsb.clone(),
+                },
+                span: sp,
+            },
+            ast::ExprKind::IndexedPart {
+                base,
+                offset,
+                width,
+                dir,
+            } if kept => ast::Expr {
+                kind: ast::ExprKind::IndexedPart {
+                    base: self.rewrite_kept_base(base, regs),
+                    offset: Box::new(self.rewrite_sampled(offset, regs)),
+                    width: width.clone(),
+                    dir: *dir,
+                },
+                span: sp,
+            },
             // Leaf or a form that cannot host a sampled-value call in the subset:
             // clone verbatim (a sampled call nested in e.g. a concat is left as a
             // plain SysCall → the usual "unsupported system function" E3009).
             _ => e.clone(),
         }
+    }
+
+    /// The base of a select. A packed array keeps its name: the register is a plain vector.
+    fn rewrite_kept_base(&mut self, base: &ast::Expr, regs: &mut SvaRegs) -> Box<ast::Expr> {
+        let ast::ExprKind::Ident(path) = &base.kind else {
+            return Box::new(base.clone());
+        };
+        let [name] = &path.segments[..] else {
+            return Box::new(base.clone());
+        };
+        let net = self.sva_held(&name.name, base.span).1;
+        if net.is_none_or(|n| self.packed_dims.contains_key(&n)) {
+            return Box::new(base.clone());
+        }
+        Box::new(self.rewrite_sampled(base, regs))
+    }
+
+    /// [`Self::rewrite_sampled_stmt`] for the action of a checker.
+    pub(crate) fn rewrite_sampled_action(
+        &mut self,
+        s: &ast::Stmt,
+        regs: &mut SvaRegs,
+    ) -> ast::Stmt {
+        regs.place = SvaPlace::Action;
+        let s = self.rewrite_sampled_stmt(s, regs);
+        regs.place = SvaPlace::Property;
+        s
     }
 
     /// Walk an SVA action-block statement (slice A2), rewriting every contained
@@ -215,7 +296,7 @@ impl Elaborator<'_> {
     /// rewrite_sampled keeps its own guards (hierarchical / multi-arg / non-signal
     /// sampled args → E3009; sampled fn nested in a concat/select stays unsupported),
     /// because every Expr is routed through it rather than cloned blind.
-    pub(crate) fn rewrite_sampled_stmt(&mut self, s: &ast::Stmt, regs: &mut SvaRegs) -> ast::Stmt {
+    fn rewrite_sampled_stmt(&mut self, s: &ast::Stmt, regs: &mut SvaRegs) -> ast::Stmt {
         use ast::Stmt as S;
         match s {
             S::SysTaskCall { name, args, span } => S::SysTaskCall {

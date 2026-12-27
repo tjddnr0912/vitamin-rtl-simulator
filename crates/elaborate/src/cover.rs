@@ -286,7 +286,8 @@ impl Elaborator<'_> {
                 span: sp,
             };
             let proc = self.lower_synth_proc(&pb, "covergroup");
-            self.push_process(proc);
+            // §19.3: sampled the instant the event takes place.
+            self.push_checker(proc);
         }
     }
 

@@ -323,27 +323,39 @@ impl Elaborator<'_> {
     /// parameter walk alone, which a generate-scope net of the same name does not
     /// stop (`localparam int i` outside, `reg i` inside, `K[i]` reads the net).
     pub(crate) fn index_provably_constant(&self, e: &ast::Expr) -> bool {
+        self.provably_constant(e, false)
+    }
+
+    /// The same question of the amount of a delay, which can also hold real and time
+    /// literals and `min:typ:max`. A name counts only in the text of the module that is
+    /// being elaborated: a routine of a package or of `$unit` is lowered in its caller's
+    /// scope, and a fold can find the caller's constant under the name.
+    pub(crate) fn delay_provably_constant(&self, e: &ast::Expr) -> bool {
+        self.provably_constant(e, true)
+    }
+
+    fn provably_constant(&self, e: &ast::Expr, delay: bool) -> bool {
+        let all = |es: &[&ast::Expr]| es.iter().all(|&e| self.provably_constant(e, delay));
+        let within = |m: ast::Span| m.lo <= e.span.lo && e.span.hi <= m.hi;
+        let named = || !delay || self.cur_module_span.is_some_and(within);
         match &e.kind {
             ast::ExprKind::IntLit { .. } => true,
-            ast::ExprKind::Paren { inner } => self.index_provably_constant(inner),
-            ast::ExprKind::Unary { operand, .. } => self.index_provably_constant(operand),
-            ast::ExprKind::Binary { lhs, rhs, .. } => {
-                self.index_provably_constant(lhs) && self.index_provably_constant(rhs)
-            }
+            ast::ExprKind::RealLit { .. } => delay,
+            ast::ExprKind::TimeLit { num, .. } => delay && all(&[num]),
+            ast::ExprKind::MinTypMax { min, typ, max } => delay && all(&[min, typ, max]),
+            ast::ExprKind::Paren { inner } => all(&[inner]),
+            ast::ExprKind::Unary { operand, .. } => all(&[operand]),
+            ast::ExprKind::Binary { lhs, rhs, .. } => all(&[lhs, rhs]),
             ast::ExprKind::Ternary {
                 cond,
                 then_e,
                 else_e,
-            } => {
-                self.index_provably_constant(cond)
-                    && self.index_provably_constant(then_e)
-                    && self.index_provably_constant(else_e)
-            }
+            } => all(&[cond, then_e, else_e]),
             ast::ExprKind::Ident(path) => match path.segments.as_slice() {
-                [seg] => self.bare_name_binds_constant(&seg.name, path.span),
+                [seg] => named() && self.bare_name_binds_constant(&seg.name, path.span),
                 _ => false,
             },
-            ast::ExprKind::PkgScoped { .. } => self.pkg_scoped_binds_constant(e),
+            ast::ExprKind::PkgScoped { .. } => named() && self.pkg_scoped_binds_constant(e),
             _ => false,
         }
     }

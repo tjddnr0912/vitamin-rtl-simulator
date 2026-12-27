@@ -148,7 +148,7 @@ trailers ⑭ and ⑮ carry their own pinned wire hashes.
 ### 1.6 Trailer ⑭ — `StagedExtraSidecars`
 
 postcard encodes struct fields positionally, so field order is the wire contract and a rename is
-wire-neutral. Fields 1–27 are unconditional; fields 28–37 carry `#[serde(default)]`, which is what
+wire-neutral. Fields 1–27 are unconditional; fields 28–42 carry `#[serde(default)]`, which is what
 makes the tail append-only within one container version.
 
 | # | Field | Type |
@@ -190,6 +190,11 @@ makes the tail append-only within one container version.
 | 35 | `stmt_scopes` | `BTreeMap<u32, String>` (StmtId → `%m` named-block chain) |
 | 36 | `expr_scopes` | `BTreeMap<u32, String>` (the `$sformatf` ExprId twin) |
 | 37 | `proc_inst_scopes` | `Vec<String>` (ProcId → instance path, generate scopes stripped) |
+| 38 | `ca_delay_exprs` | `BTreeMap<u32,(u32,u32,Option<u32>,u64,u64)>` (rise, fall, turn-off expressions; time and precision multipliers) |
+| 39 | `stmt_units` | `BTreeMap<u32,u64>` (StmtId → the time unit its `%t` is in) |
+| 40 | `expr_units` | `BTreeMap<u32,(u64,u64)>` (the ExprId twin: a delay amount, a `$sformatf`) |
+| 41 | `list_kinds` | `BTreeMap<u32,ListKind>` (ProcId → an inferred list, one that names an event, a sequential UDP, or the clock of an assertion's checker or of a covergroup) |
+| 42 | `order_notes` | `OrderNotes` (are all delays visibly above zero, does a `$monitor` stand in the source, does something wait for a clocking block) |
 
 Every field is populated one-to-one from the elaborator's own sidecar bundle, so the staged path
 carries what the one-shot path holds in memory (§6).
@@ -879,7 +884,7 @@ These are threaded identically by the one-shot driver and by the staged loader:
 `timescale_unit`, `severities`, `stmt_locs`, `stmt_scopes`, `expr_scopes`, `proc_scopes`,
 `proc_inst_scopes`, `radixes`, `assign_ranks`, `queue_bounds`, `net_dims`, `net_decl_ranges`,
 `timeformat_stmts`, `handle_copy_stmts`, `queue_slice_stmts`, `file_directed_stmts`, `init_procs`,
-`final_procs`, `clocking_inputs`, `clocking_commit`, `clocking_outputs`, `ca_delays`,
+`list_kinds`, `order_notes`, `ca_delay_exprs`, `stmt_units`, `expr_units`, `final_procs`, `clocking_inputs`, `clocking_commit`, `clocking_outputs`, `ca_delays`,
 `defer_marks`, `defer_acts`, `func_table`, `func_names`, `task_calls_proc`, `task_calls_func`,
 `two_state_nets`, `real_elem_dyn_nets`, `string_elem_dyn_nets`, `wired_and_nets`, `wired_or_nets`,
 `class_handle_nets`, `class_new_sites`, `class_layouts`, `class_field_inits`, `class_rand`,

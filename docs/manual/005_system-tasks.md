@@ -903,7 +903,7 @@ across uses, driven by a nonblocking `prev <= signal`.
 
 | Function | Arguments | Result | Desugaring |
 |---|---|---|---|
-| `$sampled(e)` | 1, any expression | the value of `e` | identity; it recurses so nested sampled calls resolve. No preponed region is modelled |
+| `$sampled(e)` | 1, any expression | the value of `e` | identity in a property, whose checker reads ahead of the processes of its clock; in an action the names in `e` read the registers that the checker filled. It recurses so nested sampled calls resolve |
 | `$past(x)` | 1, a simple signal | the previous value | `prev_x` |
 | `$stable(x)` | 1 | 1 bit | `prev_x === x` |
 | `$changed(x)` | 1 | 1 bit | `prev_x !== x` |

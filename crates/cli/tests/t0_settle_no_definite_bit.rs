@@ -148,7 +148,9 @@ fn a_computed_net_settling_on_x_wakes_no_level_waiter_at_time_zero() {
              initial begin #5 $finish; end\nendmodule\n",
             "N2 at 0 n2=4\n",
         ),
-        // beside an `always @(*)`, which runs at time 0 on its own
+        // beside an `always @(*)`, which runs at time 0 on its own. When both wake, the order of the
+        // text decides, for the `#0` (verilator: S first; iverilog turns their order round from wake
+        // to wake)
         (
             "module top; reg [3:0] r; wire [3:0] w = r + 1;\n\
              always @(w) $display(\"W %0t w=%0d\", $time, w);\n\
@@ -161,7 +163,7 @@ fn a_computed_net_settling_on_x_wakes_no_level_waiter_at_time_zero() {
              always @(w) $display(\"W %0t w=%0d\", $time, w);\n\
              always @(*) $display(\"S %0t w=%0d\", $time, w);\n\
              initial begin #1 r = 2; #10 $finish; end\nendmodule\n",
-            "W 1 w=3\nS 1 w=3\n",
+            "S 1 w=3\nW 1 w=3\n",
         ),
         (
             "module top; reg [3:0] r; wire [3:0] w = r + 1;\n\

@@ -112,7 +112,8 @@ The residue is time-zero continuous-assign event ordering, on which **iverilog a
 two ways to the same question**: with identical operands and identical values,
 `wire w = a | b;` fires the `always @*` that reads it at time zero and
 `wire w = a & b;` does not. "Matches iverilog" therefore stops being a statement about
-vita here. Verilator settles everything at time zero and has no vote either.
+vita here. Verilator 5.054 prints vita's digest, but it is no vote on the ruling: it
+settles everything at time zero and has no x to count.
 
 The manifest row records this as `Expect::Split`, which pins **both** digests — the
 oracle's `3b9321d5ea42f302` and vita's own `fd90a1407928ebc8` — with the ruling in its
@@ -136,6 +137,13 @@ At `+N=2000`, both tools give `OPS=2000`, `D0=000032938cb8a68e D1=000032c4dc48bd
 
 `XC=29` at both sizes is the tell: it is a fixed cost paid once, at time zero, not a
 per-transaction divergence.
+
+## The end flag is written with `<=`
+
+The master writes `done <= 1'b1` on the edge that ends its last burst, and the block
+that prints the report reads `done` on every rising edge. With `done = 1'b1` the two
+race (IEEE 1800-2017 §4.7), and the report comes one cycle earlier in a simulator that
+runs the master first: `CYCLES=123165` for 123 166.
 
 ## Workload dial
 

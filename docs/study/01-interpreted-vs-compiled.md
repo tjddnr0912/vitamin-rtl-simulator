@@ -458,7 +458,11 @@ cover *when its output becomes fresh*, and the reader of that output is the flop
 exists to drive, so requiring "no concurrent reader of the output" empties the safe set.
 Both values are IEEE-legal; what is violated is vitamin's own pin to Icarus Verilog. The
 counterexample is pinned as
-`sim-engine::backend_equiv::a_comb_chain_output_is_sampled_mid_propagation`. The equivalence
+`sim-engine::backend_equiv::a_comb_chain_output_is_sampled_mid_propagation`. (Since 2026-12-26 a
+clocked process runs behind the combinational ones in many designs,
+[preview/06](../preview/06-simulation-engine.md), "The order inside a wake group": there the unfused
+build prints `0000017c` too, as Verilator does. In a design that runs in declaration order, as the
+pinned test does, nothing changed.) The equivalence
 gate did not catch it because every corpus design used `#1 clk = 1`, which puts
 initialisation and the first edge in different timesteps; the hazard requires both in one
 activation. A gate is only as strong as the shapes inside it.

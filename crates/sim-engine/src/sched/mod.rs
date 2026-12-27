@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 #[cfg(feature = "oracle")]
 use std::rc::Rc;
 
-use sim_ir::{EdgeKind, EdgeTerm, Lvalue, RegionTag, SensKind, Terminator, WaitCause};
+use sim_ir::{EdgeKind, EdgeTerm, Lvalue, RegionTag, SensKind, Sensitivity, Terminator, WaitCause};
 
 use elaborate::{ForkModeTable, JoinMode};
 
@@ -19,6 +19,7 @@ use crate::value::Value;
 use crate::DeferRegion;
 
 // ---- split parts (mechanical refactor) ----
+mod arm_point;
 mod ca_delay;
 mod kernel;
 mod propagate;
@@ -26,6 +27,8 @@ mod run_loop;
 mod scan_arm;
 mod t0_hold;
 mod wait_fork;
+pub(crate) mod wake_order;
+pub(crate) use arm_point::*;
 pub(crate) use scan_arm::*;
 pub(crate) use t0_hold::T0Hold;
 pub(crate) use wait_fork::*;
@@ -42,12 +45,13 @@ pub(crate) use wait_fork::*;
 /// (`schedule_resume`), a fork arm spawned now, a parent re-enqueued by its join
 /// or `wait fork` — takes its own number from [`Scheduler::take_seq`] when it is
 /// scheduled, so same-time resumes run in the order they were scheduled (both
-/// oracles, `cli/tests/same_time_resume_order.rs`). A wake group shares ONE
-/// number, so within the group `tie` (declaration order) decides: the time-0
-/// seeds, and every process woken between two batch takes (all propagate
-/// passes of one delta, including a continuous-assign hop and a `#0` landing)
-/// carry `Scheduler::wake_seq`. A `Ready` stored by value in `net_to_edge` or a
-/// `Waiter` carries a stale `seq`; the wake overwrites it and never reads it.
+/// oracles, `cli/tests/same_time_resume_order.rs`). A wake group is every process
+/// woken between two batch takes (all propagate passes of one delta, including a
+/// continuous-assign hop and a `#0` landing). Its members carry `Scheduler::wake_seq`
+/// and the flag of their class ([`wake_order`]), which sorts before the number; within a
+/// class `tie` (declaration order) decides. The time-0 seeds share one number. A `Ready`
+/// stored by value in `net_to_edge` or a `Waiter` holds the flag alone; the wake adds the
+/// group's number.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Ready {
     pub seq: u64,
@@ -228,49 +232,14 @@ pub(crate) struct Activity {
     /// body returned in started it again: `always @(posedge clk) begin #5; #5; … end`
     /// ran on every edge where IEEE 1800-2017 §9.4.2 gives it every second one. A
     /// body that never suspended needs no stamp: the cluster marker
-    /// (`scratch_edge_seen`) already keeps it from a second start. A return beside a
-    /// tied writer is stamped at the batch's start (`Scheduler::return_is_tied`).
+    /// (`scratch_edge_seen`) already keeps it from a second start.
+    /// `Scheduler::return_point` gives the stamp.
     pub edge_arm_seq: u64,
-    /// The helper of `a <= @(ev) b;` waits from the moment the ASSIGNMENT ran
-    /// (IEEE 1800-2017 §9.4.5), and it runs only after the assigning body yields:
-    /// `a <= @(posedge c) 1; c = 1;` takes that edge (both oracles). This is where
-    /// a wait of the assigning body itself would begin; the helper's first wait
-    /// consumes it. `None` for every other activity: an arm the user forked begins to
-    /// wait when it runs.
-    pub spawn_arm: Option<u64>,
-    /// The cohort of the slice this activity ran last (`Scheduler::tied_writer`).
-    pub cohort: u64,
-    /// The cohort of its next slice, set by whoever schedules it; 0: none was handed
-    /// on, the slice takes its `Ready::seq` (a wake group's number, or its own).
-    pub next_cohort: u64,
-}
-
-/// The first wait of a helper `a <= @(ev) b;` spawns, or `None` for a user's `fork`.
-/// The elaborator marks the helper by listing the join block itself as a second
-/// child, an arm no source `fork` can spell (an empty arm has a block of its own).
-/// It is not an activity: [`Scheduler::exec_fork_into`] drops it.
-pub(crate) fn event_nba_helper<'i>(
-    ir: &'i sim_ir::SimIr,
-    template: u32,
-    in_frame: bool,
-    children: &[u32],
-    join: u32,
-) -> Option<&'i WaitCause> {
-    let [entry, mark] = children else {
-        return None;
-    };
-    if *mark != join {
-        return None;
-    }
-    let blocks = if in_frame {
-        &ir.blocks
-    } else {
-        &ir.processes[template as usize].body
-    };
-    match &blocks.get(*entry as usize)?.term {
-        Terminator::Wait { cond, .. } => Some(cond),
-        _ => None,
-    }
+    /// The slice this activity ran last (`Scheduler::tied`).
+    pub slice: Slice,
+    /// Its next one, set by whoever schedules it. `None`: an event of its own
+    /// sensitivity list (or the start of the simulation) will begin it.
+    pub next_slice: Option<Slice>,
 }
 
 /// A process blocked on `wait fork;` (IEEE §9.6.1) — parked until all of its
@@ -372,14 +341,15 @@ struct Waiter {
     /// batch's dirt.)
     ///
     /// An in-body EDGE wait uses it against the sequence of the net's last edge of
-    /// its kind (`SimState::last_edge_seq`), IEEE 1800-2017 §9.4.2: `@(negedge clk);
+    /// its kind (`SimState::last_edges`), IEEE 1800-2017 §9.4.2: `@(negedge clk);
     /// #5; @(posedge clk);` under `always #5 clk = ~clk` resumes at the edge, after
     /// the clock, and waits for the next one (both oracles). Until then an edge wait
     /// fired from the slot's mask alone, so it took the edge it had just missed. The
     /// rule needs same-time resumes in SCHEDULING order (`Ready::seq`): tried while
     /// they still ran in declaration order, it moved a stimulus that resumes ahead
-    /// of the clock by a cycle. Where that order is still declaration order, inside a
-    /// wake group and at time 0, `Scheduler::arm_point` decides.
+    /// of the clock by a cycle. Where that order is still declaration order, inside a class
+    /// of a wake group and at time 0, `Scheduler::arm_point` decides. A level wait may carry
+    /// a flag beside the sequence (`After::change`).
     arm_seq: u64,
     /// A static waiter's `Activity::static_gen` when it was pushed (an in-body
     /// waiter's is 0 and never read): it is live only while the two agree.
@@ -465,22 +435,28 @@ pub(crate) struct Scheduler<'a, 'ir> {
     /// through its `sched`, so both loops number one run's events alike.
     next_seq: u64,
     /// The current wake group's `seq`: every wake push (both propagate passes,
-    /// the tier-3 `propagate` / `fire_waiters`) carries it. Refreshed from
-    /// `take_seq` at three points only — after the time-0 seeding, at every
+    /// the tier-3 `propagate` / `fire_waiters`) carries it plus the class of the
+    /// body ([`wake_order`]). Refreshed (`refresh_wake_seq`) at three points only —
+    /// after the time-0 seeding, at every
     /// batch take, and at time advance right after `now` moves (before the
     /// delayed-assign landing and the wheel drain) — so a `#0` resume promoted
     /// in the same delta (its `seq` taken when the `#0` ran) sorts after that
-    /// delta's wakes, and a wake the advance-path landing causes sorts after
-    /// the tick's wheel resumes (scheduled earlier). Tier-3 reads it through
-    /// `sched`.
+    /// delta's wakes of the first class, and a wake the advance-path landing
+    /// causes sorts after the tick's wheel resumes (scheduled earlier). Tier-3
+    /// reads it through `sched`.
     pub(crate) wake_seq: u64,
+    /// The classes in a wake group. At time 0 there is one.
+    pub(crate) wake_classes: wake_order::WakeClasses,
+    /// The three classes of a design that has them, until the time moves on.
+    later_classes: Option<wake_order::WakeClasses>,
+    /// Does the design have them? Only then an edge wait asks when an edge came
+    /// ([`Scheduler::arm_point`]).
+    has_classes: bool,
     /// `Ready::seq` of the time-0 seeds: a body that starts with it is of the cohort
     /// of the start (`COHORT_START`).
     start_seq: u64,
-    /// The cohort of the slice that is running ([`Scheduler::begin_slice`]).
-    cur_cohort: u64,
     /// `SimState::change_seq` when the running batch was taken. A wait stamped with
-    /// it takes the edges this batch has made so far ([`ArmPoint::BatchStart`]).
+    /// it takes the edges this batch has made so far ([`Scheduler::arm_point`]).
     pub(crate) batch_start: u64,
     /// Resume events made runnable at `now` by the body that is running: fork
     /// arms in arm order (`exec_fork`), and a parent resumed by its join or
@@ -507,8 +483,8 @@ pub(crate) struct Scheduler<'a, 'ir> {
     wheel: BTreeMap<u64, Vec<(RegionTag, Ready)>>,
     /// Processes blocked on Wait conditions.
     waiters: Vec<Waiter>,
-    /// The waited nets that are copies of another net, with the assigns that make
-    /// them so ([`Scheduler::catch_up_copy`]). Both kernels read this one.
+    /// The nets that only copy another net, and which ([`After`]). Both kernels read
+    /// this one.
     pub(crate) arm_copies: crate::alias::ArmCopies,
     /// WAITER-POOL p2: running counts of `Expr`/`Level` waiters in `waiters`,
     /// maintained exactly at the two push sites (`suspend_on` Expr, `arm_
@@ -565,6 +541,8 @@ pub(crate) struct Scheduler<'a, 'ir> {
     /// function of the (deterministic) execution, and ids are internal — VCD/
     /// stdout bytes are unchanged (P5 gate + corpus enforce).
     free_activities: Vec<u32>,
+    /// A level wait of the running batch was flagged (`Scheduler::begin_batch`).
+    by_source_armed: std::cell::Cell<bool>,
     free_barriers: Vec<u32>,
     /// Join-mode side table from elaborate, keyed `(template, join_bb)`.
     fork_modes: ForkModeTable,
@@ -725,10 +703,11 @@ pub(crate) struct Scheduler<'a, 'ir> {
 
 impl Scheduler<'_, '_> {
     /// Hand out the next scheduling-order number (`Ready::seq`), post-increment.
-    /// Only the order of the numbers is observable, never their values.
+    /// Only the order of the numbers is observable, never their values. They are even:
+    /// an odd one is that of a wake in a design of one class ([`wake_order`]).
     pub(crate) fn take_seq(&mut self) -> u64 {
         let s = self.next_seq;
-        self.next_seq += 1;
+        self.next_seq += 2;
         s
     }
 
@@ -736,145 +715,6 @@ impl Scheduler<'_, '_> {
     pub(crate) fn refresh_wake_seq(&mut self) {
         self.wake_seq = self.take_seq();
     }
-
-    /// A batch is taken: a new wake group, and where the change sequence stands.
-    pub(crate) fn begin_batch(&mut self) {
-        self.refresh_wake_seq();
-        self.batch_start = self.st.change_seq.get();
-    }
-
-    /// The scheduling number the time-0 seeds share (`start_seq`).
-    pub(crate) fn take_start_seq(&mut self) -> u64 {
-        self.start_seq = self.take_seq();
-        self.start_seq
-    }
-
-    /// The body queued as `Ready { proc, seq, .. }` starts its slice: find its cohort.
-    #[inline]
-    pub(crate) fn begin_slice(&mut self, proc: u32, seq: u64) {
-        // `.get_mut`: the tier-3 body differential has no activity arena.
-        let Some(a) = self.activities.get_mut(proc as usize) else {
-            return;
-        };
-        let handed = std::mem::take(&mut a.next_cohort);
-        let cohort = if handed != 0 {
-            handed
-        } else if seq == self.start_seq {
-            COHORT_START
-        } else {
-            seq
-        };
-        a.cohort = cohort;
-        self.cur_cohort = cohort;
-    }
-
-    /// The running body schedules its own resume (`#d`, `#0`).
-    #[inline]
-    pub(crate) fn hand_on_cohort(&mut self, proc: u32) {
-        let next = delayed_cohort(self.cur_cohort, self.wake_seq);
-        if let Some(a) = self.activities.get_mut(proc as usize) {
-            a.next_cohort = next;
-        }
-    }
-
-    /// If the last blocking writer of `net` (of its source, for a copy) and the
-    /// running activity `proc` are of one cohort, the kind of the writer's process.
-    ///
-    /// A cohort is the bodies one event set going (or the start of the simulation)
-    /// and that have kept step since. IEEE 1800-2017 §4.7 leaves their order open,
-    /// and vita runs them in declaration order: `always @(posedge clk) clk2 = ~clk2;`
-    /// before `initial begin @(posedge clk); @(posedge clk2); .. end`, so the write
-    /// comes before the wait that both iverilog and verilator have begun by then. A
-    /// wait tied to its writer takes the writer's edge of this batch.
-    ///
-    /// Three limits. The arms of one process are not tied, nor an arm and its parent:
-    /// when one event wakes two arms, both oracles run them in source order, as vita
-    /// does (two arms that START together split them). Bodies in step since time
-    /// 0 are tied only across scopes: inside one scope iverilog runs them in
-    /// declaration order as vita does (verilator does not). And a level-sensitive or
-    /// combinational writer ties nothing: after `always @(clk) q = clk;` both oracles
-    /// give a wait that `clk` woke the next edge of `q`.
-    fn tied_writer(&self, proc: u32, net: u32, last_writer: &[u32]) -> Option<SensKind> {
-        let writer = last_writer[self.arm_copies.root(net) as usize];
-        let w = self.activities.get(writer as usize)?;
-        if w.cohort != self.cur_cohort {
-            return None;
-        }
-        let me = self.activities.get(proc as usize)?.template;
-        if w.template == me {
-            return None;
-        }
-        let kind = self.st.ir.processes[w.template as usize].sensitivity.kind;
-        if self.cur_cohort & COHORT_START != 0 {
-            let scope = |tmpl: u32| self.st.proc_scopes.get(tmpl as usize);
-            return (scope(w.template)? != scope(me)?).then_some(kind);
-        }
-        match kind {
-            SensKind::Edge | SensKind::Initial => Some(kind),
-            SensKind::Level | SensKind::Comb | SensKind::Latch => None,
-        }
-    }
-
-    /// Where a wait of the running activity `proc` on `cause` begins. The one answer
-    /// for both kernels; `last_writer` is the caller's store's `last_blocking_writer`.
-    #[inline]
-    pub(crate) fn arm_point(&self, proc: u32, cause: &WaitCause, last_writer: &[u32]) -> ArmPoint {
-        match cause {
-            WaitCause::Edge { net, .. } => match self.tied_writer(proc, *net, last_writer) {
-                Some(_) => ArmPoint::BatchStart,
-                None => ArmPoint::AfterCopies,
-            },
-            // A level wait takes the batch's changes only from an `always @(edge ..)`:
-            // beside any other tied writer it keeps the rule it has always had, and
-            // through a port the copy's own later move.
-            WaitCause::Level { nets } => {
-                let mut at = ArmPoint::AfterCopies;
-                for &n in nets {
-                    match self.tied_writer(proc, n, last_writer) {
-                        Some(SensKind::Edge) => return ArmPoint::BatchStart,
-                        Some(_) => at = ArmPoint::Now,
-                        None => {}
-                    }
-                }
-                at
-            }
-            _ => ArmPoint::Now,
-        }
-    }
-
-    /// Does the event control of an `always` that came back wait for the edge of a
-    /// tied writer?
-    pub(crate) fn return_is_tied(&self, proc: u32, edges: &[EdgeTerm], last: &[u32]) -> bool {
-        edges
-            .iter()
-            .any(|et| self.tied_writer(proc, et.net, last).is_some())
-    }
-}
-
-/// [`Scheduler::arm_point`]: the change sequence an in-body wait is stamped with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ArmPoint {
-    /// `Scheduler::batch_start`: what this batch has moved so far still counts.
-    BatchStart,
-    /// The present one, with the waited copies as they stand.
-    Now,
-    /// The present one, after `catch_up_copy`: the source's edge is past.
-    AfterCopies,
-}
-
-/// Cohort flag: in step since the start of the simulation.
-const COHORT_START: u64 = 1 << 63;
-/// Cohort flag: a mix (`delayed_cohort`), no scheduling number.
-const COHORT_DELAYED: u64 = 1 << 62;
-
-/// The cohort of a body that comes back from a delay it scheduled in cohort `c`, in
-/// the batch of wake group `batch`. Two bodies get the same one if they were in one
-/// cohort and scheduled in one batch; two that were not would need a collision of 62
-/// mixed bits. The delays need not be equal: bodies that resume at different times
-/// never look at each other's writes in one batch.
-fn delayed_cohort(c: u64, batch: u64) -> u64 {
-    let mix = (c ^ batch.rotate_left(32)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    (mix >> 2) | COHORT_DELAYED | (c & COHORT_START)
 }
 
 /// TEST-ONLY windows into scheduler state, for the tier-3 decision differential:

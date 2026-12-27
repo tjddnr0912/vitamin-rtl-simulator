@@ -932,14 +932,13 @@ pub(crate) fn alias_read_needs_restamp(ir: &SimIr, copy: u32, root: u32) -> bool
 /// A copy net that is a second NAME for its source: one driver, the whole net on
 /// both sides (or one whole array word). See [`whole_copy`].
 struct WholeCopy {
-    ci: usize,
     src: u32,
     word: Option<u32>,
 }
 
 /// Is `cn` a rename of a whole net (or of one constant array word), and of which?
 /// The one test behind [`copy_alias`] (what a read of the copy reads) and
-/// [`ArmCopies`] (how far the copy has moved when a wait on it begins).
+/// [`ArmCopies`] (whose move the copy's is).
 fn whole_copy(ir: &SimIr, cn: &CopyNet) -> Option<WholeCopy> {
     let [ci] = cn.cas.as_slice() else {
         return None;
@@ -1006,86 +1005,76 @@ fn whole_copy(ir: &SimIr, cn: &CopyNet) -> Option<WholeCopy> {
         }
         _ => return None,
     };
-    Some(WholeCopy {
-        ci: *ci,
-        src: *src,
-        word,
-    })
+    Some(WholeCopy { src: *src, word })
 }
 
-/// For every net that is a second name for another ([`whole_copy`]): the assign that
-/// moves it and the net it follows. A wait that begins on such a net asks how far the
-/// SOURCE has moved (`Scheduler::catch_up_copy` and its tier-3 twin), because the
-/// copy itself moves only in the settle after the batch.
+/// Every net that is a `force` or `release` target.
+fn forced_nets(ir: &SimIr) -> std::collections::BTreeSet<u32> {
+    (ir.stmts.iter())
+        .filter_map(|st| match st {
+            sim_ir::Stmt::Force { lhs, .. } | sim_ir::Stmt::Release { lhs } => Some(lhs),
+            _ => None,
+        })
+        .flat_map(|lv| lv.chunks.iter().map(|c| c.net))
+        .collect()
+}
+
+/// For every net that is a second name for another ([`whole_copy`]): the net it follows. The
+/// copy moves in the settle after the batch, so a wait on it asks when its SOURCE moved
+/// (`sched::After`).
 ///
-/// Wider than [`copy_alias`] on purpose: a 2-state copy and a forced one are members.
-/// The assign is evaluated through the ordinary write funnel, which coerces the one
-/// and leaves the other pinned, where a renamed READ would do neither.
+/// Wider than [`copy_alias`] on purpose: a 2-state copy and a forced one are members. This
+/// asks when a net moved, never what it holds.
 pub(crate) struct ArmCopies {
-    /// net → `(assign, source)`; `u32::MAX` = not a copy. Empty without any copy.
-    via: Vec<(u32, u32)>,
+    /// net → its source, and is that a word of an array; `u32::MAX` = not a copy. Empty
+    /// without any copy. No cycle: [`copy_nets`] drops the members of one.
+    source: Vec<(u32, bool)>,
 }
 
 impl ArmCopies {
     pub(crate) fn build(ir: &SimIr, copies: &[CopyNet]) -> ArmCopies {
-        let mut via = Vec::new();
+        let mut source = Vec::new();
+        let forced = forced_nets(ir);
         for cn in copies {
-            if let Some(w) = whole_copy(ir, cn) {
-                if via.is_empty() {
-                    via = vec![(u32::MAX, u32::MAX); ir.nets.len()];
+            if forced.contains(&cn.dst) {
+                continue;
+            }
+            if let Some(WholeCopy { src, word }) = whole_copy(ir, cn) {
+                if source.is_empty() {
+                    source = vec![(u32::MAX, false); ir.nets.len()];
                 }
-                via[cn.dst as usize] = (w.ci as u32, w.src);
+                source[cn.dst as usize] = (src, word.is_some());
             }
         }
-        ArmCopies { via }
+        ArmCopies { source }
     }
 
+    /// The net whose changes `net` follows, if it is a copy.
     #[inline]
-    fn step(&self, net: u32) -> Option<(u32, u32)> {
-        self.via
-            .get(net as usize)
-            .copied()
-            .filter(|v| v.0 != u32::MAX)
+    pub(crate) fn source(&self, net: u32) -> Option<u32> {
+        let (src, _) = *self.source.get(net as usize)?;
+        (src != u32::MAX).then_some(src)
     }
 
-    /// The net at the head of `net`'s chain of copies (`net` itself when it is none).
-    pub(crate) fn root(&self, net: u32) -> u32 {
-        let mut n = net;
-        while let Some((_, src)) = self.step(n) {
-            n = src;
-        }
-        n
-    }
-
-    /// The assigns that carry `net`'s root to it, root first, if any of them is
-    /// `dirty` (its source moved and it has not run since); empty otherwise, which
-    /// is nearly every wait and allocates nothing. No cycle: [`copy_nets`] drops
-    /// the members of one.
+    /// The net whose EDGES `net` follows, if it is a copy. Not for an array word: an array
+    /// keeps no edges of its single words, so another word's edge would pass for this one's.
     #[inline]
-    pub(crate) fn behind(&self, net: u32, dirty: impl Fn(usize) -> bool) -> Vec<u32> {
-        let Some(first) = self.step(net) else {
-            return Vec::new();
-        };
-        let mut at = Some(first);
-        while let Some((ci, src)) = at {
-            if dirty(ci as usize) {
-                return self.chain(first);
+    pub(crate) fn edge_source(&self, net: u32) -> Option<u32> {
+        let (src, word) = *self.source.get(net as usize)?;
+        (src != u32::MAX && !word).then_some(src)
+    }
+
+    /// Mark in `set` every net whose edges a marked copy follows.
+    pub(crate) fn mark_edge_sources(&self, set: &mut [bool]) {
+        for net in 0..self.source.len() as u32 {
+            if set[net as usize] {
+                let mut n = net;
+                while let Some(src) = self.edge_source(n) {
+                    set[src as usize] = true;
+                    n = src;
+                }
             }
-            at = self.step(src);
         }
-        Vec::new()
-    }
-
-    #[cold]
-    fn chain(&self, first: (u32, u32)) -> Vec<u32> {
-        let mut out = Vec::new();
-        let mut at = Some(first);
-        while let Some((ci, src)) = at {
-            out.push(ci);
-            at = self.step(src);
-        }
-        out.reverse();
-        out
     }
 }
 
@@ -1135,15 +1124,7 @@ pub(crate) fn copy_alias(
 ) -> (Vec<u32>, Vec<u32>) {
     let mut alias: Vec<u32> = (0..ir.nets.len() as u32).collect();
     let mut alias_word: Vec<u32> = vec![u32::MAX; ir.nets.len()];
-    let forced: std::collections::BTreeSet<u32> = ir
-        .stmts
-        .iter()
-        .filter_map(|st| match st {
-            sim_ir::Stmt::Force { lhs, .. } | sim_ir::Stmt::Release { lhs } => Some(lhs),
-            _ => None,
-        })
-        .flat_map(|lv| lv.chunks.iter().map(|c| c.net))
-        .collect();
+    let forced = forced_nets(ir);
     // BEFORE the `copy_nets` loop, and that order is the rule, not a preference:
     // a same-width copy OF a sign-extending copy (`assign c = v; assign d = c;`)
     // chains through `alias[src]` below, and the collapse `d → v` is exact only
@@ -1158,7 +1139,7 @@ pub(crate) fn copy_alias(
         alias[dst as usize] = src;
     }
     for cn in copies {
-        let Some(WholeCopy { src, word, .. }) = whole_copy(ir, cn) else {
+        let Some(WholeCopy { src, word }) = whole_copy(ir, cn) else {
             continue;
         };
         if two_state.get(cn.dst as usize).copied().unwrap_or(false) || forced.contains(&cn.dst) {

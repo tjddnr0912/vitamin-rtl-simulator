@@ -234,6 +234,8 @@ pub fn design_eligibility(ir: &SimIr, opts: &SimOpts) -> NativeEligibility {
         // reject axis.
         stmt_locs: _,
         init_procs: _,
+        list_kinds: _,
+        order_notes: _,
         final_procs: _,
         // `$timeformat` is runtime print state, orthogonal to codegen — the
         // compiled body calls the same formatting runtime the interpreter uses.

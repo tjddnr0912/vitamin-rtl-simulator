@@ -86,7 +86,10 @@ own pin to Icarus Verilog, which is exactly the silent-wrong rung of the ladder.
 A safety condition on the chain's *interior* nets does not cover *when its output becomes
 fresh*, and the reader of that output is the flop the cone exists to drive, so requiring "no
 concurrent reader of the output" empties the safe set. The counterexample is pinned as
-`sim-engine::backend_equiv::a_comb_chain_output_is_sampled_mid_propagation`.
+`sim-engine::backend_equiv::a_comb_chain_output_is_sampled_mid_propagation`. Since 2026-12-26 the
+unfused build prints `0000017c` too, as Verilator does, where a clocked process runs behind the
+combinational ones ([preview/06](06-simulation-engine.md), "The order inside a wake group"); a
+design that runs in declaration order, as the pinned test does, prints `xxxxxxxx` as before.
 
 That is the precise sense in which the transform is legal only as a **declared mode**: a
 mode announces the semantic change, so a value difference is a documented mode property

@@ -2244,6 +2244,15 @@
 * source: batch 10's S7 census (b05, b09, b10)
 * status: OPEN
 
+#### `default-disable-in-a-generate-block` — a `default disable iff` that is written in a generate block is ignored · **OPEN**
+* symptom: `reg clk = 0, r = 1, a = 1; always #5 clk = ~clk; if (1) begin : g default disable iff (r); assert property (@(posedge clk) !a) else $display("F %0t", $time); end`: `F 5`, right is nothing. With a `default disable iff (r);` in the module and `(!r)` in the block the module's one holds: nothing, right is `F 5`
+* no diagnostic; a `default clocking` in the block is ignored too, but its assertion is then refused for want of a clock (`VITA-E3009`)
+* cause: `elaborate/src/sva_clocking.rs` takes `default_disable_iff` from the items of a module and not from those of a generate block
+* IEEE 1800-2017 §16.15: it may be declared in a generate block and holds in that scope and the scopes within it
+* oracle: verilator 5.054 (iverilog has no concurrent assertions)
+* pre-existing: main `4d0bf895` prints the same
+* status: OPEN
+
 #### `sequence-module-beats-nearer-net` — a module's sequence is expanded where a generate block's variable of the same name is nearer · **OPEN**
 * symptom: a bare name that is both a sequence of the module and a variable declared in the generate block that uses it is expanded as the sequence
 * witness: b11_seq_hidden, `logic a = 0, b = 1; sequence s; a; endsequence` with `if (1) begin : g logic s = 1; assert property (@(posedge clk) s |-> !b) else $display("g fail t=%0t", $time); end`: main = g1a prints `end` only (`s` is the sequence, `a = 0`, the property is vacuous); verilator 5.054 `g fail t=5` (`s` is the block's variable, 1, `!b` is 0)
@@ -2479,11 +2488,12 @@
 * pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
 
-#### `select-event-sees-own-write` — `@(m[1])` on a bit or an element wakes on the change its own process made just before · **OPEN**
-* symptom: `#1 m[1] = 8'h10; @(m[1]); $display("got %h at %0t", m[1], $time);` prints `got 10 at 1`, right is the next change, `got 20 at 9`; a whole variable is right
-* IEEE 1800-2017 §9.4.2; oracles: iverilog 13.0 = verilator 5.054
-* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
-* status: OPEN
+#### `select-event-sees-own-write` — `@(v[1])` on a bit wakes on the change its own process made just before · **SPLIT**
+* symptom: `#1 v[1] = 1; @(v[1]); $display("got %b at %0t", v[1], $time);` prints `got 1 at 1`; the next change is at 9
+* an element of an array (`@(m[1])`) and a whole variable wait for the next change
+* IEEE 1800-2017 §9.4.2; oracles: iverilog 13.0 `got 1 at 1`, verilator 5.054 `got 0 at 9`
+* pre-existing: main `4d0bf895` prints the same line
+* status: SPLIT
 
 #### `wait-on-time-never-wakes` — a `wait` whose condition reads nothing but the time never goes on · **OPEN**
 * symptom: `initial begin #1; wait ($time >= 20); $display("done %0t", $time); end` prints nothing, with no message, though the simulation runs to 60; right is `done 20`. `wait ($realtime > 7.5)` and `wait (late(9))` with `return $time >= n;` alike
@@ -2494,33 +2504,210 @@
 * pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
 
+#### `fork-arm-takes-past-edge` — in a design that runs in declaration order an edge wait that begins in the time step of the edge, after it, takes that edge · **OPEN**
+* `one-class-design-runs-ahead-of-its-bench` says which designs run so. `clk` is `always #5 clk = ~clk` but for the first symptom
+* symptom: a `fork` arm: `#1 clk = 1; req = 1; fork begin @(posedge clk) req = 0; .. end ..`: the arm wakes at 1, right is the next edge at 11
+* symptom: a delay that ends on a clock edge, then a wait for the next one: `@(negedge clk); #5; @(posedge clk);` beside `initial fork #1; join` or `initial #0;`: 15, right is 25
+* symptom: `always @(posedge clk) begin #5; #5; n = n + 1; end` beside `initial fork #1; join` counts 5 rounds by 58, right are 3
+* symptom: two arms of one `fork`, the first `@(posedge clk); s = 1; #20 s = 0;`, the second `@(posedge clk); @(posedge s);`: the second goes on at 5, right is the next edge
+* symptom: a parent after `wait fork`: `always @(posedge clk) #2 s = ~s;` beside `@(posedge clk); fork #1; #2; join_any wait fork; @(posedge s);`: 7, right is 27
+* symptom: `@(negedge clk); #5; a <= @(posedge clk) 1;`: `a` changes at 15, right is 25
+* cause: the edges of a batch are delivered after the whole batch, to every edge wait that is armed by then (`Scheduler::arm_point`)
+* right: a design with the three classes of a wake group ([preview/06](../preview/06-simulation-engine.md)); a level wait (`@(clk)`), which sees only the changes after it began; a `#0` between the delay and the wait
+* tried: declaration order with waits that begin where they stand: it loses 171 right answers of 10,565 programs
+* IEEE 1800-2017 §9.4.2; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: main `4d0bf895` prints the same lines
+* pins: `edge_wait_after_arm.rs` `not_yet`
+* status: OPEN
+
 #### `wait-level-reads-stale-copy` — `wait (expr)` on an input port or a continuous-assign copy of a clock goes on at once in the time step of the clock's edge, and a plain read of it is one step old · **OPEN**
-* symptom: `@(negedge clk); #5; wait (clk === 0);` in a module whose input port `clk` the parent drives with `always #5 clk = ~clk` goes on at 15, right is 20 (n1); the same through `wire w; assign w = clk;` and `wait (w === 0)` (n2)
-* symptom: a plain read there: `module c (input logic clk); initial begin @(negedge clk); #5; $display("%0b", clk); end endmodule` under the same clock prints 0, right is 1 (r1)
-* cause: the condition, or the read, comes before the settle has moved the new value into the copy. An edge wait brings the copy forward first (`ArmCopies`, `catch_up_copy`); the first test of a `wait` and a read do not
-* right: `wait (clk === 0)` on the clock itself: 20 (n3); a `#0` before the `wait`: 20; a vector port or a continuous-assign copy that counts, read after `#10; #5;` that began at time 0: 2 (r2, r3)
-* IEEE 1800-2017 §9.4.3; oracles: iverilog 13.0 = verilator 5.052
+* symptom: `@(negedge clk); #5; wait (clk === 0);` in a module whose input port `clk` the parent drives with `always #5 clk = ~clk` goes on at 15, right is 20; the same through `wire w; assign w = clk;` and `wait (w === 0)`
+* symptom: a plain read there: `module c (input logic clk); initial begin @(negedge clk); #5; $display("%0b", clk); end endmodule` under the same clock prints 0, right is 1
+* cause: the condition, or the read, comes before the settle has moved the new value into the copy. A wait that begins there knows when the source moved (`sched::After`); the first test of a `wait` and a read do not
+* right: `wait (clk === 0)` on the clock itself: 20; a `#0` before the `wait`: 20; a vector port or a continuous-assign copy that counts, read after `#10; #5;` that began at time 0: 2
+* IEEE 1800-2017 §9.4.3; oracles: iverilog 13.0 = verilator 5.054
 * pre-existing: main `4d0bf895` prints the same lines
 * status: OPEN
 
 #### `clocking-event-after-its-edge` — `@(cb)` right after `@(posedge clk)` waits for the next clock · **OPEN**
-* symptom: `clocking cb @(posedge clk); endclocking` and `@(posedge clk); @(cb);` under `always #5 clk = ~clk`: 15, right is 5 (n4)
-* IEEE 1800-2017 §14.13 (the clocking event comes in the Observed region of the edge's step); oracle: verilator 5.052 (iverilog 13.0 refuses the clocking block)
+* symptom: `clocking cb @(posedge clk); endclocking` and `@(posedge clk); @(cb);` under `always #5 clk = ~clk`: 15, right is 5
+* IEEE 1800-2017 §14.13 (the clocking event comes in the Observed region of the edge's step); oracle: verilator 5.054 (iverilog 13.0 refuses the clocking block)
 * right: `#5; @(cb);`, a delay that ends on the edge
 * pre-existing: main `4d0bf895` prints the same line
 * status: OPEN
 
 #### `parent-wait-catches-childs-t0-edge` — a parent's `@(negedge clk)` takes the time-0 `x` to `0` of a clock that a child module makes · **OPEN**
-* symptom: `module g (output logic clk); initial clk = 0; always #5 clk = ~clk; endmodule` and in the parent `@(negedge clk); #5; @(posedge clk);`: 15, right is 25 (n5)
+* symptom: `module g (output logic clk); initial clk = 0; always #5 clk = ~clk; endmodule` and in the parent `@(negedge clk); #5; @(posedge clk);`: 15, right is 25
 * cause: vita starts the parent's `initial` before the child's, so the wait has begun when the child writes the 0. IEEE 1800-2017 §4.7 leaves the order open; both oracles run the child first
-* oracles: iverilog 13.0 = verilator 5.052; main `4d0bf895` prints 5
+* oracles: iverilog 13.0 = verilator 5.054; main `4d0bf895` prints 5
 * status: OPEN
 
 #### `sibling-scopes-t0-edge` — two sibling scopes that started at time 0 with equal delays: the wait of the later one takes the edge of the earlier one · **OPEN**
-* symptom: `if (1) begin : h initial forever #5 clk = ~clk; end` before `if (1) begin : g initial begin #5; @(posedge clk); $display("v %0t", $time); end end`: 5, right is 15 (s10)
-* cause: bodies in step since time 0 are tied when they stand in two scopes (`Scheduler::tied_writer`), whichever scopes they are. A parent's clock and a child's wait need that (both oracles 5); the two siblings here run in source order in both
-* IEEE 1800-2017 §4.7 leaves the order open; oracles: iverilog 13.0 = verilator 5.052
+* symptom: `if (1) begin : h initial forever #5 clk = ~clk; end` before `if (1) begin : g initial begin #5; @(posedge clk); $display("v %0t", $time); end end`: 5, right is 15
+* symptom: a clock in a generate scope, the bench in its parent: `if (1) begin : g initial forever #5 clk = ~clk; end` before `initial begin #5; @(posedge clk); … end`: 5, right is 15
+* cause: bodies in step since time 0 are tied when they stand in two scopes (`Scheduler::tied`), whichever scopes they are. A parent's clock and a child's wait need that (both oracles 5); the pairs here run in source order in both
+* IEEE 1800-2017 §4.7 leaves the order open; oracles: iverilog 13.0 = verilator 5.054
 * pre-existing: main `4d0bf895` prints 5
+* status: OPEN
+
+#### `always-takes-the-first-value` — an `always @(negedge clk)` runs at time 0 when an `initial` before it writes `clk = 0` · **OPEN**
+* symptom: `reg clk; initial clk = 0; always #5 clk = ~clk; reg [3:0] n = 0; always @(negedge clk) n <= n + 1; initial #22 $display("%0d", n);`: 3, right is 2
+* cause: a body with an edge list waits from before time 0 on, so the change from `x` to `0` wakes it, although the text starts it behind the `initial`
+* IEEE 1800-2017 §4.7 leaves the order open; oracles: iverilog 13.0 = verilator 5.054. With the `always` first iverilog counts 3 as well; `initial clk = 1;` before `always @(posedge clk)` wakes it in verilator and not in iverilog
+* not affected: `reg clk = 0;`
+* pre-existing: main `4d0bf895` prints 3
+* status: OPEN
+
+#### `old-logic-value-under-a-strobe` — logic between a bench that writes with `=` at the edge and a flop · **SPLIT**
+* form: `wire [1:0] rq = d & {2{en}}; always @(posedge clk) q <= rq == 3 ? 2 : rq;` beside `@(posedge clk); en = 1; d = 3;` and a `$strobe` or a `$monitor` of `q`: here the flop takes the new `rq` at that edge
+* iverilog 13.0: the old one, in every form. verilator 5.054: the new one; the old one if the design holds a `$strobe` or a `$monitor` and the logic has two inputs and two uses (with `-fno-dfg` the new one again)
+* IEEE 1800-2017 §4.7 leaves the order open
+* new with the order of 2026-12-26 ([preview/06](../preview/06-simulation-engine.md), "The order inside a wake group"): main `4d0bf895` prints the old value, as both do under a `$strobe`
+
+#### `assertion-reads-behind-the-settle` — an assertion on a net that the clock itself moves reads the value from behind the edge · **OPEN**
+* symptom: `wire y = clk & a; assert property (@(posedge clk) !y) else $display("F");`, `a` written at the other edge: `F` at every rising edge with `a` 1, right is none
+* the same: the output of a latch that is open while `clk` is 1, and of an `always @*` that reads `clk`
+* cause: there is no Preponed region (IEEE 1800-2017 §16.5.1). The checker is a body that the edge wakes: the settle comes before it, and so does a combinational body that is declared before it
+* oracle: verilator 5.054 (iverilog has no concurrent assertions)
+* pre-existing: main `4d0bf895` prints the same
+* status: OPEN
+
+#### `timed-always-beside-a-bench` — a clocked `always` with a delay in its body misses what a bench writes behind the same edge · **OPEN**
+* symptom: `module dut(input clk, input en, input [3:0] d, output reg [3:0] q = 0); always @(posedge clk) if (en) q <= #1 d; endmodule` beside `initial begin @(posedge clk); en = 1; d = 5; @(posedge clk); d = 6; … end`: q is 5 at 16 and 6 at 26, right is 6 and 16
+* symptom: `always @(posedge clk) if (en) q = #1 5;` before `initial begin @(posedge clk); en = 1; #2 $display("q%0d", q); end`: q0, right is q5; the same with `#1` in a task that the body calls, and with `fork .. join` in the body
+* cause: a body with a timing control stands in one class with the waits that the edge ends, in declaration order, and nothing settles between them (`sched::wake_order`)
+* right: `q <= d`, and every body without a timing control
+* oracles: at the first edge both run the bench of these programs first. After that iverilog 13.0 turns the order round from edge to edge; verilator 5.054 resumes such bodies in the order in which they began to wait, so a bench that starts with `#7` comes behind the design from its second edge on
+* tried: `q <= #1 d` in the last class: of 921 generated benches with such designs 24 more came right and 7 lost a right answer. A class of its own for bodies that can suspend: of 2,094 generated programs that move with the order 44 came right and 24 lost one. verilator's order, with a settle before each of these bodies, has not been tried
+* IEEE 1800-2017 §4.7 leaves the order open
+* pre-existing: main `4d0bf895` prints the same lines
+* status: OPEN
+
+#### `one-class-design-runs-ahead-of-its-bench` — a design that divides its clock with `=`, holds a delay that is not visibly above zero, or has a `fork`, sees what a bench writes at the edge one clock later · **OPEN**
+* a design in which a clocked body may wake somebody at once or a delay may be zero, one with a clocking block that has inputs or that something waits for, and one with a `fork`, also the one that `a <= @(ev) b;` makes, runs in declaration order (`sched::wake_order` `wake_classes`, `elaborate::OrderNotes`)
+* the questions are coarse on purpose. A delay may be zero unless literals and parameters alone make its amount. A `$monitor`, wherever it stands, listens to every net. An index that a loop of a clocked body and one of an `always @*` share wakes the second
+* symptom: `always @(posedge clk) if (en) c = c + 1; always @(posedge c[0]) n = n + 1;` in a child before `initial begin @(posedge clk); en = 1; #1 $display("c%0d", u.c); end`: c0, right is c1
+* symptom: `initial #0;` in the design of a bench that stands behind `always @(posedge clk) if (en) n = n + 1;`: n0, right is n1. The same with `integer h = 5; always #(h) clk = ~clk;` in place of the `#0`, and with `initial $monitor("%b", rst);`
+* symptom: `always @(posedge clk) clk2 = ~clk2;` before `initial begin @(posedge clk); @(clk2); $display("b%0t", $time); end`: b15, right is b5
+* symptom: `initial fork #1; join` in such a bench, and nothing else: `always @(posedge clk) if (en) n <= n + 1;` before `initial begin @(posedge clk); en = 1; #1 $display("n%0d", n); end`: n0, right is n1. The same with `initial r <= @(posedge clk) 1;`
+* symptom: every design at time 0: `initial begin @(go); en = 1; end wire v; assign v = en; always @(posedge go) if (v) n = n + 1; initial forever begin go = ~go; #5; end`: n0, right is n1
+* what its edge waits take: `fork-arm-takes-past-edge`
+* cause: there verilator runs some of the clocked bodies with the waits (its `act` region), and its optimizer decides which ones and what they read in place of a net. A class for these bodies was tried: of the 136 programs that ask which bodies are early it lost 65 right answers
+* right: the same with `<=`, and with the bench in front
+* IEEE 1800-2017 §4.7 leaves the order open; oracles: iverilog 13.0 at the first edge = verilator 5.054
+* pre-existing: main `4d0bf895` prints the same lines
+* tried: an analysis of the variables in a delay (who writes them, what they start with): of 65,896 programs 19 more came right and 6 lost a right answer, and every review found a form that it had not foreseen
+* tried: the three classes for designs with a `fork`. Of 13,532 such programs 1,334 more came right and 21 lost a right answer. The native back end gives an arm the number of one that has ended, and the arms that one event wakes run by their numbers (`native-wait-order`): with the classes a `fork` or the end of an arm can come before another one that it came behind, so the numbers and the order change. First give the arms an order of their own
+* tried: the three classes from time 0 on: of 65,896 programs 83 more came right and 23 lost a right answer. The settle at time 0 gives a net that a gate or an assign drives an edge that the oracles do not have (`assign w = ~s;` with `reg s = 0;`), and what that edge wakes ran ahead of the rest
+* pins: `wake_group_order.rs` `not_yet`, `edge_wait_after_arm.rs` (the cells "in one class"), `wake_order_modes.rs`
+* status: OPEN
+
+#### `wait-behind-a-clocked-write` — a wait that a clocked body ends resumes ahead of the `<=` of the same edge · **OPEN**
+* form: `always @(posedge clk) n = n + 1;`, `initial forever begin @(posedge clk); v <= v + 1; z = ~z; end` and `initial begin @(z); @(n); @(v); $display("a%0t", $time); end`: verilator resumes the third body behind the `<=`, so its wait for `v` begins there: a15. With the three classes vita would resume it before the `<=`: a5
+* cause: vita resumes every body before the updates of the nonblocking assignments. So a design in which a wait listens to a clocked `=` runs in one class (`sched::wake_order`, `Listeners`), where this program is right
+* symptom: such a design does not see what a bench behind it writes at the edge: `always @(posedge clk) if (en) n <= n + 1; always @(posedge clk) x = ~x; initial forever @(posedge x) k = k + 1;` before `initial begin @(posedge clk); en = 1; #1 $display("n%0d", n); end`: n0, right is n1
+* IEEE 1800-2017 §4.7 leaves the order open; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: main `4d0bf895` prints the same lines
+* status: OPEN
+
+#### `order-of-three-classes-loses` — programs that main has right and the order inside a wake group has not · **OPEN**
+* a clock that a gate makes has a glitch at time 0, and the design counts it or not by the order
+* a `$strobe` beside logic between bench and flop (`old-logic-value-under-a-strobe`)
+* two waits for one event, the body of the one writes what the other reads
+* IEEE 1800-2017 §4.7 leaves the order open; oracles: iverilog 13.0 = verilator 5.054 in the order in which these programs are written
+* came with the order inside a wake group: main `4d0bf895` prints the right lines
+* status: OPEN
+
+#### `join-none-arm-runs-right-behind-its-parent` — an arm of a `join_none` runs before the other bodies that the same event woke · **OPEN**
+* symptom: `always @(posedge clk) fork s = ~s; join_none` before `always @(posedge clk) $display("%0t s%b", $time, s);`, `s` starts at 0: `5 s1`, `15 s0`, right is `5 s0`, `15 s1`. The same with `initial forever @(posedge clk)` for both
+* symptom: `initial begin @(posedge clk); s = 1; #18 s = 0; #1 s = 1; end` before `initial begin @(posedge clk); fork begin @(posedge s); $display("a%0t", $time); end join_none end`: 5, right is 24
+* symptom: `@(posedge clk); fork s = 1; join_none fork begin @(s); $display("a%0t", $time); end join` with a further change of `s` at 23: 23, right is 5
+* cause: the arms go into the running batch right behind their parent (`batch.splice` in `sched/run_loop.rs` and `native/run.rs`); the oracles start them behind the bodies that wait for the event already
+* tried: the end of the running batch. A `fork` behind a copy of the clock, 24 orders of four processes: the 12 right answers of the present place are lost. And a place with the waits that come next: 164 more programs of 65,896 right and 40 more lost, among them arms that make a pulse
+* IEEE 1800-2017 §9.3.2: the arms "do not start executing until the parent thread executes a blocking statement or terminates"; what stands between is open (§4.7). Oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: main `4d0bf895` prints the same lines
+* pins: `wake_group_order.rs` `not_yet`
+* status: OPEN
+
+#### `event-controlled-assignment-waits-behind-its-statement` — the wait of `a <= @(s) b;` begins behind the statements that follow it · **OPEN**
+* symptom: `@(posedge clk); a <= @(s) 1; s = 1;` and a next change of `s` at 23: `a` changes at 23, right is 5
+* cause: the wait is that of an arm of a `join_none`, which starts when its parent stops (`Elaborator::lower_intra_event_nba`)
+* IEEE 1800-2017 §9.4.5; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: main `4d0bf895` prints the same line
+* pins: `wake_group_order.rs` `not_yet`
+* status: OPEN
+
+#### `structural-delay-reads-an-outer-parameter` — `assign #(D) w = a;` in a generate block takes the module's parameter `D` and not the block's variable `D` · **OPEN**
+* symptom: `parameter D = 4; if (1) begin : g integer D = 2; assign #(D) w = a; end`, `a` rises at 10: `w` rises at 14, right is 12. The same with a gate, `buf #(D) (w, a);`
+* cause: the constant fold of a structural delay finds the parameter by its name and does not ask what the name means where it stands (`fold_ca_delay`)
+* right: the same delay in a statement, `#(D)`
+* IEEE 1800-2017 §23.9; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: main `4d0bf895` prints the same line
+* status: OPEN
+
+#### `arm-in-its-writers-place` — a wait in a `fork` arm that takes the place of a finished arm never sees what that arm wrote · **OPEN**
+* symptom: `initial begin #1; @(posedge clk); fork s = ~s; join_none end` before `initial begin @(posedge clk); fork begin @(posedge s); $display("a%0t", $time); end join_none end`: nothing, right is `a5`
+* cause: the second arm gets the activity number of the first, which has ended; the guard against a body's own write (`writer != proc` in the sweeps of `sched/propagate.rs` and `native/run.rs`) compares the numbers
+* IEEE 1800-2017 §9.4.2; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: main `4d0bf895` prints nothing either
+* status: OPEN
+
+#### `wait-on-a-copy-behind-a-pulse` — `@(w)` on a copy of `s` misses a pulse of `s` that is over within the step · **OPEN**
+* symptom: `assign w = s; initial #5 s = 1;`, `initial begin #2; #3; @(w); $display("a%0t", $time); end`, `initial begin #3; #2; s = 0; end`, in this order: `w` is 1 for a moment at 5; 9 (the next change), right is 5
+* cause: the three run in one batch and the assign settles after it, so `w` never rises
+* IEEE 1800-2017 §9.4.2, §10.3; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: main `4d0bf895` prints the same line
+* status: OPEN
+
+#### `clocking-samples-at-the-edge` — the samples and the event of a clocking block come with the clock edge, not in the Observed region · **OPEN**
+* `clocking cb @(posedge clk); input q; endclocking` beside `always @(posedge clk) q <= q + 1;`, the clock rises at 5, 15, 25
+* symptom: `@(posedge clk) $display(q, cb.q);` prints the new sample, `1 1` at 15 and `2 2` at 25; right is the one of the edge before, `1 0` and `2 1`
+* symptom: `@(cb) $display(q, cb.q);` prints q as it was before the edge, `1 1` at 15; right is `2 1`
+* symptom: `@(cb); en = 1;` in a bench that stands before its design: the design sees `en` at this edge, right is the next one
+* cause: the handler of the block runs where the edge is found (`commit_clocking` in `sched/propagate.rs`, `clocked` in `native/run.rs`) and `@(cb)` is a wait for the edge of the clock (`Elaborator::clocking_event_subst`)
+* the two errors cancel out in a bench that drives with `=` and reads `cb.q`. So a design with a clocking block that has inputs, or with an `@(cb)`, keeps the order of the declarations for its processes and its edge waits (`sched::wake_order::wake_classes`): with the classes such a bench is one clock early
+* symptom of that: a block with outputs only, `@(cb); en = 1;` in a bench behind its design: the design sees `en` one clock late (`with_a_clocking_block_declaration_order_decides` in `wake_group_order.rs`)
+* repair: the inputs and the event in the Observed step of both kernels, the outputs where they are; then drop the exception in `wake_classes`
+* IEEE 1800-2017 §14.10, §14.13; oracle: verilator 5.054 (iverilog 13.0 refuses the clocking block)
+* pre-existing: main `4d0bf895` prints the same lines
+* status: OPEN
+
+#### `level-wait-through-a-port-beside-its-writer` — `@(s)` on an input port takes a change of `s` that an `initial` in the parent made before it · **OPEN**
+* symptom: `initial begin @(posedge clk); #3 s = 1; #9 s = 0; end` in the parent, `initial begin @(posedge clk); #3; @(s); $display("%0t", $time); end` in a child whose input port is `s`, the clock from `always #5 clk = ~clk`: 8, right is 17
+* cause: one event began both bodies, so the wait keeps the move of the port, which comes with the settle after the batch (`Scheduler::level_point`)
+* right: `@(s)` on `s` itself
+* IEEE 1800-2017 §9.4.2, §4.7; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: main `4d0bf895` prints the same line
+* status: OPEN
+
+#### `edge-wait-behind-a-spelled-out-copy` — an edge wait on a net whose driver copies the clock, but not whole net to whole net · **OPEN**
+* symptom: `@(negedge clk); #5; @(posedge w);` under `always #5 clk = ~clk` goes on at 15, right is 25, with `assign w = {clk};`, `assign w = {2{clk}};`, two times `assign w = clk;`, or an input port `w` connected to `{clk}`
+* symptom: a copy of an array element: `assign c = m[1];`, `m[1]` rises at 7 and again at 18, the wait `@(posedge c)` begins at 7 after the write: 7, right is 18
+* cause: only a net that is a second name for a whole net takes the age of its source's edge (`alias::ArmCopies`); an array keeps no edges of its single elements
+* right: `assign w = clk;` and a port connected to `clk`: 25
+* IEEE 1800-2017 §9.4.2; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: main `4d0bf895` prints the same lines
+* status: OPEN
+
+#### `equal-delays-behind-different-logic` — an edge wait after a delay takes the edge of a body that other logic woke in the same step · **OPEN**
+* symptom: `assign g = clk & en; always_comb q = clk;` under `always #5 clk = ~clk`, `initial forever begin @(posedge g); #1; r = ~r; end` before `initial begin @(posedge q); #1; @(posedge r); $display("a%0t", $time); end`: 6, right is 26
+* cause: `sched/arm_point.rs` `late_cohort`: delays that began in one step behind its first batch count as in step, whichever events led there. The batch does not say who was first: an `always_comb` costs one here, a continuous assign none. Told apart by the batch, `assign hit = (st == 1); assign go = hit & en; always_comb done = (st == 1);` with the writer behind `go` and the wait behind `done` lost its edge: 86 for the right 6
+* IEEE 1800-2017 §9.4.2, §4.7; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: main `4d0bf895` prints the same line
+* status: OPEN
+
+#### `edge-wait-on-a-released-copy` — `@(posedge w)` takes the edge that a `release` of w made before the wait began · **OPEN**
+* symptom: `assign w = s; initial force w = 0;`, `initial #10 release w;` before `initial begin #10 s = 1; @(posedge w); $display("a%0t", $time); end`: 10, right is the next edge
+* cause: a net that a `force` or a `release` names is not in `alias::ArmCopies`: dated by its source, the edge that a later `release` makes was lost (`s` rises, the wait begins, `w` is released: 10 is right there)
+* IEEE 1800-2017 §9.4.2, §10.6.2; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: main `4d0bf895` prints the same line
+* status: OPEN
+
+#### `native-clocking-output-through-a-port` — the native back end drives a clocking output through an output port half a clock late · **OPEN**
+* symptom: `module drv (input logic clk, output logic [7:0] o); clocking cb @(posedge clk); output o; endclocking initial begin @(cb); @(cb); #3 cb.o <= 230; end endmodule` under a clock of period 10 that rises at 5: the parent sees `o` change to 230 at 30, right is 25
+* interp and vm: 25; the back ends must agree, and native is the default
+* IEEE 1800-2017 §14.16; oracle: verilator 5.054 (iverilog 13.0 refuses the clocking block)
+* pre-existing: main `4d0bf895` prints the same line
 * status: OPEN
 
 #### `output-port-initial-value-lost` — the initial value of an `output reg q = 8'h10` port is lost · **OPEN**
@@ -2534,6 +2721,15 @@
 * symptom: `for (int i = 0; i < 2; i++) begin automatic int k; @(posedge clk iff k == 0) $display("%0t i %0d", $time, i); k = 1; end` prints one line and stops there, right are two
 * cause: the test that a variable is read before its first write never looks at an `iff`. Teaching it alone refuses programs that are right today; the block needs a write of the default at its entry
 * IEEE 1800-2017 §6.21; oracle: verilator 5.054
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* status: OPEN
+
+#### `native-wait-order` — the native back end re-checks three arms' `wait` in another order than interp and vm · **OPEN**
+* symptom: three `join_none` arms that share module variables and wait on `wait (tick >= tl)`, where another arm writes `tl` in the same step: native prints `910 6`, interp, vm, iverilog and verilator `910 7`
+* the program has a race, but the back ends must agree, and native is the default
+* same kind: the arms of a process's SECOND fork wake last to first on native and in source order elsewhere (`fork #1; #2; join fork t(3); t(4); join` with a clock wait in `t`: `t4 t3` for `t3 t4`)
+* cause: native orders the arms that one event wakes by the numbers of their activities, and a new arm takes the number of the arm that ended last (`free_activities`); interp and vm go by the parent and the place in the `fork`, which is wrong where the later one of two parents has forked first
+* tried: the numbers on all three back ends: of 13,532 programs with a `fork` interp gets 215 right answers more and loses 126. The order in which the waits began (`waiters` of both kernels has it): 215 more right on native and 9 lost, all of them pairs of arms with different event controls (`@(clk)`, `@(negedge clk)`), which both oracles run by the control; worth a try of its own
 * pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
 
@@ -2965,9 +3161,12 @@
 
 #### `same-time-resume-order` — same-time resume order
 * same-time resume order (wake group, fork arms, t0 hierarchy, `wire #0`) — split
-* wake group: what a wait does is settled (it takes the edge of a body the same event woke, `Scheduler::tied_writer`), what the woken body READS is not: `always @(posedge clk) n = n + 1;` before `initial begin repeat (3) begin @(posedge clk); $display("n %0d", n); end end` with `n` 0 at the start prints 1, 2, 3
-* oracles: at the first edge both let the waiting body go first and print 0, so vita is one step ahead there. Then they part: iverilog 13.0 `0 2 2`, verilator 5.052 `0 1 2`; with the `initial` first iverilog `1 1 3`, verilator = vita `0 1 2`
-* pre-existing: main `4d0bf895` prints the same lines; IEEE 1800-2017 §4.7 leaves the order open
+* wake group: the bodies that one event wakes run by class (docs/preview/06-simulation-engine.md, "The order inside a wake group"), as in verilator: combinational bodies, then those that wait, then clocked ones. iverilog changes its order from edge to edge: `always @(posedge clk) n = n + 1;` beside `initial begin repeat (3) begin @(posedge clk); $display("n %0d", n); end end` with `n` 0 at the start prints 0, 1, 2 here and in verilator 5.054, whichever stands first; iverilog 13.0 prints 0, 2, 2, and 1, 1, 3 with the `initial` first
+* two bodies that both wait (two `initial` blocks behind one `@(posedge clk)`): declaration order; the oracles mostly run them in opposite orders
+* a design in which a clocked body can wake somebody at once or a delay can be zero (`one-class-design-runs-ahead-of-its-bench`), with a `fork`, or with a clocking block that has inputs or an `@(cb)` (`clocking-samples-at-the-edge`): declaration order for all bodies
+* the arms of a `fork`: `join-none-arm-runs-right-behind-its-parent`
+* a difference between vita's own back ends in that order: `native-wait-order`
+* IEEE 1800-2017 §4.7 leaves the order open
 
 #### `strobe-before-monitor` — `$strobe` before the first monitored change
 * `$strobe` before the first monitored change — split (vita = verilator)

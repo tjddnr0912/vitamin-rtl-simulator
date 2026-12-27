@@ -759,3 +759,53 @@ impl Elaborator<'_> {
         }
     }
 }
+
+/// Does a `$monitor` stand in a task or a function of the design, called or not
+/// ([`OrderNotes::monitor`])?
+pub(crate) fn monitor_in_routine(unit: &ast::SourceUnit) -> bool {
+    use crate::md_return::{each_routine, RoutineRef};
+    let mut found = false;
+    each_routine(unit, &mut |_, r| {
+        found |= stmt_monitors(match r {
+            RoutineRef::Function(f) => &f.body,
+            RoutineRef::Task(t) => &t.body,
+        });
+    });
+    found
+}
+
+/// Does a `$monitor` stand in this statement?
+pub(crate) fn stmt_monitors(s: &ast::Stmt) -> bool {
+    use ast::Stmt as S;
+    let some = |s: &Option<Box<ast::Stmt>>| s.as_deref().is_some_and(stmt_monitors);
+    match s {
+        S::SysTaskCall { name, .. } => {
+            crate::systask::map_systask(&name.name) == Some(ir::SysTaskId::Monitor)
+        }
+        S::Block { stmts, .. } | S::Fork { stmts, .. } => stmts.iter().any(stmt_monitors),
+        S::If { then_s, else_s, .. } => stmt_monitors(then_s) || some(else_s),
+        S::Case { items, .. } => items.iter().any(|it| stmt_monitors(case_item_body(it))),
+        S::For { body, .. }
+        | S::While { body, .. }
+        | S::Repeat { body, .. }
+        | S::Forever { body, .. } => stmt_monitors(body),
+        S::DelayCtrl { body, .. } | S::EventCtrl { body, .. } | S::Wait { body, .. } => some(body),
+        S::ConcurrentAssert { pass, fail, .. } => some(pass) || some(fail),
+        S::DeferredAssert { then_s, else_s, .. } => stmt_monitors(then_s) || stmt_monitors(else_s),
+        S::Blocking { .. }
+        | S::NonBlocking { .. }
+        | S::Return { .. }
+        | S::UserTaskCall { .. }
+        | S::RandomizeWith { .. }
+        | S::EventTrigger { .. }
+        | S::Disable { .. }
+        | S::WaitFork { .. }
+        | S::Assign { .. }
+        | S::Deassign { .. }
+        | S::Force { .. }
+        | S::Release { .. }
+        | S::CoverProperty { .. }
+        | S::Null(_)
+        | S::Error(_) => false,
+    }
+}

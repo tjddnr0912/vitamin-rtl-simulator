@@ -1020,9 +1020,9 @@ supported platform.
 |---|---|---|
 | `assert property (@(clk) a \|-> b);` and `\|=>` | Supported | |
 | A bare sequence property (no implication) | Loud | `VITA-E2002` |
-| `disable iff (expr)` | Supported | Aborts the attempt with no verdict and clears in-flight pipeline state. |
+| `disable iff (expr)` | Supported | Aborts the attempt with no verdict and clears in-flight pipeline state, also when `expr` is true only between two clocks. `expr` is no sampled value: a reset that a test bench writes with `=` at the clock edge counts at that edge. |
 | `default disable iff (expr);` | Supported | One per scope (IEEE 1800 §16.15); a second is Loud. |
-| Action blocks `pass` / `else fail` | Supported | `pass` runs on non-vacuous success; `fail` replaces the default report. |
+| Action blocks `pass` / `else fail` | Supported | `pass` runs on non-vacuous success; `fail` replaces the default report. An action runs behind the clocked processes of its clock and before their `<=` takes effect, as in Verilator; IEEE 1800 §16.14.1 puts it into the Reactive region, behind the `<=`. |
 | `cover property (@(clk) seq);` | Supported | Lowered to a clocked match counter plus a `final` report of the hit count. A cover action block is Loud. |
 | `sequence NAME; … endsequence` | Supported | Inlined at each use, with formals. An arity mismatch, recursion (IEEE 1800 §16.8) and an unknown name are Loud. |
 | `property NAME; … endproperty` | Supported | Spliced at `assert property(NAME)`. Recursion (§16.12) is Loud, and a recursive reference is legal only as the consequent of `\|=>`. |
@@ -1085,14 +1085,17 @@ implication `|->` / `|=>` < primary.
 
 Each takes exactly one simple, non-hierarchical signal; anything else is Loud, and so is a whole
 unpacked array, queue, dynamic or associative array.
-There is no Preponed region in the region model — the sampled value is a
-previous-value register.
+The checker of an assertion reads its signals ahead of the processes that its clock wakes. So it
+does not see what a test bench writes with `=` behind `@(posedge clk)`, and `$sampled` in an action
+gives the value that the check used; of one element of an array it gives the present value. One case
+stays behind IEEE 1800 §16.5.1, which samples in the Preponed region: a net that changed in the time
+step of the edge before the checker ran (earlier than the clock, or because of it: `assign y = clk & a`).
 
 ## 14. Functional coverage
 
 | Feature | Status | Notes |
 |---|---|---|
-| `covergroup NAME [@(event)]; … endgroup` | Supported | An optional clock auto-samples each instance. |
+| `covergroup NAME [@(event)]; … endgroup` | Supported | An optional clock auto-samples each instance, the instant the event takes place (IEEE 1800 §19.3): ahead of the processes that it wakes. |
 | `cg c = new;` | Supported | `new` must be spelled exactly. |
 | `[LABEL:] coverpoint EXPR;` | Supported | |
 | Automatic bins (empty bin body) | Supported | 64 bins when the sampled width is 6 or more, otherwise `1 << width`. |

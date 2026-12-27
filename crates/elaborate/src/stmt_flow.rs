@@ -395,6 +395,7 @@ impl Elaborator<'_> {
         // of the function is unchanged.
         let desugared = self.desugar_event_iff(p);
         let p = desugared.as_ref().unwrap_or(p);
+        self.monitor |= stmt_monitors(&p.body);
         // The ProcId this process WILL occupy when the caller pushes it. Stable for
         // the whole body lowering (lower_proc_block is non-reentrant: it fully
         // builds one Process and returns BEFORE processes.push). Any fork mode
@@ -507,6 +508,9 @@ impl Elaborator<'_> {
             // A bare self-timed `always` is NOT is_comb_inferred, so its intentionally-empty
             // sensitivity is never touched — clocks safe.
             self.comb_inferred_procs.push(self.cur_proc);
+        }
+        if is_sequential_udp(&p.body) {
+            self.udp_procs.push(self.cur_proc);
         }
 
         ir::Process {
@@ -1345,4 +1349,13 @@ impl Elaborator<'_> {
         b.goto(head); // back-edge to re-test the condition
         b.start_block(exit);
     }
+}
+
+/// Is this the body that the parser gives a sequential UDP? It ends in the copies of the inputs.
+fn is_sequential_udp(body: &ast::Stmt) -> bool {
+    let ast::Stmt::Block { stmts, .. } = body else {
+        return false;
+    };
+    matches!(stmts.last(), Some(ast::Stmt::Blocking { lhs: ast::Lvalue::Ident(name), .. })
+        if name.segments.iter().any(|s| s.name.starts_with(ast::UDP_SHADOW_PREFIX)))
 }

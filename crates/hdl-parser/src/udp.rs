@@ -482,7 +482,7 @@ impl Parser<'_, '_> {
         let out_id = &port_names[0];
         let shadow_name = |k: usize| Ident {
             id: hdl_ast::UseId::UNNUMBERED,
-            name: format!("__p_udp_{}_{}", out_id.name, k),
+            name: format!("{}{}_{}", hdl_ast::UDP_SHADOW_PREFIX, out_id.name, k),
             span,
         };
         // condition that input `k` LEVEL-matches symbol `s` (against CURRENT value).

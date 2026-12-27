@@ -158,7 +158,8 @@ initial begin
         rready <= 1'b0;
     end
 
-    done = 1'b1;
+    // `<=`: the report reads `done` on the edge that ends the last burst.
+    done <= 1'b1;
 end
 
 endmodule

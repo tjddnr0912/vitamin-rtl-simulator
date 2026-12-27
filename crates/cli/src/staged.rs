@@ -720,6 +720,8 @@ pub(crate) fn run_vrun_gated(
         net_decl_ranges: extra.net_decl_ranges,
         file_directed_stmts: extra.file_directed_stmts,
         init_procs: extra.init_procs,
+        list_kinds: extra.list_kinds,
+        order_notes: extra.order_notes,
         class_handle_nets: extra.class_handle_nets,
         class_new_sites: extra.class_new_sites,
         class_layouts: extra.class_layouts,

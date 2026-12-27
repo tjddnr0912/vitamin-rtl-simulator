@@ -5,6 +5,19 @@ use super::*;
 use crate::state::IdCode;
 
 impl SimState<'_> {
+    /// This store's nets as a beginning wait asks them (`Scheduler::arm_point`).
+    #[inline]
+    pub(crate) fn moves(&self) -> crate::sched::Moves<'_> {
+        crate::sched::Moves {
+            edges: &self.last_edges,
+            #[cfg(debug_assertions)]
+            edge_dated: &self.edge_dated,
+            change_seq: &self.last_change_seq,
+            change_other: &self.last_change_other,
+            change_by: &self.last_blocking_writer,
+        }
+    }
+
     /// Record an ACTUAL bit change on `net`: mark it for the next
     /// `propagate_changes` dirty sweep, then emit the VCD record. This is the
     /// single funnel both `write_chunk` exit paths use — any future mutation
@@ -39,7 +52,7 @@ impl SimState<'_> {
         // normally. Overwritten each change, so it is fresh for the next sweep.
         // Both describe the net's last EVENT, so a value-only change leaves them.
         if event {
-            self.last_blocking_writer[i] = self.blocking_writer.unwrap_or(u32::MAX);
+            self.stamp_author(i, self.blocking_writer.unwrap_or(u32::MAX));
             self.stamp_change(i);
         }
         // DIRTY-SETTLE: this net moved, so every continuous assign whose value reads it
@@ -178,7 +191,7 @@ impl SimState<'_> {
         if !heap_mark_is_event(seq) {
             return;
         }
-        self.last_blocking_writer[i] = writer;
+        self.stamp_author(i, writer);
         // The sequence the mark was staged with (see `note_dyn_change`), not a
         // fresh one.
         self.last_change_seq[i] = seq;
@@ -195,6 +208,15 @@ impl SimState<'_> {
         self.last_change_seq[i] = s;
     }
 
+    /// `author` changes net `i` (before the change is stamped).
+    #[inline]
+    fn stamp_author(&mut self, i: usize, author: u32) {
+        if self.last_blocking_writer[i] != author {
+            self.last_blocking_writer[i] = author;
+            self.last_change_other[i] = self.last_change_seq[i];
+        }
+    }
+
     /// GLITCH: OR this write's bit0 transition (`old_b0 → current bit0`) into the
     /// net's intra-slot edge accumulator. Called AFTER `note_change` (so the
     /// first-dirty reset has already run), only for `is_edge_target` whole-net /
@@ -204,7 +226,13 @@ impl SimState<'_> {
         let new_b0 = scalar_bit0(&self.nets[net].cur);
         let mask = edge_mask(old_b0, new_b0);
         self.slot_edge[net] |= mask;
-        crate::sched::stamp_edges(&mut self.last_edge_seq[net], mask, self.change_seq.get());
+        if self.edge_dated[net] {
+            self.last_edges[net].stamp(
+                mask,
+                self.change_seq.get(),
+                self.blocking_writer.unwrap_or(u32::MAX),
+            );
+        }
     }
 
     /// Emit a VCD value_change for the net word that changed. Arrays carry one
@@ -1621,6 +1649,23 @@ pub(crate) fn heap_wake_nets(ir: &sim_ir::SimIr) -> Vec<bool> {
 /// net untracked, and the symptom is not a wrong value but a `posedge` that
 /// never fires — invisible to any value comparison.
 pub(crate) fn edge_target_nets(ir: &sim_ir::SimIr) -> Vec<bool> {
+    edge_nets(ir, |_| true)
+}
+
+/// The edge targets whose edges are dated (`SimState::last_edges`), because a wait asks
+/// whether one came after it began: every wait inside a body, and the event control of an
+/// `always` whose body can suspend. Any other `always` waits again before the next edge can
+/// come, and a design has thousands of those.
+pub(crate) fn dated_edge_nets(ir: &sim_ir::SimIr) -> Vec<bool> {
+    use sim_ir::Terminator::{Branch, Goto, Return};
+    edge_nets(ir, |p| {
+        (p.body.iter()).any(|b| !matches!(b.term, Goto { .. } | Branch { .. } | Return))
+    })
+}
+
+/// The nets of every edge wait inside a body, and of the event control of the `always`
+/// processes that `control` picks.
+fn edge_nets(ir: &sim_ir::SimIr, control: impl Fn(&sim_ir::Process) -> bool) -> Vec<bool> {
     let nnets = ir.nets.len();
     let mut is_edge_target = vec![false; nnets];
     let mark_edge = |net: u32, set: &mut Vec<bool>| {
@@ -1629,7 +1674,7 @@ pub(crate) fn edge_target_nets(ir: &sim_ir::SimIr) -> Vec<bool> {
         }
     };
     for p in &ir.processes {
-        if p.sensitivity.kind == sim_ir::SensKind::Edge {
+        if p.sensitivity.kind == sim_ir::SensKind::Edge && control(p) {
             for et in &p.sensitivity.edges {
                 mark_edge(et.net, &mut is_edge_target);
             }

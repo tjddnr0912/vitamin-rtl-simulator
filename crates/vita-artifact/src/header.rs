@@ -13,16 +13,17 @@ pub const MAGIC_VU: [u8; 8] = *b"VU\0\0\0\0\0\0";
 
 /// Container format version. Bumped whenever the header layout changes.
 pub const CURRENT_FORMAT_VERSION: u32 = 41;
-// v41 (2026-12-26): an edge wait takes only an edge that comes after it began (IEEE 1800-2017
-// §9.4.2), and two waits that begin after an edge of their own step and still take it are said so
-// in the `.velab`. The `join_none` helper of `a <= @(ev) b;` names its join block as a second child
-// of `Terminator::Fork` (§9.4.5: it waits from the assignment on), and `@(cb)` waits on a net of its
-// own that follows the clock (§14.13), not on the clock. A v40 `.velab` has neither: this engine
-// would arm the helper when it runs (`a <= @(posedge c) 1; c = 1;` missed that edge) and make
-// `#5; @(cb);` wait for the next clock. No shape change: the v27 class. SimIr schema hash /
-// canonical / RON goldens untouched, so this bump invalidates old `.velab`/`.vu` (loud
-// E-ART-FORMAT-MISMATCH at the header gate) and re-pins the `obs.rs` format_version field,
-// `inline_bind_real_call.rs`'s and `implicit_read_set.rs`'s version pins.
+// v41 (2026-12-26): `StagedExtraSidecars` gains `list_kinds` and `order_notes`, what the order of
+// the bodies that one event wakes asks (`sim-engine` `sched::wake_order`) and the IR does not show.
+// `list_kinds` tells an `always @*` from an explicit list, an `event` from a variable, and a UDP,
+// the checker of an assertion and the sampler of a covergroup from an `always`; `order_notes` says
+// whether every delay is visibly above zero, whether a `$monitor` stands in the source and whether
+// something waits for a clocking block. A v40 `.velab` has neither: this engine would run its bodies
+// in the order of the text, and a staged run would print other lines than a direct one.
+// SimIr schema hash / canonical / RON goldens untouched, so this bump invalidates old
+// `.velab`/`.vu` (loud E-ART-FORMAT-MISMATCH at the header gate) and re-pins the `obs.rs`
+// format_version field, `inline_bind_real_call.rs`'s and `implicit_read_set.rs`'s version pins and
+// `staged_extra_sidecars_wire_shape`.
 
 // Format version history (add new entries here; never replace old entries):
 // v40 (2026-12-24): `StagedExtraSidecars` gains `stmt_units` and `expr_units` — the time unit a

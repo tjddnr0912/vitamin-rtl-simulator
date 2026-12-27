@@ -22,7 +22,7 @@ row where vita and Icarus Verilog come out closest. The cross-corpus timing tabl
 | Top module | `tb` (must be pinned: `--top tb` / `-s tb`) |
 | Lines fed to the simulators | 4318 across 27 files |
 | Workload | `+N=500000` cycles |
-| Expected | `DIGEST=f3f45af36093b2b1` |
+| Expected | `DIGEST=e7e8b5e6c1276563` |
 
 Reconstruct the clone:
 
@@ -110,16 +110,16 @@ Both tools, verbatim at `+N=500000`:
 vita:
 Preloading tb.dut.ram from src/sw/blinky.hex
 CYCLES=500000
-DIGEST=f3f45af36093b2b1
-simulation ended (Finish) at time 5000155
+DIGEST=e7e8b5e6c1276563
+simulation ended (Finish) at time 5000165
 errors=0 warnings=11 notes=0
 
 iverilog:
 Preloading tb.dut.ram from src/sw/blinky.hex
 WARNING: src/servant/servant_ram.v:45: $readmemh(src/sw/blinky.hex): Not enough words in the file for the requested range [0:2047].
 CYCLES=500000
-DIGEST=f3f45af36093b2b1
-tb.v:66: $finish called at 5000155 (1s)
+DIGEST=e7e8b5e6c1276563
+tb.v:67: $finish called at 5000165 (1s)
 ```
 
 Same digest, same cycle count, same finish time, exit 0 on both. Both tools also report
@@ -141,8 +141,8 @@ point. Checked at a second one:
 
 | `+N=` | vita | iverilog |
 |---|---|---|
-| 123457 | `5047014c6f49c607` | `5047014c6f49c607` |
-| 500000 | `f3f45af36093b2b1` | `f3f45af36093b2b1` |
+| 123457 | `a08e0298de938c0e` | `a08e0298de938c0e` |
+| 500000 | `e7e8b5e6c1276563` | `e7e8b5e6c1276563` |
 
 Both tools also end at the same simulated time at both sizes.
 
@@ -151,14 +151,15 @@ Both tools also end at the same simulated time at both sizes.
 Repeated runs of each tool produce a byte-identical digest, including across
 independent iverilog compiles of the same file list.
 
-## Verilator is not an oracle here
+## The reset is released with `<=`
 
-Verilator 5.050 runs this design and reports `DIGEST=e7e8b5e6c1276563`, which does not
-match — and that is expected rather than a finding. `serv_rf_ram` drives
-`rdata <= i_ren ? memory[i_raddr] : {width{1'bx}}` and both the register file and the
-RAM start uninitialised, so the workload genuinely depends on 4-state semantics that a
-2-state model approximates away. The manifest records iverilog as the sole oracle for
-this row.
+`tb.v` waits for a rising edge and writes `rst <= 1'b0`. With `rst = 1'b0` the write
+races every flop that reads `rst` on that edge (IEEE 1800-2017 §4.7): iverilog's flops
+still saw the reset, Verilator's no longer did, and the two printed different digests
+(`f3f45af36093b2b1`, `e7e8b5e6c1276563`). With `<=` iverilog, vita and Verilator 5.054
+print one digest at both sizes above, and Verilator prints it with random start values
+too: the x that `serv_rf_ram` drives on `rdata` and the uninitialised memories do not
+reach the digest.
 
 ## What the digest observes, and why `tb.v` looks the way it does
 

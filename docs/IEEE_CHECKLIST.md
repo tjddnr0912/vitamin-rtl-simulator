@@ -27,8 +27,8 @@ naming its illegal accept (an accept is neither a refusal nor a wrong value). Ba
 checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12-25): the batch's own commits re-read the clauses their rows touch as they landed
 (7 leaves more, 6 boxes net), and the landing re-read 6.16, 6.21, 6.24, 7.9.3, 7.10, 7.12, 8.7, 8.16, 9.3.2, 9.4.2, 9.4.3, 9.6.2, 10.4.1, 10.6.2, 10.9.1, 11.4.6, 11.4.11, 11.12, 12.7.2, 13.3–13.5,
 21.2–21.4, 23.2.2.2, 23.9, 26.3, 27.4, 27.5, 28.10 and 28.12: thirteen boxes emptied, each on an entry the batch's reviews and its bug hunt filed, whose program batch 9's binary answers the same way; one checked, 9.4.5's delay in overlapping calls of an automatic task, with a leaf split from it for what stays. The reviews of pull requests 15 to 18
-(2026-12-26) added two empty leaves on forms batch 10's binary answers the same way, 12.7.3's index named `st` and 29.3.2's initial value in an output declaration; no box moved. The edge-wait rule (2026-12-26) re-read 9.4.2, 9.4.3 and 14.10:
-14.10 emptied on an entry whose program `4d0bf895` answers the same way.
+(2026-12-26) added two empty leaves on forms batch 10's binary answers the same way, 12.7.3's index named `st` and 29.3.2's initial value in an output declaration; no box moved. The edge-wait rule (2026-12-26) re-read 9.4.2, 9.4.3, 14.10, 14.13 and 14.16:
+three boxes emptied, 14.10, 14.13's sampling of integral and real items and 9.4.2's level event control, each on an entry whose program `4d0bf895` answers the same way.
 
 | clause | title | checked / leaves |
 |---|---|---|
@@ -38,12 +38,12 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 6 | Data types | 33 / 116 |
 | 7 | Aggregate data types | 21 / 70 |
 | 8 | Classes | 7 / 31 |
-| 9 | Processes | 20 / 51 |
+| 9 | Processes | 19 / 51 |
 | 10 | Assignment statements | 5 / 25 |
 | 11 | Operators and expressions | 21 / 57 |
 | 12 | Procedural programming statements | 12 / 28 |
 | 13 | Tasks and functions (subroutines) | 4 / 21 |
-| 14 | Clocking blocks | 2 / 16 |
+| 14 | Clocking blocks | 1 / 16 |
 | 15 | Interprocess synchronization and communication | 2 / 8 |
 | 16 | Assertions | 11 / 64 |
 | 17 | Checkers | 0 / 3 |
@@ -72,7 +72,7 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 40 | Code coverage control and API | 0 / 3 |
 | 41 | Data read API | 0 / 1 |
 | Annex | Annexes | 0 / 12 |
-| total | | 259 / 910 |
+| total | | 257 / 910 |
 
 ## 3 Design and verification building blocks
 
@@ -483,7 +483,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **9.3 Block statements**
 - [x] 9.3.1 Sequential blocks
 - [ ] 9.3.1 Block-local declarations — share flattened nets; §2 shared-flat-local-net, §2 blk-scope-name-leak, §5.2 Q-SCOPEBIND
-- [ ] 9.3.2 Parallel blocks (`fork … join`, `join_any`, `join_none`) — §5.2 Q-FORKARM-HIDDEN, §5.2 Q-ARMWRITE, §2 repeat-count-shared-by-arms
+- [ ] 9.3.2 Parallel blocks (`fork … join`, `join_any`, `join_none`) — §5.2 Q-FORKARM-HIDDEN, §5.2 Q-ARMWRITE, §2 repeat-count-shared-by-arms, join-none-arm-runs-right-behind-its-parent
 - [ ] 9.3.2 Nested fork, fork-arm declarations — refused or hoisted; §2 fork-declarations-flatten, §2 fork-own-variable-not-started
 - [x] 9.3.3 Statement block start and finish times
 - [x] 9.3.4 Block names
@@ -492,9 +492,9 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **9.4 Procedural timing controls**
 - [ ] 9.4.1 Delay control — negative and over-u32 delays; §2 negative-delay-fires, §5.b DELAY-CLAMP
 - [x] 9.4.2 Edge event control in a process header
-- [ ] 9.4.2 In-body edge wait — the edge of a bit other than the lowest is refused; §3.b everyday-forms-refused
+- [ ] 9.4.2 In-body edge wait — the edge of a bit other than the lowest is refused, a wait that begins in the time step of an edge, after it, takes that edge in some designs, those with a `fork` among them; §3.b everyday-forms-refused, §2 fork-arm-takes-past-edge, edge-wait-behind-a-spelled-out-copy
 - [ ] 9.4.2 `edge` keyword — refused at parse; §3.b edge-event
-- [x] 9.4.2 Level event control on a whole net or variable
+- [ ] 9.4.2 Level event control on a whole net or variable — `@(s)` on an input port takes a change made before it, `@(s)` in a fork arm misses one; §2 level-wait-through-a-port-beside-its-writer, join-none-arm-runs-right-behind-its-parent
 - [ ] 9.4.2 Level event on a variable-index select — refused; §3.b level-select-var-index
 - [ ] 9.4.2 Constant-index select that never wakes — §2 const-select-never-wakes, §5.2 Q-EVSELT0, §2 select-event-sees-own-write
 - [ ] 9.4.2 Hierarchical name in an event control — refused; §3.b hier-event
@@ -510,7 +510,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 9.4.5 Intra-assignment delay (`= #d`, `<= #d`) in module processes
 - [x] 9.4.5 Intra-assignment delay in overlapping automatic task activations
 - [ ] 9.4.5 Intra-assignment delay of a statement that a `fork` in a loop starts again before its value is written — one value for all; §5.2 Q-CAPLIFE
-- [ ] 9.4.5 Intra-assignment event control (`= @(ev)`, `<= @(ev)`) — a lone unsized literal loses its width; the nonblocking form at every clock takes the later value; §2 event-control-unsized-fill, §5.2 Q-CAPLIFE
+- [ ] 9.4.5 Intra-assignment event control (`= @(ev)`, `<= @(ev)`) — a lone unsized literal loses its width; the nonblocking form at every clock takes the later value, and it waits from behind the next statements on; §2 event-control-unsized-fill, event-controlled-assignment-waits-behind-its-statement, §5.2 Q-CAPLIFE
 - [ ] 9.4.5 `repeat (n) @(ev)` with a run-time count — refused; not filed
 - [ ] 9.4.5 Intra-assignment delay on a string concatenation — §5.2 Q-DLYCAT
 
@@ -532,7 +532,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 10.3.2 Target with a non-constant select — accepted; §5.2 Q-CALHSEL, §K7 net-variable-select-assign
 - [ ] 10.3.2 Right side calling a function — re-evaluated per settle; §2 ca-function-reruns, §3.b real-cont-assign
 - [ ] 10.3.2 Continuous assignment to a variable — partly; §3.b cont-var-partial, §3.b cont-var-gate, §3.b ustruct-cont-assign
-- [ ] 10.3.3 Continuous assignment delays — §5.2 Q-DCASETTLE, §5.2 Q-DCAPARTX, §5.2 N-R01, §2 multidriven-delay-dropped
+- [ ] 10.3.3 Continuous assignment delays — §5.2 Q-DCASETTLE, §5.2 Q-DCAPARTX, §5.2 N-R01, §2 multidriven-delay-dropped, structural-delay-reads-an-outer-parameter
 - [ ] 10.3.4 Continuous assignment strengths — refused at parse; §3.b decl-var-net-kw
 
 **10.4 Procedural assignments**
@@ -716,15 +716,15 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 14.6 Signals in multiple clocking blocks — mangled names collide; §2 23
 - [ ] 14.7 Clocking block scope and lifetime — status not recorded
 - [ ] 14.9 Interfaces and clocking blocks — clocking in an interface refused; not filed
-- [ ] 14.10 Clocking block events `@(cb)` — a wait that begins right after `@(posedge clk)` misses the event of that clock; §2 clocking-event-after-its-edge
+- [ ] 14.10 Clocking block events `@(cb)` — a wait that begins right after `@(posedge clk)` misses the event of that clock, and the event comes before the nonblocking updates of its clock; §2 clocking-event-after-its-edge, clocking-samples-at-the-edge
 - [ ] 14.11 Cycle delay `##` — status not recorded
 - [x] 14.12 Default clocking
-- [ ] 14.10, 14.12, 16.15 `@(cb)`, default clocking and default disable iff used in a generate block — bound where used; §2 clocking-event-bound-at-use
-- [x] 14.13 Input sampling of integral and real items
+- [ ] 14.10, 14.12, 16.15 `@(cb)`, default clocking and default disable iff used in a generate block — bound where used, a default disable written in the block is ignored; §2 clocking-event-bound-at-use, default-disable-in-a-generate-block
+- [ ] 14.13 Input sampling of integral and real items — a process that `@(posedge clk)` resumed reads the sample of that edge, not the one before; §2 clocking-samples-at-the-edge
 - [ ] 14.13 Input sampling of strings, queues, unpacked arrays — §5.2 Q-CLKHEAP
 - [ ] 14.14 Global clocking — status not recorded
 - [ ] 14.15 Synchronous events — status not recorded
-- [ ] 14.16 Synchronous drives — output clobbered to x; §5.2 Q-CLKDRV, §2 24
+- [ ] 14.16 Synchronous drives — output clobbered to x, half a clock late through an output port on the native back end; §5.2 Q-CLKDRV, §2 24, native-clocking-output-through-a-port
 - [ ] 14.16 `inout` clocking items — refused; not filed
 
 ## 15 Interprocess synchronization and communication
@@ -751,7 +751,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 16.4.5 Deferred assertions and multiple processes — status not recorded
 
 **16.5–16.6 Concurrent assertions overview**
-- [ ] 16.5.1 Sampling — previous-value registers, no Preponed sampling; §5.2 Q-DSV
+- [ ] 16.5.1 Sampling — ahead of the bodies that the clock wakes, no Preponed sampling; §5.2 Q-DSV, §2 assertion-reads-behind-the-settle
 - [ ] 16.5.2 Assertion clock — single clock required; not filed
 - [ ] 16.6 Boolean expressions — names bind the wrong object; §5.2 Q-SVASCOPE, §5.2 Q-SVALET
 

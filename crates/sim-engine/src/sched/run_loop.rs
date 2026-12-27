@@ -259,8 +259,13 @@ impl Scheduler<'_, '_> {
                         self.t0_hold.begin_release();
                     }
                     t0_first_batch_done = true;
-                    self.begin_batch(); // wake-group refresh point (2): batch take
-                                        // Index-based: a body's `spawned` arms are spliced in after it.
+                    self.cur.active = wake_order::hold_later(&mut batch, |r| r.seq);
+                    // Wake-group refresh point (2): every batch take.
+                    if self.begin_batch() {
+                        let arms = self.waiters.iter_mut().map(|w| &mut w.arm_seq);
+                        settle_by_source(arms, self.batch_start);
+                    }
+                    // Index-based: a body's `spawned` arms are spliced in after it.
                     let mut i = 0;
                     while i < batch.len() {
                         let r = batch[i];
@@ -578,8 +583,8 @@ impl Scheduler<'_, '_> {
                 }
             }
             self.st.now = next;
-            self.refresh_wake_seq(); // wake-group refresh point (3): time advance
-                                     // GATED-CLOCK: a new timestep is a fresh edge-collapse cluster.
+            self.begin_step(); // wake-group refresh point (3): time advance
+                               // GATED-CLOCK: a new timestep is a fresh edge-collapse cluster.
             self.reset_edge_seen_marks();
             // N4 clocking: take the PREPONED snapshot of clocking inputs at the
             // START of the new time slot (before any slot activity — the true

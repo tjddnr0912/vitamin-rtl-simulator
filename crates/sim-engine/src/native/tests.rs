@@ -421,6 +421,8 @@ pub(super) fn build_with_opts(src: &str) -> (SimIr, SimOpts) {
         // differential built on the default `SimOpts` would compare two backends
         // on a design neither was executing as written.
         init_procs: sc.init_procs,
+        list_kinds: sc.list_kinds,
+        order_notes: sc.order_notes,
         // …and `final_procs`, for the same reason: a `final` block lowers as an
         // ordinary Initial-shaped process PLUS this sidecar, and the sidecar is
         // the only thing that stops it being armed at t0. Without it the tier-3
@@ -1904,8 +1906,7 @@ fn compare_wake(
     let mut native_clocked = Vec::new();
     wake.wake(
         &changed,
-        &arena.ch.last_change_seq,
-        &arena.ch.last_edge_seq,
+        sched.after(arena.ch.moves()),
         &mut native_woken,
         &mut native_clocked,
     );
