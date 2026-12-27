@@ -125,12 +125,18 @@ impl Elaborator<'_> {
         if self.ast_has_param_select(e) {
             return self.const_int_selfdet(e).map(|v| (v, None));
         }
-        let first = self.fold_self(e, &ConstFrame::new(), 0);
+        // The whole bound is the head of its walk (`value/enum_cast.rs`): one of its leaves is not.
+        let enum_fold = self.folds_first(e).then(|| self.enum_value_selfdet(e));
+        let (first, read) = self.walk_enum_casts(
+            || self.fold_self(e, &ConstFrame::new(), 0),
+            |f| !matches!(f, CFold::Val(_)),
+        );
         // Q-VALRULES (d) slice A: the bound value rule (F1a) lives in `hdl_ast::range_rules`.
-        let v1 = if let CFold::Val(v) = first {
-            Some(v)
-        } else {
-            None
+        let v1 = match (enum_fold.flatten(), &first) {
+            (Some(v), _) => Some(v),
+            (_, CFold::Val(v)) => Some(*v),
+            _ if read => self.enum_value_selfdet(e),
+            _ => None,
         };
         if let hdl_ast::range_rules::BoundStep::Value(v) = hdl_ast::range_rules::bound_step(v1) {
             return Some((v, None));

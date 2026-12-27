@@ -4,7 +4,7 @@
 
 use super::*;
 
-impl Parser<'_, '_> {
+impl<'s> Parser<'_, 's> {
     /// Round-9: peek an UNPACKED-struct-typed declaration `[pkg::]T name…` at the
     /// cursor. Returns the (scoped-or-bare) type-name key when the leading
     /// token(s) name a KNOWN unpacked struct type AND a var-name ident follows.
@@ -42,7 +42,7 @@ impl Parser<'_, '_> {
     pub(crate) fn try_block_unpacked_struct_decl(
         &mut self,
         decls: &mut Vec<NetVarDecl>,
-        scope: &mut Option<Box<ScopeSnapshot>>,
+        scope: &mut Option<Box<ScopeSnapshot<'s>>>,
     ) -> bool {
         let Some(tyname) = self.peek_unpacked_struct_decl() else {
             return false;

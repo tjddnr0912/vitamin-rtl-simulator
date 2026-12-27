@@ -48,6 +48,12 @@ pub(crate) struct ResolvedOverride {
     /// that pre-existing silent-wrong, and the element spelling was LOUD before this
     /// slice — `bind_one_param` keeps it loud (review A F1).
     pub(crate) elem_select: bool,
+    /// The override expression reads a cast to an enum with a keyword base: it brings its own
+    /// type to an untyped target (§6.20.2), not the range the default's expression states.
+    pub(crate) enum_cast: bool,
+    /// The override's own type and value as the folds over such a cast read them, in the parent's
+    /// scope ([`Elaborator::typed_given`]).
+    pub(crate) typed: Option<value::enum_cast::TypedGiven>,
     pub(crate) is_named: bool,
     /// Set when the override expression IS an unsized fill literal (`'1`/`'0`/…).
     /// Its width is the CHILD param's declared width — unknown here in the parent

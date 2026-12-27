@@ -533,6 +533,20 @@ fn unfoldable_override_of_a_real_target_is_loud() {
     }
 }
 
+/// A real parameter stays real under a string or under a constant of more than 64 bits: a generate
+/// `if` and an integer constant divide it as one. Both simulators.
+#[test]
+fn an_override_without_an_i64_is_divided_as_a_real() {
+    let out = run(
+        r#"module n #(parameter real P = 2.5, parameter int ID = 0)(); localparam int I = P / 7;
+if (P / 7 > 3561.5) initial #(ID) $display("%0d gt %0d", ID, I); else initial #(ID) $display("%0d le %0d", ID, I);
+endmodule
+module top; n #("ac", 1) a(); n #(.P("ab"), .ID(2)) b(); n #(.ID(3)) c(); defparam c.P = "ac"; n #(.P({64'd0, 24'd24931}), .ID(4)) d(); endmodule
+"#,
+    );
+    assert_eq!(out, "1 gt 3562\n2 le 3561\n3 gt 3562\n4 gt 3562\n");
+}
+
 #[test]
 fn positional_real_override_is_loud() {
     loud(

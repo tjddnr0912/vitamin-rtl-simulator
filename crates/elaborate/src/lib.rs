@@ -129,7 +129,7 @@ mod md_return;
 pub(crate) use hier_leaf_shape::HierLeafShape;
 mod hoist;
 mod ident_route;
-pub(crate) use ident_route::BareIdentRoute;
+pub(crate) use ident_route::{BareIdentRoute, TypeMark};
 mod assert_item_gate;
 mod iface_inst;
 mod iface_rtn_scope;
@@ -289,6 +289,10 @@ pub(crate) type DefparamOverride = (
     Option<String>,
     // The real channel (`ResolvedOverride::real`), likewise.
     Option<f64>,
+    // `ResolvedOverride::enum_cast`.
+    bool,
+    // `ResolvedOverride::typed`.
+    Option<value::enum_cast::TypedGiven>,
 );
 
 /// The range record and its rules live in `hdl_ast::range_rules` (ER §5.1).
@@ -628,6 +632,8 @@ struct Elaborator<'s> {
     /// variable's bits no statement has written, with its declaration. One Vec, a running
     /// call's records from `const_unwritten_base` up. Absent or a zero mask = nothing fabricated.
     const_unwritten: std::cell::RefCell<Vec<const_fn::ConstUnwritten>>,
+    /// The casts to a keyword-based enum the constant walks met (`value/enum_cast.rs`).
+    enum_reads: value::enum_cast::EnumReads,
     /// §5.2 Q-PKGBLKLEAK: which routines with a leaking block-local this elaboration uses.
     respell: respell::Uses,
     /// Where the running call's records start in `const_unwritten`.
@@ -1713,13 +1719,14 @@ struct Elaborator<'s> {
     // route needs none of it: it writes a real net, and the engine evaluates an
     // assignment's rhs at `max(lvalue_w, self_w)`.
     inline_ctx_ext: Option<bool>,
-    // FQ keys of constants whose recorded TYPE is a guess rather than a fact: an
+    // What is known of a constant beside its value and its recorded type (`TypeMark`). Its
+    // `guess`: the recorded TYPE is a guess rather than a fact, for an
     // UNTYPED parameter an override reached (its `param_meta` is the DEFAULT
     // literal's — §6.20.2 says the override's, ROADMAP §2 row 25), and every body
     // parameter / localparam whose initializer reads one. The size-cast classifier
     // answers `None` for these (the pre-slice route); everything else that reads
     // `param_meta` is unchanged. Cleared by `bind_param_value` like `param_range`.
-    param_type_guessed: Bound<KeyedSet>,
+    param_type_guessed: Bound<Keyed<TypeMark>>,
     // Output/inout task formal NAME → caller NetId. Consulted in BOTH `lower_expr`
     // (read) and `collect_lval_chunks` (write) so a formal resolves to the caller's
     // net in either position. Symmetric Vec stack with `subst`.

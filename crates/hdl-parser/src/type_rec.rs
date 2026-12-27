@@ -290,6 +290,14 @@ impl Parser<'_, '_> {
         self.slots(n).and_then(|s| s.record_bind)
     }
 
+    /// `n` names a typedef or an unpacked record here: [`Self::td`] and [`Self::record_bind`] in one look-up,
+    /// for a question that every constant of a design asks.
+    pub(crate) fn names_a_type(&self, n: &str) -> bool {
+        self.slots(n).is_some_and(|s| {
+            s.record_bind.is_some() || s.td.as_ref().is_some_and(|t| self.td_of(t).is_some())
+        })
+    }
+
     /// The folding enum `n` names here (the former `enum_defs` map).
     pub(crate) fn enum_def(&self, n: &str) -> Option<EnumRef<'_>> {
         self.slots(n)

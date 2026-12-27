@@ -286,15 +286,11 @@ impl<V> Keyed<V> {
     }
 }
 
-/// The NewKey entries of a set store (`remove_new` is the funnel's clear of `param_type_guessed`).
+/// The NewKey entry of a set store.
 impl KeyedSet {
     #[inline]
     pub(crate) fn insert_new(&mut self, k: NewKey) -> bool {
         self.0.insert(k.0)
-    }
-    #[inline]
-    pub(crate) fn remove_new(&mut self, k: &NewKey) -> bool {
-        self.0.remove(&k.0)
     }
 }
 
@@ -330,7 +326,7 @@ impl<V> Keyed<V> {
 }
 
 /// The whole-store entries of a set store (q8, as [`Keyed::has_no_key`]): `has_no_key` / `same_key_count` /
-/// `clear_keys` (frames_static_init.rs's non-hoistable fixpoint, `modport_readonly`, `param_type_guessed`).
+/// `clear_keys` (frames_static_init.rs's non-hoistable fixpoint, `modport_readonly`).
 impl KeyedSet {
     #[inline]
     pub(crate) fn has_no_key(&self) -> bool {

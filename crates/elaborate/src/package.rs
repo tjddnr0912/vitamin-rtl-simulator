@@ -511,6 +511,13 @@ impl Elaborator<'_> {
         self.push_pkg_consts_skipping(pkg, &skip)
     }
 
+    /// The mark of the constant `name` of `pkg`, just bound at `key`.
+    fn mark_pkg_typed(&mut self, key: &NewKey, pkg: &str, name: &str) {
+        if let Some(mark) = self.enum_reads.of_package(pkg, name).cloned() {
+            self.mark_typed(key.clone(), mark);
+        }
+    }
+
     fn push_pkg_consts_skipping(
         &mut self,
         pkg: &str,
@@ -529,6 +536,7 @@ impl Elaborator<'_> {
             }
             let key = self.lex.new_key(&Decl::alias(cname));
             saved_p.push((key.clone(), self.bind_param_value(key.clone(), v)));
+            self.mark_pkg_typed(&key, pkg, cname);
             if let Some(&m) = metas.get(cname) {
                 saved_m.push((key.clone(), self.set_meta(key, m)));
             }
@@ -547,7 +555,8 @@ impl Elaborator<'_> {
                 continue;
             }
             let key = self.lex.new_key(&Decl::alias(&cname));
-            self.set_wide_raw(key, cv);
+            self.set_wide_raw(key.clone(), cv);
+            self.mark_pkg_typed(&key, pkg, &cname);
         }
         (saved_p, saved_m)
     }
@@ -816,6 +825,8 @@ impl Elaborator<'_> {
                     // cheaper than reordering a block whose restore list is positional.
                     let pmeta = self.param_decl_width_unoverridden(p);
                     let folded = self.param_decl_fold(p, pmeta, true);
+                    let mark = self.typed_mark(p, self.typed_const(p, pmeta));
+                    self.enum_reads.note_of_package(&pkg, &p.name.name, &mark);
                     // The FOURTH domain, and the one the package fold never grew: a
                     // value too wide for i64. Reached only after the numeric fold
                     // declined, exactly like the module-body twin, so a wide
@@ -826,6 +837,7 @@ impl Elaborator<'_> {
                             saved_wide
                                 .push((key.clone(), self.set_wide_raw(key.clone(), cv.clone())));
                             wide_vals.insert(p.name.name.clone(), cv);
+                            self.mark_typed(key.clone(), mark);
                             if let Some(r) = self.param_decl_range_opt(p, true) {
                                 const_range.insert(p.name.name.clone(), r);
                             }
@@ -860,6 +872,7 @@ impl Elaborator<'_> {
                     // folded 32 where both oracles say 16 (silent, at exit 0).
                     let v = self.coerce_param_value_with(v, pmeta);
                     saved.push((key.clone(), self.bind_param_value(key.clone(), v)));
+                    self.mark_typed(key.clone(), mark);
                     consts.insert(p.name.name.clone(), v);
                     // A package constant has no override channel.
                     if let Some(r) = self.param_decl_range_opt(p, true) {
@@ -1426,6 +1439,7 @@ impl Elaborator<'_> {
                         WildcardPrior::SamePackage => {}
                         WildcardPrior::Fresh => {
                             saved_params.push((key.clone(), self.bind_param_value(key.clone(), v)));
+                            self.mark_pkg_typed(&key, pkg, &name);
                             if let Some(m) = meta {
                                 self.set_meta(key.clone(), m);
                             }
@@ -1483,6 +1497,7 @@ impl Elaborator<'_> {
                         WildcardPrior::SamePackage => {}
                         WildcardPrior::Fresh => {
                             self.set_wide_raw(key.clone(), cv);
+                            self.mark_pkg_typed(&key, pkg, &name);
                             if let Some(m) = self
                                 .pkg_const_meta
                                 .get(pkg)
@@ -1667,7 +1682,8 @@ impl Elaborator<'_> {
                     {
                         self.set_meta(key.clone(), m);
                     }
-                    self.set_wide_raw(key, cv);
+                    self.set_wide_raw(key.clone(), cv);
+                    self.mark_pkg_typed(&key, pkg, &sym.name);
                 } else if let Some(&v) = consts.get(&sym.name) {
                     explicit_imports.insert_new(key.clone(), (pkg.to_string(), same_scope));
                     // A2b-prereq S4 (symmetric): an explicit CONST import wins
@@ -1695,6 +1711,7 @@ impl Elaborator<'_> {
                         .copied();
                     let prev = self.bind_param_value(key.clone(), v);
                     self.bind_param_range(&key, rng);
+                    self.mark_pkg_typed(&key, pkg, &sym.name);
                     if let Some(ty) = pkg_labels.get(&sym.name) {
                         self.enum_label_types.insert_new(key.clone(), ty.clone());
                     }

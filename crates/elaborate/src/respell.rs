@@ -72,6 +72,11 @@ pub(crate) struct Uses {
 }
 
 impl Uses {
+    /// Does a routine of the unit leak? The same answer in both elaborations.
+    pub(crate) fn leaks(&self) -> bool {
+        !self.leaks.routines.is_empty()
+    }
+
     /// `unit` is numbered and nothing is lowered yet: the first elaboration finds the routines.
     pub(crate) fn note(&mut self, unit: &ast::SourceUnit) {
         if let Some(no_leak) = &self.first {
@@ -125,6 +130,17 @@ impl Uses {
     /// second one is not the design's answer.
     pub(crate) fn not_sure(&self) {
         self.lost.set(true);
+    }
+
+    /// Is this elaboration not the design's answer, as far as it has come?
+    pub(crate) fn doubts(&self) -> bool {
+        self.lost.get()
+    }
+
+    /// A walk that began at `before` ended without a value, as it does in both elaborations: what it
+    /// met decides nothing.
+    pub(crate) fn walk_unused(&self, before: bool) {
+        self.lost.set(before);
     }
 
     /// The body of `name` is lowered for run time: into the frame `fid`, or (`None`) into its caller.
@@ -599,11 +615,11 @@ fn unmark(text: &mut String) {
 }
 
 /// The messages of an elaboration that may not be the one taken.
-struct Kept<'a> {
-    events: RefCell<Vec<LogEvent>>,
-    sink: &'a dyn LogSink,
+pub(crate) struct Kept<'a> {
+    pub(crate) events: RefCell<Vec<LogEvent>>,
+    pub(crate) sink: &'a dyn LogSink,
     /// Nothing leaks: this one is taken, and a message goes out at once.
-    live: Rc<Cell<bool>>,
+    pub(crate) live: Rc<Cell<bool>>,
 }
 
 impl LogSink for Kept<'_> {

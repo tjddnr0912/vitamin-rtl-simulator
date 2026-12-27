@@ -55,7 +55,8 @@ impl Elaborator<'_> {
     /// `params` — both representations are exact and agree — so it keeps every integral
     /// capability it had before this slice (`logic [R-1:0]`, `generate if (R > 2)`, …)
     /// while `R/2` still divides in the real domain. Only a param with no i64 twin
-    /// (`= 1.5`) is non-integral and must go loud in an integral context.
+    /// (`= 1.5`) is non-integral and must go loud in an integral context. One of more than 64
+    /// bits is a twin as well (`TypeMark::real`).
     ///
     /// Resolves over the COMBINED binding set — an independent walk of `real_param_val` alone
     /// would match an OUTER real param even when an inner net / numeric param shadows
@@ -64,7 +65,9 @@ impl Elaborator<'_> {
         let Some(key) = self.walk_key_real_value_or_net(u) else {
             return false;
         };
-        self.real_param_val.contains_found(&key) && !self.params.contains_found(&key)
+        self.real_param_val.contains_found(&key)
+            && !self.params.contains_found(&key)
+            && !self.wide_param_bits.contains_found(&key)
     }
 
     /// r19: does `e` read a REAL-valued parameter? A real param is deliberately kept
@@ -832,14 +835,10 @@ impl Elaborator<'_> {
             .all(|c| self.const_ctx_within_i64_context(c))
     }
 
-    /// `const_self_width` with no local names.
-    pub(crate) fn module_self_width(&self, e: &ast::Expr) -> Option<u32> {
-        self.const_self_width(e, &ConstWidths::new())
-    }
-
     /// A KNOWN self width past 64 bits.
     fn is_wider_than_i64(&self, e: &ast::Expr) -> bool {
-        self.module_self_width(e).is_some_and(|w| w > 64)
+        self.const_self_width(e, &ConstWidths::new())
+            .is_some_and(|w| w > 64)
     }
 
     pub(crate) fn const_ctx_within_i64(&self, e: &ast::Expr) -> bool {
@@ -888,7 +887,11 @@ impl Elaborator<'_> {
         }) {
             return None;
         }
-        let v = self.const_int_selfdet(&p.value)?;
+        // An initializer whose walk reads a cast to a keyword-based enum has the type and the
+        // value of that cast's fold (`enum_cast_type`), or none: this walk is not its head.
+        let v = self
+            .walk_enum_casts(|| self.const_int_selfdet(&p.value), Option::is_none)
+            .0?;
         let w = self
             .const_self_width(&p.value, &ConstWidths::new())
             .unwrap_or(0)

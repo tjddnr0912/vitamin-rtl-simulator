@@ -14,14 +14,54 @@ changed for a user of the simulator.
 - A cast to an enum of any base type runs (IEEE 1800-2017 6.24.1): a module's own enum, one imported
   by name or by wildcard, `pkg::e_t'(…)`, and as a constant, a range bound or a parameter override.
   `enum {…}` and every keyword base were E3009 (E2002 as an override).
+- A constant expression over a cast to an enum with a keyword base (`enum {…}`, `enum byte {…}`) has
+  the value, width and sign IEEE 1800-2017 11.6 and 11.8 give it, and an untyped parameter over one
+  has its type. Refused as before (E3009, E3010) over such a cast: an operator whose result leaves its
+  own width where the place states no width (an enum label, a parameter override), an operand whose
+  type is only inferred, nests of eleven levels or more, and a constant call beside the cast in a
+  design where a block variable of some routine hides another name of that routine.
+- A design that evaluates no cast to an enum with a keyword base, in its statements and ranges either,
+  answers as before: one stands in a module without an instance, in a generate branch or in the arm of a
+  constant `?:` that is not taken. Such an arm gives the constant no type: over `localparam byte KB = -3;`,
+  `localparam int P = 1 ? KB : u_t'(5);` with `enum int unsigned` stays -3 (it is 253). The bound of a
+  range has its type where no parameter, override or generate construct of the source holds such a
+  cast: `logic [(1 ? KB : u_t'(5)) - 250:0] v` had 254 bits and has 4. And
+  `parameter real P = e_t'(3)` under `#(.P(5))` stays an integer: `P / 2` is 2.0 (it is 2.5).
+- A label of a generate `case` that is one was passed over without a message. The expressions of such a
+  `case` are compared at the longest of their sizes, signed if all are (12.5). Nothing else changes in a
+  design that ran.
+- In any other design (it was refused) whose constant text holds one, a constant has the type of its
+  text: both arms of a `?:`, and a stated `signed` or `unsigned`. Every generate `case` there is compared
+  by 12.5.
+- As in Verilator the base of a `**` in such a `case` keeps its own sign, and so do `/` and `%` in an
+  expression whose operands all have the longest size already. These have no size here: a string
+  parameter, a real operand, `$unsigned('0)`, a constant or an override that is an unsized fill or a cast
+  of a real, a number above 32 bits that is longer than all the others, and a call in a design where a
+  block variable of some routine hides another name of that routine. A `case` without such a cast beside
+  one of these compares by number, as before. One with such a cast is refused (E3009), and the message
+  names what has no size; in a design that ran before, the label with the cast is still passed over.
+- A `real` parameter whose default is a cast to an enum is a real there: `parameter real P = e_t'(3)`. `%h`,
+  `%b` and `%o` of it are refused as of any other real.
+- Refused as before over a cast to any enum: x or z in the constant of a 4-state enum, a constant
+  call of a function with the cast in a statement, and a real operand. A cast to an enum over a
+  64-bit vector (`enum bit [63:0]`) is refused where one to `logic [63:0]` is: as an untyped
+  parameter, a range bound and the expression of a generate `case`. As a label there it is passed
+  over without a message, as that one is.
+
+### Fixed — constant operators and overrides
+
+- A unary plus in a constant extends its operand by the sign of the expression:
+  `localparam logic [71:0] P = +4'sd9;` was `00fffffffffffffff9`, and `+4'b1x01` there was refused.
+  A plus alone over a parameter whose override states no type (`#(.P(N + 1))`) is as before in a
+  declaration above 64 bits.
+- A `real` parameter takes an integral constant of more than 64 bits (`#(.R({64'd3, 8'h5A}))`),
+  `$signed(8'd200)`, and one with x or z digits, which count as 0; they were E3009.
+- `$clog2` of a negative real is that of the 32-bit integer it converts to, 32 for -5.0; it was x. In a
+  constant it stays refused.
 
 ### Fixed — casts to a typedef
 
 - A cast to an `enum bit [N]` reads x and z as 0; it kept them.
-- `T'(x)` is a size cast where a constant named `T` is declared nearer than the type (a parameter, a
-  `localparam` of a generate block, a genvar, an enum label, an import). It was silently the type's.
-- An untyped parameter whose value is a cast to a vector or enum typedef has the type's width:
-  `localparam P = w_t'(-1);` over `logic [31:0]` was 33 bits, a 3-bit type 32.
 
 ### Added — `integer unsigned` function results, `priority0` as a name, `b` as a UDP state
 

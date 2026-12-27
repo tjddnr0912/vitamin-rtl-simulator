@@ -43,7 +43,7 @@ pub(crate) struct ClassBindState {
 /// properties and the ones its `extends` replayed.
 pub(crate) type ClassRec = Vec<(String, ClassBindState)>;
 
-impl Parser<'_, '_> {
+impl<'s> Parser<'_, 's> {
     /// A class property's declarators join the class record AFTER its declaration
     /// bound them — appended as bound, never derived from a difference of
     /// `local_decl_names` (which already holds every enclosing declaration's name, so a
@@ -183,7 +183,7 @@ impl Parser<'_, '_> {
         Some(class)
     }
 
-    fn enter_with_block_scope(&mut self, call: &HierPath) -> Option<Box<ScopeSnapshot>> {
+    fn enter_with_block_scope(&mut self, call: &HierPath) -> Option<Box<ScopeSnapshot<'s>>> {
         let segs = &call.segments;
         if segs.len() < 2 {
             return None;

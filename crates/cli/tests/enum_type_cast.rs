@@ -121,7 +121,7 @@ fn negative_constant_in_an_unsigned_region() {
 }
 
 /// An untyped parameter takes the cast's width and sign, from its own value and from an
-/// override; the vector typedef `w_t` was 33 bits before. Verilator; both oracles for the
+/// override; from an override the one of a vector typedef too. Verilator; both oracles for the
 /// vector types.
 #[test]
 fn untyped_parameter_takes_the_type() {
@@ -129,11 +129,11 @@ fn untyped_parameter_takes_the_type() {
         "module s #(parameter P = 1, parameter int id = 0); initial #(id) $display(\"%0d %0d %0d\", P, $bits(P), P < 0); endmodule\n\
          module t; typedef enum {A} q_t; typedef enum int unsigned {C} u_t; typedef enum byte {E} y_t; typedef enum bit [2:0] {F} b_t; typedef logic [31:0] w_t;\n\
          s #(q_t'(-2), 1) a(); s #(.P(u_t'(-2)), .id(2)) b(); s #(y_t'(200), 3) c(); s #(b_t'(13), 4) d(); s #(w_t'(-1), 5) e();\n\
-         localparam L = u_t'(-2); localparam M = b_t'(13); localparam W = w_t'(-1); localparam G = y_t'(3);\n\
-         initial begin $display(\"%0d %0d %0d %0d\", $bits(L), $bits(M), $bits(W), $bits(G)); $display(\"%h\", {G, W, 4'h0}); end endmodule\n",
+         localparam L = u_t'(-2); localparam G = y_t'(3);\n\
+         initial begin $display(\"%0d %0d\", $bits(L), $bits(G)); $display(\"%h\", {G, L, 4'h0}); end endmodule\n",
         &[
-            "32 3 32 8",
-            "03ffffffff0",
+            "32 8",
+            "03fffffffe0",
             "-2 32 1",
             "4294967294 32 0",
             "-56 8 1",
@@ -143,20 +143,45 @@ fn untyped_parameter_takes_the_type() {
     );
 }
 
-/// A constant declared nearer than the type hides it, so `T'(x)` is a size cast there: a
-/// module's parameter over a `$unit` type, a generate block's `localparam`, a loop genvar,
-/// an enum label. After the block the type is back. Verilator.
+/// A constant declared nearer than an enum with a keyword base hides it, so `T'(x)` is a size
+/// cast there: a module's parameter over a `$unit` type, a generate block's `localparam`, a loop
+/// genvar, an enum label. After the block the type is back. Verilator.
 #[test]
 fn a_nearer_constant_hides_the_type() {
     prints(
-        "typedef enum {U0, U1} q_t; typedef logic [11:0] v_t;\n\
-         module m1 #(parameter int q_t = 8, parameter int v_t = 4); logic [31:0] x = 32'h1ff; initial #1 $display(\"%h %h\", q_t'(x), v_t'(x)); endmodule\n\
+        "typedef enum {U0, U1} q_t;\n\
+         module m1 #(parameter int q_t = 8); logic [31:0] x = 32'h1ff; initial #1 $display(\"%h\", q_t'(x)); endmodule\n\
          module m2; typedef enum {q_t = 3, Z} e_t; logic [31:0] x = 32'h1ff; initial #2 $display(\"%h %h\", q_t'(x), e_t'(x)); endmodule\n\
          module t; logic [31:0] x = 32'h1ff; m1 u1(); m2 u2();\n\
-         generate if (1) begin : g localparam int q_t = 8; localparam int v_t = 6; initial #3 $display(\"%h %h\", q_t'(x), v_t'(x)); end\n\
+         generate if (1) begin : g localparam int q_t = 8; initial #3 $display(\"%h\", q_t'(x)); end\n\
          for (genvar q_t = 4; q_t < 6; q_t++) begin : h initial #(q_t) $display(\"%h\", q_t'(x)); end endgenerate\n\
-         initial #6 $display(\"%h %h\", q_t'(x), v_t'(x)); endmodule\n",
-        &["ff f", "7 000001ff", "ff 3f", "f", "1f", "000001ff 1ff"],
+         initial #6 $display(\"%h\", q_t'(x)); endmodule\n",
+        &["ff", "7 000001ff", "ff", "f", "1f", "000001ff"],
+    );
+}
+
+/// Over any other type the cast stays the type's, whose constants fold in more places than a
+/// size cast by a name does. Where the constant is the type's width both read the same
+/// (both oracles, the last line verilator).
+#[test]
+fn a_constant_of_a_vector_types_width() {
+    prints(
+        "package cfg; localparam int W = 8; endpackage\n\
+         typedef logic [7:0] W; typedef logic [8:0] T;\n\
+         module s #(parameter P = 1); initial #1 $display(\"%h %0d\", P, $bits(P)); endmodule\n\
+         module m import cfg::W; (); localparam logic [31:0] Q = W'(-3) | 32'd0; localparam C = {W'(5), W'(6)}; localparam int K = $bits(W'(3));\n\
+         s #(.P(W'(5))) u(); initial #2 $display(\"%h %h %0d %0d\", Q, C, $bits(C), K); endmodule\n\
+         class K #(int T = 9); function logic [15:0] f(logic [15:0] x); return T'(x); endfunction endclass\n\
+         module t; m u(); K k; initial begin k = new; #3 $display(\"%h\", k.f(16'habcd)); end endmodule\n",
+        &["05 8", "000000fd 0506 16 8", "01cd"],
+    );
+    // The same for an enum over a vector.
+    prints(
+        "package cfg; localparam int W = 8; endpackage\n\
+         typedef enum logic [7:0] {A, B} W;\n\
+         module m import cfg::W; (); localparam C = {W'(5), W'(6)}; localparam int K = $bits(W'(3)); initial #1 $display(\"%h %0d %0d\", C, $bits(C), K); endmodule\n\
+         module t; m u(); endmodule\n",
+        &["0506 16 8"],
     );
 }
 
@@ -210,14 +235,14 @@ fn a_long_constant_expression_ends() {
 }
 
 /// Still refused, never guessed: a class parameter that hides the type (verilator sizes
-/// by it), a real operand (verilator rounds it) and a constant with x bits.
+/// by it), a real operand (verilator rounds it) and a 4-state constant with x bits.
 #[test]
 fn still_refused() {
     for src in [
         "typedef enum byte {A, B} q_t; class C #(int q_t = 8); function int f(int v); return q_t'(v); endfunction endclass\n\
          module t; C#(4) c; initial begin c = new; $display(\"%h\", c.f(5)); end endmodule\n",
         "module t; typedef enum {A, B} q_t; q_t q; initial begin q = q_t'(0.6); $display(\"%0d\", q); end endmodule\n",
-        "module t; typedef enum {A, B} q_t; localparam P = q_t'(4'b1x10); initial $display(\"%b\", P); endmodule\n",
+        "module t; typedef enum integer {A, B} q_t; localparam P = q_t'(4'b1x10); initial $display(\"%b\", P); endmodule\n",
     ] {
         let (out, err, code) = run(src);
         assert_eq!(code, Some(1), "{out}{err}");

@@ -15,7 +15,7 @@ pub(crate) type SideSnap = (
     Keyed<f64>,
     Keyed<(u32, bool)>,
     Keyed<i64>,
-    KeyedSet,
+    Keyed<TypeMark>,
 );
 
 /// The declared range of a genvar (IEEE 1800-2017 27.4: a signed 32-bit integer).
@@ -23,8 +23,8 @@ pub(crate) const GENVAR_RANGE: DeclRange = (0, 32, false);
 
 /// Everything the maps hold at one key: the constant that stands there. What binds a name for a time at
 /// the key of a scope that is not its own (a loop's genvar, an enum label of a routine's body) takes the
-/// whole entry out and gives the whole entry back. The mark `param_type_guessed` alone is not given back,
-/// as after every rebind: without it a size cast of the constant is lowered by its type.
+/// whole entry out and gives the whole entry back. Of the mark `param_type_guessed` the guess is not given
+/// back, as after every rebind: without it a size cast of the constant is lowered by its type.
 #[derive(Default)]
 pub(crate) struct ConstAt {
     value: Option<i64>,
@@ -34,6 +34,7 @@ pub(crate) struct ConstAt {
     real: Option<f64>,
     string: Option<String>,
     wide: Option<ir::ConstVal>,
+    mark: TypeMark,
 }
 
 impl ConstAt {
@@ -55,8 +56,12 @@ impl ConstAt {
 impl Elaborator<'_> {
     /// Take the constant at `k` out of the maps.
     pub(crate) fn take_const_at(&mut self, k: &NewKey) -> ConstAt {
-        self.param_type_guessed.w().remove_new(k);
+        let mark = self.param_type_guessed.w().remove_new(k);
         ConstAt {
+            mark: TypeMark {
+                guess: false,
+                ..mark.unwrap_or_default()
+            },
             value: self.params.w().remove_new(k),
             range: self.param_range.w().remove_new(k),
             hier_range: self.hier_param_range.w().remove_new(k),
@@ -89,6 +94,9 @@ impl Elaborator<'_> {
         }
         if let Some(w) = c.wide {
             self.set_wide_raw(k.clone(), w);
+        }
+        if c.mark != TypeMark::default() {
+            self.mark_guessed(k.clone(), c.mark);
         }
     }
 

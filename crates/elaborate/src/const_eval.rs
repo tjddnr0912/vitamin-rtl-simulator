@@ -421,6 +421,21 @@ impl Elaborator<'_> {
                 }
             }
         }
+        // A unary plus extends its operand by the operand's sign. That of a constant whose
+        // type is a guess is none to go by: its number stands, as before.
+        let mut under = Self::peel_parens(e);
+        while let ast::ExprKind::Unary {
+            op: ast::UnOp::Plus,
+            operand,
+        } = &under.kind
+        {
+            under = Self::peel_parens(operand);
+            if self.ast_reads_guessed_param(under)
+                && fold_bits_at(under, width, &resolve)?.1 < width
+            {
+                return None;
+            }
+        }
         // ⚠️⚠️ PEEL PARENS BEFORE DECIDING THE ROUTE. This arm exists so a fill literal
         // reaches `fold_init`, the only place that knows the context width one needs —
         // but it matched `Paren` at the TOP, so `(8'hFF + 8'hFF)` went there too and was

@@ -309,6 +309,24 @@ impl Elaborator<'_> {
                     }
                     return;
                 };
+                let labels = items.iter().flat_map(|ci| match ci {
+                    ast::GenCaseItem::Match { labels, .. } => labels.as_slice(),
+                    ast::GenCaseItem::Default { .. } => &[],
+                });
+                let hits = match self.enum_case_hits(scrutinee, labels).transpose() {
+                    Ok(hits) => hits,
+                    Err(e) => {
+                        if self.tells_refusal(phase) {
+                            let msg = "this expression has no size here, and those of a \
+                                       generate-case over a cast to an enum type are compared at \
+                                       the longest of their sizes (IEEE 1800-2017 §12.5): name it \
+                                       by a constant with a type, as in `localparam int N = ...`";
+                            self.error_at(MsgCode::ElabUnsupported, e.span, msg);
+                        }
+                        return;
+                    }
+                };
+                let mut hits = hits.into_iter().flatten();
                 // first Match whose label const-equals scrut wins; else Default.
                 let mut chosen: Option<&[ast::GenItem]> = None;
                 let mut default: Option<&[ast::GenItem]> = None;
@@ -316,17 +334,8 @@ impl Elaborator<'_> {
                     match ci {
                         ast::GenCaseItem::Match { labels, body, .. } => {
                             for lab in labels {
-                                // A string label (a literal or a string parameter) is
-                                // its bytes (§5.9), which the i64 fold has no arm for:
-                                // `case (P) "ab": …` over `P = 16'h6162` took the
-                                // default in vita and the `"ab"` arm in both oracles.
-                                // It compares like a numeric label: as an i64, which
-                                // is right where the scrutinee's own value is (the
-                                // sized §12.5 compare is ROADMAP §2 "Constant domain").
-                                let lv = self.const_eval_in_scope(lab).or_else(|| {
-                                    self.const_str_in_scope(lab)
-                                        .and_then(|t| crate::const_wide::str_raw_i64(&t))
-                                });
+                                let hit = hits.next();
+                                let lv = self.case_label_number(lab);
                                 // §11.5.1: a label read before the match whose indexed
                                 // part-select has a width of 0 or less has no value; both
                                 // folds decline it, and the scan went on to the default
@@ -343,7 +352,8 @@ impl Elaborator<'_> {
                                     let msg = self.unfoldable_note("generate-case label", lab);
                                     self.error_at(MsgCode::ElabUnresolvedName, lab.span, &msg);
                                 }
-                                if lv == Some(scrut) {
+                                let by_number = lv == Some(scrut);
+                                if hit.unwrap_or(by_number) {
                                     chosen = Some(body);
                                     break 'scan;
                                 }
@@ -429,6 +439,18 @@ impl Elaborator<'_> {
                 self.elaborate_generate_scoped(items, phase, depth + 1, map, unlabeled_is_scope)
             }
         }
+    }
+
+    /// The number of a label of a generate `case`. A string label (a literal or a string parameter)
+    /// is its bytes (§5.9), which the i64 fold has no arm for: `case (P) "ab": …` over `P = 16'h6162`
+    /// took the default in vita and the `"ab"` arm in both oracles. It compares like a numeric label:
+    /// as an i64, which is right where the scrutinee's own value is (the sized §12.5 compare is
+    /// ROADMAP §2 "Constant domain").
+    pub(crate) fn case_label_number(&self, lab: &ast::Expr) -> Option<i64> {
+        self.const_eval_in_scope(lab).or_else(|| {
+            self.const_str_in_scope(lab)
+                .and_then(|t| crate::const_wide::str_raw_i64(&t))
+        })
     }
 
     /// IEEE 1800 §27.6: the number of the generate construct about to be walked in
@@ -685,12 +707,14 @@ impl Elaborator<'_> {
                         // wide value is installed instead. Same check as the module-body
                         // and header twins.
                         if let Some(cv) = self.wide_disagreeing_value(&p.value, meta, Some(v)) {
-                            self.bind_wide_param_decl(p, true, cv);
+                            self.bind_wide_param_decl(p, true, cv, None);
                             return;
                         }
                         // The width the caller just resolved, not a re-derivation:
                         // this scope has no override channel, so `meta` is authoritative.
                         let v = self.coerce_param_value_with(v, meta);
+                        // Before the declaration stands: `localparam P = P + 1;` reads an outer `P`.
+                        let typed = self.typed_const(p, meta);
                         let key = self.mint_key(&Decl::of(&p.name));
                         // DECL-ORDER (`bound/write.rs`), as the module-body and header
                         // paths. ⚠️ The declared width/sign and range were once NOT
@@ -706,13 +730,7 @@ impl Elaborator<'_> {
                             // This scope has NO override channel, so the declared default
                             // is always what binds — see `param_decl_range_opt`.
                             |me| me.param_decl_range_opt(p, true),
-                            // untyped only: a TYPED derived constant carries a declared
-                            // type, which both oracles honour whatever its value was
-                            // folded from.
-                            |me| {
-                                matches!(p.ty, ast::ParamType::Implicit | ast::ParamType::Time)
-                                    && me.ast_reads_guessed_param(&p.value)
-                            },
+                            |me| me.own_mark(p, typed),
                         );
                     }
                     None => {
@@ -721,7 +739,7 @@ impl Elaborator<'_> {
                         // value fits keeps its integer identity.
                         let wide = self.wide_disagreeing_value(&p.value, meta, None);
                         if let Some(cv) = wide {
-                            self.bind_wide_param_decl(p, true, cv);
+                            self.bind_wide_param_decl(p, true, cv, None);
                             return;
                         }
                         if phase == GenPhase::Nets {

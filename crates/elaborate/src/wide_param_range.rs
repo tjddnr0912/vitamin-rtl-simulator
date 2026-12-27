@@ -40,15 +40,24 @@ impl Elaborator<'_> {
     }
 
     /// [`Self::bind_wide_param`] for a declaration: the range from
-    /// [`Self::wide_param_decl_range`].
+    /// [`Self::wide_param_decl_range`], the type and value of [`TypeMark::typed`], with the
+    /// override's own in `given`.
     pub(crate) fn bind_wide_param_decl(
         &mut self,
         p: &ast::ParamDecl,
         default_binds: bool,
         cv: ir::ConstVal,
+        given: Option<&value::enum_cast::TypedGiven>,
     ) {
         let r = self.wide_param_decl_range(p, default_binds, cv.width);
+        let typed = if default_binds {
+            self.typed_const(p, Some((cv.width, cv.signed)))
+        } else {
+            self.typed_override(p, Some((cv.bits.clone(), cv.width, cv.signed)), given)
+        };
         let key = self.mint_key(&Decl::of(&p.name));
-        self.bind_wide_param(key, cv, r);
+        self.bind_wide_param(key.clone(), cv, r);
+        let mark = self.typed_mark(p, typed);
+        self.mark_typed(key, mark);
     }
 }

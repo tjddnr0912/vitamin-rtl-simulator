@@ -1,6 +1,7 @@
 //! public entry points — split out of the original `elaborate` lib.rs (mechanical move).
 
 use super::*;
+use crate::value::enum_first::Casts;
 
 /// Public entry point. Returns `Some(SimIr)` iff no hard error was emitted;
 /// every error path still produces valid placeholder arena edges so the partial
@@ -178,8 +179,9 @@ pub fn elaborate_located_units(
     top_params: &[(String, String)],
     mod_cu: &std::collections::BTreeMap<String, u32>,
 ) -> (Option<ir::SimIr>, Sidecars) {
-    respell::elaborate_respelled(unit, sink, |unit, sink, uses| {
+    let once = |unit: &mut ast::SourceUnit, sink: &dyn LogSink, uses, casts: Casts| {
         let mut el = Elaborator::new(sink);
+        el.enum_reads = casts.reads();
         el.mod_cu = mod_cu.clone();
         el.span_resolver = resolver;
         el.mod_unit_exp = mod_unit_exp.clone();
@@ -350,5 +352,8 @@ pub fn elaborate_located_units(
         let uses = std::mem::take(&mut el.respell);
         let ir = (!el.had_error).then(|| el.finish());
         ((ir, sc), uses)
+    };
+    value::enum_first::elaborate(unit, sink, |unit, sink, casts| {
+        respell::elaborate_respelled(unit, sink, |unit, sink, uses| once(unit, sink, uses, casts))
     })
 }

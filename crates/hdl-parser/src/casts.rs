@@ -35,9 +35,14 @@ impl Parser<'_, '_> {
             ExprKind::PkgScoped { pkg, name } => Some(format!("{}::{}", pkg.name, name.name)),
             _ => None,
         };
-        // A constant declared or imported nearer than the type hides it: `T` is then a
-        // size (`localparam T = 8;` in a generate block, a module's own parameter).
-        let td_key = td_key.filter(|k| !self.constant_hides_type(k));
+        // A constant declared or imported nearer than an enum with a keyword base hides it: `T`
+        // is then a size (`localparam T = 8;` in a generate block, a module's own parameter).
+        // Not asked for any other type: a size cast by a name folds in fewer constants than
+        // the type's (`{T'(1), T'(2)}`, `$bits(T'(3))`).
+        let td_key = td_key.filter(|k| {
+            let keyword_enum = |i: TypeInfo| i.enum_type && i.range.is_none();
+            !(self.td(k).is_some_and(keyword_enum) && self.constant_hides_type(k))
+        });
         if let Some(key) = &td_key {
             if let Some(e) = self.enum_type_cast(key, &operand, start, end) {
                 return e;

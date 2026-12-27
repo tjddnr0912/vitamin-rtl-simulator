@@ -139,9 +139,16 @@ impl Elaborator<'_> {
         self.wide_param_bits.w().remove_new(key)
     }
 
-    /// `param_type_guessed` insert: the recorded meta is a guess.
-    pub(crate) fn mark_guessed(&mut self, key: NewKey) -> bool {
-        self.param_type_guessed.w().insert_new(key)
+    /// `param_type_guessed` insert: what the recorded meta is.
+    pub(crate) fn mark_guessed(&mut self, key: NewKey, mark: TypeMark) -> Option<TypeMark> {
+        self.param_type_guessed.w().insert_new(key, mark)
+    }
+
+    /// The mark of a constant whose recorded type is no guess, just bound at `key`.
+    pub(crate) fn mark_typed(&mut self, key: NewKey, mark: TypeMark) {
+        if self.enum_reads.typed() {
+            self.mark_guessed(key, mark);
+        }
     }
 
     // ---- DECL-ORDER ----
@@ -162,7 +169,7 @@ impl Elaborator<'_> {
         v: i64,
         meta: Option<(u32, bool)>,
         range: impl FnOnce(&Self) -> Option<DeclRange>,
-        guessed: impl FnOnce(&Self) -> bool,
+        guessed: impl FnOnce(&Self) -> TypeMark,
     ) -> Option<i64> {
         self.publish_hier(key.clone(), v);
         if let Some(m) = meta {
@@ -171,8 +178,9 @@ impl Elaborator<'_> {
         let r = range(self);
         let prev = self.bind_param_value(key.clone(), v);
         self.bind_param_range(key, r);
-        if guessed(self) {
-            self.mark_guessed(key.clone());
+        let mark = guessed(self);
+        if mark != TypeMark::default() {
+            self.mark_guessed(key.clone(), mark);
         }
         prev
     }

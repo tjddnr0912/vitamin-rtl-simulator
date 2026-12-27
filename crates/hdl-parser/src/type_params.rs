@@ -832,16 +832,35 @@ impl Parser<'_, '_> {
         Some((self.sym_range_width(r)?, info.signed))
     }
 
+    /// An instance's parameter override that is an expression, `cast` as
+    /// [`Self::push_type_param_override`] says. That one was a syntax error until its cast ran, and
+    /// stands in parentheses of its own span, which no written ones have: elaborate takes
+    /// them off and knows it by them (`elaborate/src/value/enum_first.rs`).
+    pub(crate) fn override_value(&mut self, cast: bool) -> Expr {
+        let value = self.expr(0);
+        if !cast {
+            return value;
+        }
+        let span = value.span;
+        let inner = Box::new(value);
+        Expr {
+            kind: ExprKind::Paren { inner },
+            span,
+        }
+    }
+
     /// An instance's parameter override whose value is a TYPE (`.T(logic [15:0])`,
     /// a positional `logic [15:0]`, a typedef name, a pass-through `.T(T)`): push
-    /// the two value overrides the type parameter desugars to. `false` (nothing
-    /// consumed) when the value is not a type — the caller parses an expression.
+    /// the two value overrides the type parameter desugars to. `Some` (nothing
+    /// consumed) when the value is not a type — the caller parses an expression
+    /// ([`Self::override_value`]), with a `true` one that begins with a cast to a type
+    /// which no override carries (`e_t'(2)` for an enum, `s_t'(5)` for a struct).
     pub(crate) fn push_type_param_override(
         &mut self,
         out: &mut Vec<ParamConn>,
         name: Option<&Ident>,
         start: Span,
-    ) -> bool {
+    ) -> Option<bool> {
         // A bare identifier is a type only when it names a type: a value parameter
         // of this module (`.N(W)`) must parse as the expression it is.
         if self.is_ident() {
@@ -856,11 +875,17 @@ impl Parser<'_, '_> {
             let after = if key.contains("::") { 3 } else { 1 };
             let cast = self.peek_at(after) == Some(TokenKind::Apostrophe)
                 && self.peek_at(after + 1) == Some(TokenKind::LParen);
-            if !is_type || cast {
-                return false;
+            if !is_type {
+                return Some(false);
+            }
+            if cast {
+                let save = self.pos;
+                let carried = self.parse_type_param_value(true).is_some();
+                self.pos = save;
+                return Some(!carried);
             }
         } else if self.net_var_kind().is_none() {
-            return false;
+            return Some(false);
         }
         let save = self.pos;
         // §3 ⑤ⓕ: an unpacked-array override IS carried — its element width rides
@@ -874,11 +899,11 @@ impl Parser<'_, '_> {
             self.error(
                 "an integral type as the type parameter override (a struct, enum, real, string or class type is unsupported in v1)",
             );
-            return false;
+            return Some(false);
         };
         if !matches!(self.peek(), Some(TokenKind::RParen | TokenKind::Comma)) {
             self.pos = save;
-            return false;
+            return Some(false);
         }
         let span = start.to(self.prev_span());
         // A dim this channel cannot spell (dynamic / queue / associative) keeps the
@@ -890,7 +915,7 @@ impl Parser<'_, '_> {
                 self.error(
                     "an integral type as the type parameter override (a struct, enum, real, string or class type is unsupported in v1)",
                 );
-                return false;
+                return Some(false);
             };
             dims.push(ab);
         }
@@ -952,6 +977,6 @@ impl Parser<'_, '_> {
                 Self::push_packed_override_conns(out, None, &tv.packed, span);
             }
         }
-        true
+        None
     }
 }

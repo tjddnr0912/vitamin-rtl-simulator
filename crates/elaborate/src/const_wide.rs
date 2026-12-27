@@ -45,7 +45,7 @@ pub(crate) fn str_lit_bits(e: &ast::Expr) -> Option<WideBits> {
 
 /// [`str_lit_bits`] of a string in the string domain's representation — the raw
 /// literal, quotes included (`const_str_in_scope`, `str_param_raw`).
-pub(crate) fn str_raw_bits(raw: &str) -> Option<WideBits> {
+fn str_raw_bits(raw: &str) -> Option<WideBits> {
     let bytes = literal::unescape_str_literal_bytes(raw);
     if bytes.is_empty() {
         return Some((bp_zero(8), 8, false));
@@ -126,6 +126,14 @@ pub(crate) fn bp_set(bp: &mut ir::BitPacked, i: usize, v: bool, u: bool) {
     }
     if u {
         bp.unk[i / 64] |= 1u64 << (i % 64);
+    }
+}
+
+/// x and z as 0, a 2-state type's reading of them.
+pub(crate) fn clear_unknown(bp: &mut ir::BitPacked) {
+    for (v, u) in bp.val.iter_mut().zip(&mut bp.unk) {
+        *v &= !*u;
+        *u = 0;
     }
 }
 
@@ -446,9 +454,9 @@ fn bp_operands_at(
     l: &WideBits,
     r: &WideBits,
     ctx: u32,
-    psg: Option<bool>,
+    psg: RegionSign,
 ) -> Option<(Vec<u64>, Vec<u64>, u32, bool)> {
-    let sg = psg.unwrap_or(l.2 && r.2);
+    let sg = psg.or_node(l.2 && r.2);
     bp_operands(
         &widen_to(l.clone(), ctx, sg)?,
         &widen_to(r.clone(), ctx, sg)?,
@@ -474,10 +482,10 @@ fn fold_selfdet_operand(e: &ast::Expr, name: WideNameFn) -> Option<WideBits> {
 /// then pushed down into every context-determined operand.
 ///
 /// Pass 1 folds the tree with each node's own width and sign (`fold_region` with
-/// `psg = None`), which yields the region's self width `w` (§11.6.1, Table 11-21) and
+/// `psg = Node`), which yields the region's self width `w` (§11.6.1, Table 11-21) and
 /// its sign (§11.8.1: unsigned if ANY context-determined operand is unsigned; the
 /// `ls && rs` the arms compute bottom-up). Pass 2 refolds the tree at `w` with that
-/// sign pushed into every extension (`psg = Some(sign)`), which is §11.8.3 step 4: an
+/// sign pushed into every extension (`psg = Region(sign)`), which is §11.8.3 step 4: an
 /// operand that must be extended is sign-extended only if the PROPAGATED type is
 /// signed. A self-determined top (`wide_top_is_self_determined`) needs no second pass —
 /// every region beneath it re-enters here — and neither does a tree whose first pass
@@ -494,7 +502,7 @@ fn fold_selfdet_operand(e: &ast::Expr, name: WideNameFn) -> Option<WideBits> {
 /// the node it feeds — agreed with the oracles only on sign-homogeneous trees, which is
 /// what the override lane's "plain tree" rule was cut to before this entry existed.
 pub(crate) fn fold_bits_at(e: &ast::Expr, ctx: u32, name: WideNameFn) -> Option<WideBits> {
-    let pass1 = fold_region(e, ctx, None, name)?;
+    let pass1 = fold_region(e, ctx, RegionSign::Node, name)?;
     if wide_top_is_self_determined(e) {
         return Some(pass1);
     }
@@ -502,15 +510,55 @@ pub(crate) fn fold_bits_at(e: &ast::Expr, ctx: u32, name: WideNameFn) -> Option<
     if w == ctx && sg {
         return Some(pass1);
     }
-    fold_region(e, w, Some(sg), name)
+    fold_region(e, w, RegionSign::Region(sg), name)
+}
+
+/// `e`, an operand of a region of `w` bits and the sign `sg`, has a result that `w` bits
+/// hold: a region of more bits gives the same number. More than twice the width shows a carry
+/// and a product.
+pub(crate) fn region_result_fits(e: &ast::Expr, w: u32, sg: bool, name: WideNameFn) -> bool {
+    let at = |c: u32| {
+        let v = fold_region(e, c, RegionSign::Region(sg), name)?;
+        widen_to(v, c, sg).map(|(b, ..)| b)
+    };
+    at(w).is_some_and(|own| {
+        let wide = 2 * w + 64;
+        at(wide) == Some(extend_bits(&own, w, wide, sg))
+    })
+}
+
+/// The sign a pass of [`fold_region`] extends the operands with.
+#[derive(Clone, Copy)]
+pub(crate) enum RegionSign {
+    /// That of the node each operand feeds: pass 1.
+    Node,
+    /// The region's: pass 2.
+    Region(bool),
+    /// The `common` sign of the expressions of a generate `case` (`enum_case_hits`), but a `/` or
+    /// `%` runs with the sign `division`, and the base of a `**` keeps its own.
+    Case { common: bool, division: bool },
+}
+
+impl RegionSign {
+    fn or_node(self, node: bool) -> bool {
+        match self {
+            RegionSign::Node => node,
+            RegionSign::Region(s) | RegionSign::Case { common: s, .. } => s,
+        }
+    }
 }
 
 /// One pass of [`fold_bits_at`]. `psg` is the region's sign to extend with (pass 2), or
-/// `None` to extend each operand with the sign of the node it feeds (pass 1, which
+/// `Node` to extend each operand with the sign of the node it feeds (pass 1, which
 /// discovers the region's width and sign). Every self-determined position starts a
 /// new region through [`fold_bits_at`] / [`fold_bits_at0`] / [`fold_self_bits`]; only
 /// the context-determined operands recurse here.
-fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> Option<WideBits> {
+pub(crate) fn fold_region(
+    e: &ast::Expr,
+    ctx: u32,
+    psg: RegionSign,
+    name: WideNameFn,
+) -> Option<WideBits> {
     // A width this domain will not build. `MAX_NET_WIDTH` is the declared-width cap
     // a net already lives under, so an intermediate wider than that cannot land
     // anywhere legal — and it keeps `{1000000{8'hAB}}` from allocating before the
@@ -568,10 +616,8 @@ fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> 
             {
                 let (_, signed, two_state) = cast_prim_wsign(p).filter(|(pw, ..)| *pw >= n)?;
                 let (mut b, bw, _) = fold_bits_at0(sized, name)?;
-                for i in 0..bw as usize {
-                    if two_state && bp_get(&b, i).1 {
-                        bp_set(&mut b, i, false, false);
-                    }
+                if two_state {
+                    clear_unknown(&mut b);
                 }
                 return Some((b, bw, signed));
             }
@@ -597,6 +643,12 @@ fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> 
         // context boundary): the outer `ctx` must NOT reach it, or `unsigned'(A +
         // 8'h01)` under an 18-bit target carries the 8-bit sum into bit 8 (review B-1:
         // vita 256 where both oracles wrap to 0).
+        // A cast to a keyword-based enum is the NAME hook's, as a string literal is: only the
+        // resolver of a region that types all its leaves answers it.
+        ast::ExprKind::Cast {
+            target: ast::CastTarget::Signing { .. },
+            ..
+        } if enum_cast::is_keyword_enum_cast(e) => name(e, false),
         ast::ExprKind::Cast {
             target: ast::CastTarget::Signing { signed },
             expr,
@@ -606,13 +658,15 @@ fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> 
         }
         // §3 ⑤ⓕ: the per-instance twin (`T'(e)` over an overridable `parameter
         // type`). This walk is a FREE function with no `Elaborator` and therefore no
-        // scope to resolve `T$s` in, so it DECLINES rather than guess a sign — the
-        // caller falls back to the width-limited domain exactly as it does for any
-        // form this walk does not model.
+        // scope to resolve `T$s` in, so it is the NAME hook's, as a cast to a keyword-based
+        // enum is: every other resolver DECLINES rather than guess a sign, and the caller falls
+        // back to the width-limited domain exactly as it does for any form this walk does
+        // not model. A cast to a named type is its too, for one that stands for a cast to an enum
+        // (`value/enum_first.rs`).
         ast::ExprKind::Cast {
-            target: ast::CastTarget::SigningParam { .. },
+            target: ast::CastTarget::SigningParam { .. } | ast::CastTarget::Named(_),
             ..
-        } => None,
+        } => name(e, false),
         // §11.4.12 concatenation: unsigned, leftmost part most significant.
         ast::ExprKind::Concat { parts } => {
             let (b, w) = fold_concat_parts(parts, &cap, name)?;
@@ -652,7 +706,7 @@ fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> 
             // §11.4.10: the LEFT operand takes the context, the count does not.
             let (b0, w0, sg) = fold_region(lhs, ctx, psg, name)?;
             let w = w0.max(ctx);
-            let (b, _, _) = widen_to((b0, w0, sg), w, psg.unwrap_or(sg))?;
+            let (b, _, _) = widen_to((b0, w0, sg), w, psg.or_node(sg))?;
             let mut out = bp_zero(w);
             for i in 0..w as usize {
                 // source index for result bit i
@@ -683,7 +737,7 @@ fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> 
             let w = lw.max(rw).max(ctx);
             // §11.8.2: the REGION's sign decides the fill for BOTH operands (pass 2);
             // pass 1 uses the node's own, which is the region's only at the top.
-            let cs = psg.unwrap_or(ls && rs);
+            let cs = psg.or_node(ls && rs);
             let (la, ra) = (resize_bits(&lb, lw, w, cs), resize_bits(&rb, rw, w, cs));
             let mut out = bp_zero(w);
             for i in 0..w as usize {
@@ -711,7 +765,7 @@ fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> 
             // 128, not at 32 and then extends — the extension cannot put back bits the
             // complement never computed.
             let w = w0.max(ctx);
-            let (b, _, _) = widen_to((b0, w0, sg), w, psg.unwrap_or(sg))?;
+            let (b, _, _) = widen_to((b0, w0, sg), w, psg.or_node(sg))?;
             let mut out = bp_zero(w);
             for i in 0..w as usize {
                 bp_set(&mut out, i, !bp_get(&b, i).0, false);
@@ -734,7 +788,7 @@ fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> 
             // The sign that fills is the REGION's: `(S8 >>> 1) + 128'd0` is an unsigned
             // region, so the signed 8-bit operand is zero-extended and the shift vacates
             // with zeros (`0…07e` in both oracles), where a signed region keeps the copy.
-            let ext = psg.unwrap_or(sg);
+            let ext = psg.or_node(sg);
             let (b, _, _) = widen_to((b0, w0, sg), w, ext)?;
             let hi = w as usize - 1;
             let (fill_v, fill_u) = if ext { bp_get(&b, hi) } else { (false, false) };
@@ -819,9 +873,13 @@ fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> 
             // The region's sign is also the sign the division RUNS with: in an unsigned
             // region a signed operand is a zero-extended magnitude (`(-8'sd8) / 8'sd2 +
             // 128'd0` divides `ff…f8` by 2 unsigned).
-            let sg = psg.unwrap_or(l0.2 && r0.2);
+            let sg = psg.or_node(l0.2 && r0.2);
             let (lb, lw, _) = widen_to(l0, ctx, sg)?;
             let (rb, rw, _) = widen_to(r0, ctx, sg)?;
+            let sg = match psg {
+                RegionSign::Case { division, .. } => division,
+                _ => sg,
+            };
             wide_divmod(matches!(op, ast::BinOp::Div), &(lb, lw, sg), &(rb, rw, sg))
         }
         // §11.4.10 power. ⚠️ NOT folded through `bp_operands` like its arithmetic
@@ -836,11 +894,35 @@ fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> 
             // Table 11-21: the BASE takes the context, the exponent is
             // self-determined — the same carve-out §2 row 27 made for a shift count.
             // The result's sign is the BASE's, so the base extends in its own.
-            let l0 = fold_region(lhs, ctx, psg, name)?;
-            let ls = psg.unwrap_or(l0.2);
+            let (mut base, mut powers) = (&**lhs, vec![&**rhs]);
+            let psg = match psg {
+                RegionSign::Case { common: false, .. } => {
+                    // `a ** b ** c`: the sign of `a` is that of both bases, asked once.
+                    while let ast::ExprKind::Binary {
+                        op: ast::BinOp::Pow,
+                        lhs,
+                        rhs,
+                    } = &Elaborator::peel_parens(base).kind
+                    {
+                        powers.push(rhs);
+                        base = lhs;
+                    }
+                    let own = fold_region(base, ctx, RegionSign::Node, name)?.2;
+                    RegionSign::Case {
+                        common: own,
+                        division: own,
+                    }
+                }
+                p => p,
+            };
+            let l0 = fold_region(base, ctx, psg, name)?;
+            let ls = psg.or_node(l0.2);
             let (lb, lw, _) = widen_to(l0, ctx, ls)?;
-            let r = fold_selfdet_operand(rhs, name)?;
-            wide_pow(&(lb, lw, ls), &r)
+            let mut v = (lb, lw, ls);
+            for rhs in powers.into_iter().rev() {
+                v = wide_pow(&v, &fold_selfdet_operand(rhs, name)?)?;
+            }
+            Some(v)
         }
         // §11.4.5 unary minus: the two's complement at the operand's own width.
         ast::ExprKind::Unary {
@@ -852,13 +934,17 @@ fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> 
                 return None;
             }
             let w = w0.max(ctx);
-            let (b, _, _) = widen_to((b0, w0, sg), w, psg.unwrap_or(sg))?;
+            let (b, _, _) = widen_to((b0, w0, sg), w, psg.or_node(sg))?;
             Some((bp_from_limbs(limbs_neg(&b.val, w), w), w, sg))
         }
         ast::ExprKind::Unary {
             op: ast::UnOp::Plus,
             operand,
-        } => fold_region(operand, ctx, psg, name),
+        } => {
+            let (b0, w0, sg) = fold_region(operand, ctx, psg, name)?;
+            let (b, w, _) = widen_to((b0, w0, sg), w0.max(ctx), psg.or_node(sg))?;
+            Some((b, w, sg))
+        }
         // §11.4.4 / §11.4.5: relational and equality operators deliver ONE UNSIGNED
         // BIT and size their operands against EACH OTHER. That makes the whole node
         // self-determined, which is what lets a caller extend the result to a wider
@@ -899,7 +985,7 @@ fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> 
             let sg = l0.2 && r0.2;
             let at = |x: &ast::Expr, v: WideBits| -> Option<WideBits> {
                 if v.1 < w || (v.2 && !sg) {
-                    fold_region(x, w, Some(sg), name)
+                    fold_region(x, w, RegionSign::Region(sg), name)
                 } else {
                     Some(v)
                 }
@@ -967,7 +1053,7 @@ fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> 
             let sg = ts && es;
             let (b, from, _) = if c { (tb, tw, ts) } else { (eb, ew, es) };
             // §11.8.2 again: the chosen arm extends with the REGION's sign.
-            let (b, _, _) = widen_to((b, from, sg), w, psg.unwrap_or(sg))?;
+            let (b, _, _) = widen_to((b, from, sg), w, psg.or_node(sg))?;
             Some((b, w, sg))
         }
         // §11.5.1 / §11.5.2 BIT and PART select: PLACEMENT, like the concat above —
@@ -1091,10 +1177,10 @@ fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> 
                 // `**`, reduction, `<<`, `?:`, a signed name, `$clog2` — all
                 // identical, and identical to vita's own RUNTIME `$bits` for the
                 // same text.
-                "$bits" => {
-                    let (_, w, _) = arg()?;
-                    Some(int32(u64::from(w)))
-                }
+                "$bits" => match arg() {
+                    Some((_, w, _)) => Some(int32(u64::from(w))),
+                    None => name(e, false),
+                },
                 // §20.9: 1 if ANY bit is x/z. The placement arms carry unknown bits
                 // through, so this domain can answer it exactly — and it is the one
                 // question here that WANTS an unknown rather than declining on it.
@@ -1115,10 +1201,19 @@ fn fold_region(e: &ast::Expr, ctx: u32, psg: Option<bool>, name: WideNameFn) -> 
                         _ => Some(int32(n)),
                     }
                 }
-                _ => None,
+                _ => name(e, false),
             }
         }
-        ast::ExprKind::Ident(_) | ast::ExprKind::PkgScoped { .. } => name(e, false),
+        // A call, a system function and a keyword cast are leaves of a declared type: the hook's as
+        // well, and only that same resolver answers them.
+        ast::ExprKind::Ident(_)
+        | ast::ExprKind::PkgScoped { .. }
+        | ast::ExprKind::Call { .. }
+        | ast::ExprKind::SysCall { .. }
+        | ast::ExprKind::Cast {
+            target: ast::CastTarget::Prim(_),
+            ..
+        } => name(e, false),
         _ => None,
     }
 }
@@ -1158,6 +1253,7 @@ pub(crate) fn wide_top_is_self_determined(e: &ast::Expr) -> bool {
         | K::PartSelect { .. }
         | K::IndexedPart { .. }
         | K::SysCall { .. }
+        | K::Call { .. }
         | K::Cast { .. } => true,
         K::Unary { op, .. } => matches!(
             op,
@@ -1396,6 +1492,7 @@ impl Elaborator<'_> {
             return self.pkg_const_narrow_bits(&pkg.name, &name.name);
         }
         let ast::ExprKind::Ident(path) = &e.kind else {
+            self.meets_enum_cast(e);
             return None;
         };
         if let [seg] = path.segments.as_slice() {
@@ -1430,8 +1527,9 @@ impl Elaborator<'_> {
         e: &ast::Expr,
         width: u32,
         signed: bool,
+        name: WideNameFn,
     ) -> Option<ir::ConstVal> {
-        let (b, w, sg) = fold_bits_at(e, width, &|n, _| self.param_leaf_bits(n))?;
+        let (b, w, sg) = fold_bits_at(e, width, name)?;
         // ⚠️ Kept as a backstop, not as the mechanism. With the context threaded, a
         // context-determined top already returns `w >= width`; what can still land here
         // is a node kind the threading does not reach, and for those the pre-slice
@@ -1462,12 +1560,9 @@ impl Elaborator<'_> {
         if width > 64 {
             return None;
         }
-        let cv = self.param_bits_at_declared(e, width, signed)?;
-        if bp_any_unknown(&cv.bits, width) {
-            return None;
-        }
-        let raw = cv.bits.val.first().copied().unwrap_or(0);
-        Some(coerce_i64_to_width(raw as i64, width, signed))
+        let name = |n: &ast::Expr, _: bool| self.param_leaf_bits(n);
+        let cv = self.param_bits_at_declared(e, width, signed, &name)?;
+        Self::declared_bits_i64(&cv, width, signed)
     }
 }
 
@@ -1499,21 +1594,26 @@ impl Elaborator<'_> {
         if width <= 64 {
             return None;
         }
-        let cv = self.wide_param_const_in_scope(e, width, signed)?;
+        let cv = match self.wide_param_const_in_scope(e, width, signed) {
+            Some(cv) => cv,
+            None if i64_val.is_none() => return self.enum_init_bits(e, (width, signed)),
+            None => return None,
+        };
         let Some(v) = i64_val else {
             return Some(cv); // nothing to disagree with — the ordinary wide path
         };
-        let from_i64 = resize_bits(
-            &ir::BitPacked {
-                val: vec![v as u64],
-                unk: vec![0],
-            },
-            64,
-            width,
-            signed,
-        );
+        let from_i64 = i64_bits(v, width, signed);
         (from_i64.val != cv.bits.val || from_i64.unk != cv.bits.unk).then_some(cv)
     }
+}
+
+/// The bits a declaration of `width` bits and the given sign holds for the number `v`.
+pub(crate) fn i64_bits(v: i64, width: u32, signed: bool) -> ir::BitPacked {
+    let bits = ir::BitPacked {
+        val: vec![v as u64],
+        unk: vec![0],
+    };
+    resize_bits(&bits, 64, width, signed)
 }
 
 impl Elaborator<'_> {
@@ -1659,7 +1759,7 @@ impl Elaborator<'_> {
         let bitwise_tree = crate::const_wide_num::wide_ext_invariant_bitwise(e)
             && !crate::param_query::ast_contains_fill(e);
         if wide_top_is_self_determined(e) || bitwise_tree {
-            let (b, w, sg) = fold_self_bits(e, &name)?;
+            let (b, w, sg) = fold_self_bits(e, &name).or_else(|| self.enum_override_bits(e))?;
             // An x/z bit out of an OPERATOR (`#(.P(|4'b000x))`, x in both oracles)
             // would reach a binder that drops the unknown plane (§2 row 15: the
             // same binder binds a sized x/z LITERAL override as 0, which is that

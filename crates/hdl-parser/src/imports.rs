@@ -149,14 +149,12 @@ impl Parser<'_, '_> {
                 self.copy_wildcard_slots(type_rec::Kind::Packed, &prefix, &binds);
                 self.copy_wildcard_slots(type_rec::Kind::Enm, &prefix, &binds);
                 self.copy_wildcard_slots(type_rec::Kind::Record, &prefix, &binds);
+                let mut brought: Vec<String> = Vec::with_capacity(stamps.len());
                 for (b, td, un) in stamps {
                     self.restamp_imported_type(&b, td, un);
-                    // A constant this scope declares or imports by name is nearer than
-                    // a wildcard's type (IEEE §26.3).
-                    if self.const_in_this_scope(&b) {
-                        self.note_const_bind(&b);
-                    }
+                    brought.push(b);
                 }
+                self.wildcard_types_under_consts(&brought);
                 // The union flag of every bound name whose twin is a union.
                 let mut un: Vec<String> = {
                     let mut v: Vec<String> = self
@@ -264,7 +262,9 @@ impl Parser<'_, '_> {
                     }
                 }
             }
-            self.import_const_binds(&pb.const_names, item.as_ref().map(|i| i.name.as_str()));
+            if let Some(of) = &pb.const_names {
+                self.import_consts(of, item.as_ref().map(|i| i.name.as_str()));
+            }
             // §3 ⑤ ⓓ: the package's literal-valued constants, same rules. Two
             // wildcards exporting the same name with DIFFERENT values make the name
             // ambiguous (IEEE §26.3) — the entry is dropped so the read declines

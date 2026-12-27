@@ -126,7 +126,19 @@ impl Elaborator<'_> {
             }
             return Some(sim_ir::mw::int_to_real(&b.val, &b.unk, w, sg));
         }
-        let v = self.const_int_selfdet(e)?;
+        let enum_fold = || {
+            let (b, w, sg) = self
+                .enum_override_bits(e)
+                .filter(|(b, w, _)| !bp_any_unknown(b, *w))?;
+            Some(sim_ir::mw::int_to_real(&b.val, &b.unk, w, sg))
+        };
+        // No i64 holds the fold's value from 2**63 on, and the walk then answers without a type.
+        if let Some(r) = self.folds_first(e).then(enum_fold).flatten() {
+            return Some(r);
+        }
+        let Some(v) = self.const_int_selfdet(e) else {
+            return enum_fold();
+        };
         if v < 0 {
             let declared = match &Self::peel_parens(e).kind {
                 ast::ExprKind::Call { name, .. } => self

@@ -18,7 +18,7 @@
 //!
 //! Deterministic: no hash container, no `static` / `thread_local`, field order only.
 
-use crate::{Delay, ExprKind, Ident, SourceUnit};
+use crate::{Delay, Expr, ExprKind, Ident, SourceUnit};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// One identifier occurrence's identity, born at the AST. Not on the wire.
@@ -88,6 +88,8 @@ pub trait Visit {
     fn ident(&mut self, i: &mut Ident);
     /// A time literal, except one that is a whole delay value ([`Delay`]).
     fn time_lit(&mut self) {}
+    /// A cast, before what it holds: the walk goes on into what this leaves.
+    fn enter_cast(&mut self, _e: &mut Expr) {}
 }
 
 impl<F: FnMut(&mut Ident)> Visit for F {
@@ -105,6 +107,16 @@ pub trait UseWalk {
 impl UseWalk for Ident {
     fn walk_ids(&mut self, f: &mut dyn Visit) {
         f.ident(self);
+    }
+}
+
+impl UseWalk for Expr {
+    #[inline]
+    fn walk_ids(&mut self, f: &mut dyn Visit) {
+        if matches!(self.kind, ExprKind::Cast { .. }) {
+            f.enter_cast(self);
+        }
+        self.kind.walk_ids(f);
     }
 }
 

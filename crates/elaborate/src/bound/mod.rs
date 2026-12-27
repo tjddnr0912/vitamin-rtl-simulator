@@ -21,7 +21,7 @@
 //! | `str_param_raw` | raw string literal | not a string constant | kept ; U3, U4, U7 put it back |
 //! | `real_param_val` | `f64` | not a real constant | kept ; U5 suspends it, U3, U4, U7 put it back |
 //! | `wide_param_bits` | `ir::ConstVal` | not a > 64-bit constant | kept ; U8 writes and never puts back |
-//! | `param_type_guessed` | (set) | the recorded meta is a fact | cleared by the value funnel |
+//! | `param_type_guessed` | what is known beside the recorded meta ([`TypeMark`]) | the meta is a fact, and the constant has no other type and no real value to read | cleared by the value funnel |
 //!
 //! The package store (`pkg_consts`, `pkg_const_meta`, …) is not guarded here: its maps
 //! have one `insert` each, in `elaborate_package` (pinned by `bound_home.rs` W3). Its

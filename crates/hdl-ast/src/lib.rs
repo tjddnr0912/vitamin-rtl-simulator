@@ -1830,7 +1830,7 @@ pub enum CaseItem {
 }
 
 // ──────────────────────────── Expr [P] ────────────────────────────
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash, UseWalk)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, SchemaHash)]
 pub struct Expr {
     pub kind: ExprKind,
     pub span: Span,

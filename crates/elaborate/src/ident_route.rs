@@ -47,6 +47,18 @@ pub(crate) enum BareIdentRoute {
     Other,
 }
 
+/// What is known of a constant beside its value and its recorded type (`param_type_guessed`).
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(crate) struct TypeMark {
+    /// The recorded type is a guess: a size cast must not extend by its sign.
+    pub(crate) guess: bool,
+    /// The type and the value that the folds over a cast to a keyword-based enum read
+    /// ([`Elaborator::typed_const`]).
+    pub(crate) typed: Option<const_wide::WideBits>,
+    /// Those folds have no type for it: it has none of its own, and the recorded one is not its type.
+    pub(crate) typeless: bool,
+}
+
 impl Elaborator<'_> {
     /// Decide [`BareIdentRoute`] for the use `u` read at `at`. Pure: no diagnostics,
     /// no IR. The order is the lowering's and is load-bearing at every step:
@@ -132,7 +144,8 @@ impl Elaborator<'_> {
                 let meta = self.name_meta(u);
                 let guessed = self
                     .walk_key_value(u)
-                    .is_some_and(|k| self.param_type_guessed.contains_found(&k));
+                    .and_then(|k| self.param_type_guessed.get_found(&k))
+                    .is_some_and(|m| m.guess);
                 return BareIdentRoute::Param { v, meta, guessed };
             }
         }
@@ -413,11 +426,33 @@ impl Elaborator<'_> {
             if let [seg] = p.segments.as_slice() {
                 return self
                     .walk_key_value(&crate::lexscope::Use::of(seg))
-                    .is_some_and(|k| self.param_type_guessed.contains_found(&k));
+                    .and_then(|k| self.param_type_guessed.get_found(&k))
+                    .is_some_and(|m| m.guess);
             }
         }
         Self::const_fold_children(e)
             .iter()
             .any(|c| self.ast_reads_guessed_param(c))
+    }
+
+    /// The mark of the constant that `path` reads.
+    pub(crate) fn type_mark_of(&self, path: &ast::HierPath) -> Option<&TypeMark> {
+        let [seg] = path.segments.as_slice() else {
+            return None;
+        };
+        let n = &seg.name;
+        // As in `narrow_param_bits`: a formal or a local of a routine hides the constant.
+        if self.param_type_guessed.has_no_key()
+            || self.subst_lookup(n).is_some()
+            || self.out_subst_lookup(n).is_some()
+        {
+            return None;
+        }
+        let key = self.walk_key_wide_value_or_net(&crate::lexscope::Use::of(seg))?;
+        // A mark may outlive the constant of an import that another made ambiguous.
+        if !self.params.contains_found(&key) && !self.wide_param_bits.contains_found(&key) {
+            return None;
+        }
+        self.param_type_guessed.get_found(&key)
     }
 }

@@ -411,18 +411,20 @@ impl<N: NetReader + ?Sized> EvalCtx<'_, N> {
                     // from zero, per IEEE real→int) and then computes clog2 —
                     // iverilog: $clog2(100.0) == $clog2(100) == 7. Reading a.val
                     // directly runs clog2 over the IEEE-754 bit pattern (silently
-                    // wrong: 63). A negative / non-finite / ≥2^64 "size" has no
-                    // meaningful clog2 (iverilog's negative value is a 32-bit-wrap
-                    // artifact), so it yields X — never a confident wrong number.
+                    // wrong: 63). A negative one that an `integer` holds is that
+                    // integer, read as unsigned (§20.8.1): 32 for -5.0, as in
+                    // iverilog and verilator. Below that, non-finite or ≥2^64 the
+                    // simulators part: X.
                     let r = a.to_f64().unwrap_or(f64::NAN).round();
+                    let negative = (f64::from(i32::MIN)..0.0).contains(&r);
                     // Strict `< 2^64`: the low 64 bits must hold the value for the
                     // word-logic below. `u64::MAX as f64` rounds UP to 2^64, so a
                     // `<=` guard would let exactly 2^64 through, where `from_i128`
                     // masks it to 0 → clog2(0)=0 (a confident wrong bus width).
-                    if !(r.is_finite() && r >= 0.0 && r < 2.0_f64.powi(64)) {
+                    if !(negative || (0.0..2.0_f64.powi(64)).contains(&r)) {
                         return Value::xs(32, false);
                     }
-                    a = Value::from_i128(r as i128, 64, false);
+                    a = Value::from_i128(r as i128, if negative { 32 } else { 64 }, false);
                 }
                 if a.has_xz() {
                     return Value::xs(32, false);

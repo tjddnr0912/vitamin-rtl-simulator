@@ -165,7 +165,7 @@ crates/elaborate/src/const_array.rs	select_init_meta	1
 crates/elaborate/src/const_eval.rs	delay_plain_units	1
 crates/elaborate/src/const_eval.rs	delay_ticks_in_scope	3
 crates/elaborate/src/const_eval.rs	delay_units_in_scope	1
-crates/elaborate/src/const_fn.rs	const_eval_in_scope	8
+crates/elaborate/src/const_fn.rs	scope_walk	8
 crates/elaborate/src/const_fn.rs	const_int_selfdet	1
 crates/elaborate/src/const_fn.rs	const_placement_wide	1
 crates/elaborate/src/const_fn.rs	eval_const_call_at	1
@@ -175,10 +175,10 @@ crates/elaborate/src/const_select.rs	const_select_self_width	1
 crates/elaborate/src/const_select.rs	shifted_select_bits	1
 crates/elaborate/src/param_query.rs	override_self_value	1
 crates/elaborate/src/params.rs	param_decl_width_opt	1
-crates/elaborate/src/params.rs	param_init_x	1
+crates/elaborate/src/params.rs	param_init_walk	1
 crates/elaborate/src/value/arms.rs	const_eval_cast	1
 crates/elaborate/src/value/arms.rs	signing_over_size_cast	1
-crates/elaborate/src/value/enum_cast.rs	const_enum_region	1
+crates/elaborate/src/value/enum_cast.rs	enum_leaf_bits	1
 
 == F3_MUT
 # moved from bound_home.rs#F3_MUT (PLAN-pinform.txt C5 ; written by pf_moved_pins.py --write, PF-DATA v1)
@@ -217,6 +217,8 @@ has_value	crates/elaborate/src/const_fn.rs	eval_const_call_at	1
 is_declared	crates/elaborate/src/const_fn.rs	eval_const_env	1
 is_empty	crates/elaborate/src/const_fn.rs	const_clog2_selfdet	1
 is_empty	crates/elaborate/src/const_fn.rs	eval_const_env	2
+is_empty	crates/elaborate/src/const_fn_width.rs	eval_const_assign	1
+is_empty	crates/elaborate/src/const_fn_width.rs	eval_const_env_self	1
 is_empty	crates/elaborate/src/const_fn_width/fold.rs	fold_ctx	1
 is_local	crates/elaborate/src/const_fn_width/fold.rs	fold_ctx	1
 is_local	crates/elaborate/src/value/arms.rs	selfdet_truth_arm	1

@@ -374,7 +374,7 @@ r    = $bitstoreal(bits);   // round-trips
 | `$onehot0` | function | `$onehot0(x)` | 1 bit | the known-ones count is at most 1 |
 | `$isunknown` | function | `$isunknown(x)` | 1 bit | any `x` or `z` bit is present |
 | `$countbits` | function | `$countbits(v, ctrl…)` | 32-bit | count the bits of `v` matching any of the control values. Requires at least one control argument. Desugared at elaboration into per-bit case-equality tests summed as 32-bit adds |
-| `$clog2` | function | `$clog2(n)` | 32-bit signed | ceiling log2, exact at any width. `$clog2(0)` and `$clog2(1)` are 0; an `x` / `z` operand yields a 32-bit `x`. A real argument rounds to nearest first, and a negative, non-finite or ≥ 2^64 real yields `x` |
+| `$clog2` | function | `$clog2(n)` | 32-bit signed | ceiling log2, exact at any width. `$clog2(0)` and `$clog2(1)` are 0; an `x` / `z` operand yields a 32-bit `x`. A real argument rounds to nearest first; a negative one is read as the 32-bit integer it converts to (`$clog2(-5.0)` is 32), and one below -2^31, non-finite or ≥ 2^64 yields `x` |
 | `$bits` | function | `$bits(e)` | 32-bit unsigned constant | the bit width of a type or expression. The argument is a type reference and is never evaluated; the call folds at elaboration. `$bits` of a real is 64 |
 
 Refusals, all `VITA-E3009`:

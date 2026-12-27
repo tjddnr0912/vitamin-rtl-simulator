@@ -276,7 +276,7 @@ present
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [present=present files=15 rows=562 out_types=71 e_fns=92 text_flows=83] ; BodyDecls::uses_outer (IN names, RET)
 # batch 10 group 1, hierarchical scopes (2026-12-24, Elaborator::names_under, the table half of is_hier_scope): was [present=present files=15 rows=590 out_types=75 e_fns=114 text_flows=83]
 # R10-42 (a static task's body is lowered in the scope that declares it): was [present=present files=15 rows=590 out_types=75 e_fns=115 text_flows=83]
-present=present files=15 rows=596 out_types=75 e_fns=117 text_flows=83
+present=present files=15 rows=595 out_types=75 e_fns=117 text_flows=83
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -386,7 +386,6 @@ lexscope/key.rs	K	FN	KeyedSet::contains_found	RET	bool	PASS	-
 lexscope/key.rs	K	FN	KeyedSet::extend_found	RET	()	PASS	-
 lexscope/key.rs	K	FN	KeyedSet::has_no_key	RET	bool	PASS	-
 lexscope/key.rs	K	FN	KeyedSet::insert_new	RET	bool	PASS	-
-lexscope/key.rs	K	FN	KeyedSet::remove_new	RET	bool	PASS	-
 lexscope/key.rs	K	FN	KeyedSet::same_key_count	RET	bool	PASS	-
 lexscope/key.rs	K	FN	KeyedSet::snapshot	RET	Self	PASS	-
 lexscope/key.rs	K	FN	Scopes::at_cur	IN:local	&str	ENTER:lookup	-
@@ -2383,7 +2382,6 @@ lexscope/key.rs	KeyedSet::extend_found	d3c1998d854293e27c91f83775b5127afbbe84776
 lexscope/key.rs	KeyedSet::has_no_key	c139e0be1697573c74b08d62e46df924d0dda7b0249e27de8895f8d6f79e34eb
 lexscope/key.rs	KeyedSet::insert_new	8f93e5ae359bbfad81efda0f917b09d14711e3ee21d021717e909a5b69b2ff84
 lexscope/key.rs	KeyedSet::insert_text	b494b3daebf0d7b16354b066a8ada1bb394e21ec33490a6b42ce5b7386d1d898
-lexscope/key.rs	KeyedSet::remove_new	852accea60eba1849ae7e65c380f3eedfdb9383473152d704df39a5395e8d970
 lexscope/key.rs	KeyedSet::same_key_count	f21aac80cba3ac553f01c37216b9254331b842c74a8725b0aaf458ea87a48c35
 lexscope/key.rs	KeyedSet::snapshot	3f8e64137d3269228e5b56d876023223dd4e94ce60226d4e1fc378fe8d90c792
 lexscope/key.rs	Scopes::at_cur	3d582b863ab0e29f57edea8a089557b3963d49bec59c7917f377289a2af5c7bb

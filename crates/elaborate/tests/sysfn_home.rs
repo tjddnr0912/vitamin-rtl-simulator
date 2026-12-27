@@ -36,7 +36,7 @@ const U_SIZE: usize = 79;
 #[rustfmt::skip]
 const EXCEPTIONS: &[(&str, &str, usize, &str)] = &[
     // VAL: a fold core's lane arm or a G1 VAL arm computes the value (the name selects the arm).
-    ("crates/elaborate/src/const_fn.rs", "const_eval_in_scope", 3, "VAL lane arm (the name selects the arm ; lanes in value/arms.rs): $clog2 $rtoi $bits"),
+    ("crates/elaborate/src/const_fn.rs", "scope_walk", 3, "VAL lane arm (the name selects the arm ; lanes in value/arms.rs): $clog2 $rtoi $bits"),
     ("crates/elaborate/src/const_fn.rs", "eval_const_env", 1, "VAL lane arm (the name selects the arm ; lanes in value/arms.rs)"),
     ("crates/elaborate/src/const_fn_width/fold.rs", "fold_ctx", 1, "VAL lane arm (the name selects the arm ; lanes in value/arms.rs)"),
     ("crates/elaborate/src/const_wide.rs", "fold_region", 10, "VAL lane arm (the name selects the arm ; lanes in value/arms.rs)"),

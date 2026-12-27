@@ -405,7 +405,21 @@ impl Elaborator<'_> {
         fr: &ConstFrame,
         depth: u32,
     ) -> Option<i64> {
+        if fr.is_empty() {
+            return self.env_self_head(e, fr, depth);
+        }
         self.fold_self(e, fr, depth).legacy()
+    }
+
+    /// [`Self::eval_const_env_self`] outside a function's body, where it may be the head of
+    /// a walk. Out of line: a constant function's loop asks the other half at every turn.
+    #[inline(never)]
+    fn env_self_head(&self, e: &ast::Expr, fr: &ConstFrame, depth: u32) -> Option<i64> {
+        self.or_enum_fold(
+            e,
+            || self.fold_self(e, fr, depth).legacy(),
+            || self.enum_value_selfdet(e),
+        )
     }
 
     /// A shift's COUNT — self-determined, and §11.4.10 adds that it "shall be treated
@@ -575,7 +589,29 @@ impl Elaborator<'_> {
         depth: u32,
         target: Option<(u32, bool)>,
     ) -> Option<i64> {
+        if fr.is_empty() {
+            return self.assign_head(rhs, fr, depth, target);
+        }
         self.fold_assign(rhs, fr, depth, target).legacy()
+    }
+
+    /// [`Self::eval_const_assign`] outside a function's body ([`Self::env_self_head`]).
+    #[inline(never)]
+    fn assign_head(
+        &self,
+        rhs: &ast::Expr,
+        fr: &ConstFrame,
+        depth: u32,
+        target: Option<(u32, bool)>,
+    ) -> Option<i64> {
+        self.or_enum_fold(
+            rhs,
+            || self.fold_assign(rhs, fr, depth, target).legacy(),
+            || match target {
+                Some((w, s)) if w > 0 => self.enum_init_i64(rhs, (w, s)),
+                _ => self.enum_value(rhs),
+            },
+        )
     }
 
     /// The declared `(width, signed)` of a body declaration / formal, or None when

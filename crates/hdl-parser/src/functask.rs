@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl Parser<'_, '_> {
+impl<'s> Parser<'_, 's> {
     /// True when the cursor is on `automatic` and the NEXT token begins a
     /// declaration — a net/var kind keyword (`int`, `logic`, …) or a
     /// (possibly user-typedef) identifier. Routes a block-local `automatic
@@ -688,7 +688,7 @@ impl Parser<'_, '_> {
         let mut body_enums: Vec<TypedefDecl> = Vec::new();
         // Body-local typedef DEFINITIONs are lexically scoped (see `block_body`):
         // snapshot at the first one, restore when the body ends.
-        let mut typedef_scope: Option<ScopeSnapshot> = None;
+        let mut typedef_scope: Option<ScopeSnapshot<'s>> = None;
         while !self.at_eof() && !self.at_tf_end(end) {
             if matches!(
                 self.peek(),
@@ -1077,7 +1077,7 @@ impl Parser<'_, '_> {
     #[inline(never)]
     pub(crate) fn parse_automatic_block_decl(
         &mut self,
-        scope: &mut Option<Box<ScopeSnapshot>>,
+        scope: &mut Option<Box<ScopeSnapshot<'s>>>,
     ) -> Option<NetVarDecl> {
         self.bump(); // 'automatic' — `static` is not reserved, so only this reaches here
         if self.net_var_kind().is_some() {

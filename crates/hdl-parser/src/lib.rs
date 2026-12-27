@@ -672,7 +672,7 @@ impl StructLayout {
 
 /// The struct/enum NAME bindings one package body made (see `Parser::pkg_bindings`).
 #[derive(Clone, Default)]
-struct PkgBindings {
+struct PkgBindings<'s> {
     /// `(name, "pkg::t")` for every struct-typed variable/parameter.
     var_struct: Vec<(String, TyRef)>,
     /// Names eligible for the scalar `'{…}` pattern desugar (non-union, no dims).
@@ -690,9 +690,9 @@ struct PkgBindings {
     /// DECLARED (`const_locals` ∩ its own declarations — an imported constant is
     /// not re-exported), replayed on import into `const_locals`.
     consts: Vec<(String, ConstEntry)>,
-    /// Every constant name the package DECLARES (`Parser::const_binds` ∩ its own
-    /// declarations), foldable at parse time or not: an import of it can hide a type.
-    const_names: Vec<String>,
+    /// Every constant name the package DECLARES, foldable at parse time or not: an import
+    /// of it can hide a type. Shared: each import reads the bindings through a copy.
+    const_names: Option<std::rc::Rc<enum_cast::ScopeConsts<'s>>>,
 }
 /// A snapshot of the parser's lexically-scoped registries, used to give a
 /// procedural block its own scope: snapshotted at the block's first body-local
@@ -703,7 +703,7 @@ struct PkgBindings {
 /// (§4.5.51); the VAR-name-keyed maps scope a block-local struct/enum variable
 /// whose name shadows an outer struct/enum variable (else a later outer
 /// `x.field` would desugar against the inner layout — `b` instead of `bb`).
-struct ScopeSnapshot {
+struct ScopeSnapshot<'s> {
     // TYPE-name-keyed (a body-local typedef definition): §5.2 row 66's name table.
     type_names: std::collections::HashMap<String, type_rec::NameSlots>,
     // VAR-name-keyed (a block-local struct/enum variable shadowing an outer one).
@@ -732,7 +732,8 @@ struct ScopeSnapshot {
     local_decl_names: std::collections::HashSet<String>,
     scope_type_names: std::collections::HashSet<String>,
     const_locals: std::collections::HashMap<String, ConstEntry>,
-    const_binds: std::rc::Rc<std::collections::HashMap<String, u64>>,
+    const_over_type: std::collections::HashMap<String, u64>,
+    scope_consts: Option<std::rc::Rc<enum_cast::ScopeConsts<'s>>>,
     scope_reg_floor: u64,
     // §5.2 row 67a: the class records of the classes this scope declared (and its
     // enclosing scopes', down to the unit's), for an `extends` or a with-block to
@@ -1027,12 +1028,14 @@ pub struct Parser<'t, 's> {
     /// width-aware twin `try_const_index_w` can fold a member-width expression at
     /// the width IEEE §11.6 gives it (a 32-bit `W + 2` wraps; the i64 fold did not).
     const_locals: std::collections::HashMap<String, ConstEntry>,
-    /// When each constant name in scope (a parameter, a genvar, an enum label, an
-    /// imported constant) was last declared, numbered by the counter every type
-    /// registration draws from (`next_type_reg`): the later of a constant and a type
-    /// of one name is the one the name denotes (`constant_hides_type`). Shared, so a
-    /// scope snapshot copies it only when the scope declares a constant.
-    const_binds: std::rc::Rc<std::collections::HashMap<String, u64>>,
+    /// The names in scope that are both a constant (a parameter, a genvar, an enum label,
+    /// an imported constant) and a type, with the constant's number from the counter every
+    /// type registration draws from (`next_type_reg`): the later of the two is the one the
+    /// name denotes (`constant_hides_type`). Empty in almost every design.
+    const_over_type: std::collections::HashMap<String, u64>,
+    /// The constants the innermost module or generate block declares. Shared, so a
+    /// scope snapshot copies nothing.
+    scope_consts: Option<std::rc::Rc<enum_cast::ScopeConsts<'s>>>,
     /// The counter's value where the innermost module or generate block began: a
     /// registration above it belongs to that scope.
     scope_reg_floor: u64,
@@ -1133,7 +1136,7 @@ pub struct Parser<'t, 's> {
     /// `ExcCauseIrqNm.lower_cause` / `ev.name()` desugar in a module exactly as they
     /// do inside the package. Unit-scoped (never cleared), like the `pkg::` twins'
     /// type slots.
-    pkg_bindings: std::collections::HashMap<String, PkgBindings>,
+    pkg_bindings: std::collections::HashMap<String, PkgBindings<'s>>,
     /// Names whose CURRENT struct/enum binding came from a WILDCARD import replay
     /// (never a local declaration). An explicit `import r::X` may drop only such a
     /// binding of `X` (IEEE §26.8: explicit beats wildcard); a local `X` — a struct
@@ -1306,7 +1309,8 @@ impl<'t, 's> Parser<'t, 's> {
             decl_types: std::collections::HashMap::new(),
             typed_pattern_lowering: false,
             const_locals: std::collections::HashMap::new(),
-            const_binds: std::rc::Rc::default(),
+            const_over_type: std::collections::HashMap::new(),
+            scope_consts: None,
             scope_reg_floor: 0,
             pkg_const_scoped: std::collections::HashMap::new(),
             has_param_header: false,

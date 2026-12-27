@@ -18,6 +18,7 @@ decl_hdr
 decl_reentered
 decl_wins
 dual
+enum_reads
 frames
 name_uses
 respell

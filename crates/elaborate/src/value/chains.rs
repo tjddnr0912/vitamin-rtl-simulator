@@ -28,6 +28,9 @@ impl Elaborator<'_> {
     ///    integer step declined, so a reduction (`^A`), a select (`A[7:4]`) or a wide comparison
     ///    becomes a value instead of an error, and nothing that folded before changes route.
     ///
+    /// Before them, where `fill`: a value over a cast to a keyword-based enum (`EN ? KI : m_t'(7)`)
+    /// is that of `enum_init`, or the wide bind's if no i64 holds it.
+    ///
     /// `meta` is the caller's (`param_decl_width_unoverridden` in the three default-only
     /// binders, the override-aware width in the header), computed where PRE computed it ;
     /// step 5's `dm` is computed inside its closure. The tail -- the wide bind
@@ -39,6 +42,9 @@ impl Elaborator<'_> {
         meta: Option<(u32, bool)>,
         fill: bool,
     ) -> Option<i64> {
+        if let Some(cv) = fill.then(|| self.enum_init(p, meta)).flatten() {
+            return Self::declared_number(&cv, meta?);
+        }
         fill.then(|| self.untyped_fill_init(p))
             .flatten()
             .map(|(v, _)| v)

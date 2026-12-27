@@ -221,6 +221,7 @@
 * measure §4.5.479 / §4.5.483's pins first
 * one slice with 🆕 S (a)'s i64 half, since each alone descends (§4.5.593: W alone 24 correct→loud and 9 correct→silent-wrong through `const_compare_special`'s non-negative-only masked arm and 🆕 AC's sinks; with the i64 half 0 correct→other on the 666-variant harness, but a T-typed constant W makes signed meets 🆕 AI: Tv12 PRE and 3 oracles `L=252 M=1 K=1 vb=5`, the cut `L=4294967292 M=0 K=0 vb=4`; W alone: p11 17 correct→wrong, p8 8 correct→loud and 4 correct→wrong)
 * its array container (`parse_array_param`) also needs 🆕 AI's unpacked-element arm (W3, W6)
+* right today, in a design whose constant text holds a cast to an enum with a keyword base and that evaluates one, not in a generate label alone (`elaborate/src/value/enum_first.rs`), where a generate `case` or such a cast reads the constant: over `#(.T(byte), .P(-3))` and `T = logic [7:0]`, `localparam int Q = P;` prints 253 (both oracles -3), and `case (Q) l_t'(253): "A"; default: "D"` over `enum longint {L0} l_t` is `D` as in both. That reader has a second type and value of every constant (`typed_const` in `elaborate/src/value/enum_cast.rs`; `given_type_signed` in `params.rs` is the sign of the type given to `T`); all others keep to the recorded ones
 * oracles: 3 oracles
 * status: BLOCKED (🆕 AI, itself BLOCKED on 🆕 AE since §4.5.594; ships as §5.2 row 6)
 
@@ -544,6 +545,9 @@
 #### `gen-case-i64-compare` — generate `case` compares two i64 values · **OPEN**
 * Generate `case` compares two i64 values
 * size the case and items once (`fold_bits_at`), not pairwise (§4.5.555; §4.5.594's D21: `case (X + {N{1'b0}}) 8'hFC:` over a signed `X` `GC=def`, iverilog, sv2v, verilator `GC=fc`, its literal-count twins too, and 🆕 AI's fix leaves it, so the same expression's generate-if then disagrees)
+* witness: a label takes no sign and no size from the others: over `localparam longint SL = -1;`, `case (SL) shortint'(-1): "A"; 64'd7: "B"; default: "D"` is `A` as in iverilog 13.0, verilator 5.054 `D`, which §12.5 asks for (one unsigned expression makes all unsigned); `case (32'hFFFF_FFFF) int'(-1): "A"; default: "D"` is `D`, both oracles `A`. Right in a design whose constant text holds a cast to an enum with a keyword base and that evaluates one, not in a generate label alone (`elaborate/src/value/enum_first.rs`), and in a `case` with such a label, where every expression has a size (`enum_case_hits`): that comparison in every design would close this entry
+* so a unit that nothing instantiates can decide it: `localparam P = -1; case (P) 32'hFFFF_FFFF: "HIT"; default: "DEF"` is `HIT`, as both oracles have it, beside `cp #(.P(e_t'(2))) u();` in a module that the design does not use, and beside such a module or package with a cast in a constant whose name the design spells as a net's, if a statement of the design holds one too; `velab -L`, which loads no such unit, prints `DEF`
+* without a size are there a string parameter, a real operand, `$unsigned('0)`, a constant or an override that is a fill or a cast of a real (`localparam unsigned K = int'(-2.5);`, `#(.P('1))`), a number above 32 bits that is longer than all the others, a call in a design with a routine whose block variable hides a name, and a cast over one of them. Beside one of these the numbers decide as before in a `case` without such a cast; with one it is refused, but in a design that ran before the cast had a value (the label with it was passed over) it still is: over `parameter S = "X"` under `#(.S("IDL"))`, `case (9) q_t'(8) + 1: "A"; S: "S"; default: "D"` with `enum {Q0} q_t` is `D`, both oracles `A`
 * 2 oracles
 * OPEN
 
@@ -588,6 +592,7 @@
 
 #### `unsigned-return-read-signed` — the interpreter reads an `int unsigned` return signed · **OPEN (part)**
 * The interpreter reads an `int unsigned` return signed (`const_fn_ret_wsign`)
+* witness: `function automatic int unsigned f_ui(int x); return x; endfunction localparam P = byte'(-100) / f_ui(100);` is -1, iverilog 13.0 = verilator 5.054 `1` (§11.8.2)
 * 2 oracles
 * note (Q-PKGBLKLEAK): the second elaboration of `elaborate/src/respell.rs` runs no such function: a design with one keeps its block leak as well (`unsigned_beside_a_leak_that_stays`, both oracles 1 ; `unsigned_return_hidden`)
 * status: OPEN (sign, scope half BLOCKED: declaring-scope fold)
@@ -790,6 +795,9 @@
 * An unreadable override leaf (element, replication, call, `$rtoi`, prim cast, `SZ_0'(B8)`) keeps the default's type (Eovu_R `#(.P(X + {N{1'b0}}))` onto an untyped `P`: `P=-4 B=32`, iverilog, sv2v, verilator `P=252`)
 * symptom: an untyped `localparam` holding a name-count replication or a whole element binds the unlimited fold the same way (Adiv_lv `X / {N{1'b1}}` `L=4294967295 B=32`, 3 oracles `L=84 B=8`; the literal twin Tardiv_lv is right): the declared-width value lane (`param_init_at_declared_width`; `ctx_width_names_are_evident`, the fill line's `declared_override_widths`) has no replication or element arm, so 🆕 AI's width fix alone gives these the right width and a wrong value (§4.5.594: 8 cells, Adiv_lv `L=255 B=8`)
 * verilator (the `localparam` half 3 oracles)
+* witness: `module m #(parameter P = 5);` with `m #(.P(fl(2))) u();`, `fl` returning `longint` 64'h3_0000_0000: `00000000`, `$bits(P)` 32; iverilog 13.0 = verilator 5.054 `0000000300000000`, 64. Over a default that is a cast to an enum with a keyword base the value is whole and `$bits(P)` 32
+* the sign is the default's too: over `parameter P = q_t'(7)` (`enum {Q0} q_t`) and `if (P > 100)`, `#(.P(pk::fi(-1)))` with an `int` call takes the first branch, both oracles the second; over `parameter P = 7` the second
+* witness: an operator over a cast to a vector type: `#(.P(v_t'(5) >>> 1))` over `logic signed [2:0]` onto `parameter P = 1` is 32 bits, both oracles 3; `#(.P(f4_t'(-2) - s3_t'(-2)))` onto `parameter P = byte'(9)` is 8, verilator 4. The fold that types the same over an enum with a keyword base (`type_cast_region`) is not asked: with it `parameter unsigned P = 12'd5` under `#(.P(ps_t'(-3) >>> 1))` went from the right 4094 to -2 (`unsigned-param-signed-override`)
 * status: OPEN
 
 #### `signed-param-reads-unsigned` — a `parameter signed` with an unsigned value reads unsigned · **BLOCKED**
@@ -797,7 +805,7 @@
 * status: BLOCKED (the alias line below)
 
 #### `gen-scope-alias-width` — a generate-scope alias `localparam C = A;` binds 32 bits · **OPEN**
-* A generate-scope alias `localparam C = A;` binds 32 bits (`param_decl_width_opt` alias arm)
+* A generate-scope alias `localparam C = A;` binds 32 bits (`param_decl_width_opt` alias arm); so does one of an imported package constant (`localparam PA = h_t'(8'h4b)` over `logic [4:0]`, in a block `localparam X = PA;`: 32, both oracles 5)
 * 2 oracles
 * OPEN
 * witness (2026-11-05, Q-DECLTYPE plan round 2): a module-scope alias `localparam A = C;` is recorded at parse time as 32 bits, signed, whatever C's shape (`hdl-parser/src/params.rs` `param_const_shape`, its (Implicit, None) arm), so a struct member sized through it differs from its plain twin
@@ -822,10 +830,47 @@
 * OPEN
 
 #### `unsigned-param-signed-override` — a `parameter unsigned` with a signed override binds signed · **OPEN**
-* `parameter unsigned U` + a signed override binds signed (`ParamDecl.signed`)
-* `is_sign_declared` = format bump
+* `parameter unsigned U` + a signed override binds signed (`ParamDecl.signed`): `#(.DEPTH(16))` onto `parameter unsigned DEPTH = 8` as well, so `n < DEPTH` over a signed `n` of -1 is 1, both oracles 0. Its own default and a `localparam unsigned` are read signed too
+* right in a design whose constant text holds a cast to an enum with a keyword base and that evaluates one, not in a generate label alone (`elaborate/src/value/enum_first.rs`): the keyword over the parameter's own default and on a `localparam` (`enum_fold_type`), and over an override that reads such a cast, `#(.U(e_t'(-2)))`. Not over any other override there, `#(.U(byte'(-5)))`, nor over one that reads such a parameter, `#(.P(signed'(U)))`
+* the syntax tree records the keyword since Q-DECLTYPE (`dtype.signing()`), so no format bump is needed: the rule is `stated_unsigned` in `bind_one_param` for every override. Measured on 14,604 small programs over such an override: 3,333 wrong answers get right; 50 that run are refused, over a value of 64 unsigned bits with the top one set, `64'(-U)`, in a bound, a count or a label; 7 get wrong, because a second defect cancels this one today: `parameter signed R = U` (`signed-param-reads-unsigned`) and `case (U) -3:` in a generate (`gen-case-i64-compare`). Those belong in the same row
 * 2 oracles
 * OPEN
+
+#### `size-cast-overridden-param` — a size cast over an overridden parameter takes the operand's own width · **OPEN**
+* symptom: `module m #(parameter P = 1)(); initial $display("%h", 64'(~(P + 32'd1))); endmodule` with `#(.P(5))` prints `00000000fffffff9`; over `parameter logic [7:0] P = 1`, `64'(~P)` with `#(.P(5))` prints `00000000000000fa` in 8 bits; a `parameter T P` over `T = logic [7:0]` the same. Over `parameter int P` and `parameter longint P` it is right
+* right: `fffffffffffffff9` and `fffffffffffffffa` (IEEE 1800-2017 §6.24.1, §11.6.1); oracles: iverilog 13.0 = verilator 5.054
+* cause: `bind_one_param` calls the type of a parameter a guess under every override whose type no channel states, or whose sign the declaration does not (`TypeMark::guess`), and a size cast over a guess is lowered at the operand's own width (`bare_ident_route_pre` in `elaborate/src/ident_route.rs`)
+* a declared range or type is a fact under every override, a `parameter T P` while the type given to `T` has the sign of its default, and a signed override types a declaration that states no sign. Measured with that rule on 2,952 small programs without an enum cast: 453 wrong answers get right
+* what it needs first: a constant that is another name for such a parameter has a recorded sign that is no fact, and four shapes lose a right answer (`a_size_cast_of_a_name_for_an_overridden_parameter` in `cli/tests/override_channel_types_the_parameter.rs`): the child of a parameter overridden by a call of `int unsigned`, a constant over such a call, and a `localparam signed` or `unsigned` over the parameter (`override-leaf-default-type`, `signed-param-reads-unsigned`, `unsigned-param-signed-override`). The second type of `typed_const` (`elaborate/src/value/enum_cast.rs`) has the right sign for all four
+* pre-existing: `4d0bf895` prints the same
+* source: the review of the enum cast (2026-12-27)
+* status: OPEN
+
+#### `enum-cast-arm-not-taken` — the arm of a constant `?:` that is not taken gives no type where no cast to an enum is evaluated · **OPEN**
+* symptom: `typedef enum int unsigned {U0} u_t; typedef enum longint unsigned {M0} m_t; localparam byte KB = -3; localparam int P = 1 ? KB : u_t'(5); localparam Q = 1 ? KB : m_t'(5);`: P is -3, Q 4294967293 in 32 bits; `if ((1 ? KB : u_t'(5)) > 5)` in a generate takes the other branch; `parameter real R = u_t'(3)` under `#(.R(5))` is an integer, `R / 2` 2.0; `logic [(1 ? KB : u_t'(5)) - 250:0] v` beside one of these has 254 bits
+* right: 253, and 253 in 64 bits, 2.5, 4 bits (IEEE 1800-2017 §6.20.2, §11.4.11, §11.8.1); oracles: iverilog 13.0 = verilator 5.054
+* cause: a design whose constant text holds a cast to an enum with a keyword base is elaborated without any such cast first, and that is its answer where it is no error (`elaborate/src/value/enum_first.rs`). In a design that evaluates one (`localparam LIVE = u_t'(1);` or a statement's `v = u_t'(k);` beside these) all are right
+* a type for the constants of every design with such a cast in its text was measured and taken back: of 2,475 small constants over an arm like this 731 got right, but a cast in a module without an instance then decides how each generate `case` of the design compares, and one of 512 labels in a loop of 512 turns takes 5 to 14 times as long to elaborate (it still does where a `case` anywhere in the unit has such a cast in a label). What it needs is a constant that knows from its own text whether it wants a type
+* pre-existing: `4d0bf895` prints the same
+* source: the review of the enum cast (2026-12-27)
+* status: OPEN
+
+#### `untyped-over-typedef-cast` — an untyped constant over a cast to a vector typedef has the inferred width · **OPEN**
+* symptom: `typedef logic [2:0] v3_t; typedef logic [31:0] w_t; localparam M = v3_t'(5); localparam W = w_t'(-1);`: `$bits(M)` is 32 and `{M, 4'h0}` `000000050`, `$bits(W)` 33; the same over an enum with a vector base
+* right: 3, `50`, 32 (IEEE 1800-2017 §6.20.2, §6.24.1); oracles: iverilog 13.0 = verilator 5.054
+* cause: `param_decl_width_opt` (`elaborate/src/params.rs`) has no arm for the signing cast over a size cast that the parser writes for a typedef, so the width comes from the value
+* measured with that arm: `module n #(parameter P = 1)(); localparam G = b_t'(P); initial $display("%h", 16'(G + G)); endmodule` over `typedef logic [7:0] b_t` with `#(.P(254))` goes from the right `01fc` to `00fc`: a size cast over a constant of an overridden parameter is lowered at the recorded width (`size-cast-overridden-param`), which this one needs first
+* an override that is an operator over such a cast brings no type either: `#(.P(~v3_t'(1)))` over `parameter P = 1` is -2 in 32 bits, right is 6 in 3. With its type, measured on 2,700 small programs without a cast to a keyword enum, 119 wrong answers get right and 3 right ones wrong: `parameter unsigned P = 12'd5` under `#(.P(~s12_t'(2)))` over `typedef logic signed [11:0] s12_t` goes from 4093 to -3 (`unsigned-param-signed-override`), and `16'(P + P)` over `parameter P = 12'd5` under a signed typedef of three bits from `0004` to `fffc` (`size-cast-overridden-param`)
+* pre-existing: `4d0bf895` prints the same
+* source: the review of the enum cast (2026-12-27)
+* status: OPEN
+
+#### `array-size-shift-of-negative` — an unpacked size shifts a negative parameter at 64 bits · **OPEN**
+* symptom: `localparam int P = -4; int a [((P >> 1) & 31) + 1]; int b [(P >> 28) + 1];` give `$size` 32 and 32
+* right: 31 and 16, iverilog 13.0 = verilator 5.054 (IEEE 1800-2017 §11.4.10); a packed range `[(P >> 28):0]`, `[0:(P >> 1) & 31]` and `localparam int N = P >> 28` are right
+* pre-existing: `4d0bf895` prints the same
+* source: the review of the enum cast (2026-12-27)
+* status: OPEN
 
 #### `instance-array-override-width` — a wider-than-64-bit override of an instance-array element reads the parent's same-named localparam width · **OPEN**
 * symptom: `$bits(P)` in a child whose parameter `P` is overridden by a 128-bit value on an instance array `u [1:0]` is 12, the width of a `localparam logic [11:0] P` of the parent; the sibling-array leak this entry named first is gone (n66d_sib2 and n66i_vfirst print the lines of both oracles up to their order, main and g1a); the plain instance, n66h_plain, is right
@@ -1097,6 +1142,7 @@
 #### `real-param-int-view` — a real parameter's integer view answers in the integer domain · **OPEN**
 * A real parameter's integer view answers `R/4 > 1` in the integer domain (`params` before `real_param_val`; an exact-integer `localparam real N = 2` is bound in both, `instance.rs:718`, `generate.rs:756`: x.exact_real_lpval `localparam int Q = (N / 4 > 0) ? 2: 0` gives `Q=0`, all three oracles `Q=2`)
 * 2 oracles
+* witness: a real parameter whose default is a cast to an enum as well: `parameter real P = q_t'(-5)` and `if (P > 3)` takes the first branch, both oracles the second, as over `parameter real P = -5`
 * OPEN
 
 #### `imported-real-twin` — a package real imported by name reads its i64 twin · **OPEN**
@@ -1144,6 +1190,7 @@
 ### Ranges / bounds / selects
 
 #### `gen-case-label-unfoldable` — an unfoldable generate-case item label is skipped silently · **OPEN**
+* witness: a label that is a cast to an enum over a 64-bit vector, `typedef enum bit [63:0] {A, B} w_t; case (5) w_t'(5):`, or a constant call beside an enum cast in a design with a block variable that hides a name: `default` is taken, both oracles take the label. In a design that evaluates a cast to an enum with a keyword base in its constant text, not in a generate label alone (`elaborate/src/value/enum_first.rs`), and in a `case` with a label that is a cast to an enum with a keyword base, every expression is read if all have a size (`enum_case_hits`); beside one that has none (a string parameter, a real operand) a `case` with such a cast is refused, and in a design that ran before the label with it is passed over too (`gen-case-i64-compare`)
 * An unfoldable generate-case item label is skipped silently (`elaborate/src/generate.rs`): `case ($bits(x[1]))` over a block's `logic [3:0][7:0] x` takes `default` (`R other`, all three `R eight`)
 * OPEN
 
@@ -1446,10 +1493,30 @@
 
 #### `negative-cast-in-unsigned-constant` — a negative cast to a signed type beside an unsigned constant keeps its sign · **OPEN**
 * symptom: `localparam P = v_t'(5) ^ 64'h0;` with `typedef logic signed [2:0] v_t` (or `enum bit signed [2:0]`) is `fffffffffffffffd`; `byte'(200) + 16'd0` is `ffc8` (`Q-PRIMCAST` holds that one). Run-time expressions are right
-* right: `0000000000000005`, `00c8` (IEEE 1800-2017 §11.8.2); oracles: iverilog 13.0 = verilator 5.054
-* cause: `const_eval_in_scope` has no width and no sign for an operand. A cast to an enum with a keyword base is read by width and sign (`elaborate/src/value/enum_cast.rs`), and the same route could take these
+* through a name as well: `localparam P = ~int'(0); localparam [63:0] S = P | 64'd0;` makes S all ones, and `P / 32'd3` 0
+* a value that turns negative inside an unsigned region: `(v_t'(5) - 6) / 2` over `logic [2:0]` (or `enum logic [2:0]`) is 0, `-10 / v_t'(5)` is `fffffffe`
+* right: `0000000000000005`, `00c8`, `00000000ffffffff`, `55555555` (IEEE 1800-2017 §11.8.2); oracles: iverilog 13.0 = verilator 5.054. `7fffffff` and `33333331` in a 32-bit declaration: both over the vector type, verilator 5.054 over the enum (iverilog 13.0 does not run that design)
+* cause: `const_eval_in_scope` has no width and no sign for an operand. A cast to an enum with a keyword base is read by width and sign (`elaborate/src/value/enum_cast.rs`), and the same route could take these: a typed-leaf fold for every cast, not for the enum's alone
 * pre-existing: `4d0bf895` prints the same
 * source: closing `enum-type-cast-refused` (2026-12-26)
+* status: OPEN
+
+#### `constant-hides-cast-type` — a constant nearer than a vector type does not hide it in a cast · **OPEN**
+* the cast half of PROBE_CATALOG PC-056 (`$bits(W)` is the other)
+* symptom: `typedef logic [11:0] v_t; module m #(parameter int v_t = 4); logic [31:0] x = 32'h1ff; initial $display("%h", v_t'(x)); endmodule` prints `1ff`; the same for a `localparam` of a generate block, a genvar, an enum label, an import and a class parameter (`typedef logic [3:0] T; class K #(int T = 9)`, `T'(x)`: `000d` for `16'habcd`)
+* right: a size cast by the constant, `f` and `01cd` (IEEE 1800-2017 §6.24.1, §23.9, §26.3); oracles: verilator 5.054 (iverilog 13.0 does not run the first)
+* cause: `hdl-parser/src/casts.rs` asks `constant_hides_type` for an enum with a keyword base only. Asked for every type it refuses programs that are right today, where the constant is the type's width: a size cast by a name has no value in `{T'(1), T'(2)}`, `$bits(T'(3))`, `{2{T'(5)}}`, a reduction, an enum label or an untyped override, and a class method has no size cast by a class parameter. Those come first
+* pre-existing: `4d0bf895` prints the same
+* source: the review of the enum cast's second repair (2026-12-26)
+* status: OPEN
+
+#### `fill-in-cast-untyped-width` — a fill in a cast sizes an untyped constant when the other operand's width is not read · **OPEN**
+* symptom: with `typedef logic [7:0] u8_t; localparam int AR [2] = '{3, -4}; localparam A3 = 8'sh90;`, `localparam P = u8_t'('1) | AR[1];` is `1` in 1 bit, `localparam Q = byte'('1) + AR[0];` `0` in 1 bit, `localparam R = 1 ? u8_t'('1) : $signed(A3);` 32 bits
+* right: `ffffffff` and `00000002` in 32 bits, `ff` in 8 (IEEE 1800-2017 §5.7.1, §11.6.1); oracle: verilator 5.054 (iverilog 13.0 has no unpacked array parameter)
+* cause: `elaborate/src/param_query.rs` `untyped_fill_init`: `const_self_width` has no arm for an array element or `$signed`, and an unknown width counts as 1
+* not over a cast to an enum with a keyword base: `enum_cast_type` types that, or the constant is refused
+* pre-existing: `4d0bf895` prints the same
+* source: the review of the enum cast's repair (2026-12-26)
 * status: OPEN
 
 #### `enum-bit-cast-keeps-x` — a cast to an `enum bit` with a parameter in its range, or wider than 64 bits, keeps x · **OPEN**

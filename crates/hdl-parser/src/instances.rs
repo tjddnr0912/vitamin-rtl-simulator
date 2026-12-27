@@ -171,9 +171,11 @@ impl Parser<'_, '_> {
             let before = self.pos;
             if named {
                 self.parse_named_param_conn_into(&mut out);
-            } else if !self.push_type_param_override(&mut out, None, self.cur_span()) {
+            } else if let Some(cast) =
+                self.push_type_param_override(&mut out, None, self.cur_span())
+            {
                 // positional override: a single const-expr (never empty)
-                out.push(ParamConn::Positional(self.expr(0)));
+                out.push(ParamConn::Positional(self.override_value(cast)));
             }
             if self.pos == before {
                 self.bump(); // progress guard
@@ -215,14 +217,14 @@ impl Parser<'_, '_> {
             );
         }
         self.expect(TokenKind::LParen, "'(' after parameter name");
-        if self.push_type_param_override(out, Some(&name), start) {
+        let Some(cast) = self.push_type_param_override(out, Some(&name), start) else {
             self.expect(TokenKind::RParen, "')' after parameter value");
             return;
-        }
+        };
         let value = if self.peek() == Some(TokenKind::RParen) {
             None // `.W()` — explicitly-empty override
         } else {
-            Some(self.expr(0))
+            Some(self.override_value(cast))
         };
         self.expect(TokenKind::RParen, "')' after parameter value");
         out.push(ParamConn::Named {

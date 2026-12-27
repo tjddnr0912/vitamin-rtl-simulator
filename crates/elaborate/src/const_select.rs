@@ -653,7 +653,7 @@ impl Elaborator<'_> {
     /// in the declaring scope where PRE answered (`decl_split`); anywhere else it is
     /// the one fold below.
     pub(crate) fn const_range_bound_fold(&self, e: &ast::Expr) -> Option<i64> {
-        self.decl_split(|| self.const_range_bound_fold_at(e))
+        self.decl_split(|| self.apart_from_walks(|| self.const_range_bound_fold_at(e)))
     }
 
     /// The range record ([`crate::RangeFacts`]) of `r`: both bounds by this router, the count

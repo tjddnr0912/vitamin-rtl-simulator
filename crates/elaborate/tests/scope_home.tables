@@ -213,6 +213,7 @@ hier_defer/write.rs	resolve_deferred_hier_sel_write	hier_resolve	fixed_string_dy
 ident_route.rs	ast_reads_guessed_param	walk_key_value	hit_value	SITE	params	1
 ident_route.rs	bare_ident_route_pre	walk_key_any_const_or_net	hit_any_const_or_net	SITE	params+real_param_val+str_param_raw+symbols+wide_param_bits	1
 ident_route.rs	bare_ident_route_pre	walk_key_value	hit_value	SITE	params	1
+ident_route.rs	type_mark_of	walk_key_wide_value_or_net	hit_wide_value_or_net	SITE	params+symbols+wide_param_bits	1
 lexscope/elab.rs	walk_hits_decl_pos	walk_key_net	symbols	SITE	symbols	1
 lexscope/walk.rs	walk_scopes_key	walk_scopes_key_inner	hit	INTERNAL	hit	1
 lexscope/walk.rs	walk_scopes_key_from	walk_out_from	hit	INTERNAL	hit	1
@@ -237,7 +238,8 @@ struct_arm.rs	struct_arm_rhs	walk_key_net	symbols	SITE	symbols	1
 lexscope/rtn.rs	resolve_rtn_key	walk_rtn_scopes	func_table|task_table	RTN	func_table+task_table	1
 lexscope/rtn.rs	formal_is_hidden	walk_key_net_or_value	hit_net_or_value	SITE	params+symbols	1
 == H6_COUNTS
-{"FOUND": 2, "HIER": 10, "INTERNAL": 4, "PROBE": 1, "RTN": 1, "SITE": 52} site_texts 23 site_sets 20
+# a cast to an enum type (2026-12-27): was [{"FOUND": 2, "HIER": 10, "INTERNAL": 4, "PROBE": 1, "RTN": 1, "SITE": 52} site_texts 23 site_sets 20] ; + type_mark_of
+{"FOUND": 2, "HIER": 10, "INTERNAL": 4, "PROBE": 1, "RTN": 1, "SITE": 53} site_texts 23 site_sets 20
 == ARM_FN
 # ARM_FN (§5.2 Q-NAMERES S5.3 ; a ruled list): the fn of lexscope/walk.rs whose one `match` holds every named entry's walk (rule H6 RESOLVE FORM) ; its walk
 # calls are H6A's rows, not SITE rows of H6.
@@ -310,7 +312,7 @@ walk_key_value	walk_scopes_key	hit_value	params	params	5
 walk_key_value_or_net	walk_scopes_key	hit_value_or_net	params|symbols	params+symbols	4
 walk_key_value_or_other_kind	walk_scopes_key	hit_value_or_other_kind	params|wide_param_bits|real_param_val|str_param_raw|symbols	params+real_param_val+str_param_raw+symbols+wide_param_bits	1
 walk_key_wide	walk_scopes_key	hit_wide	wide_param_bits	wide_param_bits	3
-walk_key_wide_value_or_net	walk_scopes_key	hit_wide_value_or_net	wide_param_bits|params|symbols	params+symbols+wide_param_bits	2
+walk_key_wide_value_or_net	walk_scopes_key	hit_wide_value_or_net	wide_param_bits|params|symbols	params+symbols+wide_param_bits	3
 walk_shadowed_fixed_string_dyn	walk_scopes_key_shadowed	fixed_string_dyn_key	fixed_string_dyn_key	fixed_string_dyn_key	1
 walk_shadowed_string_array_elem	walk_scopes_key_shadowed	string_array_elems	string_array_elems	string_array_elems	3
 == H6A_COUNTS
@@ -374,6 +376,7 @@ frames_static_init.rs	frame_init_name_is_local_or_const	D	OWN
 hoist/mod.rs	inout_call_target	D	RNS
 hoist/mod.rs	dyn_formal_call_target	D	RNS
 ident_route.rs	bare_ident_route_pre	D	R5
+ident_route.rs	type_mark_of	D	OWN
 ident_route.rs	lookup_net_unshadowed	D	SAME
 ident_route.rs	bare_const_shadows_net	D	SAME
 iface_inst.rs	elaborate_iface_instances	D	RNS
@@ -440,7 +443,8 @@ rtn_store.rs	without_formals	A/C	COPY
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [rows 101 {"COPY": 14, "FRAME": 3, "OWN": 36, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, "SAME": 13, "WBIND": 2, "XKIND": 7}]
 # R10-42: was [rows 108 {"COPY": 15, "FRAME": 3, "OWN": 42, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, .., "XKIND": 7}]
 # R10-70: was [rows 107 {"COPY": 15, "FRAME": 3, "OWN": 42, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}]
-rows 108 {"COPY": 15, "FRAME": 3, "OWN": 43, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}
+# a cast to an enum type (2026-12-27): was [rows 108 {"COPY": 15, "FRAME": 3, "OWN": 43, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}] ; + type_mark_of
+rows 109 {"COPY": 15, "FRAME": 3, "OWN": 44, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}
 == HINL
 # HINL (§5.2 Q-NAMERES S5.3, DT10 ; test hinl_the_forced_inline_attributes_are_pinned): every `#[inline(always)]` / `#[inline(never)]`
 # of src by the syntax node that OWNS it: kind = fn (free, impl, trait) | closure ; owner = its path (`Type::fn`), a closure's the fn that
@@ -453,6 +457,8 @@ const_fn.rs	fn	Elaborator::const_seed	always	1
 const_fn.rs	fn	Elaborator::const_seed_read	always	1
 const_fn.rs	fn	Elaborator::const_seed_read_at	never	1
 const_fn.rs	fn	Elaborator::const_written_at	never	1
+const_fn_width.rs	fn	Elaborator::assign_head	never	1
+const_fn_width.rs	fn	Elaborator::env_self_head	never	1
 escatom.rs	fn	Elaborator::dual_seen	always	1
 frame_dual.rs	fn	Elaborator::frame_coalesce	always	1
 frame_dual.rs	fn	Elaborator::frame_seen	always	1
@@ -728,6 +734,8 @@ lexscope/bind.rs	packages	1	seen
 lexscope/rtn.rs	reach_here	3	out,seen,todo
 lexscope/rtn.rs	scoped_callees	UNTYPED	names=called_through
 rtn_store.rs	lower_static_inits_here	UNTYPED	declared=rtn_declared_names
+# a cast to an enum type (2026-12-28): value/enum_first.rs design_holds `named`, the names that the text of the design's units spells, to find the units it has (as velab -L does ; it resolves none)
+value/enum_first.rs	design_holds	1	named
 == H7_READERS
 # H7: the 26 readers' name collections of g2b REPORT:70-75 (5 inside the 40 readers,
 # 21 in a direct caller) ; a field row's owner is the fn holding the struct (`-` =
@@ -768,7 +776,8 @@ block_local_class.rs	compute_timed_blocks	field:Acc	scoped
 # R10-68: was [lets 174 fns 98 untyped 38 readers 26]
 # R10-84: was [lets 178 fns 101 untyped 38 readers 26] ; + fork_locals.rs started `names`
 # R10-107: was [lets 179 fns 102 untyped 38 readers 26] ; + held.rs with_task_body_consts's untyped `declared`
-lets 179 fns 102 untyped 39 readers 26
+# a cast to an enum type (2026-12-28): was [lets 179 fns 102 untyped 39 readers 26] ; + design_holds
+lets 180 fns 103 untyped 39 readers 26
 == HM
 # HM: the mints of scope-qualified text, by (file, fn, mint kind, name) with a count — g3 mints.tsv's rule
 # (census_g3.rs + link.py): `call` a call of a mint fn (MINT_CALLS), `fmt` / `fmt-tempname` a `format!` /
@@ -910,6 +919,7 @@ hoist/special.rs	fresh_rhs_only_tmp	fmt-tempname	format	1	spelling
 ident_route.rs	ast_reads_guessed_param	call	walk_key_value	1	key
 ident_route.rs	bare_ident_route_pre	call	walk_key_any_const_or_net	1	key
 ident_route.rs	bare_ident_route_pre	call	walk_key_value	1	key
+ident_route.rs	type_mark_of	call	walk_key_wide_value_or_net	1	key
 lexscope/disp.rs	display_of	derived-fn	display_of	1	display
 lexscope/disp.rs	display_of	fmt	format	1	display
 lexscope/disp.rs	display_of	join	join	1	display
@@ -983,6 +993,7 @@ packed.rs	expr_packed_chain	join	join	1	spelling
 packed_lval.rs	lval_packed_chain	join	join	1	spelling
 param_query.rs	real_param_is_non_integral	call	walk_key_real_value_or_net	1	key
 param_query.rs	real_param_lowers_real	call	walk_key_real_value_or_net	1	key
+params.rs	given_type_signed	fmt-tempname	format	1	spelling
 params.rs	param_sel_range	call	walk_key_value_or_net	1	key
 ports.rs	bind_iface_port	call	walk_key_iface_inst	1	key
 ports.rs	check_modport_write	call	walk_key_net	1	key
@@ -1038,7 +1049,7 @@ lexscope/rtn.rs	with_task_scope	fmt-tempname	format	1	segment
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [mints 281 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 42, "fmt-tempname": 26, "join": 85, "push": 12} tags {"display": 22, "key": 123, "scope": 18, "segment": 12, "spelling": 106}]
 # R10-42: was [mints 287 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 46, "fmt-tempname": 26, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 12, "spelling": 106}]
 # R10-68: was [mints 289 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 47, "fmt-tempname": 27, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 14, "spelling": 106}]
-mints 290 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 47, "fmt-tempname": 28, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 15, "spelling": 106}
+mints 292 kinds {"call": 104, "curp": 5, "derived-fn": 9, "fmt": 47, "fmt-tempname": 29, "join": 85, "push": 13} tags {"display": 26, "key": 126, "scope": 18, "segment": 15, "spelling": 107}
 == HS_STORES
 # HS: the store set — every `Elaborator` field whose type is a map / set keyed by `String`
 # (through Option / RefCell / Rc / Box / Bound) ; g3 name_keyed_fields.txt's 86 less its
@@ -1410,7 +1421,7 @@ Elaborator	lib.rs	gen_singleton_labels	KeyedSet	NOT	D	KEYED-JUDGE5
 Elaborator	lib.rs	genvar_decls	KeyedSet	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	all_clocking_names	std::collections::BTreeSet<String>	NOT	D	-
 Elaborator	lib.rs	subst	lexscope::NameStack<u32>	BINDING	V	-
-Elaborator	lib.rs	param_type_guessed	Bound<KeyedSet>	BINDING	V	KEYED-PLAN26
+Elaborator	lib.rs	param_type_guessed	Bound<Keyed<TypeMark>>	BINDING	V	KEYED-PLAN26
 Elaborator	lib.rs	out_subst	lexscope::NameStack<u32>	BINDING	V	-
 Elaborator	lib.rs	dyn_subst	lexscope::NameStack<u32>	BINDING	V	-
 Elaborator	lib.rs	formal_str	lexscope::NameStack<bool>	BINDING	V	-
@@ -1527,6 +1538,8 @@ StaticInits	rtn_store.rs	rtn	RtnKey	NOT	I	-
 Scopes	lexscope/mod.rs	call_tag	String	NOT	CTX	SCOPE
 # R10-42: what stands under a genvar or a body label is taken out whole and given back whole (take_const_at, put_const_at), for a loop, a routine's own genvars and a caller's hidden ones (with_genvars_of)
 ConstAt	bound/undo.rs	string	Option<String>	NOT	X	-
+# a cast to an enum type (2026-12-27): the type and value of each package constant that the folds over such a cast read
+EnumReads	value/enum_cast.rs	pkg	BTreeMap<String, BTreeMap<String, TypeMark>>	BINDING	V	-
 == H5_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [fields 193 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 11, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 4}]
 # §5.2 Q-NAMERES S2 (2026-12-15): was [fields 194 classes {"BINDING:R": 27, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 70, "NOT:CHK": 2, "NOT:COPY": 7, "NOT:CTX": 12, "NOT:D": 33, "NOT:DEF": 5, "NOT:G": 3, "NOT:I": 12, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 131, "DISPLAY": 4, "KEY": 4, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 5}] ; + Bindings.pkgs (BINDING V, STORE -)
@@ -1538,7 +1551,8 @@ ConstAt	bound/undo.rs	string	Option<String>	NOT	X	-
 # R10-42: was [fields 213 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 2} stores {"-": 145, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}]
 # WRAPCALL (2026-12-25): was [fields 214 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 9, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 3} stores {"-": 146, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}] ; + Elaborator.frame_array_local
 # R10-68: was [fields 215 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 10, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 15, "NOT:INPUT": 9, "NOT:X": 3} stores {"-": 147, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}]
-fields 217 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 10, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 17, "NOT:INPUT": 9, "NOT:X": 3} stores {"-": 149, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}
+# a cast to an enum type (2026-12-27): was [fields 217 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 72, "NOT:CHK": 10, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 17, "NOT:INPUT": 9, "NOT:X": 3} stores {"-": 149, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}] ; + EnumReads.pkg
+fields 218 classes {"BINDING:R": 28, "BINDING:S": 5, "BINDING:T": 7, "BINDING:V": 73, "NOT:CHK": 10, "NOT:COPY": 8, "NOT:CTX": 14, "NOT:D": 34, "NOT:DEF": 7, "NOT:G": 3, "NOT:I": 17, "NOT:INPUT": 9, "NOT:X": 3} stores {"-": 150, "DISPLAY": 4, "KEY": 7, "KEYED-JUDGE5": 4, "KEYED-OTHER": 5, "KEYED-PLAN26": 26, "KEYED-W9": 2, "ROUTINE": 13, "SCOPE": 7}
 == H5_V
 # H5_V: one row per H5 row of CODE V, with the door and `by` the H5 test computes from src (h5_v_check, the definitions
 # below) ; `owner` (hand) is read on an `open` row only: the row that owns the field, or `none yet` (`-` on every other door).
@@ -1643,7 +1657,7 @@ Elaborator	lib.rs	pkg_vars	open	root-struct	none yet
 Elaborator	lib.rs	pkg_var_aliases	keyed	Keyed	-
 Elaborator	lib.rs	genvar_decls	keyed	KeyedSet	-
 Elaborator	lib.rs	subst	carrier	NameStack	-
-Elaborator	lib.rs	param_type_guessed	keyed	KeyedSet	-
+Elaborator	lib.rs	param_type_guessed	keyed	Keyed	-
 Elaborator	lib.rs	out_subst	carrier	NameStack	-
 Elaborator	lib.rs	dyn_subst	carrier	NameStack	-
 Elaborator	lib.rs	formal_str	carrier	NameStack	-
@@ -1670,10 +1684,12 @@ ConstFrame	bound/frame.rs	envw	open	out:widths	BIND-2's merged per-local record 
 Bindings	lexscope/bind.rs	pkgs	inside	-	-
 BodyFormals	lexscope/rtn.rs	vars	inside	-	-
 RtnStore	rtn_store.rs	locals	private-closed	-	-
+EnumReads	value/enum_cast.rs	pkg	private-closed	-	-
 == H5_V_COUNTS
 # §5.2 Q-NAMERES S2 (2026-12-15): was [rows 70 doors {"carrier": 11, "carrier-lent": 4, "inside": 7, "keyed": 22, "open": 16, "private-closed": 9, "routine-key": 1}] ; + Bindings.pkgs inside
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [rows 71 doors {"carrier": 11, "carrier-lent": 4, "inside": 8, "keyed": 22, "open": 16, "private-closed": 9, "routine-key": 1}] ; SelectScope lends `nested_names`
-rows 72 doors {"carrier": 11, "carrier-lent": 4, "inside": 9, "keyed": 22, "open": 18, "private-closed": 8}
+# a cast to an enum type (2026-12-27): was [rows 72 doors {"carrier": 11, "carrier-lent": 4, "inside": 9, "keyed": 22, "open": 18, "private-closed": 8}] ; + EnumReads.pkg
+rows 73 doors {"carrier": 11, "carrier-lent": 4, "inside": 9, "keyed": 22, "open": 18, "private-closed": 9}
 == HD
 # HD: the display-chain fields' accesses (DELTA6 F1) — every `.block_scope` / `.block_scope_root` /
 # `.cur_class_method` by (file, fn, field, access) with a count ; write = the place of `=` / `op=` / `&mut` or
@@ -3191,10 +3207,12 @@ attr	allow	46
 # R10-42: was [attr	derive	197] ; ConstAt (Default)
 # R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
 # R10-73 (2026-12-25): was [attr	derive	202] ; RealConst (Clone, Copy, PartialEq, Debug) is gone, a real constant is an f64 again
-attr	derive	201
+# a cast to an enum type (2026-12-26): was [attr	derive	201] ; value/enum_cast.rs EnumReads (Default) and TypedGiven (Clone), value/enum_first.rs Casts (Clone, Copy), Hide (Default) and Place (Clone, Copy, PartialEq), const_wide.rs RegionSign (Clone, Copy), ident_route.rs TypeMark (Clone, Default, PartialEq, Eq)
+attr	derive	208
 # §5.2 Q-NAMERES S4.3 (2026-12-18): attr · inline 35 -> 37: const_fn.rs's release twins of const_seed_read and const_seed (`#[cfg(not(debug_assertions))] #[inline(always)]` no-ops)
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · inline 37 -> 38: frame_dual.rs's frame_seen hook (`#[inline(always)]`, a no-op until S4.4b's record)
-attr	inline	43
+# a cast to an enum type (2026-12-26): was [attr	inline	43] ; const_fn_width.rs env_self_head and assign_head (`#[inline(never)]`)
+attr	inline	45
 attr	repr	1
 attr	serde	3
 opq	target names in unread tokens	0

@@ -202,7 +202,7 @@ impl Parser<'_, '_> {
         // the generate-block recursion.
         let snap = self.snapshot_scope_boxed();
         for p in &params {
-            self.note_const_bind(&p.name.name);
+            self.note_const_over_type(&p.name.name);
         }
         let outer_names = self.class_decl_names.replace(Vec::new());
         // `extends B`: the inherited properties are in scope in the body — B's record

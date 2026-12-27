@@ -42,6 +42,10 @@ pub(crate) struct ParamOverrides {
     /// §3 ⑤ ⓔ: names whose override is a select of an array-parameter element — see
     /// `ResolvedOverride::elem_select`.
     pub(crate) elem_select: std::collections::BTreeSet<String>,
+    /// Names whose override reads an enum cast — see `ResolvedOverride::enum_cast`.
+    pub(crate) enum_cast: std::collections::BTreeSet<String>,
+    /// See `ResolvedOverride::typed`.
+    pub(crate) typed: BTreeMap<String, value::enum_cast::TypedGiven>,
     /// The real channel — see `ResolvedOverride::real`. Read by `bind_one_param`'s real
     /// route: it makes an UNTYPED target real, and it is the override's value there.
     pub(crate) real: BTreeMap<String, f64>,
@@ -90,6 +94,8 @@ impl ParamOverrides {
         self.self_meta.remove(name);
         self.self_val.remove(name);
         self.elem_select.remove(name);
+        self.enum_cast.remove(name);
+        self.typed.remove(name);
         self.real.remove(name);
     }
 }
@@ -220,6 +226,46 @@ impl Elaborator<'_> {
     /// is a context the value is converted into (§6.24.1, §5.9).
     pub(crate) fn param_is_untyped(p: &ast::ParamDecl) -> bool {
         p.dtype.range.is_none() && matches!(p.ty, ast::ParamType::Implicit)
+    }
+
+    /// The mark of `p`, bound with no override. An untyped `p` whose value reads a guess is one, unless a
+    /// fold gave it its type ; a declared type is a fact, which both oracles honour whatever the value was
+    /// folded from.
+    pub(crate) fn own_mark(
+        &self,
+        p: &ast::ParamDecl,
+        typed: Option<const_wide::WideBits>,
+    ) -> TypeMark {
+        TypeMark {
+            guess: matches!(p.ty, ast::ParamType::Implicit | ast::ParamType::Time)
+                && self.ast_reads_guessed_param(&p.value)
+                && self.enum_fold_type(p).is_none(),
+            ..self.typed_mark(p, typed)
+        }
+    }
+
+    /// The sign of the type an instance gives `T`, where `p` is a `parameter T P` under a
+    /// `parameter type T`: its range is `[T$w-1:0]` or, for several packed dimensions, over their
+    /// product, and `T$s` holds the sign. A struct with a member of type `T` has a sign of its own ; its
+    /// range is over the width of the member, `|T$w-1| + 1`.
+    pub(crate) fn given_type_signed(&self, p: &ast::ParamDecl) -> Option<bool> {
+        use ast::ExprKind::{Binary, Ident};
+        let Binary { lhs, .. } = &p.dtype.range.as_ref()?.msb.kind else {
+            return None;
+        };
+        let of_type = matches!(p.dtype.kind(), ast::TypeKind::NotRecorded);
+        let product = matches!(&lhs.kind, Binary { op, .. } if *op == ast::BinOp::Mul);
+        if !of_type || !(product || matches!(lhs.kind, Ident(_))) {
+            return None;
+        }
+        let mut names = Vec::new();
+        collect_bare_idents(lhs, &mut names);
+        let stem = crate::decl_collide::carrier_stem(&names.first()?.0)?;
+        self.cast_shape_signed(&ast::Ident {
+            id: hdl_ast::UseId::FORGED,
+            name: format!("{stem}$s"),
+            span: p.span,
+        })
     }
 
     /// The string value of an UNTYPED parameter's declared default: its LITERAL first,
@@ -357,6 +403,10 @@ impl Elaborator<'_> {
             if default_binds {
                 if let Some((_, meta)) = self.untyped_fill_init(p) {
                     return Some(meta);
+                }
+                // The type of the fold over an enum cast is a fact as a sized literal's is.
+                if let Some(t) = self.enum_fold_type(p) {
+                    return Some(t);
                 }
             }
             let mut e = &p.value;
@@ -725,7 +775,7 @@ impl Elaborator<'_> {
                 // real-returning call cannot reach the integer width.
                 if let ast::ExprKind::SysCall { name, .. } = &p.value.kind {
                     if ast::sysfn::folds_integer(&name.name)
-                        && self.const_eval_in_scope(&p.value).is_some()
+                        && self.default_fold(p, default_binds).is_some()
                     {
                         return Some((32, true));
                     }
@@ -735,7 +785,7 @@ impl Elaborator<'_> {
                 // `localparam X = fb()` with `function byte fb()` is 8 bits signed,
                 // not the value-inferred 32 unsigned. Same trio as the cast below.
                 if let ast::ExprKind::Call { name, .. } = &p.value.kind {
-                    if self.const_eval_in_scope(&p.value).is_some() {
+                    if self.default_fold(p, default_binds).is_some() {
                         if let Some(m) = self
                             .const_fn_def(name)
                             .and_then(|(f, p)| self.const_fn_ret_wsign_in(f, p.as_deref()))
@@ -753,7 +803,7 @@ impl Elaborator<'_> {
                 // value (after `const_eval_in_scope` and `const_expr_signed`), and
                 // all three have to widen together or the trio disagrees.
                 if let ast::ExprKind::Cast { target, expr } = &p.value.kind {
-                    if self.const_eval_in_scope(&p.value).is_some() {
+                    if self.default_fold(p, default_binds).is_some() {
                         match target {
                             ast::CastTarget::Prim(pr) => {
                                 if let Some((w, s, _)) = cast_prim_wsign(*pr) {
@@ -770,19 +820,10 @@ impl Elaborator<'_> {
                                     }
                                 }
                             }
-                            // `const_eval_cast` folds a signing cast over a size cast
-                            // only, which is how the parser spells a cast to a vector
-                            // or enum type, `signed'|unsigned'(W'(e))`: W bits, the
-                            // type's own sign. Value inference made it 32 or 33 bits.
-                            ast::CastTarget::Signing { signed } => {
-                                if let ast::ExprKind::Cast { target: inner, .. } = &expr.kind {
-                                    if let Some(n) = self.cast_size_bits(inner) {
-                                        if let Ok(w) = u32::try_from(n) {
-                                            return Some((w, *signed));
-                                        }
-                                    }
-                                }
-                            }
+                            // The parser spells a cast to a vector typedef like this over a
+                            // size cast: its type is inferred from the value too, and a size
+                            // cast of the constant relies on that (`untyped-over-typedef-cast`).
+                            ast::CastTarget::Signing { .. } => {}
                             // §3 ⑤ⓕ: same — not folded by `const_eval_cast`.
                             ast::CastTarget::SigningParam { .. } => {}
                         }
@@ -806,12 +847,28 @@ impl Elaborator<'_> {
                 if !default_binds && self.param_init_kept_loud(p) {
                     return None;
                 }
-                if let Some(v) = self.const_eval_in_scope(&p.value) {
-                    return Some((min_signed_bits(v).max(32), self.const_expr_signed(&p.value)));
+                if let Some(v) = self.default_fold(p, default_binds) {
+                    // An override is not signed by an enum cast of the default, in the arm of
+                    // `EN ? q_t'(5) : 1` that is not taken: `f(…)` of `int unsigned` is right.
+                    let signed = self.const_expr_signed(&p.value)
+                        && (default_binds || !value::enum_cast::region_holds_enum_cast(&p.value));
+                    return Some((min_signed_bits(v).max(32), signed));
                 }
             }
             None // `time` (64-bit) / unfoldable: keep the full i64
         }
+    }
+
+    /// The value of `p`'s default, for its type. Under an override a default that reads a cast
+    /// to a keyword-based enum has none: the 32 bits inferred from it would cut an override
+    /// whose type nothing states (`#(.P(fl(2)))` with a `longint` call over `l_t'(5)`), which
+    /// keeps its whole value where the default does not fold.
+    fn default_fold(&self, p: &ast::ParamDecl, default_binds: bool) -> Option<i64> {
+        let fold = || self.const_eval_in_scope(&p.value);
+        if default_binds {
+            return fold();
+        }
+        self.walk_enum_casts(fold, Option::is_none).0
     }
 
     /// The param's `(lo, width, ascending)` **whenever that shape is known from a
@@ -1030,6 +1087,19 @@ impl Elaborator<'_> {
     /// fallback would have bound as a value — see `binder_x_refusal` for the rule. The
     /// binder chain then declines (E3009, `param_value_unfoldable`'s x arm).
     pub(crate) fn param_init_x(
+        &self,
+        e: &ast::Expr,
+        meta: Option<(u32, bool)>,
+    ) -> Result<Option<i64>, crate::XWhy> {
+        // An enum cast the walks read is folded at the declared width, or not at all.
+        let walk = || self.param_init_walk(e, meta);
+        match self.walk_enum_casts(walk, |r| matches!(r, Ok(None))) {
+            (_, true) => Ok(meta.and_then(|m| self.enum_init_i64(e, m))),
+            (r, _) => r,
+        }
+    }
+
+    fn param_init_walk(
         &self,
         e: &ast::Expr,
         meta: Option<(u32, bool)>,
@@ -1302,6 +1372,8 @@ impl Elaborator<'_> {
                     self_val: None,
                     array: None,
                     elem_select: false,
+                    enum_cast: false,
+                    typed: None,
                     real: None,
                 });
                 continue;
@@ -1349,6 +1421,11 @@ impl Elaborator<'_> {
                 .then_some(value)
                 .flatten()
                 .filter(|&v| i32::try_from(v).is_ok());
+            let typed = match (&wide, decimal_i32) {
+                (Some(c), _) => Some((c.bits.clone(), c.width, c.signed)),
+                (None, v) => v.map(|v| (const_wide::i64_bits(v, 32, true), 32, true)),
+            };
+            let typed = typed.and_then(value::enum_cast::TypedGiven::literal);
             out.push(ResolvedOverride {
                 name: Some(name),
                 formal: None,
@@ -1369,6 +1446,8 @@ impl Elaborator<'_> {
                 self_val: decimal_i32,
                 array: None,
                 elem_select: false,
+                enum_cast: false,
+                typed,
                 // `-G` has no real form: a decimal, a sized literal or a string.
                 real: None,
             });
@@ -1496,6 +1575,12 @@ impl Elaborator<'_> {
                         if ov.elem_select {
                             o.elem_select.insert(p.name.name.clone());
                         }
+                        if ov.enum_cast {
+                            o.enum_cast.insert(p.name.name.clone());
+                        }
+                        if let Some(t) = &ov.typed {
+                            o.typed.insert(p.name.name.clone(), t.clone());
+                        }
                         if let Some(r) = ov.real {
                             o.real.insert(p.name.name.clone(), r);
                         }
@@ -1569,6 +1654,12 @@ impl Elaborator<'_> {
                         }
                         if ov.elem_select {
                             o.elem_select.insert(p.name.name.clone());
+                        }
+                        if ov.enum_cast {
+                            o.enum_cast.insert(p.name.name.clone());
+                        }
+                        if let Some(t) = &ov.typed {
+                            o.typed.insert(p.name.name.clone(), t.clone());
                         }
                         if let Some(r) = ov.real {
                             o.real.insert(p.name.name.clone(), r);
@@ -1956,14 +2047,14 @@ impl Elaborator<'_> {
             }
             if let Some((v, exact)) = real_default {
                 let key = self.mint_key(&Decl::of(&p.name));
-                // A string override of a DECLARED real (an untyped target took the
-                // string route above): the string's integral value (§5.9) converted to
-                // real — both oracles bind `#(.R("a"))` onto `real R` as 97.0.
+                // A string override of a DECLARED real (an untyped target took the string route above):
+                // the string's integral value (§5.9) converted to real — both oracles bind `#(.R("a"))`
+                // onto `real R` as 97.0.
                 if let Some(rv) = ovr_str
                     .get(p.name.name.as_str())
                     .and_then(|t| crate::const_wide::str_raw_real(t))
                 {
-                    self.set_real(key.clone(), rv);
+                    self.set_real(key, rv);
                     return;
                 }
                 // A FILL override is one unsigned bit in this self-determined position
@@ -1979,44 +2070,39 @@ impl Elaborator<'_> {
                     saved.push((key.clone(), self.bind_param_value(key, fv)));
                     return;
                 }
-                // An override that FOLDED to an i64 applies exactly — `#(.R(i+2))` on a
-                // real formal is legal and iverilog answers it. Rejecting it took a
-                // byte-correct design loud. Only an override that was WRITTEN and did
-                // not fold (a real expression, a signal) is still unsupported, because
-                // the override machinery is i64 throughout and falling through would
-                // merely WARN and run with the declared default = the wrong value at
-                // exit 0.
-                match ovr_by_name.get(p.name.name.as_str()).copied() {
-                    Some(Some(ov)) => {
-                        // The override's REAL value when its result is real — the i64
-                        // is the integer domain's fold of the same expression, which
-                        // truncates a real sub-result: `#(.R(X / 2))` with `real X = 5`
-                        // bound 2.0 where both oracles bind 2.5. An integral override
-                        // converts at the width and sign its wide channel kept
-                        // (`ovr.bits`, folded in the parent's scope), as the engine
-                        // converts (`sim_ir::mw::int_to_real`): the i64 read an unsigned
-                        // `#(.R(64'hC000_0000_0000_0401))` as negative
-                        // (-4611686018427386880.0; all three oracles bind
-                        // 13835058055282163712.0).
-                        let integral = || {
-                            ovr.bits
-                                .get(p.name.name.as_str())
-                                .filter(|c| !bp_any_unknown(&c.bits, c.width))
-                                .map(|c| {
-                                    sim_ir::mw::int_to_real(
-                                        &c.bits.val,
-                                        &c.bits.unk,
-                                        c.width,
-                                        c.signed,
-                                    )
-                                })
-                                .unwrap_or_else(|| crate::const_real::i64_to_real(ov))
-                        };
-                        let rv = ovr_real.unwrap_or_else(integral);
-                        self.bind_real_override(key, rv, ov, saved);
-                        return;
-                    }
-                    Some(None) => self.error(
+                // The value that a real parameter takes from an integral override with a width of its own.
+                // It converts at the width and sign its wide channel kept (`ovr.bits`, folded in the
+                // parent's scope), as the engine converts (`sim_ir::mw::int_to_real`): the i64 read an
+                // unsigned `#(.R(64'hC000_0000_0000_0401))` as negative (-4611686018427386880.0; all three
+                // oracles bind 13835058055282163712.0), and a value of more than 64 bits
+                // (`#(.R({64'd3, 8'h5A}))`, 858.0) has none.
+                // x and z bits are 0 there (§6.12.1).
+                let integral = ovr
+                    .bits
+                    .get(p.name.name.as_str())
+                    .map(|c| sim_ir::mw::int_to_real(&c.bits.val, &c.bits.unk, c.width, c.signed));
+                // An override that FOLDED applies exactly — `#(.R(i+2))` on a real formal
+                // is legal and iverilog answers it. Rejecting it took a byte-correct
+                // design loud. Its REAL value where its result is real — the i64 is the
+                // integer domain's fold of the same expression, which truncates a real
+                // sub-result: `#(.R(X / 2))` with `real X = 5` bound 2.0 where both
+                // oracles bind 2.5.
+                let ov = ovr_by_name.get(p.name.name.as_str()).copied();
+                if let Some(ov) = ov.flatten() {
+                    let rv = ovr_real
+                        .or(integral)
+                        .unwrap_or_else(|| crate::const_real::i64_to_real(ov));
+                    self.bind_real_override(key, rv, ov, saved);
+                    return;
+                }
+                if let Some(i) = integral {
+                    self.set_real(key, ovr_real.unwrap_or(i));
+                    return;
+                }
+                // WRITTEN and not folded (a real expression, a signal): falling through would
+                // merely WARN and run with the declared default = the wrong value at exit 0.
+                if ov.is_some() || ovr_unfoldable.contains(&p.name.name) {
+                    self.error(
                         MsgCode::ElabUnsupported,
                         &format!(
                             "the override of real parameter `{}` is not a constant (a \
@@ -2024,17 +2110,7 @@ impl Elaborator<'_> {
                              would be used silently",
                             p.name.name
                         ),
-                    ),
-                    None if ovr_unfoldable.contains(&p.name.name) => self.error(
-                        MsgCode::ElabUnsupported,
-                        &format!(
-                            "the override of real parameter `{}` is not a constant (a \
-                             real override cannot be folded) — the declared default \
-                             would be used silently",
-                            p.name.name
-                        ),
-                    ),
-                    None => {}
+                    );
                 }
                 // Bind the declared default anyway: on the error paths the run already
                 // fails, and leaving the name unbound raised a second, misleading
@@ -2055,6 +2131,7 @@ impl Elaborator<'_> {
                 && !ovr_fill.contains_key(p.name.name.as_str())
                 && !ovr_str.contains_key(p.name.name.as_str())
                 && !ovr_unfoldable.contains(p.name.name.as_str());
+            let ovr_typed = ovr.typed.get(p.name.name.as_str());
             // A string override of a TYPED target (the untyped one returned above):
             // its bytes, §5.9, as a wide-channel value the declared width resizes. A
             // literal also arrives in `ovr.bits`; a forwarded string parameter only here.
@@ -2067,6 +2144,12 @@ impl Elaborator<'_> {
                 .or(ovr_text_bits.as_ref());
             let ovr_self_meta = ovr.self_meta.get(p.name.name.as_str()).copied();
             let ovr_self_val = ovr.self_val.get(p.name.name.as_str()).copied();
+            // `parameter unsigned P` keeps its sign under an override (§6.20.2). Asked only
+            // where the override reads an enum cast: any other binds its own sign, as before,
+            // since other signs that are read wrong cancel with that one today
+            // (`unsigned-param-signed-override`).
+            let says_unsigned = matches!(p.dtype.signing(), Some(ast::Signing::Unsigned));
+            let stated_unsigned = says_unsigned && ovr.enum_cast.contains(p.name.name.as_str());
             // Did the meta come from the OPERATOR channel? Then its value must come
             // from there too — the two halves are one answer (`override_self_value`).
             let self_meta_binds = matches!(p.ty, ast::ParamType::Implicit)
@@ -2190,18 +2273,18 @@ impl Elaborator<'_> {
                     // wrong 32 bits, this arm printed `165` at the right 8, and both
                     // oracles say `-91` at 8.
                     //
-                    // Only the `signed` DIRECTION is recoverable here. `p.dtype.signed == false`
+                    // Only the `signed` DIRECTION is taken here. `p.dtype.signed == false`
                     // means either `unsigned` was written or nothing was — a default, not
                     // a fact — so the `unsigned` twin (`parameter unsigned Q = 1` +
                     // `#(.Q(-8'sd91))`, both oracles `165`) keeps its pre-existing answer
-                    // and is recorded in ROADMAP §2: closing it needs an `is_sign_declared`
-                    // companion on `ast::ParamDecl`.
+                    // and is recorded in ROADMAP §2 ; `stated_unsigned` tells the two apart.
                     ovr_self_meta.map(|(w, sg)| (w, sg || p.dtype.signed))
                 } else {
                     self.param_decl_width_declared_overridden(p)
                         .or_else(|| ovr_bits.map(|c| (c.width, c.signed)))
                         .or_else(|| self.param_decl_width(p))
                 }
+                .map(|(w, signed)| (w, signed && !stated_unsigned))
             };
             let pw = meta.map(|(w, _)| w);
             // A fill-literal override re-folds at THIS param's declared width.
@@ -2328,7 +2411,7 @@ impl Elaborator<'_> {
                     // either: on a 2-state declaration z must also become 0, and today it
                     // becomes 1.
                     if (64..cv.width as usize).any(|i| bp_get(&cv.bits, i).0) {
-                        self.bind_wide_param_decl(p, default_binds, cv);
+                        self.bind_wide_param_decl(p, default_binds, cv, ovr_typed);
                         return;
                     }
                     // Past 64 bits the i64 lane stands for its value EXTENDED by the
@@ -2363,7 +2446,7 @@ impl Elaborator<'_> {
                         if (0..cv.width as usize)
                             .any(|i| bp_get(&back, i).0 != bp_get(&cv.bits, i).0)
                         {
-                            self.bind_wide_param_decl(p, default_binds, cv);
+                            self.bind_wide_param_decl(p, default_binds, cv, ovr_typed);
                             return;
                         }
                     }
@@ -2402,7 +2485,7 @@ impl Elaborator<'_> {
                     None
                 };
                 if let Some(cv) = wide {
-                    self.bind_wide_param_decl(p, default_binds, cv);
+                    self.bind_wide_param_decl(p, default_binds, cv, ovr_typed);
                     return;
                 }
             }
@@ -2414,6 +2497,13 @@ impl Elaborator<'_> {
             });
             let v = self.coerce_param_value_with(v, meta);
             let key = self.mint_key(&Decl::of(&p.name));
+            // Before the value stands at the key: `parameter P = P` in a scope of its own reads an outer `P`.
+            let typed = if default_binds {
+                self.typed_const(p, meta)
+            } else {
+                let bound = meta.map(|(w, sg)| (const_wide::i64_bits(v, w, sg), w, sg));
+                self.typed_override(p, bound, ovr_typed)
+            };
             // Persistent copy for hierarchical reads (`dut.WIDTH`) — `self.params`
             // is restored after the instance, so the read side needs this.
             // DECL-ORDER (`bound/write.rs`): the hier copy, the meta, the range, the
@@ -2443,7 +2533,12 @@ impl Elaborator<'_> {
                 // and an UNFOLDABLE declared bound must keep declining rather than take a
                 // width from the override.
                 |me| {
-                    me.param_decl_range_opt(p, default_binds)
+                    let own_type = matches!(p.ty, ast::ParamType::Implicit)
+                        && p.dtype.range.is_none()
+                        && ovr.enum_cast.contains(p.name.name.as_str());
+                    (!own_type)
+                        .then(|| me.param_decl_range_opt(p, default_binds))
+                        .flatten()
                         .or_else(|| {
                             (!default_binds)
                                 .then(|| ovr.bits.get(p.name.name.as_str()))
@@ -2504,13 +2599,19 @@ impl Elaborator<'_> {
                     } else {
                         None
                     };
-                    let override_typed = typed_sign.is_some_and(|s| !s || p.dtype.signed);
-                    let guessed = if default_binds {
-                        me.ast_reads_guessed_param(&p.value)
-                    } else {
-                        !override_typed
-                    };
-                    matches!(p.ty, ast::ParamType::Implicit | ast::ParamType::Time) && guessed
+                    if default_binds {
+                        return me.own_mark(p, typed);
+                    }
+                    // The type of an override over an enum cast is known: no guess where it is the
+                    // recorded one.
+                    let known = ovr.enum_cast.contains(p.name.name.as_str())
+                        && typed.as_ref().map(|t| (t.1, t.2)) == meta;
+                    let override_typed = known || typed_sign.is_some_and(|s| !s || p.dtype.signed);
+                    TypeMark {
+                        guess: matches!(p.ty, ast::ParamType::Implicit | ast::ParamType::Time)
+                            && !override_typed,
+                        ..me.typed_mark(p, typed)
+                    }
                 },
             );
             saved.push((key, prev));

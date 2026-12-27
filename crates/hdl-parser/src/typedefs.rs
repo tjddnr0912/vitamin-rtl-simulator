@@ -332,7 +332,7 @@ impl Parser<'_, '_> {
                 // `localparam A = 2` folded `C = A + 4` to 6 for `.first()` and
                 // rewrote `P[1]` through the module's `[1:0][3:0] P` layout.
                 self.unbind_struct_enum_name(&name.name);
-                self.note_const_bind(&name.name);
+                self.declare_const(&name);
                 labels.push(EnumLabel { name, value });
                 if !self.eat(TokenKind::Comma) {
                     break;

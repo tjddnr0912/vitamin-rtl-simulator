@@ -415,46 +415,50 @@ impl Elaborator<'_> {
             .take_at(&self.lex, inst_path)
             .map(|dps| {
                 dps.into_iter()
-                    .map(|(param, v, fill, sg, smeta, sval, obits, text, real)| {
-                        ResolvedOverride {
-                            name: Some(param),
-                            formal: None,
-                            value: v,
-                            is_named: true,
-                            had_value: true,
-                            // Carried verbatim so `bind_one_param` re-folds it at the
-                            // TARGET's declared width — the same channel `#(.K('1))`
-                            // uses. `v` above is the parent-side 32-bit fold and is the
-                            // fallback for everything that is not a fill.
-                            fill,
-                            // The collector's wide fold, for the same reason as `signed`
-                            // and `self_meta` below: one expression must bind one type
-                            // whichever channel spells it. `None` here (the old constant)
-                            // left the untyped tail reading the DEFAULT initializer's width
-                            // on both the `$bits` and the value column.
-                            bits: obits,
-                            array: None,
-                            elem_select: false,
-                            // The collector computed this from the expression when its sign
-                            // is evident there — see the comment at the collector. It used to
-                            // be unconditionally `None` ("stay on the old route"), which
-                            // stopped a negative override's sign at bit 63.
-                            signed: sg,
-                            // The string channel, computed at the collector exactly as the
-                            // `#()` collector computes it: `defparam u.P = "str";` onto an
-                            // untyped `P` binds 24 bits `737472` like `#(.P("str"))` does
-                            // (both oracles), where a hard-coded `None` left it E3009.
-                            str: text,
-                            // Table 11-21, from the same collector and for the same reason
-                            // as `signed` above: `defparam u.P = ~8'h5A` and
-                            // `#(.P(~8'h5A))` must bind ONE type.
-                            self_meta: smeta,
-                            self_val: sval,
-                            // The real channel, from the same collector for the same
-                            // reason: `defparam u.P = X;` and `#(.P(X))` bind one type.
-                            real,
-                        }
-                    })
+                    .map(
+                        |(param, v, fill, sg, smeta, sval, obits, text, real, enum_cast, typed)| {
+                            ResolvedOverride {
+                                name: Some(param),
+                                formal: None,
+                                value: v,
+                                is_named: true,
+                                had_value: true,
+                                // Carried verbatim so `bind_one_param` re-folds it at the
+                                // TARGET's declared width — the same channel `#(.K('1))`
+                                // uses. `v` above is the parent-side 32-bit fold and is the
+                                // fallback for everything that is not a fill.
+                                fill,
+                                // The collector's wide fold, for the same reason as `signed`
+                                // and `self_meta` below: one expression must bind one type
+                                // whichever channel spells it. `None` here (the old constant)
+                                // left the untyped tail reading the DEFAULT initializer's width
+                                // on both the `$bits` and the value column.
+                                bits: obits,
+                                array: None,
+                                elem_select: false,
+                                enum_cast,
+                                typed,
+                                // The collector computed this from the expression when its sign
+                                // is evident there — see the comment at the collector. It used to
+                                // be unconditionally `None` ("stay on the old route"), which
+                                // stopped a negative override's sign at bit 63.
+                                signed: sg,
+                                // The string channel, computed at the collector exactly as the
+                                // `#()` collector computes it: `defparam u.P = "str";` onto an
+                                // untyped `P` binds 24 bits `737472` like `#(.P("str"))` does
+                                // (both oracles), where a hard-coded `None` left it E3009.
+                                str: text,
+                                // Table 11-21, from the same collector and for the same reason
+                                // as `signed` above: `defparam u.P = ~8'h5A` and
+                                // `#(.P(~8'h5A))` must bind ONE type.
+                                self_meta: smeta,
+                                self_val: sval,
+                                // The real channel, from the same collector for the same
+                                // reason: `defparam u.P = X;` and `#(.P(X))` bind one type.
+                                real,
+                            }
+                        },
+                    )
                     .collect()
             })
             .unwrap_or_default();
@@ -781,7 +785,7 @@ impl Elaborator<'_> {
                         // whose value fits keeps its integer identity.
                         {
                             if let Some(cv) = self.wide_disagreeing_value(&p.value, meta, folded) {
-                                self.bind_wide_param_decl(p, true, cv);
+                                self.bind_wide_param_decl(p, true, cv, None);
                                 continue;
                             }
                         }
@@ -792,6 +796,7 @@ impl Elaborator<'_> {
                         // Same as the generate-scope twin: `meta` already encodes
                         // that no override reached this body parameter.
                         let v = self.coerce_param_value_with(v, meta);
+                        let typed = self.typed_const(p, meta);
                         let key = self.mint_key(&Decl::of(&p.name));
                         // DECL-ORDER (`bound/write.rs`): a persistent copy for a
                         // hierarchical read (`dut.LP`) of a body parameter/localparam
@@ -804,13 +809,7 @@ impl Elaborator<'_> {
                             // This scope has NO override channel, so the declared default
                             // is always what binds — see `param_decl_range_opt`.
                             |me| me.param_decl_range_opt(p, true),
-                            // untyped only: a TYPED derived constant carries a declared
-                            // type, which both oracles honour whatever its value was
-                            // folded from.
-                            |me| {
-                                matches!(p.ty, ast::ParamType::Implicit | ast::ParamType::Time)
-                                    && me.ast_reads_guessed_param(&p.value)
-                            },
+                            |me| me.own_mark(p, typed),
                         );
                         saved_params.push((key, prev));
                     }
@@ -1439,12 +1438,16 @@ impl Elaborator<'_> {
                             );
                             continue;
                         }
+                        let typed = self.typed_given(value);
+                        let enum_cast = self.holds_typed_cast(value);
                         // Last write wins (IEEE §23.10.1) — drop a prior same-param entry.
                         let entry = self
                             .defparams
                             .entry_under_cur(&self.lex, &path.segments[0].name);
-                        entry.retain(|(p, _, _, _, _, _, _, _, _)| p != &param);
-                        entry.push((param, v, fill, sg, smeta, sval, obits, text, real));
+                        entry.retain(|(p, ..)| p != &param);
+                        entry.push((
+                            param, v, fill, sg, smeta, sval, obits, text, real, enum_cast, typed,
+                        ));
                     }
                 }
                 // A NET declaration initializer (`wire x = expr;`) is an implicit
@@ -1629,6 +1632,8 @@ impl Elaborator<'_> {
                         self_val,
                         array: self.const_array_override_vals(e),
                         elem_select: self.override_is_elem_select(e),
+                        enum_cast: self.holds_typed_cast(e),
+                        typed: self.typed_given(e),
                         real: self.override_real(e),
                     };
                     if value.is_none() {
@@ -1786,6 +1791,8 @@ impl Elaborator<'_> {
                         elem_select: value
                             .as_ref()
                             .is_some_and(|e| self.override_is_elem_select(e)),
+                        enum_cast: value.as_ref().is_some_and(|e| self.holds_typed_cast(e)),
+                        typed: value.as_ref().and_then(|e| self.typed_given(e)),
                         real: value.as_ref().and_then(|e| self.override_real(e)),
                     });
                 }

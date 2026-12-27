@@ -85,6 +85,7 @@ impl<'s> Elaborator<'s> {
             pkg_fn_from: BTreeMap::new(),
             const_call_fn: std::cell::RefCell::new(None),
             const_unwritten: std::cell::RefCell::new(Vec::new()),
+            enum_reads: Default::default(),
             respell: respell::Uses::default(),
             const_unwritten_base: std::cell::Cell::new(0),
             const_unwritten_live: std::cell::Cell::new(0),

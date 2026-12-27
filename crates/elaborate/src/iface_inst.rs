@@ -35,6 +35,8 @@ impl Elaborator<'_> {
                         self_val,
                         array: None,
                         elem_select: false,
+                        enum_cast: self.holds_typed_cast(e),
+                        typed: self.typed_given(e),
                         real: self.override_real(e),
                     };
                     if value.is_none() {
@@ -125,6 +127,8 @@ impl Elaborator<'_> {
                         self_val,
                         array: None,
                         elem_select: false,
+                        enum_cast: value.as_ref().is_some_and(|e| self.holds_typed_cast(e)),
+                        typed: value.as_ref().and_then(|e| self.typed_given(e)),
                         real: value.as_ref().and_then(|e| self.override_real(e)),
                     });
                 }

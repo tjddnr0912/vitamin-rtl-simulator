@@ -953,3 +953,49 @@ endmodule
         &[r#"T bits=4 hex=a dec=10 cat=aa"#],
     );
 }
+
+/// A name for an overridden parameter in a size cast (both simulators, as before). The type recorded
+/// for it is no fact: the child of `mid` is signed under the `int unsigned` of `fu`, and `localparam
+/// signed Q = P` over 200 in eight bits has the sign and not the value. Taken for one, `64'(Q >> 1)`
+/// gets the sign at 64 bits.
+#[test]
+fn a_size_cast_of_a_name_for_an_overridden_parameter() {
+    check(
+        r#"module leaf #(parameter Q = 1)(); initial #1 $display("T 1 %h", 64'(Q >> 1)); endmodule
+module mid #(parameter P = 1)(); leaf #(.Q(P)) u(); endmodule
+module sg #(parameter logic [7:0] P = 5, parameter int ID = 0)(); localparam signed Q = P; initial #(ID) $display("T %0d %h", ID, 64'(-Q)); endmodule
+module cmp #(parameter P = 1'b0)(); localparam signed Q = P < 5; initial #4 $display("T 4 %h", 16'(-Q)); endmodule
+module un #(parameter P = 1, parameter unsigned R = P)(); localparam unsigned Q = P; initial #5 $display("T 5 %h %h", 64'(Q >> 1), 64'(R >> 1)); endmodule
+module nm #(parameter P = 1)(); initial #6 $display("T 6 %h", 64'(P >> 1)); endmodule
+module top; function automatic int unsigned fu(input int a); return a; endfunction localparam L = fu(-5);
+mid #(.P(fu(-5))) m(); sg #(.P(200), .ID(2)) a(); sg #(.P(8'd200), .ID(3)) b(); cmp #(.P(-3)) c(); un #(.P(-3)) d(); nm #(.P(L)) e(); endmodule
+"#,
+        &[
+            "T 1 000000007ffffffd",
+            "T 2 0000000000000038",
+            "T 3 0000000000000038",
+            "T 4 0001",
+            "T 5 000000007ffffffe 000000007ffffffe",
+            "T 6 000000007ffffffd",
+        ],
+    );
+}
+
+/// An operator over a cast to a vector type as an override (both simulators, as before). With the type
+/// of the cast `unsigned` would lose its sign, and `16'(P + P)` be three bits wide.
+#[test]
+fn an_operator_over_a_typedef_cast_keeps_the_type_of_the_default() {
+    check(
+        r#"module un #(parameter unsigned P = 12'd5, parameter int ID = 0)(); if (P > 100) initial #(ID) $display("T %0d big %0d %0d", ID, P, $bits(P)); else initial #(ID) $display("T %0d small %0d %0d", ID, P, $bits(P)); endmodule
+module sz #(parameter P = 12'd5)(); initial #4 $display("T 4 %h", 16'(P + P)); endmodule
+module top; typedef logic signed [11:0] s12_t; typedef logic signed [2:0] s3_t; localparam s12_t N = -3;
+un #(.P(~s12_t'(2)), .ID(1)) a(); un #(.P(-s12_t'(2)), .ID(2)) b(); un #(.P((+s12_t'(N))), .ID(3)) c(); sz #(.P(~s3_t'(-3))) d(); endmodule
+"#,
+        &[
+            "T 1 big 4093 12",
+            "T 2 big 4094 12",
+            "T 3 big 4093 12",
+            "T 4 0004",
+        ],
+    );
+}

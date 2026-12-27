@@ -155,7 +155,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 5.7.1 Sized based literals
 - [ ] 5.7.1 White space inside a based literal — `64'sh FFFF` refused; §3.b based-ws
 - [ ] 5.7.1 Unsized based literals — x / z not extended past 32 bits; §5.2 Q-UNSZXPAD
-- [ ] 5.7.1 Unbased unsized `'0 '1 'x 'z` — widths in some positions; `'s1` accepted; §2 🆕 J, §2 🆕 M, §3.b signed-unbased-literal
+- [ ] 5.7.1 Unbased unsized `'0 '1 'x 'z` — widths in some positions; `'s1` accepted; §2 🆕 J, §2 🆕 M, §2 fill-in-cast-untyped-width, §3.b signed-unbased-literal
 - [x] 5.7.1 Unsized decimal literals
 - [x] 5.7.1 `x`, `z` and `?` digits
 - [ ] 5.7.1 Underscore separators — one reader keeps them; §2 sized-literal-separator-read
@@ -295,7 +295,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 
 **6.20 Constants**
 - [x] 6.20.1 Parameter declaration syntax
-- [ ] 6.20.2 Untyped value parameters — wide copies, wraps; §3.b wide-untyped-consumer, §2 untyped-64bit-wrap
+- [ ] 6.20.2 Untyped value parameters — wide copies, wraps, an override's type; §3.b wide-untyped-consumer, §2 untyped-64bit-wrap, §2 override-leaf-default-type, §2 untyped-over-typedef-cast
 - [ ] 6.20.2 Typed integral value parameters — sign and 2-state lost; §2 signed-param-reads-unsigned, §5.2 Q-PARAM2STATE
 - [ ] 6.20.2 Real value parameters — §0 8ⓐ, §0 8ⓑ, §0 8ⓒ
 - [ ] 6.20.2 String value parameters — §5.2 50, §3.b string-default-numeric-override
@@ -327,7 +327,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 6.24.1 Size casts `N'(e)` — §2 Double call, §2 size-cast-of-instance-parameter
 - [x] 6.24.1 Signedness casts `signed'`, `unsigned'`
 - [x] 6.24.1 Narrowing 4-state cast
-- [ ] 6.24.1 Typedef casts — atom and `bit` typedefs refused; §3.b typedef-atom-cast, enum-cast-rest-refused
+- [ ] 6.24.1 Typedef casts — atom and `bit` typedefs refused; §3.b typedef-atom-cast, enum-cast-rest-refused, §2 constant-hides-cast-type, §2 enum-cast-arm-not-taken
 - [ ] 6.24.1 `string'(…)` cast — literal lowers bare; §5.2 Q-STRCASTLIT
 - [ ] 6.24.2 `$cast` dynamic casting — direct right side only, integral; §4 class-static-cast, §2 cast-of-base-object-succeeds
 - [ ] 6.24.3 Bit-stream casting — status not recorded

@@ -13,12 +13,6 @@ impl Elaborator<'_> {
         fold_self_bits(e, &|n, _| self.wide_name_bits(n))
     }
 
-    /// `e`'s value in a context of `ctx` bits (0 = its own width), read through the bit
-    /// domain as an i64.
-    pub(crate) fn region_i64(&self, e: &ast::Expr, ctx: u32) -> Option<i64> {
-        Self::wide_bits_i64(fold_bits_at(e, ctx, &|n, _| self.wide_name_bits(n))?)
-    }
-
     /// The i64 reading of a wide fold: `None` past 64 bits or with an x or z bit.
     pub(crate) fn wide_bits_i64((b, w, sg): WideBits) -> Option<i64> {
         if w > 64 || bp_any_unknown(&b, w) {
@@ -34,5 +28,14 @@ impl Elaborator<'_> {
             return None;
         }
         Some(coerce_i64_to_width(raw as i64, w, sg))
+    }
+
+    /// The parameter value a declaration of at most 64 bits holds; `None` with an x or z bit.
+    pub(crate) fn declared_bits_i64(cv: &ir::ConstVal, width: u32, signed: bool) -> Option<i64> {
+        if bp_any_unknown(&cv.bits, width) {
+            return None;
+        }
+        let raw = cv.bits.val.first().copied().unwrap_or(0);
+        Some(coerce_i64_to_width(raw as i64, width, signed))
     }
 }
