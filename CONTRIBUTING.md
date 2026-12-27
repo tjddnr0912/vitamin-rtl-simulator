@@ -319,6 +319,8 @@ result.
 The repository owner pushes to `main` directly. Everyone else forks, opens a
 pull request, and needs one approval. Force-pushing to `main` is not permitted.
 
+- A Claude Code session in the cloud reads [docs/CLOUD.md](docs/CLOUD.md) first: what it may take, what comes
+  before code, and the bar.
 - Keep the full gate green: build, test, clippy, fmt, all `--locked`.
 - A commit subject states what is true of the tree after the change, in present
   tense, naming the area it touches.

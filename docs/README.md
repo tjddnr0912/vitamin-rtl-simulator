@@ -23,6 +23,7 @@ any of them.
 | 4 | [METHOD.md](METHOD.md) | Current | how work is done here: the accuracy ladder, census, review and testing method (crate invariants in `crates/*/ARCHITECTURE.md`) |
 | 5 | [IEEE_CHECKLIST.md](IEEE_CHECKLIST.md) | Current | clause-by-clause IEEE 1800 / 1364 coverage checklist |
 | 6 | [PROBE_CATALOG.md](PROBE_CATALOG.md) | Current | pre-existing defects measured outside a slice's fix path, structured with repro and oracle values |
+| 7 | [CLOUD.md](CLOUD.md) | Current | what a cloud thread may take, what it does before code, the bar, and how it hands its work in |
 
 ### Roadmap, Goals & Consolidated Backlogs
 
