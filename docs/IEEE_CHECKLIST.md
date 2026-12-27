@@ -129,7 +129,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 4.9.4 Nonblocking assignment
 - [ ] 4.9.5 Switch (transistor) processing — no switch primitives; not filed
 - [x] 4.9.6 Port connections: input and output
-- [ ] 4.9.6 Port connections: inout — one-directional, parent to child; not filed
+- [ ] 4.9.6 Port connections: inout — one-directional, parent to child; §3.b inout-port-one-directional
 - [x] 4.9.7 Subroutines
 - [ ] 4.9.7 Subroutine activations sharing state — `<= @(ev)` of two calls shares its value; §5.2 Q-CAPLIFE, §5.2 Q-STATICFRAME-WAIT
 
@@ -1048,7 +1048,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 23.2.1 Module header definition
 - [ ] 23.2.2.1 Non-ANSI style port declarations — signed redeclared unsigned; §2 🆕 AK, §3.b non-ansi-md-port
 - [ ] 23.2.2.2 ANSI style ports: input and output — the initial value of an `output reg` port is lost; §2 output-port-initial-value-lost
-- [ ] 23.2.2.2 `inout` ports — one-directional; not filed
+- [ ] 23.2.2.2 `inout` ports — one-directional; §3.b inout-port-one-directional
 - [ ] 23.2.2.3 Rules for port kind, data type and direction — `var` ports refused; §3.b decl-var-net-kw
 - [ ] 23.2.2.4 Default port values — parsed, never lowered; §5.2 Q-PORTDEFAULT
 - [x] 23.2.3 Parameterized modules

@@ -2241,6 +2241,12 @@ _Section notes:_
 * source: closing `enum-type-cast-refused` (2026-12-26)
 * status: OPEN
 
+#### `inout-port-one-directional` — a child that drives its `inout` port does not reach the parent's net · **OPEN**
+* symptom: `module io (inout p, input a); assign p = a; endmodule` and `wire y; io u(y, x);`: `y` is z, right is `x`; the same with `assign p = oe ? a : 1'bz;` and for a vector. The run goes on after `VITA-W3056` (``inout port `p` approximated as one-directional (parent→child)``), and what reads `y` is wrong
+* IEEE 1800-2017 §23.3.3.1; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: main `4d0bf895` prints the same
+* status: OPEN
+
 #### `foreach-packed-array-refused` — `foreach` over a packed array is refused with an enum text · **OPEN**
 * symptom: `foreach (p[k])` over `logic [1:0][3:0] p` is E3009 "enum method `p.first` is unavailable: the enum type of `p` was not registered ..." (and the same for `p.next`), where the loop is legal and runs
 * witness: f2_foreach_packed, `module top; logic [1:0][3:0] p; initial begin p=8'ha5; foreach (p[k]) $display("%0d %h", k, p[k]); end endmodule`: main = g1a `error[VITA-E3009] E-ELAB-UNSUPPORTED: enum method `p.first` is unavailable: the enum type of `p` was not registered, which happens when a label's value is not a parse-time constant ...`
