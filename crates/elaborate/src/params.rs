@@ -2095,7 +2095,8 @@ impl Elaborator<'_> {
                     self.bind_real_override(key, rv, ov, saved);
                     return;
                 }
-                if let Some(i) = integral {
+                // Not in the first elaboration of a design with hidden casts (`value/enum_first.rs`).
+                if let Some(i) = integral.filter(|_| !self.enum_reads.hidden()) {
                     self.set_real(key, ovr_real.unwrap_or(i));
                     return;
                 }

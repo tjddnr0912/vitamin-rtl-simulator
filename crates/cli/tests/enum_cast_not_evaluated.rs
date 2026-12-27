@@ -205,6 +205,25 @@ fn an_override_that_begins_with_a_cast_gives_the_constants_their_types() {
     prints(&three(outside, ""), &[], &["big", "1.500", "64"]);
 }
 
+/// So does an override of a real parameter that has no 64-bit number, which was refused in every design. Both
+/// simulators.
+#[test]
+fn a_real_override_that_was_refused_gives_the_constants_their_types() {
+    let outside = r#"module q #(parameter real R = 1.0)(); initial #3 $display("%0.3f", R); endmodule
+module h #(parameter real P = e_t'(1))(); q #(.R(P / 2)) w(); endmodule"#;
+    for (inside, real) in [
+        ("q #(.R($signed(8'd200))) w();", "-56.000"),
+        ("q w(); defparam w.R = $signed(8'd200);", "-56.000"),
+        ("q #(.R({64'd3, 8'h5A})) w();", "858.000"),
+        ("q #(.R(8'b1x01)) w();", "9.000"),
+        ("h #(.P(-72'sd5)) w();", "-2.500"),
+    ] {
+        prints(&three(outside, inside), &[], &["big", "1.500", "64", real]);
+    }
+    let had_one = three(outside, "q #(.R(-72'sd5)) w();");
+    prints(&had_one, &[], &["small", "1.000", "32", "-5.000"]);
+}
+
 /// Everything else had an answer, and has it still (`enum-cast-arm-not-taken`): no cast that is evaluated, one in
 /// a statement of a module without an instance, and overrides that begin with a parenthesis, an
 /// operator, a keyword or a vector type.

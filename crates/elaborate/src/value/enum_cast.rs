@@ -45,7 +45,7 @@ pub(crate) struct EnumReads {
     walking: Cell<bool>,
     /// The constants have a type and a value for these casts ([`Elaborator::typed_const`]).
     typed: bool,
-    /// The casts of the constant text are hidden (`enum_first.rs`): only a generate `case` reads those.
+    /// The casts of the constant text are hidden (`enum_first.rs`): only a generate `case` reads the types.
     hidden: bool,
     /// The marks of the constants of each package.
     pkg: BTreeMap<String, BTreeMap<String, TypeMark>>,
@@ -71,10 +71,9 @@ impl TypedGiven {
 }
 
 impl EnumReads {
-    /// Of a design whose constants have types.
-    pub(crate) fn of_types(hidden: bool) -> Self {
+    pub(crate) fn new(typed: bool, hidden: bool) -> Self {
         EnumReads {
-            typed: true,
+            typed,
             hidden,
             ..Self::default()
         }
@@ -82,6 +81,10 @@ impl EnumReads {
 
     pub(crate) fn typed(&self) -> bool {
         self.typed
+    }
+
+    pub(crate) fn hidden(&self) -> bool {
+        self.hidden
     }
 
     /// What is known of the type of the constant `name` of `pkg`, where that is not the recorded one.

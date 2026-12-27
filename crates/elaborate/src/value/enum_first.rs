@@ -11,7 +11,8 @@
 //! In one place it was none: a label of a generate `case` without a value was passed over in silence. So a
 //! `case` that holds a hidden cast is compared by types in the first elaboration too
 //! ([`Elaborator::enum_case_hits`]), the only reader there of the second type that each constant has. Without
-//! such a `case` no constant has one.
+//! such a `case` no constant has one. And a real parameter takes no override there that has no 64-bit number
+//! (`#(.R($signed(8'd200)))`): that was an error before such a cast ran.
 //!
 //! Where the first elaboration has an error the unit is elaborated as it is written, and the first one and
 //! its messages are dropped. Its constants have types if the text of the design itself holds such a cast in
@@ -30,19 +31,21 @@ use std::rc::Rc;
 /// What the constants of one elaboration have for the casts of the constant text.
 #[derive(Clone, Copy)]
 pub(crate) enum Casts {
-    /// No second type: no constant of the design holds one, or they are hidden and no `case` holds one.
+    /// No constant of the design holds one.
     None,
-    /// They are hidden, and a `case` that holds one reads the second types.
-    Hidden,
+    /// They are hidden. Where a `case` holds one, that `case` reads the second types.
+    Hidden {
+        case: bool,
+    },
     Written,
 }
 
 impl Casts {
     pub(crate) fn reads(self) -> EnumReads {
         match self {
-            Casts::None => EnumReads::default(),
-            Casts::Hidden => EnumReads::of_types(true),
-            Casts::Written => EnumReads::of_types(false),
+            Casts::None => EnumReads::new(false, false),
+            Casts::Hidden { case } => EnumReads::new(case, true),
+            Casts::Written => EnumReads::new(true, false),
         }
     }
 }
@@ -76,7 +79,7 @@ pub(crate) fn elaborate(
     };
     let mut hide = Hide::default();
     unit.walk_ids(&mut hide);
-    let first = once(unit, &log, if case { Casts::Hidden } else { Casts::None });
+    let first = once(unit, &log, Casts::Hidden { case });
     unit.walk_ids(&mut Show(hide.0.into_iter()));
     if first.0.is_none() {
         let typed = design_holds(unit, &first.1.instances_info);
