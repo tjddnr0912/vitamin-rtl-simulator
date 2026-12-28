@@ -510,7 +510,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 9.4.5 Intra-assignment delay in overlapping automatic task activations
 - [ ] 9.4.5 Intra-assignment delay of a statement that a `fork` in a loop starts again before its value is written — one value for all; §5.2 Q-CAPLIFE
 - [ ] 9.4.5 Intra-assignment event control (`= @(ev)`, `<= @(ev)`) — a lone unsized literal loses its width; the nonblocking form at every clock takes the later value; §2 event-control-unsized-fill, §5.2 Q-CAPLIFE
-- [ ] 9.4.5 `repeat (n) @(ev)` with a run-time count — refused; not filed
+- [ ] 9.4.5 `repeat (n) @(ev)` with a run-time count — refused; a count whose name hides a parameter takes the parameter's value; §2 repeat-count-hidden-name
 - [ ] 9.4.5 Intra-assignment delay on a string concatenation — §5.2 Q-DLYCAT
 
 **9.5–9.7 Process control**

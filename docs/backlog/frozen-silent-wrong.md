@@ -2620,8 +2620,11 @@
 #### `repeat-count-hidden-name` — `repeat (N)` takes the module's constant when a nearer variable of that name hides it · **OPEN**
 * symptom: under `parameter N = 4;` an automatic task's formal, a function's formal, a task's local or a block's own variable `N` that holds 2: `repeat (N) c++;` counts 4, right is 2; a static task's formal, a `for` header's variable and every other expression of the hidden name (index, part-select, shift, `for`, `while`, `case`, delay) are right
 * IEEE 1800-2017 §23.9, §12.7.2; oracles: iverilog 13.0 = verilator 5.054
-* pre-existing: batch 9's binary `132563c1` and batch 10's at `dfe78104` print the same line, run at batch 10's landing docs
-* site: `repeat_unroll_count` (`crates/elaborate/src/const_bound.rs`), the only reader that folds the bare name
+* symptom, the same in a package: `package p; int N = 2; function automatic int f(int x); f = 0; repeat (N) f++; endfunction endpackage` called from a module that imports `f` and has `parameter N = 4;`: 4, both simulators 2
+* symptom, the intra-assignment form: `parameter N = 2; .. task automatic t(int N); q = repeat (N) @(posedge clk) 1'b1; $display("t %0t", $time); endtask initial t(4);` with edges at 5, 15, 25, 35 prints `t 15`, iverilog 13.0 `t 35`; verilator 5.054 does not run it
+* pre-existing: batch 9's binary `132563c1` and batch 10's at `dfe78104` print the same line, run at batch 10's landing docs; the package's and the intra-assignment form on main `095d266f`
+* site: `repeat_unroll_count` (`crates/elaborate/src/const_bound.rs`); the intra-assignment form folds the count by itself (`crates/elaborate/src/events.rs`)
+* needs `repeat-count-shared-by-arms` first: a count that is folded writes the body out, a count that is not has one counter for each written statement, so without a counter for each arm and each call `initial begin : b int N; N = 6; for (..) fork repeat (N) begin @(posedge clk); if (ack) break; end join_none ..`, right today under `parameter N = 16;`, goes wrong
 * status: OPEN
 
 #### `unknown-control-tristate-beside-driver` — a tri-state buffer with an unknown control beside a driver of the same value gives x · **OPEN**
