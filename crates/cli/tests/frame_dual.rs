@@ -75,8 +75,9 @@ const ITASK: &str = "module top;\n  task tk;\n    integer x;\n    repeat (1) beg
 /// D3 (method B's row inline_task.rs:444): a static task with ports called three times, twice from
 /// one block ; its output formal is the net `__taskarg_<task>_<port>_<n>` (vita's spelling).
 const TASKARG: &str = include_str!("frame_dual/taskarg3.sv");
-/// method B's row sva_clocking.rs:791: an unnamed DEFAULT clocking block's item (14.3 ; verilator
-/// `q=3`, iverilog has no clocking), keyed under vita's block name `__anon_clk_0`.
+/// method B's row `sva_clocking.rs` `lower_clocking_blocks`: an unnamed DEFAULT clocking block's
+/// item (14.3 ; verilator `q=3`, iverilog has no clocking), keyed under vita's block name
+/// `__anon_clk_0`.
 const ANON_CLK: &str = include_str!("frame_dual/anon_default_clocking.sv");
 const CLASS_RET: &str = "module top;\n  class C;\n    int k;\n    function int get(int a);\n      get = a + k;\n      get = get + 1;\n    endfunction\n  endclass\n  C c;\n  initial begin\n    c = new;\n    c.k = 10;\n    $display(\"get=%0d\", c.get(5));\n  end\nendmodule\n";
 

@@ -81,12 +81,12 @@
 //! thirteen `hit_*` lanes are the scope walk's hit tests over a map set that names one
 //! of the nine maps, one per set, each in the `||` order its sites spelled (`read.rs`'s
 //! head note tables the lanes, their map sets, their named entries and their sites).
-//! A walk site calls its set's named entry (`lexscope/walk.rs`), whose closure calls the
-//! lane. They read ; they write nothing and change no presence lane. `bound_home.rs`
-//! W5 pins them: W5a-W5c a walk or closure spelled at a site, W5d each lane's calls per
-//! (file, fn) (since DK2 the thirteen from the named entries and `name_meta` / `name_real`'s ; a
-//! lane call replaced by a bare-key read is a direct read, which W5a does not see), and no
-//! token of the nine maps in `lexscope/walk.rs`.
+//! A walk site calls its set's named entry (`lexscope/walk.rs`), which delegates to
+//! `resolve_use`, whose arm's closure calls the lane. They read ; they write nothing and
+//! change no presence lane. `bound_home.rs` W5 pins them: W5a-W5c a walk or closure spelled
+//! at a site, W5d each lane's calls per (file, fn) (the thirteen `hit_*` rows are
+//! `resolve_use`'s calls, one each ; a lane call replaced by a bare-key read is a direct
+//! read, which W5a does not see), and no token of the nine maps in `lexscope/walk.rs`.
 //!
 //! # What the pins see, and what they do not (REVIEW-ONLY)
 //!

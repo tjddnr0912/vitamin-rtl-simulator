@@ -1,5 +1,7 @@
 //! The TIME UNIT a piece of source is counted in (IEEE 1800-2017 §3.14.2): the unit of
 //! the module, program, package or interface that DECLARES it, not of the one that runs it.
+//! A file-scope `bind` has none: its actuals are counted in the target instance's unit. A
+//! class of the compilation unit is counted in that scope's (`enter_unit_scope`).
 //!
 //! The engine scales a `#delay`, `$time` / `$stime` / `$realtime` and `%t` by one pair of
 //! multipliers per PROCESS. That is the declaring scope's pair for everything a process

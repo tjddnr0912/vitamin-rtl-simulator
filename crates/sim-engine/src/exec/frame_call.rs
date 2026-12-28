@@ -46,59 +46,12 @@ use sim_ir::NetKind;
 use crate::exec::Kernel;
 use crate::value::Value;
 
-/// Does this subroutine body actually PARK — reach a terminator that ends the
-/// activation before `Return`?
+/// Can the walk run the call described by `site`? One predicate for the gate
+/// (`native::frames::callee_mode`) and the `debug_assert` in `native::body::run_body`
+/// (through `k_call_site_runnable`).
 ///
-/// The question `suspendable_set` does NOT answer. That set names the executor
-/// the engine picks (the `&self` synchronous one cannot print, write out of
-/// frame, or schedule an NBA); this names the property tier-3's walk turns on,
-/// because a frame that never parks has an activation that begins and ends
-/// inside one `run_body` call.
-///
-/// TRANSITIVE through nested calls: a body whose own terminators are all
-/// `Goto`/`Branch`/`Return` still parks if it CALLS something that parks. The
-/// callee is reached through `Terminator::Call.target`, which is the callee's
-/// entry block — the same mapping `compute_suspendable_tasks` builds.
-///
-/// ⚠️ **The transitive arm is REDUNDANT TODAY, and that was measured rather than
-/// argued.** A mutation that drops it survives the whole suite, and the reason is
-/// structural: `frames_admitted` asks this question of EVERY func in the table,
-/// so a design whose only parking task is a nested callee is refused by that
-/// callee's own row — the caller's answer never decides anything. It is kept
-/// because it is the fail-closed direction and because the redundancy is a
-/// property of the CALLER (`frames_admitted` visiting everything), not of this
-/// function: a future gate that asks only about called funcs would need it back.
-/// Recorded as redundant instead of presented as load-bearing.
-///
-/// Reachability from `entry` only, like every other walk in this file: a block
-/// the CFG cannot reach cannot park.
-///
-/// ⚠️ ONE block-visited set across the WHOLE transitive walk, not one per callee,
-/// and it is what terminates on a RECURSIVE task. A first draft recursed per
-/// callee with a fresh set; `task automatic t(...); … t(n-1); … endtask` would
-/// have re-entered `t`'s entry block forever. The blocks of every func live in
-/// one arena, so one set is both correct and sufficient.
-/// ⚠️⚠️ **A4-b DELETED `frame_park_kinds`, `ParkKinds` and `frame_forks`, and the
-/// deletion is the record of a family closing.** A3-ii-b built the walk to split
-/// one refusal in two — "does this frame park on a `Delay`/`Wait`" (which it then
-/// admitted) versus "does it reach a `Fork`" (which it kept refusing) — and its
-/// own doc measured the split: 65 frames park on a `Wait` edge, 19 on a `Delay`,
-/// 13 reach a `Fork`. A4-b admits the third, so nothing asks the question and
-/// both fields were write-only.
-///
-/// Its two fail-closed early returns are NOT lost. Both — an out-of-range block
-/// id and an unresolvable nested `Call` target, each a malformed sidecar —
-/// are refused by `native::frames::driven_body_is_runnable`, which runs under
-/// exactly the condition this walk's caller used (`fd.is_task && susp`).
-///
-/// Can the walk run the call described by `site`? ONE spelling for the GATE
-/// (`native::frames::callee_mode`) and the walk's own `debug_assert`.
-///
-/// ⚠️ It exists because the two got out of step the moment A3-ii-a widened the
-/// gate: the runtime twin still asked A3-i's question (`is the callee
-/// synchronous`), so a driven frame the gate had just admitted tripped
-/// `run_body`'s precondition assert. A predicate with two spellings does not stay
-/// in agreement across a widening — it only looks like it does until one moves.
+/// Returns `false` when `site` is `None`, `true` when `info.callee` is not in `susp`
+/// (synchronous), and otherwise whether `ir.funcs` has an entry for `info.callee`.
 pub(crate) fn site_runnable(
     ir: &sim_ir::SimIr,
     susp: &std::collections::BTreeSet<u32>,

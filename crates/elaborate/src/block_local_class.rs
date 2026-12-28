@@ -80,7 +80,7 @@ pub(crate) struct AdmitReason {
     ///
     /// It is OPT-IN and subroutine-only because the MODULE-PROCESS path answers
     /// this shape differently and already answers it LOUDLY: the R18-X1
-    /// read-before-assign guard (`block_local/hoist.rs:606-613`, keyed on
+    /// read-before-assign guard (`block_local/hoist.rs` `hoist_one_block_local`, keyed on
     /// `coalesced_block_locals`) reports E3009 for the same pair written in an
     /// `initial` block. Admitting it there would turn a loud into a value on a
     /// path this slice did not measure, so every module-process feed passes
@@ -479,7 +479,7 @@ impl Elaborator<'_> {
         };
         // MODULE PROCESS bodies: `admit_static_plain = false`. This path answers an
         // initializer-free same-named sibling pair with the R18-X1 read-before-assign
-        // LOUD (`block_local/hoist.rs:606-613`), measured at HEAD as two E3009s for
+        // LOUD (`block_local/hoist.rs` `hoist_one_block_local`), measured at HEAD as two E3009s for
         // the pair written in an `initial` block. Admitting the fifth rule here would
         // silently convert that loud into a value on a path this slice did not
         // measure, so the module-process flatten stays byte-identical.
@@ -499,8 +499,8 @@ impl Elaborator<'_> {
         // opt-in rather than global because the R18-X1 loud that covers the shape on
         // the module-process path cannot fire here — `compute_coalesced_block_locals`
         // below deliberately walks `for_each_proc` ONLY, so no subroutine local is in
-        // `coalesced_block_locals` and `block_local/hoist.rs:606` skips it. The shape
-        // is therefore SILENT on this path and LOUD on that one; only the silent half
+        // `coalesced_block_locals` and `block_local/hoist.rs` `hoist_one_block_local` skips
+        // it. The shape is therefore SILENT on this path and LOUD on that one; only the silent half
         // is this slice's to close.
         for_each_subroutine_body(&module.body, &mut |body, path| {
             gather(body, path, true, &mut g);

@@ -2579,7 +2579,7 @@
 * OPEN
 * moved from frozen-silent-wrong.md §2 (batch 10's round-2 docs, triage map row 223): an illegal program is accepted here, not a wrong value of a legal one; main and g1a both run it at rc 0 (the first program of the row run again on both)
 
-## K8 — Hygiene, hardening & performance (13)
+## K8 — Hygiene, hardening & performance (14)
 
 ### `Q-PKCAP` — the packed dimension product has no net-width cap (memory blow-up) (`—`)
 * slot: a crash: D10 machine hazard
@@ -2686,7 +2686,7 @@
 * oracle: none (comments; the unit is bytes-equal)
 * landed (2026-12-25): batch 10's unit 1 (`9217c037`), on `main` with §4.5.659, comments and doc lines only: F1, F5, F6 (45 of 45 lines), round 2 but for `pkg_get`'s doc (Q-NAMERES S4 rewrote that function), round 3 and F-HDLAST-DOC; `vita-artifact`'s hint is a message and stays owed; the comment lines batch 10 left are `B11-COMMENTS` below
 
-### `B11-COMMENTS` — comment lines batch 10 left false or stale, batch 11's comment unit (`—` · state: `batch 11`)
+### `B11-COMMENTS` — comment lines batch 10 left false or stale, batch 11's comment unit (`—` · state: `done in batch 11`)
 * slot: batch 11's comment unit, named at batch 10's landing: §4.5.659's landing commit is docs only, so a `crates/` comment waits; each line was read at `17f73220`, and the unit reads it again at its own base
 * `crates/sim-engine/src/exec/frame_call.rs:44-90`: the doc of a walk that was deleted; it says the callee is read through `Terminator::Call.target`
 * `crates/elaborate/src/lexscope/names.rs:1-38` says nothing of the coordinate space: positions are compared inside one compilation unit only, which is false for a library compose (Q-NAMERES, its third open question); `crates/elaborate/src/name_dual.rs:140` and `:454` are read again with it
@@ -2694,6 +2694,19 @@
 * `crates/elaborate/tests/scope_home.rs:8113-8117`: `lexscope` has no code that differs by build profile but `debug_assert*!`; since Q-NAMERES S4 `Bindings.pkgs` is filled only when `driver.rs` passes `cfg!(debug_assertions)`
 * `crates/elaborate/src/bound/read.rs:8-10`, `:78-80`, `:96`, `:104` and `bound/mod.rs:86-91`: names and counts of the walk's entries, older than Q-NAMERES S5
 * line cites that point elsewhere: `block_local_class.rs:83`, `:482`, `:502` and `frames_reserve.rs:112` (to `block_local/hoist.rs:606`); `lexscope/elab.rs:478-514` (eleven cites), all under `crates/elaborate/src/`; `crates/cli/tests/frame_dual.rs:76` (to `sva_clocking.rs:791`, now `:795`)
+* oracle: none (comments; the unit is bytes-equal)
+* landed (2026-12-28, on `batch11`): every place but `scope_home.rs`, whose text is true today; the lines found on the way are `B12-COMMENTS` below
+
+### `B12-COMMENTS` — comment lines found false while `B11-COMMENTS` was written (`—` · state: `batch 12`)
+* slot: batch 12's comment unit; each line was read at `1ff22fb6`, and the unit reads it again at its own base
+* `crates/elaborate/src/name_dual.rs:140`: the doc link `NameOut::dual` has no target; the field is `judged`
+* `crates/sim-engine/src/native/frames.rs:53-55`, `:184`, `:193`, `:212`, `:222`, `:402`, `:856` name `frame_suspends`, which is in no source file
+* `crates/sim-engine/src/native/body.rs:266` shows `body_is_walkable` with three arguments, it has four; `:299-302` says no fork child gets there, where `driven_body_is_runnable` follows `Terminator::Fork`
+* `crates/elaborate/src/sva_clocking.rs:599-600`: an unnamed clocking block has no `cb.sig` alias; `lower_clocking_blocks` makes one under `__anon_clk_<n>`
+* `crates/elaborate/src/time_unit.rs:22-24`, `:40` name a package, an interface or a class; `scopes_use_time_literals` reads every top item that is no module, a `bind` too
+* `crates/elaborate/src/bound/read.rs:24`, `:30`, `:52` name `bare_ident_route`; the calls are in `bare_ident_route_pre`
+* `crates/elaborate/src/lexscope/elab.rs:482`: "`gather_local_decl_names` above" is in `block_local/mod.rs`
+* `crates/elaborate/src/lexscope/names.rs:1-2`: a unit test asks for the binder too (`tests/nameres_names.rs`)
 * oracle: none (comments; the unit is bytes-equal)
 
 ## K9 — Loud forms with no real-design witness (5)

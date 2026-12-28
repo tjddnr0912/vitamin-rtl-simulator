@@ -34,6 +34,11 @@
 //!
 //! What leaves this module is opaque: an occurrence as a [`UseKey`], a declaration as the frame record's [`DeclTag`]. No
 //! occurrence number, span or spelling does ; the name dual asks where two stand to each other.
+//!
+//! Positions are compared as byte offsets with no number of the compilation unit (`UseBinds::use_within`, `use_before`
+//! and `scope_around`, `Named::seen_at`, `NameBinder::look`, `body_order` and `unit_names_of`), so a comparison means
+//! something inside one compilation unit only: the offsets of the units of a library compose (`elaborate_located_units`)
+//! overlap.
 
 use super::body::{BodyBind, BodyDecls, DeclBind, Unruled, UseBind};
 use super::decl::DeclTag;

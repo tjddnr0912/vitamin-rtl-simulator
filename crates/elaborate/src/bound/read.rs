@@ -4,10 +4,10 @@
 //!
 //! - which maps make a name a hit for the outward scope walk, for a map set that names
 //!   one of the nine maps: one `hit_*` lane per set, each arm a `contains_at`, in the `||`
-//!   order every one of its sites spelled. Since §5.2 Q-DECLKEY DK2 a walk site calls its
-//!   set's named entry (`lexscope/walk.rs`, `walk_<kind>_<set>`, one call of a private walk
-//!   with a closure literal), whose closure calls the lane ; a set over other stores only
-//!   (`symbols`, `pkg_var_aliases`, ..) is an inline closure of its entry ;
+//!   order every one of its sites spelled. A walk site calls its set's named entry
+//!   (`lexscope/walk.rs`, `walk_<kind>_<set>`), which delegates to `resolve_use` with its
+//!   `Want` door; that arm calls a private walk with a closure literal calling the lane (or,
+//!   for a set over other stores such as `symbols` or `pkg_var_aliases`, an inline closure);
 //! - a name's declared `(width, signed)` and its `real` value, each by the outward walk
 //!   over ONE map: [`Elaborator::name_meta`] (lane META-WALK) and
 //!   [`Elaborator::name_real`] (lane REAL-WALK).
@@ -76,8 +76,8 @@
 //!   use), y_bind_gen +0.13 %, y_import_inst -0.08 %, y_red_wide -0.00 %
 //!   (`wide_name_bits`).
 //! - `bound_home.rs` W5 lists each exception with its reason ; W5d counts each lane's calls
-//!   per (file, fn) (since DK2 the lanes' calls are the named entries') ; and no token of
-//!   the nine maps is in `lexscope/walk.rs`, so no entry's closure reads one inline.
+//!   per (file, fn) (the thirteen `hit_*` rows are `resolve_use`'s calls, one each) ; and no
+//!   token of the nine maps is in `lexscope/walk.rs`, so no arm's closure reads one inline.
 //! - `hier_resolve`'s callers and the direct reads of the maps in their own combined
 //!   orders stay where they are: 81 lines at f17a0ff6 by a line census
 //!   (`git grep -P '\.<one of the nine>\b(?!\s*\()'` over crates/elaborate/src outside
@@ -93,7 +93,7 @@
 use crate::{AtKey, Elaborator};
 
 impl Elaborator<'_> {
-    /// META-WALK: the declared `(width, signed)` of `n` by the outward walk over
+    /// META-WALK: the declared `(width, signed)` of `u` by the outward walk over
     /// `param_meta` alone (it may answer from another key than the value walk).
     #[inline]
     pub(crate) fn name_meta(&self, u: &crate::lexscope::Use<'_>) -> Option<(u32, bool)> {
@@ -101,7 +101,7 @@ impl Elaborator<'_> {
             .and_then(|k| self.param_meta.get_found(&k).copied())
     }
 
-    /// REAL-WALK: the `real` value of `n` by the outward walk over `real_param_val`.
+    /// REAL-WALK: the `real` value of `u` by the outward walk over `real_param_val`.
     #[inline]
     pub(crate) fn name_real(&self, u: &crate::lexscope::Use<'_>) -> Option<f64> {
         self.walk_key_real(u)

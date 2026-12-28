@@ -109,8 +109,9 @@ impl Elaborator<'_> {
     /// declarator carrying NO initializer. It is passed `true` ONLY by
     /// `compute_scoped_block_locals`'s `for_each_subroutine_body` feed and `false`
     /// by every module-process feed, because the module-process path answers this
-    /// shape with the R18-X1 read-before-assign LOUD (`block_local/hoist.rs:606`)
-    /// and admitting it there would be an unmeasured loud → value move. See
+    /// shape with the R18-X1 read-before-assign LOUD (`block_local/hoist.rs`
+    /// `hoist_one_block_local`), and admitting it there would be an unmeasured loud → value
+    /// move. See
     /// [`AdmitReason::static_plain`] for the 2-oracle measurement.
     pub(crate) fn gather_auto_block_locals(
         s: &ast::Stmt,
