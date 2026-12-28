@@ -2562,7 +2562,31 @@
 * witness, an everyday form, a testbench clock over a flip-flop cell: an edge-sensitive UDP loses the first edge of an input that its declaration initializes. udp_clk, `primitive dff(q, c, d); output reg q; input c, d; table (01) 0 : ? : 0 ; (01) 1 : ? : 1 ; (1?) ? : ? : - ; (?0) ? : ? : - ; ? (??) : ? : - ; endtable endprimitive` with `reg clk = 0; reg [3:0] n = 1; wire q; dff u(q, clk, n[0]); always #5 clk = ~clk; always @(posedge clk) #1 begin $display("%0t q=%b", $time, q); n = n + 1; if (n == 4) $finish; end`: vita `6 q=x | 16 q=0 | 26 q=1`; iverilog 13.0 = verilator 5.054 `6 q=1 | 16 q=0 | 26 q=1`; with the clock set in an `initial` all three agree (udp_dff_init); batch 10's binary (`a521aa01`) prints the same (the review of PR 18, 2026-12-26)
 * cause of that witness (read at `15cf7f56`): `hdl-parser/src/udp.rs` compares every input with a shadow copy that starts at x and is written on the first change of an input, so the first change of an initialized input is read as a change from x
 * beside it, a split: an edge at time 0 that no row takes (udp_t0, `reg c = 1;` under `table (01) : 0 : 1 ; (01) : 1 : 0 ; (10) : ? : - ; endtable` with `initial q = 0`): vita `0 | x`, iverilog `x | x`, verilator `0 | 1`
+* what a repair must hold (batch 11 built four forms and parked the last one, 2026-12-28): a declared value makes no event, and a look-up at time 0 must make none either (`always @(negedge q)` over a latch that is open with 0 counts one too many) ; a cell in which a row, level or edge, could give a value while the inputs go from x to their declared values is right today in some orders (a reset written as edge rows only, `? (?0) : ? : 0`, active from its declaration) ; an input that changes at time 0 is read from x ; a first step that moves two inputs (`{clk, d} = 2'b1x`) gives x where one of the two changes has no row (29.6), in either order
 * note: IEEE 1800-2017 §4.9.1 fixes the time-0 evaluation of continuous assignments and says nothing for a UDP, so the clause is UNVERIFIED and the entry rests on the two oracles' agreement; PROBE_CATALOG.md's §4.5.584 review line (a sequential UDP missing a time-0 0→1 clock edge) is a neighbour; IEEE_CHECKLIST.md's 29.7 box is empty for it (batch 6's re-read)
+* status: OPEN
+
+#### `udp-edge-at-time-0` — a sequential UDP misses an edge that a process makes at time 0 on a declaration-initialized input · **OPEN**
+* symptom: `reg clk = 0; reg d = 1; .. initial begin clk = 1; #1 $display("%b", q); end` over a rising-edge cell prints `x`, right is `1` ; the everyday form is `initial begin clk = 1; forever #5 clk = ~clk; end`
+* the same by `clk <= 1` and `#0 clk = 1` (vita `x`, both simulators `1`), by `initial assign c = 1;` and by `initial force c = 1;` (vita `0`, both `1`)
+* limit: only a table without a row for x to 1, or with one that holds there, shows it ; a table that loads on `p` is right
+* cause: the first run of the table compares every input with x, also one that a process moved from its declared value
+* IEEE 1800-2017 §29.6, §6.8 ; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: main (`095d266f`) prints the same, found by batch 11's work on `udp-decl-init-t0` (2026-12-28)
+* status: OPEN
+
+#### `udp-own-output-as-input` — a sequential UDP whose input is its own output misses the change that its own row made · **OPEN**
+* symptom: `primitive ro(q, e, fb); output q; reg q; input e, fb; table 1 x:?:0; 1 0:?:1; 1 1:?:1; 0 ?:?:-; endtable endprimitive` with `reg e; initial e = 1; wire q; ro u(q, e, q);` ends at `0`, right is `1`
+* cause (read): the table process writes `q` and then copies the inputs into its shadow regs ; an input that is `q` itself, directly or through `assign w = q`, already has the new value there, so the wake that follows finds no change
+* IEEE 1800-2017 §29.3.4, §29.6 ; oracles: iverilog 13.0 = verilator 5.054
+* pre-existing: main (`095d266f`) prints the same, found by batch 11's work on `udp-decl-init-t0` (2026-12-28)
+* status: OPEN
+
+#### `udp-two-inputs-one-step` — two inputs of a sequential UDP that change in one step are looked up as one change · **OPEN** (rare)
+* symptom: `primitive ff(q, d, c); output reg q; input d, c; initial q = 1'b0; table 0 r : ? : 0 ; 1 r : ? : 1 ; ? n : ? : - ; * ? : ? : - ; endtable endprimitive`, after some clocks `{clk, d} = 2'bxx;` keeps `q` at 0, right is `x`: the hold row of `d` hides that the change of `clk` from 0 to x has no row
+* IEEE 1800-2017 §29.6: a row holds one transition, and a transition without a row makes the output x ; oracle: iverilog 13.0 (verilator 5.054 has no x)
+* where the two changes lead to different values in their two orders, the program is a race and shows nothing
+* pre-existing: main (`095d266f`) prints the same, found by batch 11's work on `udp-decl-init-t0` (2026-12-28)
 * status: OPEN
 
 #### `disable-task-own-activation` — `disable <task>` ends only the activation that says it, and an arm of its `fork .. join_none` lives on · **OPEN**
