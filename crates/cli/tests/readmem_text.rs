@@ -6,9 +6,9 @@
 //!
 //! Expected values: a file that 21.4 allows loads what Icarus Verilog 13.0 loads, and
 //! Verilator 5.054 too except for `/*/`, which it takes for a closed comment. `@/*a*/2`
-//! loads what Verilator loads (Icarus stops). The cases with a character that 21.4 does
-//! not allow (a comma, a byte order mark, `@1g`, `@+1`, a byte that is not UTF-8) pin how
-//! vita reads such a file; both simulators refuse it.
+//! and a finish of -1 load what Verilator loads (Icarus stops). The cases with a character
+//! that 21.4 does not allow (a comma, a byte order mark, `@1g`, `@+1`, a byte that is not
+//! UTF-8) pin how vita reads such a file; both simulators refuse it.
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
