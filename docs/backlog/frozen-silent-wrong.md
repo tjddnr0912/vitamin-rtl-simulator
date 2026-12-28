@@ -1414,6 +1414,7 @@
 
 #### `readmem-bad-token` — the fixed-memory `$readmem*` loader skips bad characters silently · **OPEN**
 * The fixed-memory `$readmem*` loader skips a character that is not a digit inside a data word and carries on after a bad `@` token at the previous address (`crv_draw.rs` `parse_mem_token`, `readmem`): fx_badword `@4 11 g2 33` loads `m[5]=02 m[6]=33`, fx_badaddr `@1g 11 @4 22` loads `m[0]=11 m[4]=22`, each with no warning for the word (iverilog 13: `Invalid input character: g`, loading only `m[4]=11`, and nothing for the bad address; verilator aborts the run)
+* a stray character that stands alone is the number 0: `11 , 22` loads 11 00 22, and a file that begins with a UTF-8 byte order mark and a comment loads 00 first and every word one place late; both simulators refuse these files
 * the associative-array loader stops at the bad token with W4023 since §4.5.617
 * oracles: iverilog
 * status: OPEN
@@ -2950,16 +2951,41 @@
 * pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
 
-#### `readmem-comment-joins-words` — `$readmemh` joins two numbers that only a comment parts · **OPEN**
-* symptom: a file with `1a/* c */2b 3c 4d` loads 2b 3c 4d and leaves the fourth word x, right is 1a 2b 3c 4d
-* IEEE 1800-2017 §21.4: white space and comments part the numbers; oracles: iverilog 13.0 = verilator 5.054
+#### `readmem-negative-bounds` — `$readmem*`, `$writemem*` and `$fread` do nothing with a memory whose first unpacked dimension has a negative bound · **OPEN**
+* symptom: `logic [7:0] mem [-4:-1];` keeps its old values under `$readmemh` (W4023 `NEGATIVE declared base`), iverilog 13.0 loads a1 b2 c3 d4 (verilator 5.054 stops: `address beyond bounds of array`); `$writemem*` writes no file and `$fread` returns 0 with the same warning, where iverilog 13.0 writes and both simulators read
+* cause: one function, `declared_array_base` (`queues_io.rs`), has no answer for a negative bound; its three readers are `readmem`, `writemem` (`crv_draw.rs`) and `fread` (`stmt_effect.rs`)
+* a repair must keep loud what is loud today; a loader that only takes the bound goes silent in all of these:
+  * start and finish are signed numbers, tested against the memory before anything is loaded (`[-2:1]` with start 5 or -5 loads nothing); one above 64 bits is outside, not cut to 64
+  * an `@` address is never negative and is tested where it stands, against the window of the arguments and not the memory: `@99` followed by `@0` stops at `@99` (IEEE 1800-2017 §21.4: "otherwise, an error message is issued, and the load operation is terminated"); `@ffffffffffffffff` is not -1
+  * a character that §21.4 does not name stops the load: `?`, a no-break space, a vertical tab, a letter. White space is space, line feed, carriage return (part of a line end), tab and form feed; `_` alone is no number (§5.7.1)
+  * x or z in an argument, and any argument or `@` with several unpacked dimensions (§21.4.3), stay refused
+  * an enum value out of range (`readmem-enum-range`), `real` elements and arrays of wires stay refused
+* IEEE 1800-2017 §21.4, §21.3.4.4, §7.4.2
 * pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
 
-#### `readmem-negative-bounds` — `$readmemh` into a memory with negative bounds loads nothing · **OPEN**
-* symptom: `logic [7:0] mem [-4:-1];` keeps its old values, iverilog 13.0 loads a1 b2 c3 d4 (verilator 5.054 refuses the bounds)
-* IEEE 1800-2017 §21.4
-* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+#### `readmem-enum-range` — `$readmem*` stores a value outside an enum element's labels without a message · **OPEN**
+* symptom: `typedef enum logic [1:0] {A = 0, B = 1} e_t; e_t m [0:3];` with a file `1 3 0 1` loads 1 3 0 1; right is an error at the 3 and nothing read after it
+* IEEE 1800-2017 §21.4.2: "If a numeric value is out of range for a given type, then an error shall be issued and no further reading shall take place"; iverilog 13.0 and verilator 5.054 store the 3 too
+* pre-existing: main `095d266f` prints the same
+* status: OPEN
+
+#### `readmem-dims-address` — an address into a memory of several unpacked dimensions counts single elements · **OPEN**
+* symptom: `bit [7:0] m [4:6][0:1];` with `$readmemh(f, m, 5, 6)` and a file `1 2 3 4` loads `m[4][1]=01 m[5][0]=02` and stops with W4023, right is `m[5][0]=01 m[5][1]=02 m[6][0]=03 m[6][1]=04`; `@5` in the file loads from `m[4][1]` on, without a message
+* IEEE 1800-2017 §21.4: "This address range represents the highest dimension of data in the filename"; §21.4.3 says the same of an `@` address. No simulator to follow: iverilog 13.0 numbers the elements from 0, verilator 5.054 loads what vita loads for the `@` and all four words from `m[4][1]` for the arguments
+* pre-existing: main `095d266f` prints the same
+* status: OPEN
+
+#### `fread-one-word-start` — `$fread` into a memory of one word ignores start and count · **OPEN**
+* symptom: `reg [7:0] m [3:3];`: `$fread(m, fd, 9)` and `$fread(m, fd, 3, 0)` both read one byte into `m[3]` and return 1; right is 0 bytes and `m[3]` as it was, as for a memory of two words
+* IEEE 1800-2017 §21.3.4.4: "start shall be used as the address of the first element in the memory to be loaded"; oracle: iverilog 13.0 (verilator 5.054 returns 1 for both)
+* pre-existing: main `095d266f` prints the same
+* status: OPEN
+
+#### `memory-task-signed-start` — `$readmem*` and `$fread` read a negative start address as unsigned · **OPEN**
+* symptom: `reg [7:0] f [0:15];`: `$fread(f, fd, 4'sb1000)` loads from `f[8]` on without a message, and `$readmemh(name, f, 4'sb1000)` too; the start is -8, outside the memory, and nothing is to be loaded
+* IEEE 1800-2017 §21.4: "the term address refers to an index into the array"; oracle: iverilog 13.0 (`start argument (-8) is outside memory range [0:15]`, `Start address -8 is out of bounds`); verilator 5.054 loads from `f[8]` for `$readmemh` and crashes at the `$fread`
+* pre-existing: main `095d266f` prints the same
 * status: OPEN
 
 #### `print-pattern-enum-name` — `%p` of an enumerated value prints its number, not its name · **OPEN**

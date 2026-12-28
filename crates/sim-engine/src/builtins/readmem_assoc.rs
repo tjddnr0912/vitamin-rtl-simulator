@@ -134,14 +134,13 @@ pub(crate) fn readmem_assoc<N: crate::eval::NetReader + ?Sized>(
 ) {
     let warn = |sched: &mut Scheduler, msg: String| sched.st.warn_readmem(msg);
     let file = printable(name);
-    let Ok(text) = std::fs::read_to_string(name) else {
+    let Some(cleaned) = mem_file_text(name) else {
         warn(
             sched,
             format!("$readmem: unable to open '{file}' for reading"),
         );
         return;
     };
-    let cleaned = strip_mem_comments(&text);
     // The window bounds, self-determined (each argument at its own width and
     // sign, as the fixed-memory loader reads them). An x / z bound, or one that is
     // not a value of the key type, loads nothing.

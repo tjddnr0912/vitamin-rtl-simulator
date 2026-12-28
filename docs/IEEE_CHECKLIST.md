@@ -49,7 +49,7 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 18 | Constrained random value generation | 10 / 40 |
 | 19 | Functional coverage | 8 / 29 |
 | 20 | Utility system tasks and system functions | 11 / 32 |
-| 21 | Input/output system tasks and system functions | 20 / 53 |
+| 21 | Input/output system tasks and system functions | 18 / 53 |
 | 22 | Compiler directives | 5 / 15 |
 | 23 | Modules and hierarchy | 11 / 42 |
 | 24 | Programs | 0 / 7 |
@@ -71,7 +71,7 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 40 | Code coverage control and API | 0 / 3 |
 | 41 | Data read API | 0 / 1 |
 | Annex | Annexes | 0 / 12 |
-| total | | 261 / 910 |
+| total | | 259 / 910 |
 
 ## 3 Design and verification building blocks
 
@@ -990,8 +990,8 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 21.3.4.1 Reading a character at a time (`$fgetc`, `$ungetc`)
 - [ ] 21.3.4.2 Reading a line `$fgets` — `return $fgets(…)` refused; §3.b fgets-rhs
 - [ ] 21.3.4.3 Formatted reads `$fscanf`, `$sscanf` — `%u %z %C`, x / z source; §5.2 Q-SCANXZSRC, §5.2 Q-PCTC-ENG, §2 scan-real-and-separator, §2 void-scan-in-function
-- [x] 21.3.4.4 Reading binary data `$fread`
-- [ ] 21.3.4.4 `$fread` into a memory with a negative base — reads nothing; not filed
+- [ ] 21.3.4.4 Reading binary data `$fread` — §2 fread-one-word-start, §2 memory-task-signed-start
+- [ ] 21.3.4.4 `$fread` into a memory with a negative base — reads nothing; §2 readmem-negative-bounds
 - [ ] 21.3.4 Placement of statement-effect reads — `&&`, `||`, `?:`, loop conditions; §3.a ③ⓐ, §3.a ③ⓑ
 - [ ] 21.3.5 File positioning `$ftell`, `$fseek`, `$rewind` — §0-C A, §3.b filepos
 - [x] 21.3.6 Flushing output `$fflush`
@@ -999,11 +999,11 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 21.3.8 Detecting EOF `$feof` — §5.b FD-EOF + FEOF, §3.a ③ⓒ
 
 **21.4–21.6 Memory files and command line**
-- [ ] 21.4 `$readmemb`, `$readmemh` into a memory — bad characters skipped; §2 readmem-bad-token, §2 readmem-comment-joins-words, §2 readmem-negative-bounds
+- [ ] 21.4 `$readmemb`, `$readmemh` into a memory — bad characters skipped; §2 readmem-bad-token, §2 readmem-negative-bounds, §2 memory-task-signed-start
 - [ ] 21.4 `$readmemh` into an associative array — some addresses refused; §3.b readmem-assoc-loud
 - [x] 21.4.1 Reading packed data
-- [x] 21.4.2 Reading 2-state types
-- [ ] 21.4.3 Multidimensional unpacked arrays — status not recorded
+- [ ] 21.4.2 Reading 2-state types — an enum value out of range is stored; §2 readmem-enum-range
+- [ ] 21.4.3 Multidimensional unpacked arrays — an address counts single elements; §2 readmem-dims-address
 - [ ] 21.5 `$writememb`, `$writememh` — task-local array refused; §3.b writemem-local
 - [x] 21.5.1 Writing packed data
 - [x] 21.5.2 Writing 2-state types

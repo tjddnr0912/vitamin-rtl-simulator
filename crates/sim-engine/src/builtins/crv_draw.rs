@@ -466,7 +466,7 @@ pub(crate) fn cast_task<N: crate::eval::NetReader + ?Sized>(
 /// the raw f64 bytes of a `real`. Emitting those verbatim makes vita's own stderr a BINARY
 /// stream, and `grep` then suppresses **every** line in it, not just this one, so a CI log
 /// filter silently loses all diagnostics from the run. (PRE never hit this: it returned
-/// without saying anything at all.) The bytes still reach `fs::read_to_string` unescaped —
+/// without saying anything at all.) The bytes still reach `fs::read` unescaped —
 /// only what a person reads is escaped.
 pub(crate) fn printable(name: &str) -> String {
     name.chars()
@@ -495,33 +495,39 @@ fn memfile_name<N: crate::eval::NetReader + ?Sized>(
     (!name.is_empty()).then_some(name)
 }
 
-/// A `$readmem*` data file with its `//` line and `/* */` block comments removed
-/// (a comment is whitespace between tokens). Shared by the fixed-memory and the
-/// associative-array loaders, so the two read one file the same way.
-pub(crate) fn strip_mem_comments(text: &str) -> String {
-    let mut cleaned = String::with_capacity(text.len());
-    let mut rest = text;
-    'outer: while !rest.is_empty() {
-        let line_c = rest.find("//");
-        let block_c = rest.find("/*");
-        match (line_c, block_c) {
-            (Some(l), b) if b.is_none_or(|b| l < b) => {
-                cleaned.push_str(&rest[..l]);
-                match rest[l..].find('\n') {
-                    Some(nl) => rest = &rest[l + nl..],
-                    None => break 'outer,
+/// The text of a `$readmem*` data file, its comments taken out. `None` when the file
+/// cannot be read or when what is left is not UTF-8 (a comment may hold any byte).
+/// Shared by the fixed-memory and the associative-array loaders, so the two read one
+/// file the same way.
+pub(crate) fn mem_file_text(name: &str) -> Option<String> {
+    let bytes = std::fs::read(name).ok()?;
+    String::from_utf8(strip_mem_comments(&bytes)).ok()
+}
+
+/// A comment is white space between numbers (IEEE 1800-2017 21.4, 5.4): a `//` comment
+/// goes up to its line feed, which stays; a block comment becomes one blank. The `*/`
+/// that ends it is looked for behind the `/*`, so `/*/` is still open. One pass.
+fn strip_mem_comments(text: &[u8]) -> Vec<u8> {
+    let mut cleaned = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        match (text[i], text.get(i + 1)) {
+            (b'/', Some(b'/')) => {
+                while i < text.len() && text[i] != b'\n' {
+                    i += 1;
                 }
             }
-            (_, Some(bs)) => {
-                cleaned.push_str(&rest[..bs]);
-                match rest[bs..].find("*/") {
-                    Some(be) => rest = &rest[bs + be + 2..],
-                    None => break 'outer,
+            (b'/', Some(b'*')) => {
+                cleaned.push(b' ');
+                i += 2;
+                while i < text.len() && !text[i..].starts_with(b"*/") {
+                    i += 1;
                 }
+                i += 2;
             }
-            _ => {
-                cleaned.push_str(rest);
-                break 'outer;
+            (byte, _) => {
+                cleaned.push(byte);
+                i += 1;
             }
         }
     }
@@ -587,7 +593,7 @@ pub(crate) fn readmem<N: crate::eval::NetReader + ?Sized>(
         );
         return;
     };
-    let Ok(text) = std::fs::read_to_string(&name) else {
+    let Some(cleaned) = mem_file_text(&name) else {
         warn(
             sched,
             format!(
@@ -597,7 +603,6 @@ pub(crate) fn readmem<N: crate::eval::NetReader + ?Sized>(
         );
         return;
     };
-    let cleaned = strip_mem_comments(&text);
     // range window (declared-index domain). Default: full array ascending.
     // Threaded: the optional window bounds are ordinary expressions and may name
     // nets (`$readmemh(f, m, lo, hi)`), so they are a second store read exactly

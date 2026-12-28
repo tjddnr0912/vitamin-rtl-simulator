@@ -9,6 +9,22 @@ changed for a user of the simulator.
 
 ## [Unreleased]
 
+### Fixed — a comment in a memory file
+
+- In a file read by `$readmemh` or `$readmemb`, into a fixed memory or an associative array, a
+  comment is white space: it separates two numbers, it may hold any byte, and a block comment ends
+  at the first `*/` behind its `/*` (IEEE 1800-2017 21.4, 5.4). A block comment left nothing
+  between the numbers, silently: the file `11/*a*/22` / `33/*b*/44` loaded `22 44` into the first
+  two words of a four-word memory and left the other two, and now loads `11 22 33 44`. A comment
+  with a byte that is not UTF-8 (a Latin-1 `©`) loaded nothing, with "unable to open".
+- `/*/` no longer counts as a whole comment, and one form now loads fewer words: `11 22 /*/ 33 44`
+  loaded `11 22 33 44`, and now loads `11 22` and warns that there are not enough words.
+- A stray character such as `,` that only a block comment parts from its number is now a word of
+  its own, and it loads as 0: `11/*a*/, 22` loaded `11 22`, and now loads `11 00 22`.
+- A file with many comments loads much faster: of 65,536 words with a comment behind each, the
+  retired instructions of the run went from about 187 G (line comments) and 310 G (block comments)
+  to about 0.37 G each. Without comments they are about 1.5 % more.
+
 ### Fixed — a variable of a loop's block starts anew at each entry of the block
 
 - In an automatic task or function, a class method, and for an `automatic` variable of a block in a

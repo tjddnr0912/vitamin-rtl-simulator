@@ -770,12 +770,12 @@ memory; `$writemem*` only reads.
 
 | Aspect | Rule |
 |---|---|
-| comments | `//` line comments and `/* */` block comments are stripped |
+| comments | a `//` line comment and a `/* */` block comment are white space: each separates two numbers and may hold any byte. A block comment ends at the first `*/` behind its `/*`, so `/*/` is still open. Only a line feed ends a `//` comment |
 | address tokens | `@<hex>` is supported; a malformed one warns |
 | window | `(start)` alone implies `finish = base + length − 1`; neither implies the whole array ascending; `start > finish` walks descending |
 | declared base | the minimum index of the outer dimension, 0 when absent. A negative declared base (`reg m[-1:1]`) is unsupported and loads nothing |
 | empty name | warns `$readmem: the file-name argument is empty` |
-| unopenable file | warns `$readmem: unable to open '<name>' for reading` |
+| unopenable file | warns `$readmem: unable to open '<name>' for reading`, also for a file with a byte outside its comments that is not UTF-8 |
 | target not a memory | warns `$readmem target is not a memory` |
 | address outside the window | warns `address N outside the load range; stopped` and returns |
 | too few words with no `@` token | warns `not enough words for the range [s:f] (W of N); rest unchanged` |
