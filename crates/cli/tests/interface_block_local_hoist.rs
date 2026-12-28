@@ -5,7 +5,7 @@
 //! for a MODULE body since v1; `iface_inst.rs` had no such loop, so every block-local
 //! in an interface resolved to nothing. That is much wider than the spelling suggests,
 //! because the PARSER synthesizes a block-local pair (`__foreach_<i>_<n>`,
-//! `__foreach_st_<n>`) for every `foreach` — so `foreach` over any unpacked array in an
+//! `__foreach_st_<n>_`) for every `foreach` — so `foreach` over any unpacked array in an
 //! interface was loud while the identical body in a module was correct.
 //!
 //! Parity is in two parts and they landed in two slices. The hoist alone is NOT the
@@ -49,7 +49,7 @@ fn run(src: &str) -> (String, Option<i32>) {
 
 /// The headline cell and its CONTROL TWIN in one design: the same `foreach` body was
 /// correct in a `module` and emitted nine errors in an `interface` — seven
-/// `undeclared net/variable top.u.__foreach_i_<n>` / `__foreach_st_<n>` and two
+/// `undeclared net/variable top.u.__foreach_i_<n>` / `__foreach_st_<n>_` and two
 /// `enum method 'v.first' is unavailable` on a design that contains no enum.
 /// Both oracles print all six lines.
 #[test]

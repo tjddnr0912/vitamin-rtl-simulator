@@ -594,7 +594,7 @@ impl Parser<'_, '_> {
         // synthetic status var (unique like the index — same collision rules).
         let stvar = Ident {
             id: hdl_ast::UseId::UNNUMBERED,
-            name: format!("__foreach_st_{}", start.lo),
+            name: foreach_status_name(None, start),
             span: ivar.span,
         };
         // r18 (Fix G): a foreach over a SoA record dyn-array/queue — the `.first`/`.next`
@@ -829,7 +829,7 @@ impl Parser<'_, '_> {
             let innermost = lvl + 1 == n;
             let stvar = Ident {
                 id: hdl_ast::UseId::UNNUMBERED,
-                name: format!("__foreach_st{}_{}", lvl, start.lo),
+                name: foreach_status_name(Some(lvl), start),
                 span: idx.span,
             };
             // `arr.first/next(idx, dim)` — args[1] tags the dimension for elaborate.
@@ -916,5 +916,17 @@ impl Parser<'_, '_> {
             span: start.to(self.prev_span()),
         };
         self.wrap_break(loop_stmt, break_used, start)
+    }
+}
+
+/// The name of the status variable of a `foreach` loop: of the whole loop (`None`), or of one
+/// level of a loop over several indices. An index is named `__foreach_<name>_<offset>`, which
+/// ends in a digit whatever `<name>` is, so the `_` at the end keeps a status name apart from
+/// every index name (an index `st` or `st0` included). `elaborate` knows the status variable by
+/// the prefix `__foreach_st`.
+fn foreach_status_name(level: Option<usize>, start: Span) -> String {
+    match level {
+        None => format!("__foreach_st_{}_", start.lo),
+        Some(level) => format!("__foreach_st{level}_{}_", start.lo),
     }
 }

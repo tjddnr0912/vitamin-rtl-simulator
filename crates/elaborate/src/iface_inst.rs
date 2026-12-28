@@ -675,7 +675,7 @@ impl Elaborator<'_> {
                     // Partial branch parity with `instance.rs`'s module-body pass: a
                     // procedural block-local flattens to a scope-level net, and the
                     // interface body never did it at all — so the `__foreach_<i>_<n>` /
-                    // `__foreach_st_<n>` pair the PARSER synthesizes for every `foreach`
+                    // `__foreach_st_<n>_` pair the PARSER synthesizes for every `foreach`
                     // resolved to nothing. Measured: an identical body is correct in a
                     // `module` and emits 9 errors in an `interface`, seven of them
                     // `undeclared net/variable top.u.__foreach_i_<n>` and two the actively

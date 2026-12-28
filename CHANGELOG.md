@@ -9,6 +9,13 @@ changed for a user of the simulator.
 
 ## [Unreleased]
 
+### Fixed — a foreach index named st
+
+- `foreach (a[st])`, and `st0`, `st1`, .. in a loop over several indices, had a wrong value or no
+  end in a function or an automatic task, and was E3009 in a process or in a static task that a
+  process calls. In a wave file the loop's own second variable `__foreach_st_<n>` is now
+  `__foreach_st_<n>_`.
+
 ### Added — a cast to an enum type, `e_t'(expr)`
 
 - A cast to an enum of any base type runs (IEEE 1800-2017 6.24.1): a module's own enum, one imported

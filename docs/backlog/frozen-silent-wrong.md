@@ -1345,17 +1345,6 @@
 * everyday witness, a string key (batch 10's landing docs): `int count[string];` with keys `read_burst` and `write`: `foreach (count[k])` runs no round, warning W4020 only; verilator 5.054 runs both. Keys of up to four bytes are walked, but print padded: `foreach (m[k]) $display("[%s] %0d", k, m[k]);` over the keys `x` and `ab` gives `[  ab] 2 | [   x] 1`, verilator 5.054 `[ab] 2 | [x] 1` (the review of PR 16). IEEE 1800-2017 §12.7.3: the loop variable has the type of the index
 * OPEN
 
-#### `foreach-index-named-st` — a `foreach` index named `st` is the loop's own status variable · **OPEN**
-* symptom: the parser writes `foreach (a[<name>])` out as a loop over `__foreach_<name>_<offset>` with a status variable `__foreach_st_<offset>` (`__foreach_st<level>_<offset>` with several indices), so an index named `st` (one index) or `st0`, `st1`, … (several) is that variable. In a function or a task, static or automatic: a wrong value, or a loop that never ends, without a message. At module level: E3009 "redeclared (duplicate declaration)"
-* witness: s6, `module top; int a[3] = '{4,5,6}; function automatic int f(); int n; n = 0; foreach (a[st]) begin n += a[st] + 100*st; if (n > 5000) return -9; end return n; endfunction initial begin #1; $display("n=%0d", f()); end endmodule`: vita `n=-9`; iverilog 13.0 = verilator 5.054 `n=315`
-* witness: s7, `foreach (a[i,st1])` over `int a[2][2]`: vita `n=206`, both `n=210`; e1_task, `task automatic clear(); foreach (hits[st]) hits[st] = 0; endtask` (a counter for each state of a machine): vita does not end, both do; e3_module, `module top; int a [2] = '{1,2}; initial foreach (a[st]) $display("%0d", a[st]); endmodule`: E3009 (`top.__foreach_st_40`), both `1 | 2`
-* cause (read at `15cf7f56`): `hdl-parser/src/stmt_ctl.rs`, the status names `__foreach_st_{offset}` and `__foreach_st{level}_{offset}` stand beside the index name `__foreach_{name}_{offset}`
-* fix: a status name that no index can make, and every reader of the prefix with it (`elaborate/src/dynarr.rs`, `elaborate/src/iface_inst.rs`)
-* beside it, illegal text only (§12.7.3: "foreach-loop variables are read-only"): `x = M.next(k);` in the body of `foreach (M[k])`, `M` an associative array of the module, moves the walk: over three keys vita prints `2 x=1 | 3 x=0 | n=2`, verilator `2 x=1 | 3 x=1 | 3 x=0 | n=3`
-* pre-existing: batch 10's binary (`a521aa01`) prints the same
-* source: the review of PR 16 (2026-12-26)
-* status: OPEN
-
 #### `time-key-signed` — a `[time]` associative key is held as a signed i64 · **OPEN**
 * A `[time]` associative key is held as a signed i64, unconverted: a key at or above 2^63, or a negative index, orders before every smaller key (c_time_key `k=18446744073709551615` then `k=5`, verilator `k=5` first)
 * fix: an unsigned key domain (a biased or `u64` map), which also opens `longint unsigned` / `bit [63:0]` (refused by name since §4.5.616)

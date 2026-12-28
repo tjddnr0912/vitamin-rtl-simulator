@@ -40,7 +40,7 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 9 | Processes | 20 / 51 |
 | 10 | Assignment statements | 5 / 25 |
 | 11 | Operators and expressions | 21 / 57 |
-| 12 | Procedural programming statements | 12 / 28 |
+| 12 | Procedural programming statements | 13 / 28 |
 | 13 | Tasks and functions (subroutines) | 4 / 21 |
 | 14 | Clocking blocks | 3 / 16 |
 | 15 | Interprocess synchronization and communication | 2 / 8 |
@@ -71,7 +71,7 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 40 | Code coverage control and API | 0 / 3 |
 | 41 | Data read API | 0 / 1 |
 | Annex | Annexes | 0 / 12 |
-| total | | 260 / 910 |
+| total | | 261 / 910 |
 
 ## 3 Design and verification building blocks
 
@@ -662,7 +662,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 12.7.1 Loop variable shadowing a constant — §K7 loop-var-const-shadow
 - [ ] 12.7.2 The repeat loop — a negative literal count; a count whose name hides a parameter; the count of an arm started again; §2 repeat-negative-literal, §2 repeat-count-hidden-name, §2 repeat-count-shared-by-arms
 - [x] 12.7.3 The foreach-loop over fixed, dynamic and queue arrays
-- [ ] 12.7.3 A foreach index named `st`, `st0`, `st1`, … — a wrong value or no end in a function or a task, refused at module level; §2 foreach-index-named-st
+- [x] 12.7.3 A foreach index of any name (`st`, `st0`, an escaped name)
 - [ ] 12.7.3 The foreach-loop over associative arrays — index typed `integer`; §2 foreach-assoc-index-type
 - [ ] 12.7.3 Foreach over packed vectors, empty leading index — refused; §3.b foreach-packed-array-refused, not filed for the empty index
 - [x] 12.7.3 Foreach over a package-scoped array `p::A[k]`

@@ -1869,7 +1869,7 @@
 * n7_prop_typed_width: PRE `FAIL pw t=5 | FAIL pb t=5 | P-PASS pu t=5`, verilator `P-PASS pw t=5 | P-PASS pb t=5 | P-PASS pu t=5`
 * IEEE 1800-2017 §16.8.1 (ieee1800-2017.txt:17366–17370); K2 Q-LETCAST's line "are E3010 today and stay" is corrected there
 
-## K7 — Accepted though IEEE forbids & driver checks (82)
+## K7 — Accepted though IEEE forbids & driver checks (83)
 
 ### `Q-HIERE3001` — a hierarchical call over an initialized variable is a false multi-driver error (`①`)
 * slot: after 75
@@ -2270,6 +2270,14 @@
 * neighbour: `real-unsigned-accepted`
 * pre-existing: batch 10's binary (`a521aa01`) prints the same
 * source: the review of PR 18 (2026-12-26)
+* OPEN
+
+### `foreach-index-moved-by-next` — `x = M.next(k)` in the body of `foreach (M[k])` moves the walk (`—` · state: `filed`)
+* `module top; int M[int]; int x, n; initial begin M[2] = 1; M[3] = 1; M[9] = 1; #1; foreach (M[k]) begin n++; x = M.next(k); if (n > 9) $finish; $display("%0d x=%0d", k, x); end $display("n=%0d", n); end endmodule`: vita prints `3 x=1`, `9 x=0`, `n=2`; verilator 5.054 `3 x=1`, `9 x=1`, `9 x=0`, `n=3`; iverilog 13.0 does not take the text
+* illegal text: IEEE 1800-2017 §12.7.3 "foreach-loop variables are read-only"; verilator 5.054 takes it and walks on
+* cause: `elaborate/src/dynarr.rs` `dyn_blocking_special`, the `Call` arm asks for the index and not for the status variable
+* pre-existing: main `095d266f` prints the same
+* source: the review of PR 16 (2026-12-26)
 * OPEN
 
 ### `nested-zero-replication` — a zero-count replication nested in a concatenation operand runs (`—` · state: `filed`)
