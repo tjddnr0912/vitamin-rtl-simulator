@@ -543,6 +543,7 @@ impl Elaborator<'_> {
                     loop_once: &|_| false,
                     sole: true,
                     leaves: None,
+                    join_arms: false,
                 },
             ) {
                 Ok(crate::da::DaOut::Falls(a)) => {

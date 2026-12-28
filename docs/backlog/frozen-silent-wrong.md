@@ -2094,12 +2094,6 @@
 * oracles: iverilog 0; verilator 1 (2-state): one value oracle
 * status: OPEN
 
-#### `block-local-kept-in-loop` — a routine's block-local keeps its value from one turn of a loop to the next · **OPEN**
-* symptom: `function automatic int f(int n); ... while (i < n) begin int t; t = t + i + 1; s = s + t; i = i + 1; end`, `f(4)` at run time: 20; the interpreter gives the variable its first value at each turn
-* oracles: verilator 5.054 10, iverilog 13.0 20: SPLIT; IEEE 1800-2017 §6.21 (ieee1800-2017.txt:5350): automatic variables of a block are "initialized on each entry to the" block, so 10
-* a class method with such a variable is refused (E3010: it has no slot, `class_loop_keeps_its_variable`)
-* status: OPEN
-
 #### `generated-name-collision` — a generated name a user identifier can spell collides with it · **OPEN**
 * symptom: PRE spells generated names in the user identifier space, so a legal design that declares the same simple identifier is refused at exit 1, on 11 of 20 generated-name families
 * witness: j6_tpw_1 (a user `T$w` beside type parameter T's carrier) PRE vita-main 8c970e9b rc 1 `` duplicate declaration of type parameter `T`: this `localparam` repeats the `parameter`... `` and a note
@@ -2260,6 +2254,7 @@
 * pre-existing: main (batch 9's binary `132563c1`) and pre (batch 10's S5a binary `9fdcdba7`) print the same lines, run at batch 10's landing docs against the tip `3ac5fb47`
 * source: batch 10's BLKLEAK row measures (its F3)
 * note (Q-PKGBLKLEAK): a routine with a lifetime of its own among more than 63 slots keeps its block leak (`slot_64`)
+* note: the form in a loop is right: each entry of the block writes the default, in a static function too
 * status: OPEN
 
 #### `pkg-const-range-not-folded` — the constant lane does not fold a range that names the package's own constant · **OPEN**
@@ -2434,7 +2429,29 @@
 * verilator
 * the same without a delay before the read: `for (int i = 1; i < 4; i++) begin automatic int j = i; fork t(j); join_none end`, with a task `t` that waits, runs `t(3)` three times; verilator 5.054 `t(1)` `t(2)` `t(3)`. The arms' delay `fork #(j) ..` and an arm that writes an element at the loop's variable (four elements, only the last is written) are the same. Batch 11's row (one variable for each started arm)
 * a `$strobe` in such an arm shows the last value for every arm (`x2`, `x2` for a loop over 1 and 2); no simulator runs the program
+* a routine in which a `join_any` or `join_none` arm names a variable that a looped block declares keeps the last turn's value in all the variables of its looped blocks: none of them starts anew (IEEE 1800-2017 6.21)
+* so does a routine in which two declarations share a slot, or one with a block variable that writes the outer variable of its name where the design keeps its first elaboration
 * OPEN
+
+#### `block-label-hides-loop-variable` — a block label with the name of a variable of the routine, in a loop: the variable keeps the last turn's value · **OPEN**
+* symptom: in an automatic routine a block inside a loop is labelled with the name of a variable of the routine. The variable does not start anew at each entry of its block (IEEE 1800-2017 6.21)
+* witness: `for (int i = 0; i < n; i++) begin : x int y; if (i == 0) y = 4; begin : y1 int x; if (i == 0) x = 9; s = s * 2 + x; if (i == 1) disable y1; x = 3; s += x; end s = s * 2 + y; end`, `f(4)`: vita and iverilog 13.0 print `2032`, verilator 5.054 `1822`
+* status: OPEN
+
+#### `static-loop-variable-shared` — the `for (int i = 0; ..)` variable of a static task or function is shared by its activations · **OPEN**
+* symptom: a static function that calls itself from inside `for (int i = 0; ..)` sees the callee's `i` after the call. IEEE 1800-2017 6.21 makes the loop variable automatic ("Class methods (see Clause 8) and declared for loop variables (see 12.7.1) are by default automatic")
+* witness: `function int f(int n); ... for (int i = 0; i < 2; i++) begin automatic int x = 0; if (i == 0) x = f(m - 1); s = s * 3 + x + m; end`, `f(3)` and `f(2)`: vita prints `12` `9`; verilator 5.054 `99` `29`; iverilog 13.0 refuses it
+* status: OPEN
+
+#### `disable-fork-read-as-a-jump` — the walk that looks for a read before the first write takes `disable fork` for a jump out of the block · **OPEN**
+* symptom: `task t; for (int i = 0; i < 3; i++) begin automatic int k; disable fork; $display("%0d", k); k = i + 5; end endtask` prints `0 5 6`, right is `0 0 0`: `disable fork` ends processes and control goes on (IEEE 1800-2017 9.6.3). No simulator runs the program
+* cause: `disable fork` is a `disable` of the target `fork`, and the walk (`elaborate/src/da/mod.rs`, `da_stmt`) takes it for a jump, so what follows it is not seen as a read
+* status: OPEN
+
+#### `process-automatic-select-range` — the "written whole" test of a process's `automatic` variable counts bits from 0 · **OPEN**
+* symptom: the test counts the bits that constant selects write from 0, so for a range that does not end at 0 it takes a partial write for a whole one and the variable keeps the last turn's value (IEEE 1800-2017 6.21)
+* witness: `initial for (int i = 0; i < 3; i++) begin automatic bit [5:2] v; v[2] = 1; v[3] = 1; v[0] = 1; v[1] = 1; if (i == 0) v[5] = 1'b1; $display("%b", v); end`: vita prints `1011 1011 1011`; verilator 5.054 `1011 0011 0011`; iverilog 13.0 refuses it
+* status: OPEN
 
 #### `① assertoff-immediate` — `$assertoff` and its siblings reach only the concurrent checkers' reports · **OPEN**
 * `$assertoff`, `$asserton` and `$assertkill` reach only the concurrent checkers' reports: a simple immediate, deferred or final assertion's pass and fail actions and its default `$error` keep running while assertions are off (row 19 A14 t2h procedural twins: `Fe t=5`, `Ff t=5`, the default `Assertion failed`; Verilator prints none), its condition is still evaluated (E25 `chk v=-1 t=5`, E29 an `$error` inside the condition's function; Verilator `end`), a system-read action (`$sscanf`, `$value$plusargs`, `$random(seed)`) still writes its destination (G1), and a work-library unit compiled on its own is never gated (R2-4, Q2_worklib `F t=5`)
@@ -2602,6 +2619,7 @@
 * cause: the test that a variable is read before its first write never looks at an `iff`. Teaching it alone refuses programs that are right today; the block needs a write of the default at its entry
 * IEEE 1800-2017 §6.21; oracle: verilator 5.054
 * pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+* note: right in an automatic routine, open in a process
 * status: OPEN
 
 #### `native-wait-order` — the native back end re-checks three arms' `wait` in another order than interp and vm · **OPEN**
@@ -2978,6 +2996,14 @@
 * candidate for batch 11: a killed or a finished arm leaves the list, or the list is rebuilt when more than half of it is dead
 * pre-existing: main (batch 9's binary `132563c1`) and g1a (batch 10's group-1 build, md5 `c51a39e5`) print the same lines, run at batch 10's round-2 docs against `2ccf1d4b`
 * source: batch 10's `ref` planner, measured by main (2026-12-24)
+* status: PERF
+
+#### `loop-block-many-variables-quadratic` — a loop's block with very many variables costs the square of their number to elaborate · **PERF**
+* symptom: one block in a loop of an automatic routine that declares N variables without an initial value: the output is right, the time to elaborate grows with N times N
+* witness: `for (int i = 0; i < n; i++) begin int v0; .. int v<N-1>; ..each read and written once.. end`, instructions of a whole run before and after the row that starts such variables anew (batch 11): N = 100: 0.07 and 0.12 G ; 1,200: 3.1 and 9.2 G (0.19 and 0.57 s) ; 2,400: 11.5 and 35.5 G (0.72 and 2.31 s)
+* cause (read): each variable walks the text of its block for "can it be read before it is written" (`inline_task_locals.rs` `reads_before_write_by`), and three places ask it: `loop_locals.rs` `restarted` for `respell.rs` and for `frames_blocal.rs`, and `enter_frame_block`
+* note: ordinary blocks have a few variables, and nine cost programs move by -0.23 to +0.43 %
+* source: the review of that row (2026-12-28)
 * status: PERF
 
 ### Oracle splits (recorded, not chased)

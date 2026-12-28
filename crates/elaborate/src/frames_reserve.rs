@@ -1003,7 +1003,7 @@ impl Elaborator<'_> {
                 name: &func.name.name,
                 body: &func.body,
             };
-            auto_override |= s.reserve_frame_block_locals(&view, base_net);
+            auto_override |= s.reserve_frame_block_locals(&view, base_net, func.automatic);
             s.decl_exit(armed);
             s.reserve_frame_repeat_counters(&func.body, base_net);
             s.reserve_frame_case_tmps(&func.body, base_net);
@@ -1308,7 +1308,7 @@ impl Elaborator<'_> {
                 name: &task.name.name,
                 body: &task.body,
             };
-            auto_override |= s.reserve_frame_block_locals(&view, base_net);
+            auto_override |= s.reserve_frame_block_locals(&view, base_net, task.automatic);
             s.decl_exit(armed);
             s.reserve_frame_repeat_counters(&task.body, base_net);
             s.reserve_frame_case_tmps(&task.body, base_net);

@@ -26,6 +26,7 @@ Compute or query domain properties through their canonical module instead of add
 | The type of `item.index` over an associative array (IEEE §7.12.4) | `elaborate/src/assoc_key.rs` (`assoc_index_type`; the engine hands the key, `sim-engine/src/builtins/radix_arr.rs`, `eval/sysfunc.rs`) |
 | Storage of a static task's or static void function's variables (IEEE §13.3.2) | `elaborate/src/rtn_store.rs` (one record for each scope that declares the routine), `elaborate/src/lexscope/rtn.rs` (`RtnHome`; `with_task_scope`, the scope its body is lowered in; `with_call_scope`, the variables of one call) |
 | Which static tasks start their `automatic` locals anew at each entry (IEEE §6.21) | `elaborate/src/auto_calls.rs` (`rules`, decided from the text of the whole design before anything is lowered) |
+| Which variables of a looped block in a frame start anew at each entry of the block (IEEE §6.21) | `elaborate/src/loop_locals.rs` (`restarted`, the forecast from the text ; `enter_frame_block`, the write of the default) ; `frames_blocal.rs` notes the slots |
 | Names of a routine's block-locals in the second elaboration, and when that one is taken | `elaborate/src/respell.rs` (`Uses`, `elaborate_respelled`) ; temporary, Q-RTNBIND |
 
 Where an unbuilt canonical record is needed by a reader, decline or wait on the prerequisite record rather than duplicating partial inference at call sites. Keep consumer evaluation order identical when migrating per-site helpers into a shared record.

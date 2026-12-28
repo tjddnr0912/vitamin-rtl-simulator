@@ -12,7 +12,8 @@
 //!   1. the first has no error, so a refusal stays that refusal ;
 //!   2. the first used a routine that leaks, and each one that either used is respelled: none is left
 //!      as it is for a doubt, about its own block-locals ([`Leaks::note`]) or about another defect that
-//!      a leak may hide ([`Leaks::hidden`]) ;
+//!      a leak may hide ([`Leaks::hidden`]). Nor does the second give two declarations one slot in a
+//!      frame whose variables start anew only there ([`Uses::stay`]) ;
 //!   3. the second has no error ;
 //!   4. no constant call lost the value it had, and no value was met that another defect decides
 //!      ([`Uses::not_sure`]).
@@ -50,6 +51,9 @@ struct Leaks {
     names: BTreeMap<ast::UseId, String>,
     /// The leaking declarators of the class methods ([`Uses::no_slot`]).
     methods: BTreeSet<ast::UseId>,
+    /// Each block variable of a routine that [`Leaks::note`] found to leak -> the routine's key, and
+    /// whether the second elaboration frees it: it is not in doubt, and a kept name of it leaks.
+    of_local: BTreeMap<ast::UseId, (u32, bool)>,
     /// The functions in which the interpreter guesses where a select write goes ([`select_guessed`]).
     guessed: BTreeSet<u32>,
 }
@@ -69,6 +73,8 @@ pub(crate) struct Uses {
     valued: RefCell<BTreeMap<u32, bool>>,
     /// Read of the second one alone: the first stands.
     lost: Cell<bool>,
+    /// The freed routines in which two declarations share a slot ([`Uses::stay`]).
+    alone: RefCell<BTreeSet<u32>>,
 }
 
 impl Uses {
@@ -153,6 +159,20 @@ impl Uses {
             Some(f) => _ = self.frames.borrow_mut().insert(f, id),
             None => _ = self.used.borrow_mut().insert(id),
         }
+    }
+
+    /// Do the variables of the routine that declares `local` keep their value from one entry of
+    /// their block to the next, in the frame that is being reserved? `shared`: two declarations have
+    /// one slot there. In a routine that leaks they keep it in the first elaboration, which is the
+    /// design where the second is not taken, and in the second they start anew.
+    pub(crate) fn stay(&self, local: ast::UseId, shared: bool) -> bool {
+        let Some(&(routine, freed)) = self.leaks.of_local.get(&local) else {
+            return shared;
+        };
+        if shared && freed {
+            self.alone.borrow_mut().insert(routine);
+        }
+        shared || !self.respelled
     }
 
     /// Has the block-local that `name` declares no slot in the frame of its class method? It leaks and
@@ -272,6 +292,16 @@ fn name_of(r: RoutineRef<'_>) -> &ast::Ident {
     }
 }
 
+/// The lifetime a declaration without one has in the frame of `r`. `None`: `r` is a static task,
+/// which may be expanded where it is called.
+fn framed(method: bool, r: RoutineRef<'_>) -> Option<bool> {
+    match r {
+        _ if method => Some(true),
+        RoutineRef::Function(f) => Some(f.automatic),
+        RoutineRef::Task(t) => t.automatic.then_some(true),
+    }
+}
+
 fn record_of(r: RoutineRef<'_>) -> lexscope::BodyDecls<'_> {
     match r {
         RoutineRef::Function(f) => lexscope::BodyDecls::of_function(f),
@@ -308,7 +338,7 @@ fn declared_by(items: &[ast::ModuleItem], wanted: impl Fn(ast::Span) -> bool) ->
 }
 
 /// Is it declared `[N:0]`, or without a range? The numbering of a value of which only the width is kept.
-fn from_zero(range: Option<&ast::Range>) -> bool {
+pub(crate) fn from_zero(range: Option<&ast::Range>) -> bool {
     range.is_none_or(
         |r| matches!(&r.lsb.kind, ast::ExprKind::IntLit { kind: ast::IntLitKind::Decimal, raw, .. } if raw == "0"),
     )
@@ -438,9 +468,11 @@ impl Leaks {
         let doubt = record.block_leaks(&mut self.uses);
         let mut in_loops = Vec::new();
         kept(body_of(r), false, &mut in_loops);
-        if method {
-            self.without_slot(r, &record, &in_loops);
-        }
+        let restarted = framed(method, r)
+            .map(|auto| crate::loop_locals::restarted(body_of(r), auto))
+            .unwrap_or_default();
+        let anew = |n: &ast::Ident| restarted.contains(&n.span.lo);
+        let bare = method && self.without_slot(r, &record, &in_loops, &anew);
         let mut b = Blocks {
             uses: &self.uses,
             names: BTreeMap::new(),
@@ -454,30 +486,43 @@ impl Leaks {
         let left = doubt
             // A lifetime of its own is a bit of the frame, and only the first 64 slots have one.
             || b.lifetime && b.slots >= 64
-            // The interpreter gives such a variable its first value at each turn, a frame does not (a
-            // static routine keeps it between two calls at run time, and only there: §13.4.3).
-            || in_loops.iter().any(|n| b.uses.holds(n.id));
+            // The interpreter gives such a variable its first value at each turn. A frame keeps it
+            // where it does not start anew, and where a method has no slot for a name that does not
+            // leak (a static routine keeps its variables between two calls at run time: IEEE
+            // 1800-2017 13.3.2, 13.4.2).
+            || in_loops.iter().any(|n| b.uses.holds(n.id) && (bare || !anew(n)));
         self.routines.insert(name.id.0, left);
+        let freed = !left && in_loops.iter().any(|n| b.uses.holds(n.id));
+        let mut decls = Vec::new();
+        block_local::collect_block_local_decls(body_of(r), &mut decls);
+        for n in decls.iter().flat_map(|d| &d.names) {
+            self.of_local.insert(n.name.id, (name.id.0, freed));
+        }
         if !left {
             self.names.append(&mut b.names);
         }
     }
 
     /// The block-locals of the method `r` that have no slot under their source name: a slot stands for
-    /// its name in the whole method, and a frame keeps it from one turn of a loop to the next (IEEE
-    /// 1800-2017 6.21: a variable starts at each entry to its block).
+    /// its name in the whole method, and a frame that does not start a variable anew keeps it from one
+    /// turn of a loop to the next (IEEE 1800-2017 6.21: a variable starts at each entry to its block).
+    /// True: one of them does not itself leak, so it gets no new name either.
     fn without_slot(
         &mut self,
         r: RoutineRef<'_>,
         record: &lexscope::BodyDecls,
         in_loops: &[&ast::Ident],
-    ) {
+        anew: &dyn Fn(&ast::Ident) -> bool,
+    ) -> bool {
         let (ports, body_decls) = match r {
             RoutineRef::Function(f) => (&f.ports, &f.body_decls),
             RoutineRef::Task(t) => (&t.ports, &t.body_decls),
         };
         let mut decls = Vec::new();
         block_local::collect_block_local_decls(body_of(r), &mut decls);
+        let mut names = decls.iter().flat_map(|d| &d.names);
+        let leaks = names.any(|n| self.uses.holds(n.name.id));
+        let mut bare = false;
         for n in decls.iter().flat_map(|d| &d.names).map(|n| &n.name) {
             let same = |i: &ast::Ident| i.name == n.name;
             let declared = |mut ds: std::slice::Iter<ast::NetVarDecl>, auto: bool| {
@@ -493,10 +538,12 @@ impl Leaks {
                     || declared(body_decls.iter(), false)
                     || record.uses_outer(&BTreeSet::from([n.name.clone()]), true)
                     || declared(decls.iter(), true));
-            if outer || in_loops.iter().any(|i| same(i)) {
+            if outer || in_loops.iter().any(|i| same(i) && (leaks || !anew(i))) {
                 self.methods.insert(n.id);
+                bare |= !self.uses.holds(n.id);
             }
         }
+        bare
     }
 
     /// Some routine leaks. Put in doubt every one of which something else is wrong today, whether it
@@ -676,10 +723,10 @@ pub(crate) fn elaborate_respelled(
             ..Uses::default()
         };
         let (mut other, second) = once(unit, &log, second);
-        let taken = other
-            .0
-            .as_ref()
-            .is_some_and(|ir| !second.lost.get() && sure(&second.used(ir, &other.1)));
+        let taken = other.0.as_ref().is_some_and(|ir| {
+            let used = second.used(ir, &other.1);
+            !second.lost.get() && sure(&used) && used.is_disjoint(&second.alone.borrow())
+        });
         if taken {
             other.1.net_names.iter_mut().for_each(unmark);
             events = log.events.into_inner();

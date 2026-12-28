@@ -143,6 +143,7 @@ mod inline_task_locals;
 mod instance;
 mod instance_array;
 mod lexscope;
+mod loop_locals;
 use lexscope::{
     at_same, key_in, key_same, key_show, scope_out, shown_from_spelling, AtKey, DeclKey, Keyed,
     KeyedSet, Mark, NewKey, ReportedAt, ScopeKeyed, ScopeKind, ScopeRef, Shown, ShownCtx,
@@ -1402,6 +1403,9 @@ struct Elaborator<'s> {
     /// declares and that start where control enters the fork, by declarator
     /// (`fork_locals::started`).
     frame_fork_locals: BTreeSet<u32>,
+    /// The nets of the frame variables that start anew at each entry of their block
+    /// (`loop_locals.rs`). It only grows, over all the bodies of the elaboration.
+    frame_restarts: BTreeSet<u32>,
     /// The `automatic` locals of the static task whose body is being lowered into its caller, by the
     /// offset of the name (`inline_task_locals.rs`, `auto_locals`). Empty outside such a body.
     inline_autos: BTreeMap<u32, bool>,

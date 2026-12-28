@@ -7,8 +7,8 @@
 //! ran a `for(..) begin int t = f(k); .. end` init EXACTLY ONCE (with the loop var at
 //! its entry value), giving a stale value every later iteration. Now each block's
 //! decl-inits are emitted at the block's OWN entry (the `Block` arm of `lower_stmt`,
-//! gated on `in_frame_body`); the storage slot still persists (so a no-init
-//! read-before-write matches iverilog), only the initializer re-runs.
+//! gated on `in_frame_body`). A variable without an initializer starts anew there too,
+//! with the default of its type (IEEE 1800-2017 6.21 ; iverilog keeps the last value).
 //!
 //! Pinned LIVE against iverilog 13.0.
 use std::process::Command;
@@ -126,20 +126,18 @@ fn init_from_function_call_reruns() {
 }
 
 #[test]
-fn no_init_read_before_write_persists_like_iverilog() {
-    // A block-local WITHOUT an init keeps its slot across iterations (iverilog
-    // parity: `int acc; acc=acc+1;` accumulates 1,2,3 — the fix re-runs only
-    // INITIALIZERS, it does not reset an uninitialized slot).
+fn no_init_read_before_write_starts_anew_at_each_entry() {
+    // IEEE 1800-2017 6.21: "Variables declared in an automatic task, function, or block are local in
+    // scope, default to the lifetime of the call or block, and are initialized on each entry to the
+    // call or block". `int acc; acc=acc+1;` prints 1 at each turn (verilator ; iverilog 1,2,3).
     let o = run("module top;\n\
          task automatic t();\n\
            for (int k=0;k<3;k++) begin int acc; acc = acc + 1; $display(\"acc=%0d\", acc); end\n\
          endtask\n\
          initial t();\n\
          endmodule\n");
-    assert!(
-        o.contains("acc=1") && o.contains("acc=2") && o.contains("acc=3"),
-        "got:\n{o}"
-    );
+    let lines: Vec<&str> = o.lines().filter(|l| l.starts_with("acc=")).collect();
+    assert_eq!(lines, ["acc=1", "acc=1", "acc=1"], "got:\n{o}");
 }
 
 #[test]

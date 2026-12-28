@@ -66,6 +66,9 @@ pub(crate) struct DaCtx<'a> {
     /// `disable` then leaves for the end of the block it names. `None`: a `disable` of a named block
     /// is taken as running on.
     pub(crate) leaves: Option<&'a Leaves>,
+    /// May the arms of a `fork .. join` establish an assignment? They have all ended when control goes
+    /// on (IEEE 1800-2017 9.3.2).
+    pub(crate) join_arms: bool,
 }
 
 /// R16 §3.2: what a CALL does to the local `name`.
@@ -487,7 +490,34 @@ pub(crate) fn da_stmt(st: &ast::Stmt, assigned: bool, name: &str, ctx: &DaCtx) -
                 _ => out,
             })
         }
-        S::Fork { .. } => {
+        S::Fork {
+            join, decls, stmts, ..
+        } => {
+            // IEEE 1800-2017 9.3.2: every arm of a `join` has ended when control goes on, so what
+            // one arm writes on each of its ways is written. Not where a `disable` can end an arm,
+            // or an initial value of the fork's own declarations reads `name`.
+            if !assigned && ctx.join_arms && *join == ast::JoinKind::Join {
+                let disables = |arm: &ast::Stmt| {
+                    crate::auto_calls::any_stmt(
+                        arm,
+                        &mut |s| matches!(s, S::Disable { target, .. } if !is_loop_jump(target)),
+                    )
+                };
+                let mut inits = decls
+                    .iter()
+                    .flat_map(|d| &d.names)
+                    .filter_map(|n| n.init.as_ref());
+                if !stmts.iter().any(disables)
+                    && !inits.any(|e| expr_reads(e, name, ctx.out_writes))
+                {
+                    let mut written = false;
+                    for arm in stmts {
+                        let out = da_stmt(arm, false, name, ctx)?;
+                        written |= matches!(out, DaOut::Falls(true));
+                    }
+                    return Ok(DaOut::Falls(written));
+                }
+            }
             // Fork branches run CONCURRENTLY — a write in one branch does not
             // provably precede a read in another (racy order), so sequential
             // threading (as for `Block`) would be unsound. A fork is safe only if
@@ -985,11 +1015,27 @@ pub(crate) fn automatic_local_definitely_assigned(
 /// Can `stmts` read `name`, a variable nobody else writes, before they have written it whole?
 /// `jumps`: a `disable`, or a `return`, that jumps over the write counts as a way to the read.
 pub(crate) fn may_read_unwritten(stmts: &[ast::Stmt], name: &str, jumps: bool) -> bool {
+    may_read_unwritten_by(stmts, name, jumps, &|_, _, _| false, (None, None))
+}
+
+/// [`may_read_unwritten`], with the calls that write `name` (`writes`) and its shape: the bounds of
+/// its elements and the width of its bits, where selects can write it whole.
+pub(crate) fn may_read_unwritten_by(
+    stmts: &[ast::Stmt],
+    name: &str,
+    jumps: bool,
+    writes: &dyn Fn(&ast::HierPath, &[ast::Expr], &str) -> bool,
+    shape: (Option<(i64, i64)>, Option<u32>),
+) -> bool {
     let leaves = Leaves::default();
     let lone = DaCtx {
-        out_writes: &|_, args, nm| {
-            if args.iter().all(|a| expr_no_ref(a, nm)) {
+        // A call can touch `name` through an argument, or as its method (`s.itoa(..)`).
+        out_writes: &|callee, args, nm| {
+            let method = callee.segments.len() > 1 && callee.segments[0].name == nm;
+            if !method && args.iter().all(|a| expr_no_ref(a, nm)) {
                 CallEffect::Inert
+            } else if writes(callee, args, nm) {
+                CallEffect::Writes
             } else {
                 CallEffect::Unknown
             }
@@ -998,6 +1044,8 @@ pub(crate) fn may_read_unwritten(stmts: &[ast::Stmt], name: &str, jumps: bool) -
         loop_once: &|_| false,
         sole: true,
         leaves: jumps.then_some(&leaves),
+        join_arms: true,
     };
-    automatic_local_definitely_assigned(stmts, name, &lone, None, None).is_err()
+    let (elements, width) = shape;
+    automatic_local_definitely_assigned(stmts, name, &lone, elements, width).is_err()
 }

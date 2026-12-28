@@ -434,9 +434,12 @@ statement of its own to hold the callee's copy-out. The diagnostic names that ca
 directly and says the same call works in a `task` body or in a module process. Assigning
 the call to a temporary first also resolves it.
 
-Storage lifetime follows the LRM: automatic storage is created per activation, not per
-block entry, so a local without an initializer keeps its value across loop iterations of
-the same activation and is fresh on each new call.
+Storage lifetime follows the LRM (IEEE 1800-2017 §6.21): automatic variables are
+initialized on each entry to their block. In a subroutine, a variable that a block inside a
+loop declares without an initializer takes the default of its type each time control enters
+the block, but not in a routine where a `join_any` or `join_none` process names a variable
+of a looped block (`docs/backlog/frozen-silent-wrong.md` `auto-local-fork-delay`, which
+names the rarer cases too).
 
 ### 2.2 Statement-level side effects inside a framed subroutine body
 

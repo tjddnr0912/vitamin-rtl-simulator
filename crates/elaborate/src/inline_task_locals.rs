@@ -311,7 +311,7 @@ impl Elaborator<'_> {
         if names.any(|n| self.inline_autos.contains_key(&n.name.span.lo)) {
             self.start_auto_locals(b, decls, Some(stmts));
         } else if self.in_frame_body {
-            self.emit_frame_local_inits(b, decls);
+            self.enter_frame_block(b, decls, stmts);
         } else {
             self.emit_per_entry_block_inits(b, decls, block_lo);
         }
@@ -320,7 +320,9 @@ impl Elaborator<'_> {
     /// The write that gives the automatic local `n` the default of its type, the value its net was
     /// made with. An array of more than [`ENTRY_ELEMENTS`] elements is left as it is: no statement writes a
     /// whole array, and a loop would take a step of the run for each element (`static-task-auto-local`).
-    fn default_auto_local(&mut self, b: &mut ProcessBuilder, n: &ast::DeclName) {
+    /// A dynamic array is emptied. An array that no statement of a frame can write holds its default
+    /// all the time.
+    pub(crate) fn default_auto_local(&mut self, b: &mut ProcessBuilder, n: &ast::DeclName) {
         let Some(net) = self.lookup_net_scoped(&crate::lexscope::Use::of(&n.name)) else {
             return;
         };
@@ -331,6 +333,15 @@ impl Elaborator<'_> {
             return;
         }
         let saved = self.cur_span.replace(n.name.span);
+        if kind == ir::NetKind::DynArray {
+            self.lower_dyn_method_stmt(b, net, kind, "delete", &[]);
+            self.cur_span = saved;
+            return;
+        }
+        if self.frame_array_local.contains_key(&net) {
+            self.cur_span = saved;
+            return;
+        }
         if kind == ir::NetKind::String {
             // The elements of a string array are made anew with its length
             // (`emit_frame_local_inits`).
@@ -358,7 +369,8 @@ impl Elaborator<'_> {
             bits,
         });
         let dflt = self.push_expr(ir::Expr::Const { val });
-        if n.unpacked.is_empty() {
+        // A frame keeps a fixed array in one vector.
+        if n.unpacked.is_empty() || self.frame_arr_formal_meta.contains_key(&net) {
             self.push_whole_write(b, net, None, dflt);
         } else {
             for i in 0..len {
@@ -408,14 +420,30 @@ pub(crate) fn auto_locals(decls: &[(Vec<ast::Span>, ast::NetVarDecl)]) -> BTreeM
 /// Can the block with the declarations `decls` and the statements `stmts` see what its local `n` holds
 /// when control enters: a read that no write of the whole local comes before ? An initial value is
 /// such a write, but where it reads the local itself.
-fn reads_before_write(decls: &[ast::NetVarDecl], stmts: &[ast::Stmt], n: &ast::DeclName) -> bool {
+pub(crate) fn reads_before_write(
+    decls: &[ast::NetVarDecl],
+    stmts: &[ast::Stmt],
+    n: &ast::DeclName,
+) -> bool {
+    reads_before_write_by(decls, stmts, n, &|_, _, _| false, (None, None))
+}
+
+/// [`reads_before_write`], with the calls that write their actual (`writes`) and the shape of `n`:
+/// the bounds of its elements and the width of its bits, where selects can write it whole.
+pub(crate) fn reads_before_write_by(
+    decls: &[ast::NetVarDecl],
+    stmts: &[ast::Stmt],
+    n: &ast::DeclName,
+    writes: &dyn Fn(&ast::HierPath, &[ast::Expr], &str) -> bool,
+    shape: (Option<(i64, i64)>, Option<u32>),
+) -> bool {
     let name = n.name.name.as_str();
     let reads = |e: &ast::Expr| !crate::da::expr_no_ref(e, name);
     if let Some(e) = &n.init {
         return reads(e);
     }
     (decls.iter().flat_map(|d| &d.names)).any(|n| n.init.as_ref().is_some_and(reads))
-        || crate::da::may_read_unwritten(stmts, name, true)
+        || crate::da::may_read_unwritten_by(stmts, name, true, writes, shape)
         || stmts.iter().any(|st| iff_reads(st, name))
 }
 

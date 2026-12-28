@@ -9,6 +9,21 @@ changed for a user of the simulator.
 
 ## [Unreleased]
 
+### Fixed — a variable of a loop's block starts anew at each entry of the block
+
+- In an automatic task or function, a class method, and for an `automatic` variable of a block in a
+  static task or function, a variable that a block inside a loop declares without an initial value
+  takes the default of its type each time control enters the block (IEEE 1800-2017 6.21). It kept
+  the value of the last turn, silently. Changed results: `for (int i = 0; i < 2; i++) begin int c;
+  for (int j = 0; j < 4; j++) if (v[i*4+j]) c++; ones += c * (i + 1); end`, called with `8'hff` and
+  `8'h37`, printed `20` and `13`, and now prints `12` and `7`.
+- A class method with such a variable was refused (E3010) and now runs ; it stays refused where a
+  block inside the loop declares a variable of the same name.
+- An `automatic` string of a static task or `function void` that only a method of its own writes
+  (`s.itoa(..)`) is started anew too.
+- A routine in which a `join_any` or `join_none` process names a variable of a looped block stays as
+  it was.
+
 ### Fixed — a foreach index named st
 
 - `foreach (a[st])`, and `st0`, `st1`, .. in a loop over several indices, had a wrong value or no

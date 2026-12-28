@@ -2764,13 +2764,33 @@ endmodule
     );
 }
 
-/// The repaired constant picks a routine that is left. The oracles split: iverilog 14, verilator 6.
+/// The repaired constant picks a routine whose variable in a loop starts anew (IEEE 1800-2017 6.21).
+/// verilator 6, iverilog 14.
+#[test]
+fn second_uses_one_that_starts_anew() {
+    prints(
+        r#"package pk;
+  function automatic int f(input int n); int x; x = n; begin int x; x = 100; end return x + 1; endfunction
+  function automatic int k1(input int n); int t; t = 5; for (int i = 0; i < 3; i++) begin int t; if (i == 0) t = n; t = t + 1; k1 = t; end k1 = k1 + t; endfunction
+endpackage
+module top;
+  int v;
+  int r; if (pk::f(6) == 7) begin : a initial #1 r = pk::k1(v); end else begin : b initial #1 r = -1; end
+  initial begin v = 6; #1 #1 $display("R=%0d", r); end
+endmodule
+"#,
+        &["R=6"],
+    );
+}
+
+/// The repaired constant picks a routine that is left for a doubt, so the first design stands.
+/// -1 before and after.
 #[test]
 fn second_uses_a_left_one() {
     prints(
         r#"package pk;
   function automatic int f(input int n); int x; x = n; begin int x; x = 100; end return x + 1; endfunction
-  function automatic int k1(input int n); int t; t = 5; for (int i = 0; i < 3; i++) begin int t; if (i == 0) t = n; t = t + 1; k1 = t; end k1 = k1 + t; endfunction
+  function automatic int k1(input int n); int t; t = 5; for (int i = 0; i < 3; i++) begin int t = t + 1; k1 = t; end k1 = k1 + t; endfunction
 endpackage
 module top;
   int v;
@@ -2797,8 +2817,8 @@ module top; int v; initial begin v = 6; #1 $display("R=%0d", pk::f(v)); end endm
     );
 }
 
-/// An unwritten one in a loop: the interpreter gives it its first value at every turn, a frame does
-/// not. Right today (verilator ; iverilog 0).
+/// An unwritten one in a loop: each turn starts it at its first value (IEEE 1800-2017 6.21).
+/// verilator ; iverilog 0.
 #[test]
 fn in_a_loop_with_a_constant() {
     prints(
@@ -4847,11 +4867,11 @@ endmodule
     );
 }
 
-/// A block in a loop reads its variable before it writes it, and a frame keeps it from turn to turn:
-/// refused, 20 where it had a slot. verilator 10, as 6.21 has it ; iverilog 20.
+/// A block in a loop reads its variable before it writes it, and each entry of the block starts it
+/// anew (IEEE 1800-2017 6.21). verilator 10 ; iverilog 20.
 #[test]
-fn class_loop_keeps_its_variable() {
-    refused(
+fn class_loop_starts_its_variable_anew() {
+    prints(
         r#"module top;
   class c;
     function int f(int n);
@@ -4870,14 +4890,14 @@ fn class_loop_keeps_its_variable() {
   end
 endmodule
 "#,
-        "E3010",
+        &["R=10"],
     );
 }
 
-/// Another block of the name does not lend its slot. verilator 15, iverilog 25.
+/// Another block of the name keeps its own variable. verilator 15, iverilog 25.
 #[test]
-fn class_loop_keeps_it_beside_a_sibling() {
-    refused(
+fn class_loop_starts_it_anew_beside_a_sibling() {
+    prints(
         r#"module top;
   class c;
     function int f(int n);
@@ -4897,7 +4917,7 @@ fn class_loop_keeps_it_beside_a_sibling() {
   end
 endmodule
 "#,
-        "E3010",
+        &["R=15"],
     );
 }
 

@@ -415,7 +415,7 @@ fn stays(s: &ast::Stmt) -> bool {
 
 /// Does one of `names` stand anywhere in `st` ? Every identifier is looked at, those too that no walker of
 /// statements reads (the `iff` of an event, the action of an assertion).
-fn mentions(st: &ast::Stmt, names: &BTreeSet<String>) -> bool {
+pub(crate) fn mentions(st: &ast::Stmt, names: &BTreeSet<String>) -> bool {
     let mut found = false;
     (st.clone()).walk_ids(&mut |i: &mut ast::Ident| found |= names.contains(&i.name));
     found

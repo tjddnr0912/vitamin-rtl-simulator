@@ -266,6 +266,7 @@ impl<'s> Elaborator<'s> {
             frame_static_guard: BTreeMap::new(),
             frame_hoisted_decls: BTreeSet::new(),
             frame_fork_locals: BTreeSet::new(),
+            frame_restarts: BTreeSet::new(),
             inline_autos: BTreeMap::new(),
             auto_rules: BTreeMap::new(),
             runners: BTreeMap::new(),

@@ -253,6 +253,7 @@ impl Elaborator<'_> {
                 loop_once: &|st| self.loop_runs_once(st),
                 sole: sole_writer,
                 leaves: None,
+                join_arms: false,
             },
             elem_bounds,
             bit_width,
@@ -270,6 +271,7 @@ impl Elaborator<'_> {
             loop_once: &|st| self.loop_runs_once(st),
             sole: false,
             leaves: Some(&leaves),
+            join_arms: false,
         };
         matches!(
             crate::da::da_stmt(&f.body, false, &f.name.name, &ctx),
