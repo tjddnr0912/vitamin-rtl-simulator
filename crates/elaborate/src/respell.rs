@@ -25,8 +25,8 @@
 //! slot under its new name alone ([`Uses::no_slot`]).
 //!
 //! In the second one a function's return variable starts each call at its type's first value, which a
-//! 2-state or a static frame slot does not (docs/backlog/frozen-silent-wrong.md `baseless-enum-return`,
-//! `static-fn-return-read`): the leaked value used to hide it.
+//! 2-state or a static frame slot does not do of itself: in the first one the leaked value can hide
+//! that it did not.
 //!
 //! TEMPORARY: it goes when the lanes find a routine's variables by declaration (Q-RTNBIND).
 use super::*;
@@ -178,8 +178,8 @@ impl Uses {
     }
 
     /// The routines the elaboration of `ir` used: run by the interpreter, lowered into a caller, or a
-    /// frame that an expression or the row of a call names. Not the call's edge: it is written before
-    /// a callee that is lowered later has a body (`Q-PTAIL`), and may name another routine.
+    /// frame that an expression or the row of a call names. The call's edge names the same routine as
+    /// its row once the bodies stand ([`Elaborator::settle_nested_call_targets`]), so it adds none.
     fn used(&self, ir: &ir::SimIr, side: &Sidecars) -> BTreeSet<u32> {
         let mut out = self.used.borrow().clone();
         let frames = self.frames.borrow();
@@ -315,9 +315,9 @@ fn from_zero(range: Option<&ast::Range>) -> bool {
 }
 
 /// Has `r` a variable that a select finds by its width alone? A function's result is a net `[N:0]`
-/// whatever its declaration says, and a formal of a static task, or an output of a static function, is
-/// read so where the call is expanded (docs/backlog/frozen-silent-wrong.md `result-range`,
-/// `static-formal-range`).
+/// whatever its declaration says. A formal of a static task, or an output of a static function, used to
+/// be read so where the call is expanded: it is no longer, only the doubt is left
+/// (docs/backlog/frozen-silent-wrong.md `result-range`, `static-formal-range`).
 fn range_lost(r: RoutineRef<'_>) -> bool {
     let (automatic, ports, task) = match r {
         RoutineRef::Function(f) if !from_zero(f.dtype.range.as_ref()) => return true,

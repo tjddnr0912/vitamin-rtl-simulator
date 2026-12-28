@@ -593,6 +593,30 @@ endmodule
     check("no_timescale", src, &["n 3.500 350000", "p 3501"]);
 }
 
+/// Its caller can be a method of a class at file scope, which has no unit either: both count in the
+/// finest precision of the modules, 1 ns, not in the 1 ps tick that `p` alone asks for. As above the
+/// design is an error by §3.14.2.3 and the default is the tool's: Verilator 5.054 prints this line,
+/// Icarus 13.0 `2 1` (1 s).
+#[test]
+fn a_package_before_the_first_timescale_called_from_a_class_counts_in_the_modules_precision() {
+    let src = r#"
+package n;
+  function automatic int f(); return int'($time) + 2; endfunction
+endpackage
+`timescale 1ns/1ps
+package p; localparam int K = 1; endpackage
+`timescale 1ns/1ns
+class C;
+  function int g(); return n::f(); endfunction
+endclass
+module top;
+  C c;
+  initial begin c = new; #5 $display("> %0d %0d", c.g(), p::K); end
+endmodule
+"#;
+    check("no_timescale_class", src, &["7 1"]);
+}
+
 /// The compilation-unit scope and such a package count as they did without `p`, whose finer
 /// precision only makes the global tick finer. Verilator 5.054 prints the same.
 #[test]

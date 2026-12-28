@@ -1280,10 +1280,11 @@
 * 2 oracles
 * status: OPEN
 
-#### `static-formal-range` — a select of a static task's formal is read by position · **OPEN**
-* `task t(output logic [8:1] y, output int o); y = 8'hB1; o = y[5]; endtask`, called with a `logic [7:0]` actual: the call is expanded in the caller and the formal is read by its width alone. An input is too: `task t(input int n, input logic [8:1] y, output int o); o = y[3:1]; endtask`
-* witness: the output's `y[n]` for n = 7: vita `1 177`, iverilog and verilator `0 177`; the input's `y[3:1]` for `8'hB1`: vita 0, both 1; `input logic [0:7] y`, `y[5]`: vita 1, both 0. An automatic task is right, and a static function's input
-* a design with a block leak beside it keeps today's answer (`output_of_a_static_task_run`, `input_of_a_static_task_run`, `input_of_a_static_task_ascending_run`)
+#### `static-formal-range` — a static task's formal declared `[4:1]` keeps every block-local leak of its design · **OPEN**
+* the defect of that name is gone: since batch 10 a select of a static task's formal, or of a static function's output, goes by the declared range (tasks: iverilog 13.0 = verilator 5.054 = vita `0 177 | 1 | 0 | 00111011`; a function's output: verilator = vita, iverilog refuses the form)
+* what stays is the doubt it left: `range_lost` (`elaborate/src/respell.rs`) holds every static routine with such a formal in doubt, so a design that uses one keeps its first elaboration and, in every routine, the leak of a block-local
+* witness: `package p; function automatic int f(input int n); int x; x = n; begin int x; x = 100; end return x + 1; endfunction endpackage` beside `task tk(input logic [4:1] a); $display("a=%0d", a); endtask`, `p::f(6)`: vita `r=101`, iverilog 13.0 = verilator 5.054 `r=7`
+* fix: the doubt about formals goes; a function's result (`result-range`) keeps its half
 * 2 oracles
 * status: OPEN
 

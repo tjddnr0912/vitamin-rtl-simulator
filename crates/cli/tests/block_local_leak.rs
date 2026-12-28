@@ -1535,6 +1535,44 @@ endmodule
     );
 }
 
+/// And an automatic one: the input used to be the block's slot there (16 16 before).
+#[test]
+fn task_argument_automatic_generate() {
+    prints(
+        r#"module top;
+  int g;
+  if (1) begin : gg
+    int a1;
+    task automatic tk(input int a);
+      begin int a; g = a; a = 257; end
+    endtask
+    initial begin a1 = 16; tk(a1); $display("R=%0d", g); $display("R=%0d", a1); end
+  end
+endmodule
+"#,
+        &["R=0", "R=16"],
+    );
+}
+
+/// A static task's own variable, not its input, under a block's variable of that name: the block's int is
+/// declared in the block and hides the other (IEEE 1800-2017 23.9). It used to have the four bits of the
+/// other, 12. iverilog 13.0 and verilator 5.054 print 300.
+#[test]
+fn static_task_local_under_a_wider_block_local() {
+    prints(
+        r#"module top;
+  int r;
+  task tk(output int o);
+    logic [3:0] x;
+    begin int x; x = 300; o = x; end
+  endtask
+  initial begin tk(r); $display("R=%0d", r); end
+endmodule
+"#,
+        &["R=300"],
+    );
+}
+
 /// The input's four bits used to hold the block's int.
 #[test]
 fn task_argument_width() {
@@ -1616,8 +1654,8 @@ endmodule
     );
 }
 
-/// Its caller's name sorts before its own, so the caller is lowered first, when the edge of the call
-/// cannot name the callee yet (`Q-PTAIL`): the row of the call does. 5 before.
+/// Its caller's name sorts before its own, so the caller is lowered before the callee has a body. The
+/// call names the callee all the same. 5 before.
 #[test]
 fn package_task_by_an_earlier_name() {
     prints(
@@ -1649,7 +1687,7 @@ endmodule
     );
 }
 
-// ---- the return variable starts a call at its first value in the second elaboration (`baseless-enum-return`, `static-fn-return-read`): the leak hid that it does not
+// ---- the return variable starts a call at its first value in the second elaboration: the leak hid that it does not
 
 /// A static function that adds to its own return variable starts again at every call: 101 0 6 12
 /// before.
@@ -2797,8 +2835,8 @@ endmodule
     );
 }
 
-/// A routine in doubt that such a caller calls is used as well. Right today, for its leak and the
-/// other task's take 3 off both sides.
+/// A routine that only such a caller calls is used as well: it is repaired beside one that the process
+/// calls itself. 7 5 before.
 #[test]
 fn used_by_an_earlier_named_task() {
     prints(
@@ -2833,11 +2871,11 @@ module top;
   initial begin
     sure(r1);
     by_name(r2);
-    #1 $display("R=%0d", r1 - r2 == 2);
+    #1 $display("R=%0d %0d", r1, r2);
   end
 endmodule
 "#,
-        &["R=1"],
+        &["R=10 8"],
     );
 }
 

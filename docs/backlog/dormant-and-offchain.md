@@ -2686,7 +2686,6 @@
 * `crates/elaborate/tests/scope_home.rs:8113-8117`: `lexscope` has no code that differs by build profile but `debug_assert*!`; since Q-NAMERES S4 `Bindings.pkgs` is filled only when `driver.rs` passes `cfg!(debug_assertions)`
 * `crates/elaborate/src/bound/read.rs:8-10`, `:78-80`, `:96`, `:104` and `bound/mod.rs:86-91`: names and counts of the walk's entries, older than Q-NAMERES S5
 * line cites that point elsewhere: `block_local_class.rs:83`, `:482`, `:502` and `frames_reserve.rs:112` (to `block_local/hoist.rs:606`); `lexscope/elab.rs:478-514` (eleven cites), all under `crates/elaborate/src/`; `crates/cli/tests/frame_dual.rs:76` (to `sva_clocking.rs:791`, now `:795`)
-* `Q-PTAIL` is no row any more: `crates/cli/tests/block_local_leak.rs:1620` and `crates/elaborate/src/respell.rs:166` name it
 * oracle: none (comments; the unit is bytes-equal)
 
 ## K9 — Loud forms with no real-design witness (5)
