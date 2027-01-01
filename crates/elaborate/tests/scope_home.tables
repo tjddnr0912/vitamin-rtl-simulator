@@ -344,7 +344,7 @@ bound/frame.rs	is_local	D	FRAME
 bound/frame.rs	is_local_w	D	FRAME
 class_lower.rs	resolve_class_member	D	OWN
 class_lower.rs	lower_class_method_body	A/C	COPY
-class_lower.rs	try_class_method_call	A/C	XKIND
+class_lower.rs	class_call_target	A/C	XKIND
 classes.rs	ast_handle_kind	A/C	XKIND
 cond_names.rs	cond_names_ok	A/C	OWN
 const_array.rs	const_array_ref_of_base	D	OWN

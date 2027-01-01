@@ -179,6 +179,111 @@ fn mul_w(a: u32, b: u32) -> u32 {
     clamp_w(a.saturating_mul(b))
 }
 
+/// Width and sign of a system function or built-in method whose type does not come from
+/// its operands (§6); `None` for the ones typed by an operand (`$signed`, a pop, a
+/// reduction ..). [`self_width_of`] and elaborate's walks over the text both read it.
+pub fn sysfunc_type(which: SysFuncId) -> Option<(u32, bool)> {
+    use SysFuncId as F;
+    Some(match which {
+        // $time / $realtime: 64-bit unsigned (realtime modeled as 64-bit).
+        F::Time | F::Realtime => (64, false),
+        // v5 dyn-storage methods: size()/num() are int (32 signed),
+        // exists() is 1 bit.
+        F::DynSize | F::AssocNum => (32, true),
+        F::AssocExists => (1, false),
+        // v6: assoc iteration methods return the int STATUS
+        // (1 found / 0 none / −1 ref-arg truncation, §7.9.4).
+        F::AssocFirst | F::AssocNext | F::AssocLast | F::AssocPrev => (32, true),
+        // v34: the real→int assignment conversion delivers a 128-bit signed
+        // integer; the consumer resizes it.
+        F::RealToInt => (128, true),
+        // $clog2 / $rtoi: integer return → 32-bit signed `integer` convention.
+        F::Clog2 | F::Rtoi => (32, true),
+        // $itor / $bitstoreal: real return → 64-bit signed (real-domain;
+        // the is_real flag is established at eval time). v19: the N6
+        // real-math functions (§20.8.2) are likewise real-returning.
+        F::Itor
+        | F::BitsToReal
+        | F::Ln
+        | F::Log10
+        | F::Exp
+        | F::Sqrt
+        | F::Pow
+        | F::Floor
+        | F::Ceil
+        | F::Sin
+        | F::Cos
+        | F::Tan
+        | F::Asin
+        | F::Acos
+        | F::Atan
+        | F::Atan2
+        | F::Hypot
+        | F::Sinh
+        | F::Cosh
+        | F::Tanh
+        | F::Asinh
+        | F::Acosh
+        | F::Atanh => (64, true),
+        // $realtobits: raw 64-bit vector → 64-bit unsigned.
+        F::RealToBits => (64, false),
+        // v7: int-returning funcs (32 signed — IEEE function returns).
+        F::Random
+        | F::CountOnes
+        | F::Fopen
+        | F::TestPlusargs
+        | F::ValuePlusargs
+        | F::StrLen
+        | F::StrCmp
+        // v9: file-read family + $dist_* + $cast — all `int` returns.
+        | F::Fgets
+        | F::Fscanf
+        | F::Sscanf
+        | F::Fread
+        | F::Feof
+        | F::Fgetc
+        | F::Ungetc
+        | F::DistUniform
+        | F::DistNormal
+        | F::DistExponential
+        | F::DistPoisson
+        | F::DistChiSquare
+        | F::DistT
+        | F::DistErlang
+        | F::Cast
+        // v18: string→int conversions — all `int` returns.
+        | F::StrAtoi
+        | F::StrAtohex
+        | F::StrAtooct
+        | F::StrAtobin => (32, true),
+        // v18: `.atoreal()` → real (64-bit, real-ness set at eval time).
+        F::StrAtoreal => (64, true),
+        // v7: unsigned-32 funcs ($urandom family per §18.13, $stime's
+        // truncated 32-bit time per 1364 §17.7.2).
+        F::Urandom | F::UrandomRange | F::Stime => (32, false),
+        // v7: 1-bit predicates.
+        F::OneHot | F::OneHot0 | F::IsUnknown => (1, false),
+        // v7: string `.getc(i)` is one byte.
+        F::StrGetC => (8, false),
+        // v7: string-VALUE producers — true width is DYNAMIC (8×len at
+        // eval). Static placeholder pending the string slice, which
+        // gives string-domain values a resize bypass (like is_real).
+        // v33: `string'(e)` is the same family.
+        F::Sformatf | F::StrSubstr | F::StrToUpper | F::StrToLower | F::StrCast => (8, false),
+        F::QPopBack
+        | F::QPopFront
+        | F::ArrSum
+        | F::ArrProduct
+        | F::ArrAnd
+        | F::ArrOr
+        | F::ArrXor
+        | F::Signed
+        | F::Unsigned
+        | F::TwoState
+        | F::ReadmemAssocTarget => return None,
+    })
+}
+
 /// One expression's self-width and self-signedness, given every CHILD's
 /// already computed in `sw` (the arena is post-order, §1).
 pub fn self_width_of(
@@ -369,30 +474,6 @@ pub fn self_width_of(
 
         // ── system functions (§6) ──────────────────────────────────────────
         Expr::SysFunc { which, args } => match which {
-            // $time / $realtime: 64-bit unsigned (realtime modeled as 64-bit).
-            SysFuncId::Time | SysFuncId::Realtime => SelfWidth {
-                width: 64,
-                signed: false,
-            },
-            // v5 dyn-storage methods: size()/num() are int (32 signed),
-            // exists() is 1 bit.
-            SysFuncId::DynSize | SysFuncId::AssocNum => SelfWidth {
-                width: 32,
-                signed: true,
-            },
-            SysFuncId::AssocExists => SelfWidth {
-                width: 1,
-                signed: false,
-            },
-            // v6: assoc iteration methods return the int STATUS
-            // (1 found / 0 none / −1 ref-arg truncation, §7.9.4).
-            SysFuncId::AssocFirst
-            | SysFuncId::AssocNext
-            | SysFuncId::AssocLast
-            | SysFuncId::AssocPrev => SelfWidth {
-                width: 32,
-                signed: true,
-            },
             // ④: pops return the ELEMENT type of their handle (args[0] is
             // its whole-net Signal) — the signedness drives the §5.5
             // assignment extension (a signed byte −1 pops as −1 into an
@@ -434,20 +515,11 @@ pub fn self_width_of(
                     signed: false,
                 }
             }
-            // v34: the real→int assignment conversion delivers a 128-bit signed
-            // integer; the consumer resizes it.
-            SysFuncId::RealToInt => SelfWidth {
-                width: 128,
-                signed: true,
-            },
             // v34: the 2-state store keeps the operand's width AND sign.
-            SysFuncId::TwoState => args
-                .first()
-                .map(|&a| child(sw, i, a))
-                .unwrap_or(SelfWidth {
-                    width: 1,
-                    signed: false,
-                }),
+            SysFuncId::TwoState => args.first().map(|&a| child(sw, i, a)).unwrap_or(SelfWidth {
+                width: 1,
+                signed: false,
+            }),
             // v37: a `$readmem*` target marker (never evaluated): the handle's
             // element width, like a pop.
             SysFuncId::ReadmemAssocTarget => args
@@ -464,115 +536,11 @@ pub fn self_width_of(
                     width: 1,
                     signed: false,
                 }),
-            // $clog2: integer return → 32-bit signed `integer` convention.
-            SysFuncId::Clog2 => SelfWidth {
-                width: 32,
-                signed: true,
-            },
-            // $rtoi: integer return → 32-bit signed.
-            SysFuncId::Rtoi => SelfWidth {
-                width: 32,
-                signed: true,
-            },
-            // $itor / $bitstoreal: real return → 64-bit signed (real-domain;
-            // the is_real flag is established at eval time). v19: the N6
-            // real-math functions (§20.8.2) are likewise real-returning.
-            SysFuncId::Itor
-            | SysFuncId::BitsToReal
-            | SysFuncId::Ln
-            | SysFuncId::Log10
-            | SysFuncId::Exp
-            | SysFuncId::Sqrt
-            | SysFuncId::Pow
-            | SysFuncId::Floor
-            | SysFuncId::Ceil
-            | SysFuncId::Sin
-            | SysFuncId::Cos
-            | SysFuncId::Tan
-            | SysFuncId::Asin
-            | SysFuncId::Acos
-            | SysFuncId::Atan
-            | SysFuncId::Atan2
-            | SysFuncId::Hypot
-            | SysFuncId::Sinh
-            | SysFuncId::Cosh
-            | SysFuncId::Tanh
-            | SysFuncId::Asinh
-            | SysFuncId::Acosh
-            | SysFuncId::Atanh => SelfWidth {
-                width: 64,
-                signed: true,
-            },
-            // $realtobits: raw 64-bit vector → 64-bit unsigned.
-            SysFuncId::RealToBits => SelfWidth {
-                width: 64,
-                signed: false,
-            },
-            // v7: int-returning funcs (32 signed — IEEE function returns).
-            SysFuncId::Random
-            | SysFuncId::CountOnes
-            | SysFuncId::Fopen
-            | SysFuncId::TestPlusargs
-            | SysFuncId::ValuePlusargs
-            | SysFuncId::StrLen
-            | SysFuncId::StrCmp
-            // v9: file-read family + $dist_* + $cast — all `int` returns.
-            | SysFuncId::Fgets
-            | SysFuncId::Fscanf
-            | SysFuncId::Sscanf
-            | SysFuncId::Fread
-            | SysFuncId::Feof
-            | SysFuncId::Fgetc
-            | SysFuncId::Ungetc
-            | SysFuncId::DistUniform
-            | SysFuncId::DistNormal
-            | SysFuncId::DistExponential
-            | SysFuncId::DistPoisson
-            | SysFuncId::DistChiSquare
-            | SysFuncId::DistT
-            | SysFuncId::DistErlang
-            | SysFuncId::Cast
-            // v18: string→int conversions — all `int` returns.
-            | SysFuncId::StrAtoi
-            | SysFuncId::StrAtohex
-            | SysFuncId::StrAtooct
-            | SysFuncId::StrAtobin => SelfWidth {
-                width: 32,
-                signed: true,
-            },
-            // v18: `.atoreal()` → real (64-bit, real-ness set at eval time).
-            SysFuncId::StrAtoreal => SelfWidth {
-                width: 64,
-                signed: true,
-            },
-            // v7: unsigned-32 funcs ($urandom family per §18.13, $stime's
-            // truncated 32-bit time per 1364 §17.7.2).
-            SysFuncId::Urandom | SysFuncId::UrandomRange | SysFuncId::Stime => SelfWidth {
-                width: 32,
-                signed: false,
-            },
-            // v7: 1-bit predicates.
-            SysFuncId::OneHot | SysFuncId::OneHot0 | SysFuncId::IsUnknown => SelfWidth {
-                width: 1,
-                signed: false,
-            },
-            // v7: string `.getc(i)` is one byte.
-            SysFuncId::StrGetC => SelfWidth {
-                width: 8,
-                signed: false,
-            },
-            // v7: string-VALUE producers — true width is DYNAMIC (8×len at
-            // eval). Static placeholder pending the string slice, which
-            // gives string-domain values a resize bypass (like is_real).
-            SysFuncId::Sformatf
-            | SysFuncId::StrSubstr
-            | SysFuncId::StrToUpper
-            | SysFuncId::StrToLower
-            // v33: `string'(e)` is the same family — its width is 8×len at eval.
-            | SysFuncId::StrCast => SelfWidth {
-                width: 8,
-                signed: false,
-            },
+            _ => {
+                // [`sysfunc_type`] answers every id the arms above do not.
+                let (width, signed) = sysfunc_type(*which).unwrap_or((1, false));
+                SelfWidth { width, signed }
+            }
         },
 
         // ── user function call (B1): self-width = the DECLARED return width

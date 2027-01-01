@@ -488,12 +488,18 @@ impl Elaborator<'_> {
         class: &str,
         name: &str,
     ) -> Option<(String, ClassMethod)> {
+        let (owner, m) = self.class_method(class, name)?;
+        Some((owner, m.clone()))
+    }
+
+    /// [`Self::class_find_method`] without the copy of the method's text.
+    pub(crate) fn class_method(&self, class: &str, name: &str) -> Option<(String, &ClassMethod)> {
         let mut cur = Some(class.to_string());
         let mut guard = 0;
         while let Some(c) = cur {
             let ci = self.class_table.get(&c)?;
             if let Some(m) = ci.methods.iter().find(|m| m.name == name) {
-                return Some((c.clone(), m.clone()));
+                return Some((c.clone(), m));
             }
             cur = ci.base.clone();
             guard += 1;

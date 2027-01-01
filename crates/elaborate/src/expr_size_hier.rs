@@ -791,7 +791,7 @@ impl Elaborator<'_> {
     /// to, or `None` to keep the pre-slice behaviour. A single-segment path is not
     /// hierarchical and is answered by the ordinary name routes.
     /// The declared `(width, sign)` of a CLASS-FIELD read `obj.field` /
-    /// `this.field`, resolved by `resolve_class_member` — the resolver
+    /// `this.field` / `field`, resolved by `resolve_class_member` — the resolver
     /// `try_class_field_read` uses, and which `lower_expr` asks BEFORE the
     /// hierarchical route, so every walk that consults this does so first too.
     /// The read lowers to `Signal{net: <handle>, word: Some(fid)}` with the field's
@@ -799,10 +799,10 @@ impl Elaborator<'_> {
     /// so `lower_size_leaf` resizes it by the same width this answers. `None` for a
     /// path that is not a class member, and for a handle-typed member.
     pub(crate) fn class_field_leaf(&self, path: &ast::HierPath) -> Option<(u32, bool)> {
-        // A bare member inside a method body reaches these walks through
-        // `bare_ident_route`, which does not resolve it; only the dotted spelling
-        // is answered here.
-        if path.segments.len() < 2 {
+        // A bare name is asked here only after `bare_ident_route` has no answer and no
+        // net has the name, as `lower_expr` asks it.
+        // (A `case` that is read as before, `case_late`, did not ask.)
+        if self.case_late && path.segments.len() < 2 {
             return None;
         }
         let (_, class, field) = self.resolve_class_member(path)?;

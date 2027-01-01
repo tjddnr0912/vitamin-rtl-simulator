@@ -1,5 +1,6 @@
-//! A call of a built-in method (`q.size()`, `m.num()`, `s.len()` ..) inside a cast or a
-//! `case` is an operand of a known width and sign.
+//! A call of a built-in method (`q.size()`, `m.num()`, `s.len()` ..), of a system
+//! function or of a class method, and a class field named bare in a method, inside a cast
+//! or a `case` is an operand of a known width and sign.
 //!
 //! IEEE 1800-2017 6.24.1: a cast "shall return the value that a variable of the casting
 //! type would hold after being assigned the expression", so `longint'(hi + q.size())` is a
@@ -10,7 +11,7 @@
 //!
 //! The expected values are computed below from the operands; Verilator 5.054
 //! (`--binary --timing --assert`) prints every one of the lines. Icarus Verilog 13.0
-//! reads neither the casts nor associative arrays.
+//! does not run the programs with associative arrays.
 use std::process::Command;
 
 /// (call, its value)
@@ -89,10 +90,32 @@ fn uses(v: i64) -> Vec<Use> {
     ]
 }
 
+/// System functions with a signed type of their own, and queries folded to a constant
+/// (IEEE 1800-2017 20.6.2, 20.7).
+const SYSTEM_CALLS: &[(&str, i64)] = &[
+    ("$countones(u8)", 3),
+    ("$clog2(u8)", 8),
+    ("$rtoi(-3.5)", -3),
+    (r#"$test$plusargs("zz")"#, 0),
+    ("$bits(u8)", 8),
+    ("$size(u8)", 8),
+    ("$size(q)", 2),
+    ("$size(d)", 3),
+    ("$high(d)", 2),
+    ("$left(nm)", -2),
+    ("$right(nm, 1)", 1),
+    ("$low(nm)", -2),
+    ("$high(nm)", 1),
+    ("$increment(nm)", -1),
+    ("$dimensions(nm)", 1),
+    ("$unpacked_dimensions(q)", 1),
+    ("$countones(q.sum() with (item))", 2),
+];
+
 /// The program and the lines it prints.
-fn program() -> (String, Vec<String>) {
+fn program(calls: &[(&str, i64)]) -> (String, Vec<String>) {
     let (mut funcs, mut body, mut want) = (String::new(), String::new(), Vec::new());
-    for (i, &(call, v)) in CALLS.iter().enumerate() {
+    for (i, &(call, v)) in calls.iter().enumerate() {
         funcs +=
             &format!("  function longint f{i}(input int a); f{i} = a * 2 + {call}; endfunction\n");
         for u in uses(v) {
@@ -122,7 +145,7 @@ fn program() -> (String, Vec<String>) {
   int q[$], d[], m[int], ms[string], fx[3];
   string s = "abcd", n = "2000000000", h = "fffffff0", o = "37777777775", b = "101";
   int hi = 32'h7fffffff, lo = 32'h80000000, p = 60000, r = 50000;
-  int unsigned ui = 32'hfffffff0; byte n16 = -16; bit one = 1; longint l;
+  int unsigned ui = 32'hfffffff0; byte n16 = -16; bit one = 1; longint l; bit [7:0] u8 = 200; logic [-2:1] nm;
 {funcs}  initial begin
     q.push_back(1); q.push_back(2); d = new[3]; d[1] = -7;
     m[1] = 1; m[-2] = -9; ms["a"] = 6; fx[0] = 5; fx[1] = -9; fx[2] = 2;
@@ -167,8 +190,14 @@ fn check(tag: &str, src: &str, want: &[String]) {
 
 #[test]
 fn every_method_in_every_place() {
-    let (src, want) = program();
+    let (src, want) = program(CALLS);
     check("all", &src, &want);
+}
+
+#[test]
+fn every_system_function_in_every_place() {
+    let (src, want) = program(SYSTEM_CALLS);
+    check("system", &src, &want);
 }
 
 /// What stands beside the call or in it: a function called once, a real partner, a method
@@ -588,21 +617,27 @@ endmodule
 
 /// Each line needs one step of the reading of signs: the temporary, the wrapper, the
 /// mirror's answer beside a late name, and `$`, a method and an element that stay untyped
-/// there.
-/// Verilator 5.054 prints every line but 7 (9: a late name beside an unsigned item, which is
-/// read as before).
+/// there; and
+/// the guess of `$bits` of a late name, which is not copied (line 10), and a bare class field
+/// (line 11). Verilator 5.054 prints every line but 7 (9: a late name beside an unsigned item,
+/// which is read as before).
 #[test]
 fn each_step_beside_a_late_name() {
     let src = r#"module ch;
   logic signed [7:0] hs = 8'h97; logic [7:0] hu = 8'h97; logic signed [7:0] os = 3; logic signed [7:0] k = -105;
   int p = 105; longint lk = -105; logic signed [7:0] zero = 0; longint m53 = -53;
+  longint m98 = 98; logic [11:0] w12 = 12'h801;
 endmodule
+class C;
+  logic signed [3:0] fn4 = -7; logic signed [7:0] v = -105;
+  function int m(); int r; r = 9; case (top.u1.m98) fn4 - v: r = 1; default: ; endcase return r; endfunction
+endclass
 module top;
-  ch u1(); int r; logic signed [7:0] v = -105, h = -105; string s = "a"; byte q[$] = '{-105};
+  ch u1(); C o; int r; logic signed [7:0] v = -105, h = -105; string s = "a"; byte q[$] = '{-105};
   function logic signed [7:0] f8(logic signed [7:0] a); if (a === 8'sh00) f8 = 0; else f8 = a; endfunction
   function int fz(input int a); fz = a + (-8 >>> 1); endfunction
   if (1) begin : g
-    initial begin #1;
+    initial begin o = new; #1;
       case (f8(v)) -105: r = 1; u1.hu: r = 2; default: r = 9; endcase $display("0 %0d", r);
       case (f8(v) + (q[s.len() - 1] - q[0])) u1.hu: r = 1; 64'sh7: r = 2; default: r = 9; endcase $display("1 %0d", r);
       case (h + h) 8'shfe <<< u1.zero: r = 1; -16'sd210: r = 2; default: r = 9; endcase $display("2 %0d", r);
@@ -613,11 +648,13 @@ module top;
       case (u1.k) -u1.p: r = 2; 8'h00: r = 1; default: r = 9; endcase $display("7 %0d", r);
       case (f8(v)) -105.0: r = 1; default: r = 9; endcase $display("8 %0d", r);
       case (u1.m53) q[0] >>> 1: r = 1; default: r = 9; endcase $display("9 %0d", r);
+      case ((-$bits(u1.w12)) / $bits(u1.w12)) 32'd357913940: r = 1; 32'hFFFFFFFF: r = 2; default: r = 9; endcase $display("10 %0d", r);
+      $display("11 %0d", o.m());
     end
   end
 endmodule
 "#;
-    let want = ["2", "1", "2", "9", "9", "9", "9", "2", "1", "1"];
+    let want = ["2", "1", "2", "9", "9", "9", "9", "2", "1", "1", "1", "1"];
     let want: Vec<String> = want
         .iter()
         .enumerate()
@@ -903,4 +940,219 @@ endmodule
         "0 f", "1 f", "2 x", "3 e", "say -2", "5 f", "6 f", "7 f", "8 f", "9 ff 9", "10 e",
     ];
     check("width", src, &want.map(String::from));
+}
+
+/// The other system functions: an unsigned one makes the operation unsigned; a real one
+/// keeps its own route; a query over a dimension that is not there is an `int` x (20.7); a
+/// function in an argument or beside one that draws is called as often as written.
+/// Verilator 5.054 prints every line but 12 and 16 (x bits, where Icarus Verilog 13.0
+/// prints them).
+#[test]
+fn system_functions_of_other_types() {
+    let src = r#"module top;
+  int hi = 32'h7fffffff, neg = -5, x, y; bit [7:0] u8 = 200; logic x1; int q[$] = '{1, 2}; longint l;
+  function automatic int sf(input int a); $display("call %0d", a); return a; endfunction
+  initial begin
+    #1;
+    $display("0 %0d", longint'($urandom_range(3, 3) + hi));
+    $display("1 %0d", longint'(neg + $urandom_range(3, 3)));
+    $display("2 %0d", longint'(neg + $stime));
+    $display("3 %0d", longint'(neg + $time));
+    $display("4 %0d", longint'(($urandom & 0) + neg));
+    $display("5 %0d", longint'(($random & 0) + hi + 1));
+    $display("6 %0d", longint'(hi + $onehot(u8) + 1));
+    $display("7 %0d", longint'($sqrt(4.0) + hi));
+    $display("8 %0d", longint'($itor(3) + hi));
+    $display("9 %0d", longint'($bitstoreal($realtobits(1.0)) + hi));
+    $display("10 %0d", longint'($realtime + hi));
+    case ($realtobits(1.0) - 1) 64'h3fefffffffffffff: $display("11 hit"); default: $display("11 miss"); endcase
+    l = ~$size(x1, 1); $display("12 %h", longint'(~$size(x1, 1)));
+    $display("13 %0d", longint'(hi + $countones(sf(7))));
+    $display("14 %0d", 40'(sf(-3) + $clog2(sf(9))));
+    case (hi + $clog2(sf(5))) 64'sd2147483650: $display("15 hit"); default: $display("15 miss"); endcase
+    $display("16 %h", 40'($size(x1, 1) | neg));
+    $display("17 %0d", longint'(hi + $dimensions(x1) + 1));
+  end
+endmodule
+"#;
+    let want = [
+        "0 2147483650",
+        "1 4294967294",
+        "2 4294967292",
+        "3 4294967292",
+        "4 4294967291",
+        "5 2147483648",
+        "6 2147483648",
+        "7 2147483649",
+        "8 2147483650",
+        "9 2147483648",
+        "10 2147483648",
+        "11 hit",
+        "12 0000000000000000",
+        "call 7",
+        "13 2147483650",
+        "call -3",
+        "call 9",
+        "14 1",
+        "call 5",
+        "15 hit",
+        "16 fffffffffX",
+        "17 2147483648",
+    ];
+    check("other", src, &want.map(String::from));
+}
+
+/// The result of a class method has the declared return type (13.4.1), however the method
+/// is named: from outside an object, and inside a method bare, with `this` or `super`. A
+/// method that prints is called once. A real result has no integral type. Verilator 5.054
+/// prints every line.
+#[test]
+fn a_class_method_result() {
+    let src = r#"class B;
+  function int ci(input int a); $display("B.ci %0d", a); return a; endfunction
+  function byte cb(input int a); $display("cb %0d", a); return a; endfunction
+endclass
+class C extends B;
+  function int ci(input int a); $display("C.ci %0d", a); return a + 1; endfunction
+  function bit [7:0] cu(); return 200; endfunction
+  function longint cl(); return -5; endfunction
+  function bit signed [39:0] cw(); return -6; endfunction
+  function real rf(); return 1.5; endfunction
+  function int sum(); return 7; endfunction
+  function void run();
+    int hi = 32'h7fffffff; longint l;
+    $display("0 %0d", longint'(hi + ci(1)));
+    $display("1 %0d", longint'(hi + this.ci(1)));
+    $display("2 %0d", longint'(hi + super.ci(1)));
+    $display("3 %0d", longint'(hi + cb(-3)));
+    $display("4 %0d", 64'(cu() + 8'd100));
+    $display("5 %0d", longint'(hi + sum()));
+    $display("6 %0d", longint'(rf() + hi));
+    case (hi + ci(1)) 64'sd2147483649: $display("7 hit"); default: $display("7 miss"); endcase
+    case (cb(-3) - 9) -64'sd12: $display("8 hit"); default: $display("8 miss"); endcase
+    case (cl() + cw()) -64'sd11: $display("9 hit"); default: $display("9 miss"); endcase
+    l = longint'(ci(hi) + 1); $display("10 %0d", l);
+  endfunction
+  function int f9(input int a); return a; endfunction
+endclass
+module top;
+  C c; int hi = 32'h7fffffff; bit [31:0] u32 = 32'hf0000000;
+  initial begin
+    c = new; #1;
+    c.run();
+    $display("11 %0d", longint'(hi + c.ci(1)));
+    $display("12 %0d", 40'(c.cb(-2) + 8'sd0));
+    $display("13 %0d", longint'(u32 + c.cb(2)));
+    $display("14 %0d", longint'(hi + c.cl()));
+    $display("15 %0d", 64'(c.cw() * hi));
+    case (c.cu() + 8'd100) 64'd300: $display("16 hit"); default: $display("16 miss"); endcase
+  end
+endmodule
+"#;
+    let want = [
+        "C.ci 1",
+        "0 2147483649",
+        "C.ci 1",
+        "1 2147483649",
+        "B.ci 1",
+        "2 2147483648",
+        "cb -3",
+        "3 2147483644",
+        "4 300",
+        "5 2147483654",
+        "6 2147483649",
+        "C.ci 1",
+        "7 hit",
+        "cb -3",
+        "8 hit",
+        "9 hit",
+        "C.ci 2147483647",
+        "10 -2147483647",
+        "C.ci 1",
+        "11 2147483649",
+        "cb -2",
+        "12 -2",
+        "cb 2",
+        "13 4026531842",
+        "14 2147483642",
+        "15 -12884901882",
+        "16 hit",
+    ];
+    check("method", src, &want.map(String::from));
+}
+
+/// A class field named bare in a method has its declared type, an inherited one too; a
+/// local, a formal or a loop variable of the name comes first. Verilator 5.054 prints every
+/// line; Icarus Verilog 13.0 every line but 8 to 11 (bit selects of a class field).
+#[test]
+fn a_class_field_named_bare() {
+    let src = r#"class B; int bv = -4; endclass
+class C extends B;
+  int v = 1; byte fb = -3; bit [7:0] fu = 200; logic signed [3:0] f4 = -2; int hi = 32'h7fffffff;
+  bit [39:0] fw = 40'hff00000001;
+  function void run();
+    $display("0 %0d", longint'(32'sh7fffffff + v));
+    $display("1 %0d", longint'(hi - bv));
+    $display("2 %0d", longint'(hi + this.bv));
+    $display("3 %0d", 40'(f4 + 1'b1));
+    $display("4 %0d", 64'(fu + 8'd100));
+    $display("5 %0d", longint'(hi + fb));
+    case (32'sh7fffffff + v) 64'sd2147483648: $display("6 hit"); default: $display("6 miss"); endcase
+    case (fb - 9) -64'sd12: $display("7 hit"); default: $display("7 miss"); endcase
+    // a bit of a field is one unsigned bit, a range of it unsigned too
+    $display("8 %0d", longint'(-fb[7]));
+    $display("9 %0d", longint'(fb[7] - 12));
+    $display("10 %0d", longint'(fb[7] + keep(hi) * 2));
+    $display("11 %0d", longint'(fb[3:0] - 14));
+  endfunction
+  function int keep(input int a); $display("keep %0d", a); return a; endfunction
+  function void formal(input byte v);
+    $display("12 %0d", longint'(32'sh7fffffff + v));
+  endfunction
+  function void local_();
+    bit [7:0] v; v = 250;
+    $display("13 %0d", longint'(32'sh7fffffff + v));
+  endfunction
+  function void loop();
+    longint r; r = 0;
+    for (int v = 2; v < 4; v++) r += longint'(32'sh7fffffff + v);
+    $display("14 %0d", r);
+    // a field wider than the cast is shifted at its own width
+    $display("15 %h", 8'(fw >> 32));
+    // in a cast narrower than the other operand, a signed field shifted right takes the
+    // width of the whole operand, so the sign bits come down
+    $display("16 %h", 4'((v - 3) & (f4 >> 1)));
+    $display("17 %h", 4'((v - 3) & ($signed(f4[3:0]) >> 1)));
+  endfunction
+endclass
+module top;
+  C c;
+  initial begin
+    c = new; #1;
+    c.run(); c.formal(-9); c.local_(); c.loop();
+  end
+endmodule
+"#;
+    let want = [
+        "0 2147483648",
+        "1 2147483651",
+        "2 2147483643",
+        "3 15",
+        "4 300",
+        "5 2147483644",
+        "6 hit",
+        "7 hit",
+        "8 -1",
+        "9 -11",
+        "keep 2147483647",
+        "10 4294967295",
+        "11 -1",
+        "12 2147483638",
+        "13 2147483897",
+        "14 4294967299",
+        "15 ff",
+        "16 e",
+        "17 e",
+    ];
+    check("field", src, &want.map(String::from));
 }

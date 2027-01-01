@@ -75,7 +75,7 @@ impl Elaborator<'_> {
     /// rules apply; `false` selects the pre-slice classifier verbatim.
     /// [`Self::size_ctx_route`] computes it once for both walks.
     fn ctx_signed_impl(&self, e: &ast::Expr, consts: bool) -> Option<bool> {
-        if let Some((_, signed)) = self.builtin_method_type(e).filter(|_| consts) {
+        if let Some((_, signed)) = self.call_type(e).filter(|_| consts) {
             return Some(signed);
         }
         match &e.kind {
@@ -218,9 +218,10 @@ impl Elaborator<'_> {
                         Some(Self::param_const_signed(v, meta))
                     }
                     BareIdentRoute::Other => {
-                        let net =
-                            self.lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))?;
-                        Some(self.nets.get(net as usize)?.signed)
+                        match self.lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0])) {
+                            Some(net) => Some(self.nets.get(net as usize)?.signed),
+                            None => self.class_field_leaf(p).map(|(_, s)| s),
+                        }
                     }
                 }
             }
@@ -255,11 +256,6 @@ impl Elaborator<'_> {
             }
             // The three 1-bit predicates are unsigned bit values (§20.9): a leaf of
             // the region like a comparison, not a reason to stand it down.
-            ast::ExprKind::SysCall { name, args }
-                if consts && args.len() == 1 && is_one_bit_predicate(&name.name) =>
-            {
-                Some(false)
-            }
             ast::ExprKind::Cast { target, expr } if consts => match target {
                 ast::CastTarget::Signing { signed } => Some(*signed),
                 ast::CastTarget::Size(_) => self.ctx_signed_impl(expr, consts),
@@ -379,6 +375,10 @@ impl Elaborator<'_> {
                         let handle = self.dyn_handle_read(&u, b.span).map(|(net, _)| net);
                         match handle.or_else(|| self.lookup_net_scoped(&u)) {
                             Some(net) => net,
+                            // a class field named bare: the lowering selects a bit of it
+                            None if self.class_field_leaf(p).is_some() => {
+                                return SelChain::Bit { net: None }
+                            }
                             None => return SelChain::Unknown,
                         }
                     }
@@ -499,7 +499,7 @@ impl Elaborator<'_> {
     pub(crate) fn size_ctx_self_width(&self, e: &ast::Expr) -> Option<u32> {
         use ast::ExprKind as K;
         let rec = |x: &ast::Expr| self.size_ctx_self_width(x);
-        if let Some((w, _)) = self.builtin_method_type(e) {
+        if let Some((w, _)) = self.call_type(e) {
             return Some(w);
         }
         match &e.kind {
@@ -621,6 +621,8 @@ impl Elaborator<'_> {
                     BareIdentRoute::Param { guessed: true, .. } => None,
                     BareIdentRoute::Param { v, meta, .. } => Some(Self::param_const_width(v, meta)),
                     BareIdentRoute::Other => {
+                        // (A class field named bare has no net: the lowered read has
+                        // its width.)
                         let net =
                             self.lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))?;
                         if self.net_is_static_array(net) {
@@ -649,9 +651,6 @@ impl Elaborator<'_> {
                 if matches!(name.name.as_str(), "$signed" | "$unsigned") && args.len() == 1 =>
             {
                 rec(&args[0])
-            }
-            K::SysCall { name, args } if args.len() == 1 && is_one_bit_predicate(&name.name) => {
-                Some(1)
             }
             // A HIERARCHICAL call reads as its callee's declared return width —
             // the one call shape whose lowered node (`Call{func: POISON_FID}`) has
@@ -1052,9 +1051,13 @@ impl Elaborator<'_> {
             // `pk::f(…)`, resolved in the package's table — not a hierarchical call.
             // A hierarchical one is opaque unless the callee's declared return
             // shape is reachable, the `Ident` arm's rule for a call.
-            // A built-in method with a type of its own is a leaf like a literal, whatever
-            // stands in its arguments.
-            K::Call { .. } | K::MethodCall { .. } if self.builtin_method_type(e).is_some() => false,
+            // A call with a type of its own is a leaf like a literal, whatever stands in its
+            // arguments.
+            K::Call { .. } | K::MethodCall { .. } | K::SysCall { .. }
+                if self.call_type(e).is_some() =>
+            {
+                false
+            }
             K::Call { name, args } => {
                 (name.segments.len() > 1
                     && self.pkg_call_head(name).is_none()
@@ -1318,13 +1321,4 @@ impl Elaborator<'_> {
             resized
         }
     }
-}
-
-/// `$onehot` / `$onehot0` / `$isunknown`: the system functions whose result is one
-/// unsigned bit (§20.9), the same three `value_shape` answers 1 for.
-fn is_one_bit_predicate(name: &str) -> bool {
-    matches!(
-        ir::sysfunc_id(name),
-        Some(ir::SysFuncId::OneHot | ir::SysFuncId::OneHot0 | ir::SysFuncId::IsUnknown)
-    )
 }

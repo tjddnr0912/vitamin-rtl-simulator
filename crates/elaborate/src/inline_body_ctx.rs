@@ -136,6 +136,12 @@ impl Elaborator<'_> {
             K::IndexedPart { base, .. } => self.rhs_has_real_domain(base),
             // §5.4.1: a concat / replicate is an unsigned bit vector.
             K::Concat { .. } | K::Replicate { .. } => false,
+            // An integral type; `atoreal` and the element-typed methods have no answer there.
+            K::Call { .. } | K::MethodCall { .. } | K::SysCall { .. }
+                if self.call_type(e).is_some() =>
+            {
+                false
+            }
             K::SysCall { name, args } => match ir::sysfunc_id(&name.name) {
                 // transparent to the argument's domain (§4.5.317)
                 Some(ir::SysFuncId::Signed | ir::SysFuncId::Unsigned) => any(args),
@@ -154,8 +160,6 @@ impl Elaborator<'_> {
                 // an unmapped `$name` is not classified here
                 None => true,
             },
-            // An integral type; `atoreal` and the element-typed methods have no answer there.
-            K::Call { .. } | K::MethodCall { .. } if self.builtin_method_type(e).is_some() => false,
             K::Call { name, args } => {
                 let _ = args; // a call's ARGS are their own context (§13.5.3)
                               // The scoped `pk::f(…)` spelling resolves in the package's table, as the
@@ -211,7 +215,10 @@ impl Elaborator<'_> {
                     BareIdentRoute::Str(_) => true,
                     BareIdentRoute::Other => self
                         .lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0]))
-                        .is_none_or(|net| self.net_is_real(net)),
+                        .map_or_else(
+                            || self.class_field_leaf(p).is_none(),
+                            |net| self.net_is_real(net),
+                        ),
                 }
             }
             // Not resolved by this walk ⇒ no bit-width claim.

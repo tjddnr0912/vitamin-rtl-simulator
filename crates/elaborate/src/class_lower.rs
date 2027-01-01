@@ -444,51 +444,41 @@ impl Elaborator<'_> {
         name: &ast::HierPath,
         args: &[ast::Expr],
     ) -> Option<u32> {
+        let (net, class, is_super) = self.class_call_target(name)?;
+        let this_e = self.push_expr(ir::Expr::Signal { net, word: None });
+        let meth = name.segments.last()?.name.clone();
+        self.build_class_call(this_e, &class, &meth, args, is_super)
+    }
+
+    /// The receiver of `name(..)` when it is read as a class method call: the handle net,
+    /// its static class, and whether this is a `super.` call (a static, non-virtual
+    /// dispatch to the base).
+    pub(crate) fn class_call_target(&self, name: &ast::HierPath) -> Option<(u32, String, bool)> {
         let segs = &name.segments;
         // A bare `m(args)` inside a method body is a self-call `this.m(args)` —
         // but only if `m` is a method of the enclosing object's class (else it is
         // an ordinary free function, left to `inline_function`).
         if segs.len() == 1 {
-            let (tnet, cls) = self.cur_this.clone()?;
-            let meth = segs[0].name.clone();
-            self.class_find_method(&cls, &meth)?;
-            let this_e = self.push_expr(ir::Expr::Signal {
-                net: tnet,
-                word: None,
-            });
-            return self.build_class_call(this_e, &cls, &meth, args, false);
+            let (tnet, cls) = self.cur_this.as_ref()?;
+            self.class_method(cls, &segs[0].name)?;
+            return Some((*tnet, cls.clone(), false));
         }
         if segs.len() != 2 {
             return None;
         }
         let recv = &segs[0].name;
-        let meth = &segs[1].name;
-        // Resolve the receiver handle + its static class, and whether this is a
-        // `super.` call (forces a static, non-virtual dispatch to the base).
-        let (this_eid, class, is_super) = if recv == "super" {
-            let (tnet, cls) = self.cur_this.clone()?;
-            let base = self.class_table.get(&cls).and_then(|ci| ci.base.clone())?;
-            let this_e = self.push_expr(ir::Expr::Signal {
-                net: tnet,
-                word: None,
-            });
-            (this_e, base, true)
+        if recv == "super" {
+            let (tnet, cls) = self.cur_this.as_ref()?;
+            let base = self.class_table.get(cls).and_then(|ci| ci.base.clone())?;
+            Some((*tnet, base, true))
         } else if recv == "this" {
-            let (tnet, cls) = self.cur_this.clone()?;
-            let this_e = self.push_expr(ir::Expr::Signal {
-                net: tnet,
-                word: None,
-            });
-            (this_e, cls, false)
+            let (tnet, cls) = self.cur_this.as_ref()?;
+            Some((*tnet, cls.clone(), false))
         } else {
             // §2 🆕 O: the same unshadowed walk every class-handle reader uses.
             let net = self.lookup_net_unshadowed(recv, name.span)?;
-            let cls = self.net_class.get(&net)?.clone();
-            let this_e = self.push_expr(ir::Expr::Signal { net, word: None });
-            (this_e, cls, false)
-        };
-        let meth = meth.clone();
-        self.build_class_call(this_eid, &class, &meth, args, is_super)
+            Some((net, self.net_class.get(&net)?.clone(), false))
+        }
     }
 
     /// Common method-call builder: resolve `class::meth` (base-chain walk), build

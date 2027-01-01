@@ -52,11 +52,11 @@
 
 ### Start-order rows
 
-#### `🆕 B` — a `case` operation over a class method or an `int` system function keeps its sign beside an unsigned label · **OPEN**
-* witness: `u64 = c.cb(-2) * n; case (c.cb(-2) * n) u64: ..` with `function byte cb(input byte a)` of a class, `bit [63:0] u64` and `int n = -7` is a hit, verilator 5.054 a miss: the assignment extends the operands by their sign, the case by zeros (§12.5, §11.8.1). The same with `(c.cb(-2) + sl) + n` (`longint sl = -9`), `($countones(4) + b) * n` (`byte b = -3`) and `c.cb(-2) * d.sum()`
-* cause: `size_ctx_route` cannot type the call, so `lower_case` only wraps the finished operation in `$unsigned`
-* fix: `1'b1 ? e : <unsigned 0 of the common width>` in place of that wrapper, or a type for these calls in the walks
-* 2026-12-29: every operation the walks can type takes the common sign now, except in a case that a name resolved later leaves as it was (§5.2 75) (`case (b >>> 2)` with an unsigned label is `eq44`)
+#### `🆕 B` — a `case` operation over a `with` reduction or `$countbits` keeps its sign beside an unsigned label · **OPEN**
+* witness: `u64 = (q.sum() with (item - 4)) * n; case ((q.sum() with (item - 4)) * n) u64: ..` with `int q[$] = '{1, 2}`, `int n = -7` and `bit [63:0] u64` is a hit, verilator 5.054 a miss: the assignment extends the operands by their sign, the case by zeros (§12.5, §11.8.1). The same with `$countbits(v, 1'b1) * n`
+* cause: `size_ctx_route` cannot type the operand, so `lower_case` only wraps the finished operation in `$unsigned`
+* fix: `1'b1 ? e : <unsigned 0 of the common width>` in place of that wrapper, or a type for these two in the walks (`$countbits` is also lowered unsigned where 20.9 says `int`: `longint'($countbits(v, 1'b1) - 12)` is 4294967292 for -4)
+* 2026-12-29: every operation the walks can type takes the common sign now, except in a case that a name resolved later leaves as it was (§5.2 75) (`case (b >>> 2)` with an unsigned label is `eq44`); a class method, `$countones` and the other system functions are typed
 
 #### `3b` — class-property bound normalisation has no home · **BLOCKED**
 * class-property bound normalisation has no home (`ClassField` is a heap slot)
@@ -389,10 +389,16 @@
 #### `Fabricated width` — a cast over a method call or array reduction zero-extends · **BLOCKED**
 * `40'(u1.f(0))`, `longint'(q.sum)` zero-extend
 * also over a byte queue `bq` and `int ib[] = '{2**30, 2**30}`: `16'(bq.sum + 8'd10)` xx07 (verilator 5.052 = hand 0107), `16'(bq[0] + 8'd10)` 0009 (0109), `longint'(ib.sum * 2)` 0 (verilator -4294967296), `u12_t'(bq.sum)` x02 (hand 002), `u12_t'(a8 + bq.sum)` / `12'(a8 + bq.sum)` xxx (hand 101): no size-context predicate has an array-method arm (`ctx_signed_impl` / `size_ctx_self_width` / `has_opaque_leaf` / `select_chain`; PRE 01cac4b3, Q-WITHREAL r2 lens-sound s1_bare, lens-diff g7 TI_qs, TI_qs2)
-* 2026-12-29: `elaborate/src/method_type.rs` gives these walks the type of `size`, `num`, `len`, `compare`, `atoi` and its kin, of a reduction without `with` and of an element of a dynamic array, a queue or an associative array, and a lowered reduction tells its width (`value_shape`): every line above but `40'(u1.f(0))` is right. Left: a reduction with a `with` clause (`64'(bq.sum() with (item * 2))` has 40 bits), a user method of a class (`longint'(si + c.size())`), a bare class field in a method, `getc`
+* 2026-12-29: `elaborate/src/method_type.rs` gives these walks the type of `size`, `num`, `len`, `compare`, `atoi` and its kin, of a reduction without `with` and of an element of a dynamic array, a queue or an associative array, and a lowered reduction tells its width (`value_shape`): every line above but `40'(u1.f(0))` is right. A class method, a class field named bare in a method and the system functions are typed too (2026-12-29). Left: a reduction with a `with` clause (`64'(bq.sum() with (item * 2))` has 40 bits), `getc`
 * the with-form joins when Q-WITHREAL resumes
 * a `case` operand over such a method is lowered a second time, and a message of that operand is said again: `case (st.len() + v[2:5]) 40'd3:` prints the part-select E3009 twice, as `case (b + v[2:5])` does without a method
 * status: BLOCKED (declared width for reduction / string / placeholder operands: §5.2 row 74)
+
+#### `size-query-no-dimension-unsigned` — a size cast over a query of a missing dimension extends the x by zeros · **OPEN**
+* witness: `logic x1; $display("%h", 40'($size(x1, 1)));` prints `00xxxxxxxx`, iverilog 13.0 `xxxxxxxxxx`
+* IEEE 1800-2017 §20.7: "The return type is integer", so the x is signed; beside an operator the cast is right (`40'($size(x1, 1) + 1)` is all x)
+* cause: the query is folded to an unsigned x constant, and a cast over the call alone extends by that node's sign
+* status: OPEN
 
 #### `type-param-array-sign` — a constant array typed by a type parameter keeps the default type's sign · **OPEN**
 * A constant array typed by a type parameter keeps the default type's sign per instance: `localparam T AT [0:1] = '{8'hFC, 8'hFC};` under `parameter type T = logic signed [7:0]`, `localparam int L = (AT[0] + 8'sd0) < 0;` in `sub #(.T(logic [7:0])) u2` gives `t.u2 L=1`, verilator `t.u2 L=0` (E1, §4.5.594; u1 and `logic signed [15:0]` u3 right; iverilog `sorry: unpacked array parameters are not supported yet.`; sv2v reads every element unsigned, u1 `L=0`)
@@ -962,10 +968,10 @@
 * OPEN
 
 #### `inline-sysfn-context-width` — a `$bits` term in a 64-bit function body loses the context width · **OPEN**
-* symptom: in a function body inlined at its call, a `$bits` leaf (a system call with no runtime id) turns the 64-bit context off, so `g * x` folds at 32 bits (`elaborate/src/inline_body_ctx.rs:154` `None => true`)
-* witness: k1r_lit64 `function [63:0] fb(input [31:0] x); fb = g * x + $bits(x); endfunction` beside `fc`, the same with `$countones(x)`, `g = 32'hFFFFFFFF`, `$display("K1lit64 bits=%h cnt=%h", fb(32'hFFFFFFFF), fc(32'hFFFFFFFF));`: PRE 56c997be `K1lit64 bits=0000000000000021 cnt=fffffffe00000021` rc 0
-* oracles: iverilog and verilator `K1lit64 bits=fffffffe00000021 cnt=fffffffe00000021`
-* note: found by SYS-1a's build, kept byte-equal there (structure only); `$countones` maps to an id and keeps the context
+* symptom: in a function body inlined at its call, a `$countbits` leaf (a system call with no runtime id) turns the 64-bit context off, so `g * x` folds at 32 bits (`elaborate/src/inline_body_ctx.rs:154` `None => true`)
+* witness: `function [63:0] fb(input [31:0] x); fb = g * x + $countbits(x, 1'b1); endfunction`, `g = 32'hFFFFFFFF`, `$display("%h", fb(32'hFFFFFFFF));`: `0000000000000021`
+* oracles: iverilog and verilator `fffffffe00000021`
+* note: found by SYS-1a's build; the `$bits` form of it is repaired (2026-12-29, the walks type the queries that fold to a constant)
 * status: OPEN
 
 #### `inline-real-slot` — an inlined function's real formal, local or return holds an integral value · **OPEN**

@@ -645,7 +645,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 12.4.2.2 If violation reports and multiple processes — status not recorded
 
 **12.5 Case statement**
-- [ ] 12.5 Case statement — class method beside an unsigned item; §2 🆕 B
+- [ ] 12.5 Case statement — `with` reduction beside an unsigned item; §2 🆕 B
 - [x] 12.5.1 Case statement with do-not-cares (`casez`, `casex`)
 - [x] 12.5.2 Constant expression in case statement
 - [x] 12.5.3 unique-case, unique0-case, priority-case: no-match report

@@ -1,24 +1,38 @@
-//! The type of a built-in method call that has one by itself (`q.size()`, `m.num()`,
-//! `s.len()` ..), for the AST walks that must know a width and a sign before the call is
+//! The type of a call that has one by itself (`q.size()`, `s.len()`, `$clog2(x)`,
+//! `$bits(x)` ..), for the AST walks that must know a width and a sign before the call is
 //! lowered.
 
 use super::*;
 
 impl Elaborator<'_> {
-    /// The width and sign of `e` when it is a call of a built-in method of an array or a
-    /// string that has a type by itself (IEEE 1800-2017 7.5.2, 7.9, 7.10.2, 6.16).
-    /// or, for a pop and for a reduction without a `with` clause, the type of the elements
-    /// (7.10.2, 7.12.3). `None` for every other expression.
+    /// The width and sign of `e` when it is a call that has a type by itself: a method of
+    /// an array or a string (IEEE 1800-2017 7.5.2, 7.9, 7.10.2, 6.16; a pop and a
+    /// reduction without a `with` clause have the type of the elements, 7.12.3), a class
+    /// method (its declared return type) or a system function ([`Self::syscall_type`]).
+    /// `None` for every other expression.
     ///
-    /// The receiver is resolved as `inline_function` resolves it, in its order. The
-    /// arguments do not matter: they are self-determined and the type is the method's.
-    pub(crate) fn builtin_method_type(&self, e: &ast::Expr) -> Option<(u32, bool)> {
-        // a `case` that is read as before (`case_late`): a method was not typed then
+    /// A callee is resolved as the lowering resolves it, in its order. The arguments do
+    /// not matter: they are self-determined and the type is the callee's.
+    pub(crate) fn call_type(&self, e: &ast::Expr) -> Option<(u32, bool)> {
+        // a `case` that is read as before (`case_late`): a call was not typed then, the
+        // three one-bit predicates were leaves
         if self.case_late {
-            return None;
+            return self.syscall_type(e).filter(|&t| t == (1, false));
         }
         let which = match &e.kind {
             ast::ExprKind::Call { name, args } => {
+                // As `lower_expr` asks: a class method before `inline_function`. (A `let`
+                // comes first there, but no module's `let` is in scope in a class method.)
+                // (A design without a class has no receiver to resolve.)
+                if let Some((_, class, _)) = (!self.class_table.is_empty())
+                    .then(|| self.class_call_target(name))
+                    .flatten()
+                {
+                    let meth = &name.segments.last()?.name;
+                    if let Some((_, m)) = self.class_method(&class, meth) {
+                        return self.class_return_type(m);
+                    }
+                }
                 let [recv, method] = name.segments.as_slice() else {
                     return None;
                 };
@@ -44,9 +58,44 @@ impl Elaborator<'_> {
             ast::ExprKind::MethodCall { method, args, .. } => {
                 string_method_id(&method.name, args.len())?
             }
-            _ => return None,
+            _ => return self.syscall_type(e),
         };
         method_is_int(which).then_some((32, true))
+    }
+
+    /// The declared type of what the method returns. `None` for a void or a real result (a
+    /// string result is refused where the call is lowered). A class result is not recorded
+    /// on the declaration: it reads as the one unsigned bit the lowered call has.
+    fn class_return_type(&self, m: &crate::classes::ClassMethod) -> Option<(u32, bool)> {
+        let f = m.func.as_ref()?;
+        if matches!(f.ret_type, ast::ParamType::Real | ast::ParamType::Realtime) {
+            return None;
+        }
+        let meta = self.func_metas.get(m.fid? as usize)?;
+        Some((meta.ret_width.max(1), meta.ret_signed))
+    }
+
+    /// The type of a system function that does not take it from an operand, and of a query
+    /// that is folded to an `int` constant (IEEE 1800-2017 20.6.2, 20.7). `None` for a real
+    /// result, and for the names `sysfunc_id` has no id for: those are refused where they
+    /// stand or are read from a temporary.
+    fn syscall_type(&self, e: &ast::Expr) -> Option<(u32, bool)> {
+        let ast::ExprKind::SysCall { name, .. } = &e.kind else {
+            return None;
+        };
+        let name = name.name.as_str();
+        // `int` for every query (20.7: "The return type is integer"), also over a dimension
+        // that is not there, where the value is x.
+        if ast::sysfn::folds_integer(name) || ast::sysfn::is_array_query_function(name) {
+            return Some((32, true));
+        }
+        let which = ir::sysfunc_id(name)?;
+        let real = ir::realness::real_math_arity(which).is_some()
+            || matches!(
+                which,
+                ir::SysFuncId::Realtime | ir::SysFuncId::Itor | ir::SysFuncId::BitsToReal
+            );
+        ir::selfwidth::sysfunc_type(which).filter(|_| !real)
     }
 
     /// Width and sign of the elements of `net`, unless they are strings or reals.
