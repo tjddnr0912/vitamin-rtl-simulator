@@ -480,11 +480,12 @@ impl Elaborator<'_> {
     }
 
     // ── $countbits desugar (SYS-INTRO잔여, IR-0) ───────────────────
-    /// `$countbits(expr, ctrl1, …)` → 32-bit count of the bits of `expr` that
-    /// 4-state-match ANY control bit. Each control arg is reduced to its bit 0
-    /// (a 1-bit 0/1/x/z constant). The result is `Σ_i ((expr[i]===c0)||…) ? 1 : 0`
-    /// — pure IR-0 over Select/CaseEq/Ternary/Add (iverilog 13.0 crashes ⇒ hand-
-    /// IEEE §20.9). At least one control bit is required (E3009 otherwise).
+    /// `$countbits(expr, ctrl1, …)` → the count of the bits of `expr` that 4-state-match ANY
+    /// control bit, an `int` (IEEE 1800-2017 20.9). Each control arg is reduced to its bit 0
+    /// (a 1-bit 0/1/x/z value). The result is `Σ_i ((expr[i]===c0)||…) ? 1 : 0`, pure IR-0
+    /// over Select/CaseEq/Ternary/Add; the terms are `int` constants, so every partial sum is
+    /// signed. (Icarus 13.0 aborts at run time on a control arg wider than one bit, e.g. `0`.)
+    /// At least one control bit is required (E3009 otherwise).
     pub(crate) fn lower_countbits(&mut self, args: &[ast::Expr]) -> u32 {
         if args.len() < 2 {
             self.error(
@@ -532,8 +533,8 @@ impl Elaborator<'_> {
                 })
             })
             .collect();
-        let one = self.const_u32_expr(1, 32);
-        let zero = self.const_u32_expr(0, 32);
+        let one = self.int_result_expr(1);
+        let zero = self.int_result_expr(0);
         let mut acc = zero;
         for i in 0..w {
             let off_i = self.const_u32_expr(i, 32);

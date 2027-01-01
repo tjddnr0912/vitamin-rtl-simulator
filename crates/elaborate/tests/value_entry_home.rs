@@ -204,7 +204,7 @@ const E2: &[(&str, &str, &str, usize)] = &[
     ("fold_self_wide", "crates/elaborate/src/const_wide.rs", "wide_domain_is_zero", 1),
     ("fold_self_wide", "crates/elaborate/src/const_wide.rs", "wide_selfdet_width", 1),
     ("fold_self_wide", "crates/elaborate/src/edge_gate.rs", "wide_domain_has_unknown", 1),
-    ("fold_selfdet_operand", "crates/elaborate/src/const_wide.rs", "fold_region", 5),
+    ("fold_selfdet_operand", "crates/elaborate/src/const_wide.rs", "fold_region", 7),
     ("param_decl_fold", "crates/elaborate/src/generate.rs", "lower_gen_module_item", 1),
     ("param_decl_fold", "crates/elaborate/src/instance.rs", "elaborate_instance", 1),
     ("param_decl_fold", "crates/elaborate/src/package.rs", "elaborate_package", 1),

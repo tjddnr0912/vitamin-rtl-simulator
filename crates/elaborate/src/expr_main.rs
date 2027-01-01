@@ -1150,7 +1150,7 @@ impl Elaborator<'_> {
                     return folded;
                 }
                 // SYS-INTRO잔여: `$countbits(expr, ctrl…)` desugars to a per-bit
-                // case-eq sum (IR-0, no new SysFuncId). iverilog 13.0 crashes on it.
+                // case-eq sum (IR-0, no new SysFuncId) of `int` terms.
                 if name.name == "$countbits" {
                     return self.lower_countbits(args);
                 }

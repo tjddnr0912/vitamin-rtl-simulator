@@ -75,10 +75,11 @@ impl Elaborator<'_> {
         Some((meta.ret_width.max(1), meta.ret_signed))
     }
 
-    /// The type of a system function that does not take it from an operand, and of a query
-    /// that is folded to an `int` constant (IEEE 1800-2017 20.6.2, 20.7). `None` for a real
-    /// result, and for the names `sysfunc_id` has no id for: those are refused where they
-    /// stand or are read from a temporary.
+    /// The type of a system function that does not take it from an operand, of a query that is
+    /// folded to an `int` constant (IEEE 1800-2017 20.6.2, 20.7) and of `$countbits`, which is
+    /// lowered to a sum of `int` terms (20.9). `None` for a real result, and for the other names
+    /// `sysfunc_id` has no id for: those are refused where they stand or are read from a
+    /// temporary.
     fn syscall_type(&self, e: &ast::Expr) -> Option<(u32, bool)> {
         let ast::ExprKind::SysCall { name, .. } = &e.kind else {
             return None;
@@ -86,7 +87,10 @@ impl Elaborator<'_> {
         let name = name.name.as_str();
         // `int` for every query (20.7: "The return type is integer"), also over a dimension
         // that is not there, where the value is x.
-        if ast::sysfn::folds_integer(name) || ast::sysfn::is_array_query_function(name) {
+        if name == "$countbits"
+            || ast::sysfn::folds_integer(name)
+            || ast::sysfn::is_array_query_function(name)
+        {
             return Some((32, true));
         }
         let which = ir::sysfunc_id(name)?;

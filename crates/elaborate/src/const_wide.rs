@@ -1145,6 +1145,24 @@ pub(crate) fn fold_region(
             }
             Some((out, n, false))
         }
+        // §20.9: `$countbits` counts the bits that are one of the control bits, an `int`. An
+        // x or z in the value or in a control bit has no answer here.
+        ast::ExprKind::SysCall { name: f, args } if f.name == "$countbits" && args.len() >= 2 => {
+            let (b, w, _) = fold_selfdet_operand(&args[0], name)?;
+            if bp_any_unknown(&b, w) {
+                return None;
+            }
+            let mut counted = [false; 2];
+            for c in &args[1..] {
+                let (bit, unknown) = bp_get(&fold_selfdet_operand(c, name)?.0, 0);
+                if unknown {
+                    return None;
+                }
+                counted[usize::from(bit)] = true;
+            }
+            let n = (0..w as usize).filter(|&i| counted[usize::from(bp_get(&b, i).0)]);
+            Some(int32(n.count() as u64))
+        }
         // §20.9 bit-vector system functions, in the domain that actually holds the
         // bits. All are self-determined; `$signed`/`$unsigned` only RELABEL.
         ast::ExprKind::SysCall { name: f, args } if args.len() == 1 => {
