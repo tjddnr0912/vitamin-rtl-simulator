@@ -161,7 +161,7 @@ impl Elaborator<'_> {
 
         let merge = b.new_block();
         let arms: Vec<BlockId> = arm_bodies.iter().map(|_| b.new_block()).collect();
-        let cap = self.hoist_case_scrutinee(b, eid, scrutinee.span, case_span);
+        let cap = self.hoist_case_scrutinee(b, eid, scrutinee.span, case_span, 0);
         // Clause 6, second half: a case expression the capture could not take (a
         // frame body whose reservation missed the `case`) is re-read by every
         // test, so it must be repeatable.

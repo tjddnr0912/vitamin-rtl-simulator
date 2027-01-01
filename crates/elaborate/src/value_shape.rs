@@ -368,9 +368,20 @@ impl Elaborator<'_> {
                     | F::StrAtobin => 32,
                     F::AssocExists | F::OneHot | F::OneHot0 | F::IsUnknown => 1,
                     F::StrGetC => 8,
-                    // element-typed pops / dynamic-length string producers /
-                    // element-typed array reductions — width is the element
-                    // (handle) type, not a SysFunc-intrinsic constant.
+                    // a reduction without a `with` clause has the type of the elements
+                    // (7.12.3), with one the type of that expression, which the node does
+                    // not tell
+                    F::ArrSum | F::ArrProduct | F::ArrAnd | F::ArrOr | F::ArrXor
+                        if !self.case_late =>
+                    {
+                        let [h] = args.as_slice() else { return None };
+                        match self.exprs.get(*h as usize)? {
+                            ir::Expr::Signal { net, .. } => self.vector_elem_type(*net)?.0,
+                            _ => return None,
+                        }
+                    }
+                    // element-typed pops / dynamic-length string producers — width is the
+                    // element (handle) type, not a SysFunc-intrinsic constant.
                     F::QPopBack
                     | F::QPopFront
                     | F::Sformatf

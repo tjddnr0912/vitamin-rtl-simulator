@@ -164,6 +164,10 @@ impl<'s> Elaborator<'s> {
             real_elem_dyn_nets: BTreeSet::new(),
             string_elem_dyn_nets: BTreeSet::new(),
             size_cast_real_reported: false,
+            held: None,
+            probing: false,
+            signed_consts: std::collections::BTreeMap::new(),
+            case_late: false,
             unpacked_array_nets: BTreeSet::new(),
             packed_dims: BTreeMap::new(),
             dyn_md_elem: BTreeSet::new(),
@@ -399,6 +403,15 @@ impl<'s> Elaborator<'s> {
     }
 
     // ── diagnostics ────────────────────────────────────────────────
+    /// The one way a diagnostic of the lowering goes out: to the sink, or into
+    /// `held` while an operand is lowered twice (`lower_size_ctx_entry`).
+    pub(crate) fn emit(&mut self, event: LogEvent) {
+        match &mut self.held {
+            Some(held) => held.push(event),
+            None => self.sink.emit(event),
+        }
+    }
+
     /// Emit an error-severity diagnostic and flag failure. v1 has no line table
     /// → `location: None`; the byte span (when relevant) goes into `message`.
     /// HOOK: when elaborate grows a span side-table, fill `SourceLoc` here.
@@ -408,7 +421,7 @@ impl<'s> Elaborator<'s> {
         }
         let location = self.cur_location();
         let context = scope_out(self.ctx_here());
-        self.sink.emit(LogEvent::Diagnostic(Diagnostic {
+        self.emit(LogEvent::Diagnostic(Diagnostic {
             severity: Severity::Error,
             code,
             message: msg.to_string(),
@@ -428,7 +441,7 @@ impl<'s> Elaborator<'s> {
         // of an identical-error storm loses no diagnostic value.
         if self.error_count > MAX_ELAB_ERRORS {
             if self.error_count == MAX_ELAB_ERRORS + 1 {
-                self.sink.emit(LogEvent::Diagnostic(Diagnostic {
+                self.emit(LogEvent::Diagnostic(Diagnostic {
                     severity: Severity::Error,
                     code: MsgCode::ElabUnsupported,
                     message: format!(
@@ -478,7 +491,7 @@ impl<'s> Elaborator<'s> {
         }
         let location = self.span_resolver.map(|r| r.resolve(span.lo, span.hi));
         let context = scope_out(self.ctx_here());
-        self.sink.emit(LogEvent::Diagnostic(Diagnostic {
+        self.emit(LogEvent::Diagnostic(Diagnostic {
             severity: Severity::Note,
             code,
             message: msg.to_string(),
@@ -639,7 +652,7 @@ impl<'s> Elaborator<'s> {
             .map(|r| r.resolve(span.lo, span.hi))
             .or_else(|| self.cur_location());
         let context = scope_out(self.ctx_here());
-        self.sink.emit(LogEvent::Diagnostic(Diagnostic {
+        self.emit(LogEvent::Diagnostic(Diagnostic {
             severity: Severity::Warning,
             code,
             message: msg.to_string(),
@@ -655,7 +668,7 @@ impl<'s> Elaborator<'s> {
     pub(crate) fn warn_code(&mut self, code: MsgCode, msg: &str) {
         let location = self.cur_location();
         let context = scope_out(self.ctx_here());
-        self.sink.emit(LogEvent::Diagnostic(Diagnostic {
+        self.emit(LogEvent::Diagnostic(Diagnostic {
             severity: Severity::Warning,
             code,
             message: msg.to_string(),

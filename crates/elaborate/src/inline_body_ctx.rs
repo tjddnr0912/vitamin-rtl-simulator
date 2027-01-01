@@ -154,6 +154,8 @@ impl Elaborator<'_> {
                 // an unmapped `$name` is not classified here
                 None => true,
             },
+            // An integral type; `atoreal` and the element-typed methods have no answer there.
+            K::Call { .. } | K::MethodCall { .. } if self.builtin_method_type(e).is_some() => false,
             K::Call { name, args } => {
                 let _ = args; // a call's ARGS are their own context (§13.5.3)
                               // The scoped `pk::f(…)` spelling resolves in the package's table, as the
@@ -263,30 +265,38 @@ impl Elaborator<'_> {
     /// leaf.
     pub(crate) fn lower_leaf_in_ctx(&mut self, e: &ast::Expr, ctx: u32) -> u32 {
         let on = self.inline_ctx_ext.take();
+        let first = self.exprs.len();
         let id = self.lower_expr_ungated(e);
         self.inline_ctx_ext = on;
         match on {
             Some(ext) => {
-                // A leaf holding a reachable CROSS-INSTANCE read or call is a
-                // placeholder node here, so it has no width to widen by and the
-                // leaf stood down (`fo = $signed(u.x) * q8` with a `[31:0]`
-                // return printed `20` for both oracles' `00000120`). The child's
-                // DECLARATION answers it, and only where `has_opaque_leaf` agrees
-                // the leaf is reachable — the same fallback, from the same
-                // resolver, that `lower_size_leaf` takes. Offered only where the
-                // lowering itself declined, so a trusted width always wins.
-                let ast_w = self
-                    .value_shape(id)
-                    .bits
-                    .pre(PreTag::Q056)
-                    .is_none()
-                    .then(|| {
-                        (!self.has_opaque_leaf(e))
-                            .then(|| self.size_ctx_self_width(e))
-                            .flatten()
-                    })
-                    .flatten();
-                self.widen_inline_leaf(id, ctx, ext, ast_w)
+                let id = self.literal_in_sign(id, first, ctx, ext);
+                self.widen_inline_leaf(id, ctx, ext, Some(e))
+            }
+            None => id,
+        }
+    }
+
+    /// A literal of the region's width takes the region's sign in its own node: `id`, the
+    /// one node this literal's lowering made (from `first`), is made again with the other
+    /// sign while nothing reads it yet. A node around it, or a second node, would be paid
+    /// at every literal of every inlined body, and that cost is all the constant made again
+    /// saves.
+    fn literal_in_sign(&mut self, id: u32, first: usize, ctx: u32, signed: bool) -> u32 {
+        if id as usize != first || self.exprs.len() != first + 1 || ctx <= 1 {
+            return id;
+        }
+        let Some(ir::Expr::Const { val }) = self.exprs.get(first) else {
+            return id;
+        };
+        let other = self
+            .consts
+            .get(*val as usize)
+            .is_some_and(|c| c.signed != signed && c.width == ctx);
+        match other.then(|| self.const_with_sign(id, signed)).flatten() {
+            Some(val) => {
+                self.exprs.pop();
+                self.push_expr(ir::Expr::Const { val })
             }
             None => id,
         }
@@ -316,58 +326,66 @@ impl Elaborator<'_> {
     ///  * a real or string value has no bit width to extend (§6.12 / §6.16);
     ///  * an UNTRUSTED width is a fabricated one (a class field reads through a
     ///    32-bit handle) — `trusted_self_width` is the one spelling of that guard,
-    ///    and `resize_inline_assign` stands down on the same answer. `ast_w` is the
-    ///    caller's fallback for the one case where the LOWERING has no width at all
-    ///    and the DECLARATION does (a reachable cross-instance leaf, still a
-    ///    placeholder node here); it is consulted only after `trusted_self_width`,
-    ///    so a width the lowering knows is never overridden;
+    ///    and `resize_inline_assign` stands down on the same answer. The declaration's width
+    ///    of `leaf` is the fallback for the one case where the LOWERING has no width at all
+    ///    and the DECLARATION does (a reachable cross-instance leaf, still a placeholder
+    ///    node here); it is consulted only after the trusted width, so a width the lowering
+    ///    knows is never overridden;
     ///  * `w >= ctx` is not a widening — §11.6.1 only grows an operand, and a
-    ///    narrower context never truncates one;
+    ///    narrower context never truncates one. A leaf of just the width takes the region's sign
+    ///    (§11.8.1); an operand of a comparison comes here with a context of 1, which
+    ///    is none, and keeps its own;
     ///  * a SIGNED extension's fill is the operand's own MSB, i.e. a SECOND
     ///    mention of `e`, and the engine walks the DAG as a tree — so an operand
     ///    that cannot be drawn twice (`$random`, a frame call: `expr_is_repeatable`)
-    ///    is widened through a context instead (`e | 32'sd0`, one mention; see the
-    ///    body). The UNSIGNED fill is a constant, so it names `e` once and needs no
-    ///    such gate.
+    ///    is widened by `extend_signed_once` instead (one mention). The UNSIGNED fill
+    ///    is a constant, so it names `e` once and needs no such gate.
     pub(crate) fn widen_inline_leaf(
         &mut self,
         e: u32,
         ctx: u32,
         ext: bool,
-        ast_w: Option<u32>,
+        leaf: Option<&ast::Expr>,
     ) -> u32 {
         if ctx == 0 || self.value_shape(e).real.pre(PreTag::Q057) || self.ir_expr_is_string(e) {
             return e;
         }
-        let Some(w) = self.canon_answer(e).trusted_pre(PreTag::Q058).or(ast_w) else {
+        // the trusted width (the lowering's own, unless the rule says another), and the
+        // rule's sign from the same question
+        let known = self.value_shape(e).bits.pre(PreTag::Q056);
+        let rule = known.and_then(|_| self.canon_answer(e).pre(PreTag::Q058));
+        let trusted = known.filter(|&k| rule.is_none_or(|r| r.width == k));
+        // A leaf holding a reachable CROSS-INSTANCE read or call is a placeholder node
+        // here, so it has no width to widen by and the leaf stood down (`fo = $signed(u.x)
+        // * q8` with a `[31:0]` return printed `20` for both oracles' `00000120`). The
+        // child's DECLARATION answers it, and only where `has_opaque_leaf` agrees the leaf
+        // is reachable: the same fallback, from the same resolver, that `lower_size_leaf`
+        // takes. Offered only where the lowering itself declined.
+        let ast_w = leaf
+            .filter(|leaf| known.is_none() && !self.has_opaque_leaf(leaf))
+            .and_then(|leaf| self.size_ctx_self_width(leaf));
+        let Some(w) = trusted.or(ast_w) else {
             return e;
         };
+        if w == ctx && w > 1 && rule.map(|r| r.signed) != Some(ext) {
+            return self.coerce_sign(e, ext);
+        }
         if w >= ctx {
             return e;
         }
         if !ext {
             return self.extend_to(e, w, ctx, false);
         }
-        let ext_id = if self.expr_is_repeatable(e) {
-            self.extend_to(e, w, ctx, true)
-        } else {
-            // A leaf that may be named only once (a frame call, `$random`) cannot take
-            // `extend_to`'s sign fill, but it can take a CONTEXT: `e | 32'sd0` names
-            // `e` once, the engine evaluates the bitwise `|` at the constant's width
-            // and sign-extends `e` there (§11.8.1, both operands signed — a signed
-            // region has only signed leaves, and a frame call's IR sign is the
-            // callee's `ret_signed`), and `|` is per-bit, so an x/z bit survives where
-            // `+ 0` would poison the word. Before this, the leaf stood down and a
-            // region whose EVERY leaf is a frame call folded at the operand width:
-            // `fas8(s8) * fas8(q8)` printed `20` for both oracles' `120`.
-            let cid = self.intern_const(make_const_i64(0, ctx, true));
-            let zero = self.push_expr(ir::Expr::Const { val: cid });
-            self.push_expr(ir::Expr::Binary {
-                op: ir::BinOp::BitOr,
-                lhs: e,
-                rhs: zero,
-            })
-        };
+        if !self.expr_is_repeatable(e) {
+            // A leaf that may be named only once (a frame call, `$random`, an element of a
+            // queue) cannot take `extend_to`'s sign fill. Without an extension a region
+            // whose EVERY leaf is a frame call folded at the operand width:
+            // `fas8(s8) * fas8(q8)` printed `20` for both oracles' `120`. `e | 32'sd0`
+            // names `e` once too, but it turned a z bit into x and lost the sign of a
+            // queue element that holds an x bit.
+            return self.extend_signed_once(e, ctx);
+        }
+        let ext_id = self.extend_to(e, w, ctx, true);
         self.push_expr(ir::Expr::SysFunc {
             which: ir::SysFuncId::Signed,
             args: vec![ext_id],

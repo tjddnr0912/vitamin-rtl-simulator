@@ -484,13 +484,11 @@ endmodule
     );
 }
 
-/// Operands whose width `value_shape(e).bits` does not know (`q.sum()`) or knows from a
-/// hierarchical placeholder. The hierarchical lines agree with both oracles.
-/// ⚠️ The `q.sum` lines are PRE-identical and WRONG (verilator 5.052 prints
-/// `fffffffffffffffd`; iverilog 13 rejects `q.sum()` on a queue): the width is
-/// fabricated, so the single-mention ternary may not be used, and `extend_to`'s
-/// sign fill would name the non-repeatable operand twice, so the mirror's
-/// unsigned answer is kept (ROADMAP §2).
+/// Operands whose width `value_shape(e).bits` knows from a hierarchical placeholder, and a
+/// reduction, whose width is the element's (IEEE 1800-2017 7.12.3). The hierarchical lines
+/// agree with both oracles; Verilator 5.054 prints the `q.sum` lines (Icarus 13 rejects
+/// `q.sum()` on a queue). They were `00000000000000fd` as long as the width of a reduction
+/// was not known and 32 stood in for it.
 #[test]
 fn fabricated_width_operands_extend_by_their_sign() {
     check(
@@ -517,8 +515,8 @@ module top;
 endmodule
 "#,
         &[
-            "longint'(q.sum)=00000000000000fd",
-            "64'(q.sum)=00000000000000fd",
+            "longint'(q.sum)=fffffffffffffffd",
+            "64'(q.sum)=fffffffffffffffd",
             "32'(u1.s)=fffffffd",
             "64'(u1.s)=fffffffffffffffd",
             "longint'(u1.s)=fffffffffffffffd",

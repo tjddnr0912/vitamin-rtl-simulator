@@ -126,6 +126,7 @@ mod hier_defer;
 pub(crate) use held::{ia_tmp_net, ClkRefused, DeferredCapture, Held};
 mod hier_leaf_shape;
 mod md_return;
+mod method_type;
 pub(crate) use hier_leaf_shape::HierLeafShape;
 mod hoist;
 mod ident_route;
@@ -239,6 +240,7 @@ pub(crate) use hier::*;
 pub(crate) use hier_defer::*;
 pub(crate) use inline_fn::*;
 pub(crate) use lvalue::*;
+pub(crate) use method_type::*;
 pub(crate) use net_util::*;
 pub(crate) use package::*;
 pub(crate) use packed::*;
@@ -802,6 +804,17 @@ struct Elaborator<'s> {
     // `lower_size_ctx_entry`, so a nested cast still gets its own report.
     // elaborate-LOCAL only.
     size_cast_real_reported: bool,
+    /// Diagnostics kept back while an operand is lowered twice (`Elaborator::emit`).
+    held: Option<Vec<LogEvent>>,
+    /// Inside a lowering that is only read for its width: a cast in it is as wide
+    /// as its target however it is lowered, so its operand is lowered once, plain.
+    probing: bool,
+    /// `const_with_sign`'s answers: a literal's constant id and the sign asked for.
+    signed_consts: std::collections::BTreeMap<(u32, bool), u32>,
+    /// Inside the typing of a `case` that is read as before (`lower_case`, `CaseSigns`): a
+    /// call, a method, an element, an array reduction and `$` are not typed, and the temporary that holds
+    /// the selector keeps the mirror's sign.
+    case_late: bool,
     // Every net DECLARED with static unpacked dims — including 1-element
     // arrays (`reg x [0:0]`), which `array_len > 1` cannot distinguish from
     // scalars (adversarial find #5). elaborate-LOCAL only.

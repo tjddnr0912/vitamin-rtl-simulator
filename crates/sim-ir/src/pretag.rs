@@ -189,7 +189,8 @@ pub enum PreTag {
     Q079,
     /// `lower_case` (stmt_flow.rs): self width of `i`, read 1 of 2.
     Q080,
-    /// `lower_case` (stmt_flow.rs): realness of `scrut_id0`, read 2 of 2.
+    /// `case_operand_is_real` (stmt_flow.rs): realness of a `case` operand, `lower_case`'s
+    /// read 2 of 2.
     Q081,
     /// `lower_case` (stmt_flow.rs): self width of `i`, read 2 of 2.
     Q082,

@@ -34,6 +34,20 @@ pub(crate) fn stmt_lvalue(s: &ir::Stmt) -> Option<&ir::Lvalue> {
 //   `BasicBlock.stmts: Vec<u32>` hold indices into the GLOBAL `self.stmts`
 //   arena (shared across processes), appended via `push_stmt`.
 
+/// How the signs of one `case` comparison are read (§12.5, §11.8.1).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CaseSigns {
+    /// The type of an operand is not known here (a name that a later pass resolves can be
+    /// signed, unsigned, a real or a string), or an operand is still real here.
+    /// Every step reads the comparison as it was read before a call, a method, an element, an
+    /// array reduction and `$` had a type (`case_late`): one known operand settles nothing.
+    AsBefore,
+    /// Every type is known and one operand is unsigned, so the comparison is unsigned.
+    Unsigned,
+    /// Every operand is signed.
+    Signed,
+}
+
 impl Elaborator<'_> {
     /// Append a process AND its time multiplier in lockstep (invariant:
     /// `proc_multipliers.len() == processes.len()`). The engine reads the table from
@@ -524,6 +538,10 @@ impl Elaborator<'_> {
     ///
     /// The returned expression must carry the SAME self width and signedness as
     /// the one it replaces, because the cascade sizes each `CaseEq` pair from it.
+    /// `ctx` is the case's common width when the case expression is an OPERATION, and 0
+    /// otherwise: one the context walk could not route (`q.sum() - s.getc(0)`) still has its
+    /// own width here, and the write into a temp of the common width is what evaluates it
+    /// there (§12.5).
     /// A `Const` is returned unchanged: re-reading a constant has no effect to
     /// duplicate and no cost to remove, and hoisting it would churn the arena of
     /// every `case` in every design for nothing.
@@ -533,6 +551,7 @@ impl Elaborator<'_> {
         scrut_id: u32,
         scrut_span: ast::Span,
         case_span: ast::Span,
+        ctx: u32,
     ) -> u32 {
         if self.value_shape(scrut_id).real.pre(PreTag::Q075)
             || matches!(
@@ -560,11 +579,16 @@ impl Elaborator<'_> {
             1
         } else {
             match self.value_shape(scrut_id).bits.pre(PreTag::Q076) {
-                Some(w) if w > 0 => w,
+                Some(w) if w > 0 => w.max(ctx),
                 _ => return scrut_id, // no width to give the capture net
             }
         };
-        let signed = !is_str && self.expr_self_signed(scrut_id);
+        let signed = !is_str
+            && if self.case_late {
+                self.expr_self_signed(scrut_id)
+            } else {
+                self.case_operand_signed(scrut_id)
+            };
         let kind = if is_str {
             ir::NetKind::String
         } else {
@@ -629,11 +653,18 @@ impl Elaborator<'_> {
     }
 
     /// Is `e` (already lowered self-determined as `id`) an OPERATOR whose §12.5
-    /// evaluation width is the case's common width `common`, wider than its own?
+    /// evaluation type is not its own: the case's common width `common` is wider, or the
+    /// collective sign `ext` is unsigned and the operation is signed?
     /// A leaf is left alone (the engine sizes each `CaseEq` pair), so is a node the
     /// context walk cannot route (an opaque leaf, a real-domain operand, a string),
     /// and so is a fill (the fill pass above owns those).
-    pub(crate) fn case_operand_takes_ctx(&self, e: &ast::Expr, id: u32, common: u32) -> bool {
+    pub(crate) fn case_operand_takes_ctx(
+        &self,
+        e: &ast::Expr,
+        id: u32,
+        common: u32,
+        ext: bool,
+    ) -> bool {
         let operator = case_ctx_operator(e);
         if !operator || expr_contains_fill(e) || self.rhs_has_real_domain(e) {
             return false;
@@ -641,11 +672,11 @@ impl Elaborator<'_> {
         if self.value_shape(id).real.pre(PreTag::Q077) || self.ir_expr_is_string(id) {
             return false;
         }
-        let Some((_, w)) = self.size_ctx_route(e) else {
+        let Some((own, w)) = self.size_ctx_route(e) else {
             return false;
         };
         w.or_else(|| self.value_shape(id).bits.pre(PreTag::Q078))
-            .is_some_and(|sw| sw < common)
+            .is_some_and(|sw| sw < common || (own && !ext && !self.case_late))
     }
 
     /// Re-lower a case operand in the common width with the COLLECTIVE sign as the
@@ -657,6 +688,60 @@ impl Elaborator<'_> {
         id
     }
 
+    /// Lower a `case` operand again: `dead` is what its first lowering recorded for a dead arm.
+    fn relower(
+        &mut self,
+        dead: &mut std::ops::Range<usize>,
+        lower: impl FnOnce(&mut Self) -> u32,
+    ) -> u32 {
+        self.forget_dead_selects(dead.clone());
+        let from = self.dead_mark();
+        let id = lower(self);
+        *dead = from..self.dead_mark();
+        id
+    }
+
+    /// Is the `case` operand `id` real (§6.12)?
+    fn case_operand_is_real(&self, id: u32) -> bool {
+        self.value_shape(id).real.pre(PreTag::Q081)
+    }
+
+    /// Is the selector `scrut` integral, known, and beside an item that is real?
+    fn case_selector_turns_real(&mut self, scrut: u32, tests: &[(Vec<u32>, BlockId)]) -> bool {
+        !self.case_operand_is_real(scrut)
+            && !self.case_scrutinee_is_string(scrut)
+            && tests
+                .iter()
+                .any(|(ids, _)| ids.iter().any(|&id| self.case_operand_is_real(id)))
+            && self.cast_operand_signed(scrut).is_some()
+    }
+
+    /// The [`CaseSigns`] of a selector and its labels.
+    fn case_signs(&mut self, scrut: u32, tests: &[(Vec<u32>, BlockId)]) -> CaseSigns {
+        let mut signs = CaseSigns::Signed;
+        for id in
+            std::iter::once(scrut).chain(tests.iter().flat_map(|(ids, _)| ids.iter().copied()))
+        {
+            if self.case_operand_is_real(id) {
+                return CaseSigns::AsBefore;
+            }
+            match self.cast_operand_signed(id) {
+                None => return CaseSigns::AsBefore,
+                Some(false) => signs = CaseSigns::Unsigned,
+                Some(true) => {}
+            }
+        }
+        signs
+    }
+
+    /// Are the selector and every label signed by the mirror ([`Self::expr_self_signed`])?
+    fn mirror_case_signed(&self, scrut: u32, tests: &[(Vec<u32>, BlockId)]) -> bool {
+        self.expr_self_signed(scrut)
+            && tests
+                .iter()
+                .all(|(ids, _)| ids.iter().all(|&id| self.expr_self_signed(id)))
+    }
+
     pub(crate) fn lower_case(
         &mut self,
         b: &mut ProcessBuilder,
@@ -665,16 +750,24 @@ impl Elaborator<'_> {
         items: &[ast::CaseItem],
         case_span: ast::Span,
     ) {
+        // `case_late` is this case's own, so the one around it gets its value back. No
+        // program reaches a case inside an operand of a case today (a function body with
+        // statements is lowered in its own pass).
+        let outer = std::mem::replace(&mut self.case_late, false);
         // `case (e) inside` (§12.5.4) compares each item with the `inside` operator,
         // not with this function's §12.5 collective sizing, so it leaves BEFORE the
         // case expression is lowered and before any of the passes below.
         if matches!(kind, ast::CaseKind::Inside) {
-            return self.lower_case_inside(b, scrutinee, items, case_span);
+            self.lower_case_inside(b, scrutinee, items, case_span);
+            self.case_late = outer;
+            return;
         }
         // casez/casex wildcard semantics are realized per-label by masking the
         // label's unknown (`?`/`z`/`x`) bits out of the compare (see
         // `case_cmp`). Plain `case` is an exact 4-state `===`.
+        let from = self.dead_mark();
         let mut scrut_id0 = self.lower_expr(scrutinee);
+        let mut scrut_dead = from..self.dead_mark();
         let merge = b.new_block();
 
         // Pre-allocate each Match arm's entry block; pin the default body.
@@ -685,18 +778,51 @@ impl Elaborator<'_> {
         let mut arm_bodies: Vec<(BlockId, &ast::Stmt)> = Vec::new();
         let mut default_body: Option<&ast::Stmt> = None;
         let mut tests: Vec<(Vec<u32>, BlockId)> = Vec::new();
+        let mut dead: Vec<Vec<std::ops::Range<usize>>> = Vec::new();
         for it in items {
             match it {
                 ast::CaseItem::Match { labels, body, .. } => {
                     let arm = b.new_block();
+                    let mut marks = Vec::new();
                     let ids: Vec<u32> = labels
                         .iter()
-                        .map(|l| self.lower_case_label(scrut_id0, l))
+                        .map(|l| {
+                            let from = self.dead_mark();
+                            let id = self.lower_case_label(scrut_id0, l);
+                            marks.push(from..self.dead_mark());
+                            id
+                        })
                         .collect();
                     tests.push((ids, arm));
+                    dead.push(marks);
                     arm_bodies.push((arm, body));
                 }
                 ast::CaseItem::Default { body, .. } => default_body = Some(body),
+            }
+        }
+
+        // A real item makes the comparison real, so a selector that is known to be integral
+        // is evaluated by itself, at its own width and sign, and becomes real (§11.8.1,
+        // §6.12.1), as `real'(sel)`. It is captured first: a real is not, and it would be
+        // evaluated again at every item. A fill item was sized to the integral selector and
+        // is lowered again. `casez`, `casex` and a selector that is resolved later are left
+        // as they are.
+        if matches!(kind, ast::CaseKind::Case) && self.case_selector_turns_real(scrut_id0, &tests) {
+            let held = self.hoist_case_scrutinee(b, scrut_id0, scrutinee.span, case_span, 0);
+            scrut_id0 = self.push_expr(ir::Expr::SysFunc {
+                which: ir::SysFuncId::Itor,
+                args: vec![held],
+            });
+            let matched = items.iter().filter_map(|it| match it {
+                ast::CaseItem::Match { labels, .. } => Some(labels),
+                ast::CaseItem::Default { .. } => None,
+            });
+            for ((labels, (ids, _)), marks) in matched.zip(tests.iter_mut()).zip(&mut dead) {
+                for ((l, id), mark) in labels.iter().zip(ids.iter_mut()).zip(marks) {
+                    if expr_contains_fill(l) {
+                        *id = self.relower(mark, |el| el.lower_case_label(scrut_id0, l));
+                    }
+                }
             }
         }
 
@@ -741,7 +867,8 @@ impl Elaborator<'_> {
                 // selector already compares correctly against a wider label because the
                 // engine sizes each `CaseEq` pair.
                 if expr_contains_fill(scrutinee) {
-                    scrut_id0 = self.lower_expr_ctx(scrutinee, common);
+                    scrut_id0 =
+                        self.relower(&mut scrut_dead, |el| el.lower_expr_ctx(scrutinee, common));
                 }
                 // Same `lower_case_label` rule the loop used, now with the real common
                 // width. Only fill-bearing labels are touched: a sized label is
@@ -751,7 +878,9 @@ impl Elaborator<'_> {
                     if let ast::CaseItem::Match { labels, .. } = it {
                         for (li, l) in labels.iter().enumerate() {
                             if expr_contains_fill(l) {
-                                tests[ti].0[li] = self.lower_case_label_at(common, l);
+                                tests[ti].0[li] = self.relower(&mut dead[ti][li], |el| {
+                                    el.lower_case_label_at(common, l)
+                                });
                             }
                         }
                         ti += 1;
@@ -776,28 +905,42 @@ impl Elaborator<'_> {
         // extension forced to the collective sign: `case (s8 + q8) 9'h1d7:` (signed
         // operands, an unsigned item) zero-extends to `1d7` in both oracles, where
         // the region's own leaves would say sign-extend.
-        if !self.value_shape(scrut_id0).real.pre(PreTag::Q081) {
+        // How the signs are read is decided here, once ([`CaseSigns`]). Every later step of the
+        // comparison reads this answer.
+        let signs = self.case_signs(scrut_id0, &tests);
+        self.case_late = signs == CaseSigns::AsBefore;
+        let mut ctx = 0;
+        if !self.case_operand_is_real(scrut_id0) {
             let scrut_w = self.sibling_ctx(0, scrut_id0);
             let common = tests
                 .iter()
                 .flat_map(|(ids, _)| ids.iter().copied())
                 .filter_map(|i| self.value_shape(i).bits.pre(PreTag::Q082))
                 .fold(scrut_w, u32::max);
-            let collective_signed = self.expr_self_signed(scrut_id0)
-                && tests
-                    .iter()
-                    .all(|(ids, _)| ids.iter().all(|&id| self.expr_self_signed(id)));
-            if common > 0 && self.case_operand_takes_ctx(scrutinee, scrut_id0, common) {
-                scrut_id0 = self.lower_case_operand_ctx(scrutinee, common, collective_signed);
+            let collective_signed = match signs {
+                CaseSigns::AsBefore => self.mirror_case_signed(scrut_id0, &tests),
+                CaseSigns::Unsigned => false,
+                CaseSigns::Signed => true,
+            };
+            if signs != CaseSigns::AsBefore && case_ctx_operator(scrutinee) {
+                ctx = common;
+            }
+            if common > 0
+                && self.case_operand_takes_ctx(scrutinee, scrut_id0, common, collective_signed)
+            {
+                scrut_id0 = self.relower(&mut scrut_dead, |el| {
+                    el.lower_case_operand_ctx(scrutinee, common, collective_signed)
+                });
             }
             let mut ti = 0usize;
             for it in items {
                 if let ast::CaseItem::Match { labels, .. } = it {
                     for (li, l) in labels.iter().enumerate() {
                         let id = tests[ti].0[li];
-                        if self.case_operand_takes_ctx(l, id, common) {
-                            tests[ti].0[li] =
-                                self.lower_case_operand_ctx(l, common, collective_signed);
+                        if self.case_operand_takes_ctx(l, id, common, collective_signed) {
+                            tests[ti].0[li] = self.relower(&mut dead[ti][li], |el| {
+                                el.lower_case_operand_ctx(l, common, collective_signed)
+                            });
                         }
                     }
                     ti += 1;
@@ -819,12 +962,14 @@ impl Elaborator<'_> {
         // (iverilog-pinned). No-op when the scrutinee is already unsigned (its
         // pairs are already unsigned → byte-identical) or when all labels are
         // signed (correctly stays signed). `$unsigned` preserves width and x/z.
-        let scrut_signed = self.expr_self_signed(scrut_id0);
-        let collective_signed = scrut_signed
-            && tests
-                .iter()
-                .all(|(ids, _)| ids.iter().all(|&id| self.expr_self_signed(id)));
-        let scrut_id = if scrut_signed && !collective_signed {
+        let wrap = match signs {
+            CaseSigns::AsBefore => {
+                self.expr_self_signed(scrut_id0) && !self.mirror_case_signed(scrut_id0, &tests)
+            }
+            CaseSigns::Unsigned => self.cast_operand_signed(scrut_id0) != Some(false),
+            CaseSigns::Signed => false,
+        };
+        let scrut_id = if wrap {
             self.push_expr(ir::Expr::SysFunc {
                 which: ir::SysFuncId::Unsigned,
                 args: vec![scrut_id0],
@@ -866,7 +1011,8 @@ impl Elaborator<'_> {
         // capture net would need `NetKind::Real`, and it shows no measured
         // difference today (both oracles match vita on `case (r)`). A string that
         // is not a variable or formal is captured in a `NetKind::String` net.
-        let scrut_id = self.hoist_case_scrutinee(b, scrut_id, scrutinee.span, case_span);
+        let scrut_id = self.hoist_case_scrutinee(b, scrut_id, scrutinee.span, case_span, ctx);
+        self.case_late = false;
 
         // Test cascade: for each label, a wildcard-aware match → arm else next.
         for (labels, arm) in &tests {
@@ -894,6 +1040,7 @@ impl Elaborator<'_> {
             b.goto(merge);
         }
         b.start_block(merge);
+        self.case_late = outer;
     }
 
     /// Shared tail for the seeded / ref-writing blocking intercepts (`$random`,

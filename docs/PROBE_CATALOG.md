@@ -437,6 +437,7 @@ Total recorded entries: **165**.
 - **Defect & Repro:** A call returning a signed type as a plain `case` scrutinee compares unsigned: `function int f(input int x); return x; endfunction … case (f(-1)) 4'sb1111: r = 1;` prints `r=0` (and `function logic signed [3:0] g` with `case (g(-1)) 8'sb1111_1111:` prints 0) where iverilog 13.0 and verilator 5.052 print 1; the `==` twins (`f(-1) == 4'sb1111`) are right. CLASS with §2 🆕 B ⓑ's blocker and the §2 "size cast over a FUNCTION-CALL leaf" row: one fix (give `expr_self_signed` the declared return type, 21 callers). `case … inside`'s twin is refused (clause 1, `l13_call_returning_signed_as_case_expression`) (PRE = POST)
 - **Measured by:** plan probe (p5)
 - **Code site:** `elaborate/src/expr_ctx.rs:451` (`expr_self_signed`'s `_ => false` for `Call`), read by `lower_case`'s collective sign (`stmt_flow.rs`) and `hoist_case_scrutinee`'s capture sign
+- **Fixed:** the common sign and the captured operand take the canonical rule; both programs print 1 (`cli/tests/builtin_method_type.rs`)
 
 ### PC-072 — §4.5.582 review
 

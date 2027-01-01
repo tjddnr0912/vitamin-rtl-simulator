@@ -324,7 +324,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **6.23–6.25 Type operator, casting, parameterized types**
 - [ ] 6.23 Type operator `type(…)` — `var type(x)` declaration refused; §3.b var-type-op-decl
 - [ ] 6.24.1 Primitive type casts (`int'`, `byte'`, …) — constant folds; §5.2 Q-PRIMCAST, §2 byte-cast-type-width
-- [ ] 6.24.1 Size casts `N'(e)` — §2 Double call, §2 size-cast-of-instance-parameter
+- [ ] 6.24.1 Size casts `N'(e)` — §2 size-cast-of-instance-parameter
 - [x] 6.24.1 Signedness casts `signed'`, `unsigned'`
 - [x] 6.24.1 Narrowing 4-state cast
 - [ ] 6.24.1 Typedef casts — atom and `bit` typedefs refused; §3.b typedef-atom-cast, enum-cast-rest-refused, §2 constant-hides-cast-type, §2 enum-cast-arm-not-taken
@@ -645,7 +645,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 12.4.2.2 If violation reports and multiple processes — status not recorded
 
 **12.5 Case statement**
-- [ ] 12.5 Case statement — signed shift scrutinee; §2 🆕 B
+- [ ] 12.5 Case statement — class method beside an unsigned item; §2 🆕 B
 - [x] 12.5.1 Case statement with do-not-cares (`casez`, `casex`)
 - [x] 12.5.2 Constant expression in case statement
 - [x] 12.5.3 unique-case, unique0-case, priority-case: no-match report

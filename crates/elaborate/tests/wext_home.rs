@@ -3519,11 +3519,13 @@ const H9: &[(&str, &str, &str, usize, &str)] = &[
     ("H9:record_via", "stmt_main.rs", "lower_stmt_inner", 1, "around the action arms"),
 ];
 
-/// H11: the `exprs` arena's writers — the patch funnel and its 11 callers (the end
-/// phase's resolvers, ground Q2-B's 11 slot writers), the append funnel, the one listed
+/// H11: the `exprs` arena's writers — the patch funnel and its 12 callers (the end
+/// phase's resolvers, ground Q2-B's 11 slot writers, and the drop of a thrown-away
+/// lowering), the one literal node made again at once, the append funnel, the one listed
 /// hand-off, and the read set's provenance map `rs.exprs` (another receiver).
 #[rustfmt::skip]
 const H11: &[(&str, &str, &str, usize, &str)] = &[
+    ("H11:call:patch_expr", "hier_defer/mod.rs", "drop_deferred_since", 1, "a Const over the placeholder of a lowering that is thrown away"),
     ("H11:call:patch_expr", "hier_defer/read.rs", "resolve_deferred_hier", 1, "a readmem assoc marker over a Signal placeholder"),
     ("H11:call:patch_expr", "hier_defer/read.rs", "resolve_one_deferred_hier_sel", 4, "a built select copied over a Signal placeholder"),
     ("H11:call:patch_expr_with", "hier_defer/bits.rs", "resolve_deferred_hier_bits", 1, "the registered $bits Const 32 -> the width (the one Const overwrite)"),
@@ -3534,6 +3536,7 @@ const H11: &[(&str, &str, &str, usize, &str)] = &[
     ("H11:exprs:&mut", "edge_gate.rs", "materialize", 1, "the listed hand-off: for_each_constant_edge_mut repoints edge fields, no root slot"),
     ("H11:exprs:&mut", "wext.rs", "patch_expr", 1, "the patch funnel (value form)"),
     ("H11:exprs:get_mut", "wext.rs", "patch_expr_with", 1, "the patch funnel (edit form)"),
+    ("H11:exprs:pop", "inline_body_ctx.rs", "literal_in_sign", 1, "the one constant a leaf's lowering has just made, made again with the region's sign before anything reads it"),
     ("H11:exprs:push", "expr_ctx.rs", "push_expr", 1, "the append funnel"),
     ("H11:rs.exprs:entry", "read_set.rs", "mark_compound_lvalue_copy", 1, "the read set's provenance map, not the arena"),
     ("H11:rs.exprs:insert", "expr_ctx.rs", "push_expr", 1, "the read set's provenance map, not the arena"),

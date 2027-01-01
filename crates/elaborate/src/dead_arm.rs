@@ -14,8 +14,8 @@
 //! constant the run can never make true (or, for the `else` arm, never false), the
 //! direction check of a `[m:l]` select does not refuse. The select lowers with the
 //! width its bounds span as a plain `Const` (never read: the arm never runs) and is
-//! recorded. When the arm is lowered, every recorded select must be held by a
-//! statement or a terminator of the arm's own blocks; one that is not — lowered for
+//! recorded. When the arm is lowered, every recorded select (but one whose lowering was
+//! replaced by a second one) must be held by the arm's own blocks; one that is not — lowered for
 //! code that runs elsewhere, or held where this walk does not look (a hierarchical
 //! select resolved after the deferred passes, an event control's expression) — is
 //! refused there and then with the message it would have had.
@@ -50,6 +50,8 @@ pub(crate) struct DeadSelect {
     span: Option<ast::Span>,
     prefix: crate::ScopeRef,
     msg: &'static str,
+    /// Another lowering of the same text took the place of the one that recorded it.
+    replaced: bool,
 }
 
 /// `v`'s low `w` bits (`1 ≤ w ≤ 64`) read as a two's-complement number.
@@ -185,8 +187,22 @@ impl Elaborator<'_> {
             span: self.cur_span,
             prefix: self.lex.scope_carry(),
             msg,
+            replaced: false,
         });
         Some(edge)
+    }
+
+    /// The number of reversed selects recorded so far.
+    pub(crate) fn dead_mark(&self) -> usize {
+        self.dead_selects.len()
+    }
+
+    /// The selects in `r` were recorded by a lowering that is thrown away: no statement will
+    /// hold them, and the lowering that stays has recorded its own.
+    pub(crate) fn forget_dead_selects(&mut self, r: std::ops::Range<usize>) {
+        for d in &mut self.dead_selects[r] {
+            d.replaced = true;
+        }
     }
 
     /// Keep the selects recorded since `mark` that a statement or terminator of the arm's
@@ -205,7 +221,7 @@ impl Elaborator<'_> {
         let held = self.edges_held_by(b, blocks);
         let pending: Vec<DeadSelect> = self.dead_selects.drain(mark..).collect();
         for d in pending {
-            if held.contains(&d.edge) {
+            if d.replaced || held.contains(&d.edge) {
                 continue;
             }
             let span = std::mem::replace(&mut self.cur_span, d.span);

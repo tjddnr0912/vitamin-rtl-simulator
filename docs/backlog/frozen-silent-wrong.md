@@ -52,11 +52,11 @@
 
 ### Start-order rows
 
-#### `🆕 B` — a `case` on a signed right shift with an unsigned label keeps the sign · **BLOCKED**
-* ⓑ `case (b>>>2)` with an unsigned label: vita `eq236`, oracles `eq44`
-* `stmt_flow.rs` outer `$unsigned`
-* re-lower via `lower_size_ctx_entry(.., ext=false)`
-* status: BLOCKED (sign provenance vs a default: `expr_self_signed`)
+#### `🆕 B` — a `case` operation over a class method or an `int` system function keeps its sign beside an unsigned label · **OPEN**
+* witness: `u64 = c.cb(-2) * n; case (c.cb(-2) * n) u64: ..` with `function byte cb(input byte a)` of a class, `bit [63:0] u64` and `int n = -7` is a hit, verilator 5.054 a miss: the assignment extends the operands by their sign, the case by zeros (§12.5, §11.8.1). The same with `(c.cb(-2) + sl) + n` (`longint sl = -9`), `($countones(4) + b) * n` (`byte b = -3`) and `c.cb(-2) * d.sum()`
+* cause: `size_ctx_route` cannot type the call, so `lower_case` only wraps the finished operation in `$unsigned`
+* fix: `1'b1 ? e : <unsigned 0 of the common width>` in place of that wrapper, or a type for these calls in the walks
+* 2026-12-29: every operation the walks can type takes the common sign now, except in a case that a name resolved later leaves as it was (§5.2 75) (`case (b >>> 2)` with an unsigned label is `eq44`)
 
 #### `3b` — class-property bound normalisation has no home · **BLOCKED**
 * class-property bound normalisation has no home (`ClassField` is a heap slot)
@@ -389,14 +389,10 @@
 #### `Fabricated width` — a cast over a method call or array reduction zero-extends · **BLOCKED**
 * `40'(u1.f(0))`, `longint'(q.sum)` zero-extend
 * also over a byte queue `bq` and `int ib[] = '{2**30, 2**30}`: `16'(bq.sum + 8'd10)` xx07 (verilator 5.052 = hand 0107), `16'(bq[0] + 8'd10)` 0009 (0109), `longint'(ib.sum * 2)` 0 (verilator -4294967296), `u12_t'(bq.sum)` x02 (hand 002), `u12_t'(a8 + bq.sum)` / `12'(a8 + bq.sum)` xxx (hand 101): no size-context predicate has an array-method arm (`ctx_signed_impl` / `size_ctx_self_width` / `has_opaque_leaf` / `select_chain`; PRE 01cac4b3, Q-WITHREAL r2 lens-sound s1_bare, lens-diff g7 TI_qs, TI_qs2)
+* 2026-12-29: `elaborate/src/method_type.rs` gives these walks the type of `size`, `num`, `len`, `compare`, `atoi` and its kin, of a reduction without `with` and of an element of a dynamic array, a queue or an associative array, and a lowered reduction tells its width (`value_shape`): every line above but `40'(u1.f(0))` is right. Left: a reduction with a `with` clause (`64'(bq.sum() with (item * 2))` has 40 bits), a user method of a class (`longint'(si + c.size())`), a bare class field in a method, `getc`
 * the with-form joins when Q-WITHREAL resumes
+* a `case` operand over such a method is lowered a second time, and a message of that operand is said again: `case (st.len() + v[2:5]) 40'd3:` prints the part-select E3009 twice, as `case (b + v[2:5])` does without a method
 * status: BLOCKED (declared width for reduction / string / placeholder operands: §5.2 row 74)
-
-#### `Double call` — a sized cast over a signed call calls it twice · **OPEN**
-* `40'(sf(1) + 8'sd0)` calls `sf` twice
-* `expr_size_ctx.rs` `lower_size_leaf` → `extend_signed_once`
-* 2 oracles
-* OPEN
 
 #### `type-param-array-sign` — a constant array typed by a type parameter keeps the default type's sign · **OPEN**
 * A constant array typed by a type parameter keeps the default type's sign per instance: `localparam T AT [0:1] = '{8'hFC, 8'hFC};` under `parameter type T = logic signed [7:0]`, `localparam int L = (AT[0] + 8'sd0) < 0;` in `sub #(.T(logic [7:0])) u2` gives `t.u2 L=1`, verilator `t.u2 L=0` (E1, §4.5.594; u1 and `logic signed [15:0]` u3 right; iverilog `sorry: unpacked array parameters are not supported yet.`; sv2v reads every element unsigned, u1 `L=0`)

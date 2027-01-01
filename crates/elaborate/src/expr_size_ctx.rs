@@ -16,7 +16,7 @@ enum SelChain {
     /// a bit of `net` (or of a constant: `None`) — 1-bit unsigned
     Bit { net: Option<u32> },
     /// an unpacked-array element; `None` where the element's sign / width is
-    /// not visible here (a dynamic handle)
+    /// not visible here (a string or real element of a dynamic handle)
     Elem {
         signed: Option<bool>,
         width: Option<u32>,
@@ -75,6 +75,9 @@ impl Elaborator<'_> {
     /// rules apply; `false` selects the pre-slice classifier verbatim.
     /// [`Self::size_ctx_route`] computes it once for both walks.
     fn ctx_signed_impl(&self, e: &ast::Expr, consts: bool) -> Option<bool> {
+        if let Some((_, signed)) = self.builtin_method_type(e).filter(|_| consts) {
+            return Some(signed);
+        }
         match &e.kind {
             ast::ExprKind::Paren { inner } => self.ctx_signed_impl(inner, consts),
             ast::ExprKind::Binary { op, lhs, rhs } => match op {
@@ -371,7 +374,10 @@ impl Elaborator<'_> {
                 match self.bare_ident_route(&crate::lexscope::Use::of(&p.segments[0]), b.span) {
                     BareIdentRoute::OutSubst(net) => net,
                     BareIdentRoute::Other => {
-                        match self.lookup_net_scoped(&crate::lexscope::Use::of(&p.segments[0])) {
+                        let u = crate::lexscope::Use::of(&p.segments[0]);
+                        // a dynamic-array formal hides a net of its name
+                        let handle = self.dyn_handle_read(&u, b.span).map(|(net, _)| net);
+                        match handle.or_else(|| self.lookup_net_scoped(&u)) {
                             Some(net) => net,
                             None => return SelChain::Unknown,
                         }
@@ -450,9 +456,11 @@ impl Elaborator<'_> {
         }
         if self.is_dyn_handle_net(net) {
             return if k == 1 {
+                // the element's declared type ; a string or real element has none here
+                let ty = self.vector_elem_type(net).filter(|_| !self.case_late);
                 SelChain::Elem {
-                    signed: None,
-                    width: None,
+                    signed: ty.map(|t| t.1),
+                    width: ty.map(|t| t.0),
                 }
             } else {
                 SelChain::Bit { net: None }
@@ -491,6 +499,9 @@ impl Elaborator<'_> {
     pub(crate) fn size_ctx_self_width(&self, e: &ast::Expr) -> Option<u32> {
         use ast::ExprKind as K;
         let rec = |x: &ast::Expr| self.size_ctx_self_width(x);
+        if let Some((w, _)) = self.builtin_method_type(e) {
+            return Some(w);
+        }
         match &e.kind {
             K::Paren { inner } => rec(inner),
             K::Binary { op, lhs, rhs } => match op {
@@ -1008,8 +1019,17 @@ impl Elaborator<'_> {
     }
 
     pub(crate) fn has_opaque_leaf(&self, e: &ast::Expr) -> bool {
+        self.opaque_leaf(e, true)
+    }
+
+    /// `reaches`: does the type of `e` reach the context? It does not from the condition of
+    /// `?:`, a side of a comparison or a logical operator, the operand of a reduction, a shift
+    /// count or an index (IEEE 1800-2017 11.6.1). There a method of a local object is no
+    /// obstacle, whatever its type; a hierarchical name is one everywhere.
+    fn opaque_leaf(&self, e: &ast::Expr, reaches: bool) -> bool {
         use ast::ExprKind as K;
-        let rec = |x: &ast::Expr| self.has_opaque_leaf(x);
+        let rec = |x: &ast::Expr| self.opaque_leaf(x, reaches);
+        let inner = |x: &ast::Expr| self.opaque_leaf(x, self.case_late);
         match &e.kind {
             // A hierarchical name is opaque only when this walk cannot reach its
             // DECLARATION. `hier_leaf_net` answering means both questions the two
@@ -1032,29 +1052,51 @@ impl Elaborator<'_> {
             // `pk::f(…)`, resolved in the package's table — not a hierarchical call.
             // A hierarchical one is opaque unless the callee's declared return
             // shape is reachable, the `Ident` arm's rule for a call.
+            // A built-in method with a type of its own is a leaf like a literal, whatever
+            // stands in its arguments.
+            K::Call { .. } | K::MethodCall { .. } if self.builtin_method_type(e).is_some() => false,
             K::Call { name, args } => {
                 (name.segments.len() > 1
                     && self.pkg_call_head(name).is_none()
-                    && self.hier_leaf_func(name).is_none())
+                    && self.hier_leaf_func(name).is_none()
+                    && (reaches
+                        || name.segments.len() > 2
+                        || !self.is_local_receiver(&name.segments[0], name.span)))
                     || args.iter().any(rec)
             }
+            K::MethodCall { recv, args, .. } if !reaches => rec(recv) || args.iter().any(rec),
+            K::ArrayMethodWith(amw) if !reaches && amw.recv.segments.len() == 1 => {
+                !self.is_local_receiver(&amw.recv.segments[0], amw.recv.span) || rec(&amw.with_expr)
+            }
             K::Paren { inner } => rec(inner),
-            K::Unary { operand, .. } => rec(operand),
-            K::Binary { lhs, rhs, .. } => rec(lhs) || rec(rhs),
+            K::Unary { op, operand } => match op {
+                ast::UnOp::Plus | ast::UnOp::Minus | ast::UnOp::BitNot => rec(operand),
+                _ => inner(operand),
+            },
+            K::Binary { op, lhs, rhs } => match op {
+                ast::BinOp::Shl
+                | ast::BinOp::Shr
+                | ast::BinOp::AShl
+                | ast::BinOp::AShr
+                | ast::BinOp::Pow => rec(lhs) || inner(rhs),
+                _ if binop_result_is_context_determined(*op) => rec(lhs) || rec(rhs),
+                _ => inner(lhs) || inner(rhs),
+            },
             K::Ternary {
                 cond,
                 then_e,
                 else_e,
-            } => rec(cond) || rec(then_e) || rec(else_e),
-            K::BitSelect { base, index } => rec(base) || rec(index),
+            } => inner(cond) || rec(then_e) || rec(else_e),
+            K::BitSelect { base, index } => rec(base) || inner(index),
             K::PartSelect { base, msb, lsb } => rec(base) || rec(msb) || rec(lsb),
-            K::IndexedPart { base, offset, .. } => rec(base) || rec(offset),
+            K::IndexedPart { base, offset, .. } => rec(base) || inner(offset),
             K::Concat { parts } => parts.iter().any(rec),
             K::Replicate { count, value } => rec(count) || value.iter().any(rec),
             K::Cast { expr, .. } => rec(expr),
             K::SysCall { args, .. } => args.iter().any(rec),
             // a package constant or variable is resolved here and has a width
             K::PkgScoped { .. } => false,
+            K::Dollar if !self.case_late => false,
             K::IntLit { .. } | K::RealLit { .. } | K::StrLit { .. } | K::TimeLit { .. } => false,
             // a method call, an assignment pattern, a `let` use, a streaming
             // operator — anything this walk does not model: opaque, not a guess.
@@ -1083,6 +1125,10 @@ impl Elaborator<'_> {
         ext: bool,
         w: Option<u32>,
     ) -> u32 {
+        // Inside a width probe only the width is read, and this cast's is `n`.
+        if self.probing {
+            return self.lower_ctx_or_plain(e, n);
+        }
         let outer = std::mem::replace(&mut self.size_cast_real_reported, false);
         // Dev self-check (`VITA_SCW_CHECK=<file>`): ALSO lower the operand plain
         // and log whether the walk agrees with the lowering on the EVALUATION
@@ -1092,9 +1138,7 @@ impl Elaborator<'_> {
         if let Some(log) = std::env::var_os("VITA_SCW_CHECK") {
             use std::io::Write;
             let plain = self.lower_ctx_or_plain(e, n);
-            let pw = (!self.value_shape(plain).real.pre(PreTag::Q041))
-                .then(|| self.value_shape(plain).bits.pre(PreTag::Q042))
-                .flatten();
+            let pw = self.lowered_width(plain);
             let cwd = std::env::current_dir()
                 .map(|d| d.display().to_string())
                 .unwrap_or_default();
@@ -1114,9 +1158,47 @@ impl Elaborator<'_> {
                 let _ = f.write_all(line.as_bytes());
             }
         }
-        let m = n.max(w.unwrap_or(0));
-        let out = self.lower_size_ctx(e, m, ext);
+        // The walk can have a sign for an operand and no width (a function call). The
+        // operation is then not `n` bits wide for that: the lowered node has the width.
+        let out = if w.is_none() && !self.has_opaque_leaf(e) {
+            self.lower_size_ctx_probed(e, n, ext)
+        } else {
+            self.lower_size_ctx(e, n.max(w.unwrap_or(0)), ext)
+        };
         self.size_cast_real_reported = outer;
+        out
+    }
+
+    /// The width of a lowered operand that has one: not a real's.
+    fn lowered_width(&self, id: u32) -> Option<u32> {
+        let shape = self.value_shape(id);
+        (!shape.real.pre(PreTag::Q041))
+            .then(|| shape.bits.pre(PreTag::Q042))
+            .flatten()
+    }
+
+    /// [`Self::lower_size_ctx`] at `max(n, width)`, the width read from a lowering of `e`
+    /// whose nodes nothing refers to. What that first lowering reports, the second one
+    /// reports again: each message goes out once, and one that only the first can say
+    /// (it is said once for a whole run) is kept. What it left for a later pass to resolve
+    /// is forgotten (`drop_deferred_since`), so such a pass does not say it twice either.
+    fn lower_size_ctx_probed(&mut self, e: &ast::Expr, n: u32, ext: bool) -> u32 {
+        let outer = self.held.replace(Vec::new());
+        let errors = self.error_count;
+        let deferred = self.deferred_lens();
+        self.probing = true;
+        let plain = self.lower_ctx_or_plain(e, n);
+        self.probing = false;
+        self.error_count = errors;
+        let w = self.lowered_width(plain);
+        self.drop_deferred_since(deferred);
+        let first = self.held.replace(Vec::new()).unwrap_or_default();
+        let out = self.lower_size_ctx(e, n.max(w.unwrap_or(0)), ext);
+        let second = std::mem::replace(&mut self.held, outer).unwrap_or_default();
+        let only_first: Vec<_> = first.into_iter().filter(|m| !second.contains(m)).collect();
+        for message in second.into_iter().chain(only_first) {
+            self.emit(message);
+        }
         out
     }
 
@@ -1124,10 +1206,14 @@ impl Elaborator<'_> {
     /// WITHOUT changing its width — §11.8.1 propagates the sign to every operand even
     /// when the context does not widen, and for `>>>` that decides whether the shift
     /// is arithmetic or logical (§11.4.10). The width-changing twin is `lower_size_leaf`.
-    fn coerce_sign(&mut self, x: u32, ext: bool) -> u32 {
-        let cur = self.expr_self_signed(x);
+    pub(crate) fn coerce_sign(&mut self, x: u32, ext: bool) -> u32 {
+        let cur = self.expr_self_signed(x) || (!ext && self.case_operand_signed(x));
         if ext == cur {
             return x;
+        }
+        // a literal gets the sign in the constant itself: the same bits, no node around it
+        if let Some(val) = self.const_with_sign(x, ext) {
+            return self.push_expr(ir::Expr::Const { val });
         }
         let which = if ext {
             ir::SysFuncId::Signed
@@ -1138,6 +1224,33 @@ impl Elaborator<'_> {
             which,
             args: vec![x],
         })
+    }
+
+    /// The constant of the numeric literal node `x` with the sign `signed`: the same bits.
+    /// `None` where `x` is not such a node, or its value is decided later.
+    pub(crate) fn const_with_sign(&mut self, x: u32, signed: bool) -> Option<u32> {
+        // A guess that a later pass replaces (`register_provisional_const`) is not copied:
+        // the copy would keep the guess.
+        if self.undecided_placeholders.contains(&x) {
+            return None;
+        }
+        let ir::Expr::Const { val } = *self.exprs.get(x as usize)? else {
+            return None;
+        };
+        if let Some(&known) = self.signed_consts.get(&(val, signed)) {
+            return Some(known);
+        }
+        let c = self
+            .consts
+            .get(val as usize)
+            .filter(|c| matches!(c.repr, ir::ConstRepr::Numeric))?;
+        let cv = ir::ConstVal {
+            signed,
+            ..c.clone()
+        };
+        let id = self.intern_const(cv);
+        self.signed_consts.insert((val, signed), id);
+        Some(id)
     }
 
     /// §4.5.212: resize a self-determined leaf to the cast width `n`, extending with the
@@ -1183,6 +1296,10 @@ impl Elaborator<'_> {
             .unwrap_or(32);
         let resized = match n.cmp(&w) {
             std::cmp::Ordering::Equal => x,
+            // `extend_to`'s sign fill names the operand a second time
+            std::cmp::Ordering::Greater if ext && !self.expr_is_repeatable(x) => {
+                self.extend_signed_once(x, n)
+            }
             std::cmp::Ordering::Greater => self.extend_to(x, w, n, ext),
             std::cmp::Ordering::Less => self.select_low(x, n),
         };

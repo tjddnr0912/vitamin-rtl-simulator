@@ -289,10 +289,17 @@ impl Elaborator<'_> {
     /// (enumerated over every `SysFuncId`) — see `lower_size_cast` for why the
     /// rule wins there. `$urandom` is NOT in either list: both call it unsigned.
     /// An element-typed `pop` cannot reach a cast (`8'(q.pop_front())` is E3009)
-    /// but an array REDUCTION can: `8'(q.sum())` on a `byte signed q[$]` goes
+    /// but an array REDUCTION can: `8'(q.sum() with (item))` on a `byte signed q[$]` goes
     /// `000000fd` → `fffffffd`.
-    fn cast_operand_signed(&mut self, e: u32) -> Option<bool> {
+    pub(crate) fn cast_operand_signed(&mut self, e: u32) -> Option<bool> {
         self.canon_answer(e).pre(PreTag::Q015).map(|sw| sw.signed)
+    }
+
+    /// The sign a `case` operand has: the canonical rule's, and the mirror's where that rule
+    /// has no answer. The mirror alone calls every call of a user function unsigned.
+    pub(crate) fn case_operand_signed(&mut self, e: u32) -> bool {
+        self.cast_operand_signed(e)
+            .unwrap_or_else(|| self.expr_self_signed(e))
     }
 
     /// The sign to EXTEND a cast operand by, and the sign the cast INHERITS.
@@ -310,7 +317,7 @@ impl Elaborator<'_> {
     /// and never cuts to `n` (`40'(q48.sum())` gave `ffff800000000001` for
     /// `0000800000000001`) — so the extension is `extend_to`, whose sign fill
     /// names the operand twice. A non-repeatable operand therefore keeps the
-    /// MIRROR's sign there, the pre-existing answer: `longint'(q.sum())` on a
+    /// MIRROR's sign there, the pre-existing answer: `longint'(q.sum() with (item))` on a
     /// `byte signed q[$]` stays `00000000000000fd` (verilator `fffffffffffffffd`,
     /// ROADMAP §2) rather than drawing twice.
     fn cast_extend_signed(&mut self, e: u32, fabricated_widening: bool) -> bool {
@@ -355,8 +362,8 @@ impl Elaborator<'_> {
     ///
     /// ⚠️ THE SEAL NEEDS THE OPERAND'S OWN WIDTH, AND IT IS NOT ALWAYS KNOWN.
     /// `value_shape(e).bits` answers `None` for a deferred hierarchical placeholder, a
-    /// `string` net, the string-producing system functions, and the element-typed
-    /// `pop`/array-reduction family — and the caller then FABRICATES 32. Sealing
+    /// `string` net, the string-producing system functions, an element-typed `pop` and an
+    /// array reduction with a `with` clause — and the caller then FABRICATES 32. Sealing
     /// on that is a rung DOWN, both directions measured:
     ///   - `32'(u1.s)` with `logic signed [15:0] s` — `w` defaults to 32, so
     ///     only `N == 32` reaches the `Equal` arm, and there the old `return e`
@@ -423,7 +430,7 @@ impl Elaborator<'_> {
             // Width fabricated ⇒ no seal. The tail SHAPE is the pre-slice one (the
             // `Equal` arm returned `e` with no stamp at all); the sign INPUT is
             // still the canonical one, which is a fix in its own right here —
-            // `8'(q.sum())` on a `byte signed q[$]` goes `000000fd` → `fffffffd`.
+            // `8'(q.sum() with (item))` on a `byte signed q[$]` goes `000000fd` → `fffffffd`.
             return if signed_op && n != w {
                 self.push_expr(ir::Expr::SysFunc {
                     which: ir::SysFuncId::Signed,
@@ -513,7 +520,7 @@ impl Elaborator<'_> {
         // ⚠️ Every arm builds the per-bit `coerce_two_state` (and `extend_to`) when
         // `w` is FABRICATED (`value_shape(e).bits` answered `None`, or 0): that `Concat` has
         // the declared width `tw`, while `TwoState` passes the operand's unknown
-        // width through — `$bits(int'(q.sum()))` became E3009, `int'(qu8.sum())`
+        // width through — with a sum of unknown width `$bits(int'(..))` became E3009, `int'(..)`
         // `000000fd` → `fffffffd`, and `48'(int'(s))` over a string lost its top
         // half. The operand is then named once per bit, as before (ROADMAP §2).
         let width_known = w_known.is_some() && w > 0;

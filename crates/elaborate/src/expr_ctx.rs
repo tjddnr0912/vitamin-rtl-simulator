@@ -441,6 +441,7 @@ impl Elaborator<'_> {
             Some(ir::Expr::Ternary { then_e, else_e, .. }) => {
                 self.expr_self_signed(*then_e) && self.expr_self_signed(*else_e)
             }
+            Some(ir::Expr::SysFunc { which: m, .. }) if method_is_int(*m) => true,
             Some(ir::Expr::SysFunc { which, .. }) => matches!(
                 which,
                 ir::SysFuncId::Signed

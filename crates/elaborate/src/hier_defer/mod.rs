@@ -181,3 +181,44 @@ mod func_call;
 mod read;
 mod task_call;
 mod write;
+
+/// The lengths of the lists a lowering of an expression appends to and a later pass walks.
+pub(crate) struct DeferredLens([usize; 8]);
+
+impl crate::Elaborator<'_> {
+    pub(crate) fn deferred_lens(&self) -> DeferredLens {
+        DeferredLens([
+            self.deferred_hier.len(),
+            self.deferred_hier_sel.len(),
+            self.deferred_hier_bits.len(),
+            self.deferred_hier_calls.len(),
+            self.deferred_hier_write.len(),
+            self.deferred_hier_sel_write.len(),
+            self.pending_fill_width.len(),
+            self.dead_mark(),
+        ])
+    }
+
+    /// Forget what was appended since `lens`, for a lowering that is thrown away: what it
+    /// left for a later pass is said again by the lowering that stays. Its placeholder nodes
+    /// are never resolved now, so each becomes a constant.
+    pub(crate) fn drop_deferred_since(&mut self, lens: DeferredLens) {
+        let [hier, sel, bits, calls, write, sel_write, fill, dead] = lens.0;
+        let nodes: Vec<u32> = (self.deferred_hier.drain(hier..).map(|d| d.eid))
+            .chain(self.deferred_hier_sel.drain(sel..).map(|d| d.eid))
+            .chain(self.deferred_hier_bits.drain(bits..).map(|d| d.eid))
+            .chain(self.deferred_hier_calls.drain(calls..).map(|d| d.eid))
+            .collect();
+        self.deferred_hier_write.truncate(write);
+        self.deferred_hier_sel_write.truncate(sel_write);
+        self.pending_fill_width.truncate(fill);
+        self.forget_dead_selects(dead..self.dead_mark());
+        if nodes.is_empty() {
+            return;
+        }
+        let val = self.intern_const(crate::make_const_u32(0, 1));
+        for eid in nodes {
+            self.patch_expr(eid, ir::Expr::Const { val });
+        }
+    }
+}

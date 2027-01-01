@@ -329,6 +329,7 @@ entries 23 arm_texts 23 sets 20
 #         of another kind, walk_shadowed_string_array_elem) adds the H6C row.
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): hoist_block_local_nets D -> A/C (per_entry_block_locals is the argument of fr_enter_block, no second source on span.lo)
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): facts_have_body_write_funcs asks its parameter (build_module_facts' map), not module_facts: its row left
+# method_type.rs is_string_receiver + (OWN): the string half of inline_function's method route, asked before the call is lowered (route, string formal, string handle, in its order)
 file	fn	tier	class
 arrays.rs	expr_array_chain	D	SAME
 arrays.rs	lval_array_chain	D	SAME
@@ -398,6 +399,7 @@ instance.rs	elaborate_instance	A/C	COPY
 instance_array.rs	elaborate_instance_array	A/C	OWN
 lvalue.rs	collect_lval_chunks	D	WBIND
 md_return.rs	md_return_callee	D	XKIND
+method_type.rs	is_string_receiver	D	OWN
 net_util.rs	net_is_undeclared	D	OWN
 package.rs	bare_hit_is_shadowed_pkg_alias	D	OWN
 package.rs	apply_import_routines	D	RNS
@@ -448,7 +450,7 @@ rtn_store.rs	without_formals	A/C	COPY
 # R10-42: was [rows 108 {"COPY": 15, "FRAME": 3, "OWN": 42, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, .., "XKIND": 7}]
 # R10-70: was [rows 107 {"COPY": 15, "FRAME": 3, "OWN": 42, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}]
 # a cast to an enum type (2026-12-27): was [rows 108 {"COPY": 15, "FRAME": 3, "OWN": 43, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}] ; + type_mark_of
-rows 109 {"COPY": 15, "FRAME": 3, "OWN": 44, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}
+rows 110 {"COPY": 15, "FRAME": 3, "OWN": 45, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}
 == HINL
 # HINL (§5.2 Q-NAMERES S5.3, DT10 ; test hinl_the_forced_inline_attributes_are_pinned): every `#[inline(always)]` / `#[inline(never)]`
 # of src by the syntax node that OWNS it: kind = fn (free, impl, trait) | closure ; owner = its path (`Type::fn`), a closure's the fn that
@@ -3200,6 +3202,7 @@ frame_dual.rs	mod	tests	cfg(all (test , debug_assertions))	1
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): the derives of ScopeKind (B01) and Node (B02)
 # §5.2 Q-NAMERES S5.4 (2026-12-23)
 # §5.2 Q-NAMERES S5.5 (2026-12-23)
+# a cast and a case know the type of a method (2026-12-31): attr · derive 208 -> 209: stmt_flow.rs's private `CaseSigns` (Clone, Copy, PartialEq, Eq)
 kind	name	n
 # R10-42: was [attr	allow	47] ; push_body_enum_labels returns one list
 attr	allow	46
@@ -3212,7 +3215,7 @@ attr	allow	46
 # R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
 # R10-73 (2026-12-25): was [attr	derive	202] ; RealConst (Clone, Copy, PartialEq, Debug) is gone, a real constant is an f64 again
 # a cast to an enum type (2026-12-26): was [attr	derive	201] ; value/enum_cast.rs EnumReads (Default) and TypedGiven (Clone), value/enum_first.rs Casts (Clone, Copy), Hide (Default) and Place (Clone, Copy, PartialEq), const_wide.rs RegionSign (Clone, Copy), ident_route.rs TypeMark (Clone, Default, PartialEq, Eq)
-attr	derive	208
+attr	derive	209
 # §5.2 Q-NAMERES S4.3 (2026-12-18): attr · inline 35 -> 37: const_fn.rs's release twins of const_seed_read and const_seed (`#[cfg(not(debug_assertions))] #[inline(always)]` no-ops)
 # §5.2 Q-NAMERES S4.4a (2026-12-18): attr · inline 37 -> 38: frame_dual.rs's frame_seen hook (`#[inline(always)]`, a no-op until S4.4b's record)
 # a cast to an enum type (2026-12-26): was [attr	inline	43] ; const_fn_width.rs env_self_head and assign_head (`#[inline(never)]`)

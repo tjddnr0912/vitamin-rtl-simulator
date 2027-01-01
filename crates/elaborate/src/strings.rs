@@ -759,21 +759,9 @@ impl Elaborator<'_> {
         method: &str,
         args: &[ast::Expr],
     ) -> u32 {
-        let arity_ok = |n: usize| args.len() == n;
-        let which = match method {
-            "len" if arity_ok(0) => ir::SysFuncId::StrLen,
-            "getc" if arity_ok(1) => ir::SysFuncId::StrGetC,
-            "substr" if arity_ok(2) => ir::SysFuncId::StrSubstr,
-            "toupper" if arity_ok(0) => ir::SysFuncId::StrToUpper,
-            "tolower" if arity_ok(0) => ir::SysFuncId::StrToLower,
-            "compare" if arity_ok(1) => ir::SysFuncId::StrCmp,
-            // ⓑ-breadth (v18): string→number conversions (IEEE §6.16.9-13).
-            "atoi" if arity_ok(0) => ir::SysFuncId::StrAtoi,
-            "atohex" if arity_ok(0) => ir::SysFuncId::StrAtohex,
-            "atooct" if arity_ok(0) => ir::SysFuncId::StrAtooct,
-            "atobin" if arity_ok(0) => ir::SysFuncId::StrAtobin,
-            "atoreal" if arity_ok(0) => ir::SysFuncId::StrAtoreal,
-            _ => {
+        let which = match string_method_id(method, args.len()) {
+            Some(which) => which,
+            None => {
                 self.error(
                     MsgCode::ElabUnsupported,
                     &format!(
