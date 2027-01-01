@@ -792,6 +792,7 @@
 * scope: the run-time width walkers answer the same rule
 * note: the negative-count message cites §11.4.12.2
 * evidence: PRE 3e541d67
+* the same in the string route: `$display("%s", {2{a, {0{8'h41}}}});` (a = "ab") is E3009, verilator 5.054 `abab` (the value list of a replication is such a concatenation, and the `Replicate` arm of `elaborate/src/expr_main.rs` lowers its values without `repl_zero_ok`); the assignment `s = {2{a, {0{8'h41}}}};` runs, and the packed `y = {2{x, {0{8'h41}}}};` (x = 8'h42) is `004242` in iverilog 13.0 and verilator 5.054
 
 ### `Q-PKRDLSB` — a part-select of a non-zero-LSB packed element of an array word reads wrong bits (`①` · state: `PARKED`)
 * slot: PARKED 2026-11-02 behind Q-IDXVALUE
@@ -1047,7 +1048,7 @@
 * refused where both oracles run (PRE = batch 8's binary `c6115da5`, Q-NAMERES's spikes, local run log): a string package parameter as a range bound, `logic [p::S-1:0] v;` (nr3_range_pkgstr, `` error[VITA-E3009] E-ELAB-UNSUPPORTED: a string package parameter (`p::S`) is not allowed in a constant range bound ``, iverilog 13.0 = verilator 5.054 `R n=5391684`; re-run at batch 9's landing: PRE = POST); `item.find with (...)` E2002 at parse; `b.q.sum() with`, procedural `assert property` clock inference, `gi.f()` into a generate block, a package queue formal / variable (verilator runs each); `export` E2002 at parse
 * a package used before its declaration (k_late) or reading its own item (k_self) is refused where verilator runs (Q-NAMERES S2's premise N4); S2 keeps it byte-equal
 
-## K5 — Strings, reals, formatting & expression type (37)
+## K5 — Strings, reals, formatting & expression type (40)
 
 ### `Q-WITHREAL` — real-or-integral type of a `with` reduction and its `item` (`①` · state: `PARKED`)
 * slot: PARKED 2026-10-29 behind row 74 (Q-LOCSTALE is closed)
@@ -1156,7 +1157,7 @@
 
 ### `Q-STRTERN` — a declaration-typed parameter arm of a `?:` is not a string value (`②`)
 * slot: in row 74
-* a `parameter string` / `localparam string` keeps its text but not its type, so as a `?:` arm without a string arm beside it, it is a packed number (`loud-promotions.md` `string-parameter-type-lost`)
+* a `parameter string` / `localparam string` keeps its text but not its type, so as a `?:` arm without a string arm beside it, it is a packed number (`frozen-silent-wrong.md` `string-parameter-type-lost`)
 * a `?:` between a string and a known integral that is no string literal runs, where IEEE 1800-2017 §11.4.11 wants equivalent types: the integral arm is converted (`c ? s : 8'h41`); iverilog 13.0 refuses the arm types (P-5: refuse it)
 * classifier gaps of the source question (hierarchical, parameter, class member, package call) are missed climbs, not refusals
 * row 26's elaborate half (F1, S2)
@@ -1419,6 +1420,22 @@
 * IEEE 1800-2017 §6.12.2
 * silent wrong on PRE
 * PRE 79814020 and main's e0888973 alike
+
+### `Q-STRFMTFORMAL` — `$sformat` into an input `string` formal of an automatic task writes nothing readable (`①`)
+* symptom: `module top; string s = "xyzw", u = "12"; task automatic run(input string a, input string b); $sformat(a, "%s-%s", b, b); $display("[%s]%0d", a, a.len()); endtask initial begin #1 run(s, u); end endmodule` prints `[ ]0`, iverilog 13.0 = verilator 5.054 `[12-12]5`
+* IEEE 1800-2017 §21.3.3
+* silent-wrong
+
+### `Q-STRQBITS` — `$bits` of a queue of strings at module level is 1 (`①`)
+* symptom: `module top; string q[$]; initial begin q.push_back("s5"); q.push_back("abc"); $display("%0d", $bits(q)); end endmodule` prints `1`; the queue holds 40 bits (IEEE 1800-2017 §20.6.2)
+* oracles: iverilog 13.0 `1`; verilator 5.054 "Unsupported: $bits for queue"
+* silent-wrong
+
+### `Q-PCTPCAST` — `%p` of a string cast of a literal prints its number (`①`)
+* symptom: `module top; initial begin $display("%p", string'("e")); $display("%0p", string'("e")); end endmodule` prints `101` and `'h65`, verilator 5.054 `"e"` twice (iverilog 13.0 has no `%p`)
+* the literal under `string'(..)` stays a constant that is noted as a string, and `%p` reads the constant
+* IEEE 1800-2017 §21.2.1.7, §6.16
+* silent-wrong
 
 ## K6 — Engine and process semantics (42)
 
@@ -1900,6 +1917,7 @@
 * oracles: iv and sv2v refuse by name ("automatically allocated variables may not be assigned values using procedural force statements")
 * `force u = {2{32'(3)}}` and `assign u = …` on an automatic local array are accepted too (f1, f2; iverilog and sv2v → iverilog refuse by name; PRE 79814020 and main's e0888973 alike)
 * fix: refuse it by name at elaborate
+* the same panic on a `const ref` formal: `module top; int g; task automatic t(const ref int r); force r = 5; endtask initial begin t(g); $display("%0d", g); end endmodule` (verilator 5.054 "Assigning to const ref variable")
 
 ### `Q-FNTIMING` — a function body accepts a timing control or a task enable (`—`)
 * a function body accepts a timing control or a task enable: `function automatic void f; @(*) y = a; endfunction` runs (B14 `A end y=3` on every vita binary; iv "functions cannot have event statements", vl `%Error-FUNCTIMECTL`), and a task enable inside a function runs (K1 `assert (c) else u.tk(m);`, K2 `u.tk(m)`, K3 `st;` in a function called from `always_comb`; iv "Functions cannot enable/call tasks", vl "Functions cannot invoke tasks (IEEE 13.4)")

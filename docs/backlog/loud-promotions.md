@@ -1984,16 +1984,18 @@ _Section notes:_
 * the nested `{{a}, 65}` is the same `[xyA] 3`
 * status: RECORD
 
-#### `string-parameter-type-lost` — a `parameter string` is a packed number where no format asks for text · **OPEN**
-* symptom: only the text of a `parameter string` is kept, not that it is a string, so it cannot be told from an untyped `localparam`, which is packed: `parameter string PS = "ab";` `$display(1 ? PS : "xy");` prints `24930` (iverilog 13.0 = verilator 5.054 `ab`), and `PS < "b"` is 0 (verilator 1, iverilog 0)
-* the same in `case` and by a select
-* IEEE 1800-2017 §6.20.2, §6.16
-* silent-wrong
+#### `let-formal-in-always-comb-multidriver` — a `let` with a formal used in `always_comb` refuses every initialised variable · **OPEN**
+* symptom: `module top; let L(x) = x; logic c1 = 1; logic [3:0] p = 4'd5, q = 4'd9, y; always_comb y = L(p); initial #1 $display("%0d", y); endmodule` is E3001 "variable `c1` has a declaration initializer AND is written by `always_comb`": every variable of the module with an initial value is taken as written, also one the block does not name
+* legal, IEEE 1800-2017 §11.12, §9.2.2.2
+* oracles: iverilog 13.0 has no `let`; verilator 5.054 stops with an internal error
 
-#### `typedef-string-return-empty` — a function typed by a typedef of `string` returns `""` · **OPEN**
-* symptom: `typedef string t;` `function automatic t ft(string a); return {a, "!"}; endfunction` `r = ft("ab");` `$display("[%s] %0d", r, r.len());` prints `[] 1` (iverilog 13.0 = verilator 5.054 `[ab!] 3`)
-* IEEE 1800-2017 §6.18
-* silent-wrong
+#### `let-formal-in-cast-ternary-undeclared` — a `let` formal inside the `?:` of a cast is "undeclared" · **OPEN**
+* symptom: `module top; logic c = 0; logic [31:0] a = 32'h41424344, v = 32'h45; let low(x) = byte'(c ? a : x); initial #1 $display("%0d", low(v)); endmodule` is E3010 "undeclared net/variable `top.x`" (verilator 5.054 `69`)
+* IEEE 1800-2017 §11.12, §6.24.1
+
+#### `let-in-its-own-actual-recursive` — a `let` inside an actual of the same `let` is refused as recursive · **OPEN**
+* symptom: `module top; let LN(x) = {x, "."}; string a = "ab"; initial $display("%s", LN(LN(a))); endmodule` is E3009 "recursive `let LN` is illegal" (verilator 5.054 `ab..`)
+* IEEE 1800-2017 §11.12: the body does not name the `let`; the actual is bound outside the body
 
 #### `dyn-md-elem-select` — selects into a multi-dimensional element of a dynamic container · **OPEN**
 * symptom: a select into a md element of a dyn array is E3009

@@ -981,6 +981,29 @@
 * note: Q-SHAPE's plan 3 measured the same family (2026-12-12; each cell a pinned cell of Q-SHAPE's home lane, PRE = POST at batch 8's boundary): c1_inline_real_ret PRE `A x1=1.000000 x2=1.500000 x3=3.000000 x4=0.000000 x5=1.000000 x6=1.000000 x7=1.500000`, iverilog = verilator `A x1=1.500000 x2=1.500000 x3=3.500000 x4=-0.250000 x5=1.500000 x6=1.500000 x7=1.500000`; c6 `A y1=1.000000 y2=1.500000 y3=1.000000 y4=1.500000` (oracles 1.5 each); p02_inline_real_local `a=-1.000000 b=-1.000000 c=-1.000000 d=15.000000 e=1.000000` (oracles `a=15 b=1 c=15 d=15 e=1`); p03_inline_real_value `r1=1.000000 r2=1.500000 r3=1.000000 r4=1.500000 v1=2 v2=4` (oracles `r*=1.5 v1=4 v2=4`); its cure row is c-INLINESLOT (filed by the owner, 2026-12-12; about 10 h), outside §5.2 Q-SHAPE
 * status: OPEN
 
+#### `expanded-actual-call-per-mention` — a function expanded in place runs the call in its actual once for each mention · **OPEN**
+* symptom: `module top; int n = 0; string r; function automatic string g(int k); $write("g%0d ", k); return "ab"; endfunction function h(input string s); h = ({s, "-", s} == "ab-ab"); endfunction initial $display("%0d", h(g(2))); endmodule` prints `g2 g2 1`, iverilog 13.0 = verilator 5.054 `g2 1`
+* the body `{s, s}` runs the call once (one lowered node named twice is read once); a literal or another operand between the two mentions does not
+* IEEE 1800-2017 §13.5.1: an actual passed by value is evaluated once
+* silent-wrong
+
+#### `stream-of-string-right-aligned` — `{>>{s}}` of a string in a wider vector is right-aligned · **OPEN**
+* symptom: `module top; string a = "ab"; logic [31:0] v; initial begin v = {>>{a}}; $display("%h", v); end endmodule` prints `00006162`
+* IEEE 1800-2017 §11.4.14: a target wider than the stream is filled with zero bits on the right, `61620000`
+* oracles: none runs it (iverilog 13.0 "Streaming concatenation not supported", verilator 5.054 "Unsupported")
+* silent-wrong
+
+#### `string-parameter-type-lost` — a `parameter string` is a packed number where no format asks for text · **OPEN**
+* symptom: only the text of a `parameter string` is kept, not that it is a string, so it cannot be told from an untyped `localparam`, which is packed: `parameter string PS = "ab";` `$display(1 ? PS : "xy");` prints `24930` (iverilog 13.0 = verilator 5.054 `ab`), and `PS < "b"` is 0 (verilator 1, iverilog 0)
+* the same in `case` and by a select
+* IEEE 1800-2017 §6.20.2, §6.16
+* silent-wrong
+
+#### `typedef-string-return-empty` — a function typed by a typedef of `string` returns `""` · **OPEN**
+* symptom: `typedef string t;` `function automatic t ft(string a); return {a, "!"}; endfunction` `r = ft("ab");` `$display("[%s] %0d", r, r.len());` prints `[] 1` (iverilog 13.0 = verilator 5.054 `[ab!] 3`)
+* IEEE 1800-2017 §6.18
+* silent-wrong
+
 #### `sformatf-ternary-arm-return-blank` — a `$sformatf` in a ternary arm of a function's return renders blank · **OPEN**
 * cause: the `$sformatf` hoist (`elaborate/src/hoist/sformatf.rs`) declines a ternary arm; its module doc says a declined position keeps the honest loud (c42, the same arm in an `initial` block, is loud), but in a function's return expression the arm renders blank with no diagnostic; the exact site is not attributed
 * witness: c10_recursion_func (`return (n == 0) ? "0" : {f(n - 1), $sformatf(",%0d", n)};`) and i2 (`return (n == 0) ? "0" : {"a", $sformatf(",%0d", n)};`, f(4)); PRE = batch 8's binary `c6115da5`, POST = §4.5.658's tip `3fda037d` (`132563c1`), re-run at batch 9's landing: PRE = POST `C10 0            ` (c10); `I2 [a   ]` (i2)
@@ -1023,6 +1046,7 @@
 * IEEE 1800-2017 §7.10, §20.6.2, §20.7; oracle: verilator 5.054 (iverilog 13.0 stops on a queue in an automatic routine; it agrees on `$bits`)
 * pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
+* a `string x[$]` of a routine is taken as ONE string: after `x = {"s5", "abc"};` `{"<", x, ">"}` is `<s5abc>` and `x == "s5abc"` compares the whole, and `x.push_back("zz")` is E3009 "string method statement `push_back` is outside the scope"
 
 #### `output-array-by-index` — an output array argument is copied out index by index, not from left to right · **OPEN**
 * symptom: `task automatic t(output int x[1:0]); x[1] = 4; x[0] = 9; endtask` called as `t(g)` with `int g[0:1]` leaves `g` = 9 4. The first element of each side is `x[1]` and `g[0]`, so 4 9 is right. Two ranges that run the same way are right

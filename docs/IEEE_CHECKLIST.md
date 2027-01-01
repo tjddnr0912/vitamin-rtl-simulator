@@ -328,7 +328,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 6.24.1 Signedness casts `signed'`, `unsigned'`
 - [x] 6.24.1 Narrowing 4-state cast
 - [ ] 6.24.1 Typedef casts — atom and `bit` typedefs refused; §3.b typedef-atom-cast, enum-cast-rest-refused, §2 constant-hides-cast-type, §2 enum-cast-arm-not-taken
-- [ ] 6.24.1 `string'(…)` cast — `%p` of a cast literal prints its number; not filed
+- [ ] 6.24.1 `string'(…)` cast — `%p` of a cast literal prints its number; §5.2 Q-PCTPCAST
 - [ ] 6.24.2 `$cast` dynamic casting — direct right side only, integral; §4 class-static-cast, §2 cast-of-base-object-succeeds
 - [ ] 6.24.3 Bit-stream casting — status not recorded
 - [ ] 6.25 Parameterized data types (class type parameters) — refused; not filed
