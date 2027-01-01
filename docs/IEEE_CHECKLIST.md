@@ -35,7 +35,7 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 4 | Scheduling semantics | 13 / 26 |
 | 5 | Lexical conventions | 16 / 29 |
 | 6 | Data types | 33 / 116 |
-| 7 | Aggregate data types | 21 / 70 |
+| 7 | Aggregate data types | 22 / 70 |
 | 8 | Classes | 7 / 31 |
 | 9 | Processes | 20 / 51 |
 | 10 | Assignment statements | 5 / 25 |
@@ -71,7 +71,7 @@ checked with its accept named; no box moved. Batch 10's docs (§4.5.659, 2026-12
 | 40 | Code coverage control and API | 0 / 3 |
 | 41 | Data read API | 0 / 1 |
 | Annex | Annexes | 0 / 12 |
-| total | | 259 / 910 |
+| total | | 260 / 910 |
 
 ## 3 Design and verification building blocks
 
@@ -389,7 +389,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 **7.9 Associative array methods**
 - [ ] 7.9.1 Num() and size() — enum elements answer label count; §2 assoc-enum-num
 - [x] 7.9.2 Delete()
-- [ ] 7.9.3 Exists() — the result is one bit wide; §2 exists-result-one-bit
+- [x] 7.9.3 Exists()
 - [ ] 7.9.4 First() — direct right side only; §2 iter-var-type-mismatch
 - [ ] 7.9.5 Last() — direct right side only; §2 iter-var-type-mismatch
 - [ ] 7.9.6 Next() — direct right side only; §2 iter-var-type-mismatch

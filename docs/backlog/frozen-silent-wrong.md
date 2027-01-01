@@ -1534,12 +1534,6 @@
 * pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
 
-#### `exists-result-one-bit` — the result of `exists()` is one bit wide · **OPEN**
-* symptom: `$display("%0d", m.exists("a") + m.exists("b"))` with both keys present is 0, right is 2; `== 2` in an `if` is right
-* IEEE 1800-2017 §7.9.3: `function int exists( input index )`; oracle: verilator 5.054
-* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
-* status: OPEN
-
 #### `queue-slice-below-zero` — a queue slice whose lower bound is below 0 is empty · **OPEN**
 * symptom: `w = q[$-3:$];` while `q` holds one to three elements gives an empty queue, right is the whole queue
 * IEEE 1800-2017 §7.10.1: "Q[ a : b ] where a < 0 is the same as Q[ 0 : b ]."; oracle: verilator 5.054

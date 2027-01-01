@@ -331,6 +331,7 @@ impl Elaborator<'_> {
                     | F::Rtoi
                     | F::DynSize
                     | F::AssocNum
+                    | F::AssocExists
                     | F::AssocFirst
                     | F::AssocNext
                     | F::AssocLast
@@ -366,7 +367,7 @@ impl Elaborator<'_> {
                     | F::StrAtohex
                     | F::StrAtooct
                     | F::StrAtobin => 32,
-                    F::AssocExists | F::OneHot | F::OneHot0 | F::IsUnknown => 1,
+                    F::OneHot | F::OneHot0 | F::IsUnknown => 1,
                     F::StrGetC => 8,
                     // a reduction without a `with` clause has the type of the elements
                     // (7.12.3), with one the type of that expression, which the node does

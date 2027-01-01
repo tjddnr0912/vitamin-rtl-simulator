@@ -128,6 +128,7 @@ pub(crate) fn dyn_query_method(method: &str, kind: ir::NetKind) -> Option<ir::Sy
     match (method, kind) {
         ("size", _) => Some(ir::SysFuncId::DynSize),
         ("num", K::Assoc | K::AssocStr) => Some(ir::SysFuncId::AssocNum),
+        ("exists", K::Assoc | K::AssocStr) => Some(ir::SysFuncId::AssocExists),
         _ => None,
     }
 }
@@ -159,6 +160,7 @@ pub(crate) fn method_is_int(which: ir::SysFuncId) -> bool {
         which,
         F::DynSize
             | F::AssocNum
+            | F::AssocExists
             | F::StrLen
             | F::StrCmp
             | F::StrAtoi

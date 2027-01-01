@@ -132,7 +132,8 @@ impl<N: NetReader + ?Sized> EvalCtx<'_, N> {
             }
             // v5 ⑤: `a.exists(k)` — args = [handle, key]. PURE (a query, no
             // heap mutation), so unlike the pops it lives in the eval arm and
-            // is VM-correct by construction. 1/0; X/Z key matches nothing.
+            // is VM-correct by construction. 1/0 as an `int` (IEEE 1800-2017
+            // 7.9.3); X/Z key matches nothing.
             SysFuncId::AssocExists => {
                 let net = args
                     .first()
@@ -152,11 +153,11 @@ impl<N: NetReader + ?Sized> EvalCtx<'_, N> {
                 });
                 match hit {
                     Some(b) => {
-                        let mut v = Value::zeros(1, false);
+                        let mut v = Value::zeros(32, true);
                         v.val[0] = b as u64;
                         v
                     }
-                    None => Value::xs(1, false),
+                    None => Value::xs(32, true),
                 }
             }
             // ⓑ-breadth (v15/v17): array reduction methods (IEEE §7.12.3). PURE —

@@ -187,10 +187,9 @@ pub fn sysfunc_type(which: SysFuncId) -> Option<(u32, bool)> {
     Some(match which {
         // $time / $realtime: 64-bit unsigned (realtime modeled as 64-bit).
         F::Time | F::Realtime => (64, false),
-        // v5 dyn-storage methods: size()/num() are int (32 signed),
-        // exists() is 1 bit.
-        F::DynSize | F::AssocNum => (32, true),
-        F::AssocExists => (1, false),
+        // v5 dyn-storage methods: size(), num() and exists() are `int`
+        // (IEEE 1800-2017 7.5.2, 7.9.1, 7.9.3).
+        F::DynSize | F::AssocNum | F::AssocExists => (32, true),
         // v6: assoc iteration methods return the int STATUS
         // (1 found / 0 none / −1 ref-arg truncation, §7.9.4).
         F::AssocFirst | F::AssocNext | F::AssocLast | F::AssocPrev => (32, true),

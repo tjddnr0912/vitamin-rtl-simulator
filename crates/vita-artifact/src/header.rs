@@ -12,7 +12,15 @@ pub const MAGIC_VELAB: [u8; 8] = *b"VELAB\0\0\0";
 pub const MAGIC_VU: [u8; 8] = *b"VU\0\0\0\0\0\0";
 
 /// Container format version. Bumped whenever the header layout changes.
-pub const CURRENT_FORMAT_VERSION: u32 = 40;
+pub const CURRENT_FORMAT_VERSION: u32 = 41;
+// v41 (2026-12-29): a stored `AssocExists` (`exists()` of an associative array) is an `int`, 32
+// bits and signed (IEEE 1800-2017 7.9.3); it was one unsigned bit. No shape change: the meaning of
+// a stored value moved (the v27 class). velab writes the widths and signs of what stands around the
+// call into the artifact by that rule, so a v40 `.velab` run by a v41 engine would mix the two. The
+// header gate refuses it (E-ART-FORMAT-MISMATCH, exit 2). SimIr goldens untouched; re-pins the
+// `obs.rs`, `implicit_read_set.rs` and `inline_bind_real_call.rs` version pins.
+
+// Format version history (add new entries here; never replace old entries):
 // v40 (2026-12-24): `StagedExtraSidecars` gains `stmt_units` and `expr_units` — the time unit a
 // routine body counts in where it is not its caller's (IEEE 1800-2017 §3.14.2.3): without them a
 // STAGED vrun would scale a called routine's `#`, and its `%t`, by the calling process's unit — and
@@ -22,8 +30,6 @@ pub const CURRENT_FORMAT_VERSION: u32 = 40;
 // wire-shape and value-meaning change; sim-ir UNCHANGED (SimIr schema hash / canonical / RON
 // goldens untouched), so this bump invalidates old `.velab`/`.vu` (loud E-ART-FORMAT-MISMATCH at the
 // header gate) and re-pins the `obs.rs` format_version field and `staged_extra_sidecars_wire_shape`.
-
-// Format version history (add new entries here; never replace old entries):
 // v39 (2026-12-16): a stored `Ident.name` of an escaped identifier whose body is a simple
 // identifier and no Table B.1 keyword loses its `\` (IEEE 1800-2017 5.6.1: `\w ` IS `w` ;
 // `hdl_lexer::lex` reads it as that identifier, Q-NETBIND U2). No shape change: the meaning of a

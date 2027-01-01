@@ -26,14 +26,15 @@ use util::*;
 fn assoc_exists_hit_miss_and_x_key() {
     let (res, out) = simulate_capture(&assoc_exists_ir(), SimOpts::default());
     assert_eq!(res.finish_reason, FinishReason::Finish);
-    assert_eq!(out, "1\n0\n0\n"); // exists is 1-bit (width table)
+    // `exists()` is an `int` (IEEE 1800-2017 7.9.3): `%d` pads it to 11 places.
+    assert_eq!(out, "          1\n          0\n          0\n");
 }
 
 #[test]
 fn assoc_delete_key_missing_silent_then_clear() {
     let (res, out) = simulate_capture(&assoc_delete_ir(), SimOpts::default());
     assert_eq!(res.finish_reason, FinishReason::Finish);
-    assert_eq!(out, "          1\n0\n          1\n          0\n");
+    assert_eq!(out, "          1\n          0\n          1\n          0\n");
     let sink = DiagSink::default();
     simulate(&assoc_delete_ir(), &sink, SimOpts::default());
     let diags = sink.0.into_inner();
@@ -589,7 +590,10 @@ fn assoc_str_write_read_exists_delete_roundtrip() {
     let ir = ir_of(vec![as_handle(32, false)], consts, exprs, stmts);
     let (res, out) = simulate_capture(&ir, SimOpts::default());
     assert_eq!(res.finish_reason, FinishReason::Finish);
-    assert_eq!(out, "         7\n1\n0\n          1\n          0\n");
+    assert_eq!(
+        out,
+        "         7\n          1\n          0\n          1\n          0\n"
+    );
     let sink = DiagSink::default();
     simulate(&ir, &sink, SimOpts::default());
     let diags = sink.0.into_inner();
@@ -687,7 +691,7 @@ fn assoc_str_x_key_lanes_warn() {
     let ir = ir_of(vec![as_handle(8, false)], consts, exprs, stmts);
     let (res, out) = simulate_capture(&ir, SimOpts::default());
     assert_eq!(res.finish_reason, FinishReason::Finish);
-    assert_eq!(out, "          0\n  x\n0\n");
+    assert_eq!(out, "          0\n  x\n          0\n");
     let sink = DiagSink::default();
     simulate(&ir, &sink, SimOpts::default());
     let diags = sink.0.into_inner();
