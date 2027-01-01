@@ -937,6 +937,8 @@ follows one and says which.
 | A negative sized signed indexed width (`P[0 +: -4'sd1]`, `f[0 +: -4'sd2]`) | refused, as IEEE 1800 §11.5.1 requires a positive width | Icarus Verilog reads the unsigned bit pattern (15); Verilator accepts `-4'sd1` and refuses `4'shF`, the same 4-bit value |
 | A bit or part select on a base §11.5.1 disallows | accepted, with `W-PARSE-SELECT-BASE` / `VITA-W2004` | Icarus Verilog rejects all four forms; Verilator rejects two and accepts two |
 | `%s` or a bare `$display` of an UNSTORED `string'(e)` | formats the STRING (`[ab]`), matching Verilator and §6.16 | Icarus Verilog formats the packed operand (`[a b]`). Storing the cast first makes all three agree |
+| A field width on `%h`, `%o`, `%b` (`%3h` of a 32-bit 5, `%6h` of an 8-bit 5) | `005`, `000005`, as IEEE 1800-2017 21.2.1.3 and Verilator | Icarus Verilog prints every digit of the type and pads with blanks: `00000005`, `    05` |
+| `%-3h` of a 32-bit 5 | `00000005`, as Icarus Verilog; `-` is not in the standard | Verilator prints `5  ` |
 | `gi[0].P` and `$bits(gi[0].x)` on a singleton generate block | refused, with Icarus Verilog and §27.5 | Verilator answers both — and refuses `gi[0]` as a name elsewhere in the same construct |
 | A free-standing unlabelled `begin … end` inside a `generate` region | its declarations belong to the region, so a duplicate `localparam` is refused, with Icarus Verilog | Verilator treats the block as a §27.6 scope and runs it |
 | `always @*` whose body reads only a constant | never triggers, with Icarus Verilog (which also warns) | Verilator executes it once |

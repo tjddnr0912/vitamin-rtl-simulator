@@ -85,11 +85,11 @@ fn push_leaf(out: &mut Vec<u8>, v: &Value) {
     } else if v.is_str {
         push_quoted(out, &v.to_str_bytes());
     } else {
-        // `'h` + minimal hex = `fmt_radix(.., min_zero, Some(0))`, the exact
+        // `'h` + minimal hex = `fmt_radix(.., Some(0), ..)`, the exact
         // `%0h` spelling; leading zeros stripped, at least one digit, x/z per
         // §21.2.1.2.
         out.extend_from_slice(b"'h");
-        out.extend_from_slice(fmt_radix(v, 4, true, Some(0), false).as_bytes());
+        out.extend_from_slice(fmt_radix(v, 4, Some(0), false).as_bytes());
     }
 }
 

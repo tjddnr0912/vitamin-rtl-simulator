@@ -9,6 +9,27 @@ changed for a user of the simulator.
 
 ## [Unreleased]
 
+### Fixed — a field width on `%h`, `%x`, `%o` and `%b`
+
+- A field width on `%h`, `%x`, `%o` or `%b` now sizes the digits (IEEE 1800-2017 21.2.1.3): the
+  value is printed without its leading zeros, filled on the left with zeros up to the width, and
+  never cut. Every digit of the type was printed before, and a wider field was filled with blanks
+  (`%6h`) or zeros (`%06h`).
+
+  | format | value | printed before | printed now |
+  |---|---|---|---|
+  | `%3h` | 32-bit 5 | `00000005` | `005` |
+  | `%6h` | 8-bit 5 | four blanks, then `05` | `000005` |
+  | `%02h` | 32-bit 5 | `00000005` | `05` |
+  | `%08h` | 64-bit `'h1234` | `0000000000001234` | `00001234` |
+
+  This holds for every task and function that formats, and for the elaboration messages. Text
+  made this way and compared with `==`, or written to a file, changes too. Icarus Verilog prints
+  the old form. `%h` with no width, `%0h`, `%d` and the `-` flag print as before.
+- A field that is full leaves no blank before it any more: `$fwrite(fd, "%3h%3h", a, b)` writes
+  `005006` for 5 and 6, which `$fscanf(fd, "%h%h", ..)` reads as one number. A blank or a comma
+  between the formats keeps the fields apart.
+
 ### Fixed — `$countbits` is a signed `int`
 
 - `$countbits` returns an `int` (IEEE 1800-2017 20.9). It was an unsigned 32-bit value and made

@@ -188,7 +188,7 @@ in this order, before the width digits:
 
 | Flag | Effect | Constraint |
 |---|---|---|
-| `-` | left-justify in the field | must precede the width digits |
+| `-` | left-justify in the field; on `%h` `%o` `%b` with a width above 0, every digit of the type, then blanks | must precede the width digits |
 | `+` | force a sign on a non-negative `%d`, `%f`, `%e`, `%g` | |
 | `0` | zero-pad the field | recognised only as the first width digit |
 
@@ -197,6 +197,7 @@ in this order, before the width digits:
 | `%0d` `%0h` `%0b` `%0o` | minimum width; leading zeros stripped, at least one digit kept |
 | `%Nd` | a fixed field of `N` columns, right-justified, space-padded |
 | `%0Nd` | a fixed field of `N` columns, zero-padded, sign-aware for `%d` (`-00042`) |
+| `%Nh` `%No` `%Nb` (and `%0Nh` `%0No` `%0Nb`) | no leading zeros beyond `N` columns, zero-padded to `N`, never cut: `%3h` of a 32-bit 5 is `005` |
 | bare `%d` | the operand's default decimal field width — the digit count of an `n`-bit value's maximum, right-justified and space-padded; 0 for a real |
 | bare `%h` `%o` `%b` | the full vector width, leading zeros retained |
 | `%W.Pf` | field width `W` and precision `P` on the real specifiers (`%8.2f`) |
@@ -205,7 +206,7 @@ in this order, before the width digits:
 $display("%0d", count);    // "42"
 $display("%5d", count);    // "   42"
 $display("%d",  byte_val); // " 42"     (3-column default for 8 bits)
-$display("%08h", word);    // zero-padded hex
+$display("%08h", word);    // 8 hex digits, zero-padded
 $display("%8.2f", volts);  // "    3.14"
 ```
 

@@ -140,21 +140,15 @@ pub(crate) fn render_template<N: crate::eval::NetReader + ?Sized>(
             }
             b'h' | b'H' | b'x' | b'X' => {
                 let v = next_arg_with(st, nets, args, argi);
-                out.extend_from_slice(
-                    fmt_radix(&v, 4, min_zero, field_width, left_just).as_bytes(),
-                );
+                out.extend_from_slice(fmt_radix(&v, 4, field_width, left_just).as_bytes());
             }
             b'o' | b'O' => {
                 let v = next_arg_with(st, nets, args, argi);
-                out.extend_from_slice(
-                    fmt_radix(&v, 3, min_zero, field_width, left_just).as_bytes(),
-                );
+                out.extend_from_slice(fmt_radix(&v, 3, field_width, left_just).as_bytes());
             }
             b'b' | b'B' => {
                 let v = next_arg_with(st, nets, args, argi);
-                out.extend_from_slice(
-                    fmt_radix(&v, 1, min_zero, field_width, left_just).as_bytes(),
-                );
+                out.extend_from_slice(fmt_radix(&v, 1, field_width, left_just).as_bytes());
             }
             b'f' | b'F' | b'g' | b'G' | b'e' | b'E' => {
                 let v = next_arg_with(st, nets, args, argi);

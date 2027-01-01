@@ -94,34 +94,23 @@ pub fn pad_dec(
     }
 }
 
-/// `%h`/`%o`/`%b` field over the FULL-width digit string `s` (leading zeros kept):
-/// `%0h` → strip leading zeros (keep ≥1 digit); `%0Nh` → zero-pad to N; `%Nh` →
-/// space-pad to N; `-` right-pads with spaces (overrides `0`).
-pub fn pad_radix(s: String, min_zero: bool, field_width: Option<usize>, left_just: bool) -> String {
-    let base = if min_zero && field_width == Some(0) {
-        let trimmed = s.trim_start_matches('0');
-        if trimmed.is_empty() {
-            "0".to_string()
-        } else {
-            trimmed.to_string()
-        }
-    } else {
-        s
-    };
-    match field_width {
-        Some(w) if base.len() < w => {
-            let n = w - base.len();
-            if left_just {
-                format!("{base}{}", " ".repeat(n))
-            } else {
-                let pad = if min_zero { '0' } else { ' ' };
-                let mut p: String = std::iter::repeat_n(pad, n).collect();
-                p.push_str(&base);
-                p
-            }
-        }
-        _ => base,
+/// `%h`/`%o`/`%b` field over the full-width digit string `s` (leading zeros kept).
+/// IEEE 1800-2017 21.2.1.3: with no width, every digit of the type; a width overrides
+/// that size, so the leading zeros go (one digit stays) and zeros fill the field on the
+/// left, never cutting a digit (`%0h` is width 0, `%08h` is `%8h`). The `-` flag is not
+/// in the clause: with a width above 0 it keeps every digit and fills with blanks on the
+/// right.
+pub fn pad_radix(s: String, field_width: Option<usize>, left_just: bool) -> String {
+    let Some(w) = field_width else { return s };
+    if left_just && w > 0 {
+        let pad = w.saturating_sub(s.len());
+        return s + &" ".repeat(pad);
     }
+    let digits = match s.trim_start_matches('0') {
+        "" => "0",
+        rest => rest,
+    };
+    "0".repeat(w.saturating_sub(digits.len())) + digits
 }
 
 /// `%s` of a PACKED value given its bytes MSB-first (ceil(width/8) of them, ≥1): a NUL
@@ -220,9 +209,6 @@ mod tests {
         assert_eq!(pad_dec("42", false, Some(5), true, 0), "42   ");
         assert_eq!(pad_dec("4", false, None, false, 3), "  4");
         assert_eq!(pad_dec("4", true, Some(0), false, 3), "4");
-        assert_eq!(pad_radix("0041".into(), true, Some(0), false), "41");
-        assert_eq!(pad_radix("41".into(), true, Some(4), false), "0041");
-        assert_eq!(pad_radix("0a".into(), false, Some(4), true), "0a  ");
         assert_eq!(packed_chars(&[0, b'h', b'i'], false), b" hi");
         assert_eq!(packed_chars(&[0, b'h', 0, b'i'], true), b"h i");
         assert_eq!(packed_chars(&[0, 0], true), b"");
@@ -236,6 +222,29 @@ mod tests {
             parse_flags(&mut it),
             (false, false, false, Some(8), Some(3))
         );
+    }
+
+    #[test]
+    fn radix_field_width() {
+        let r = |s: &str, w, left| pad_radix(s.into(), w, left);
+        // no width: every digit of the type
+        assert_eq!(r("0041", None, false), "0041");
+        assert_eq!(r("0041", None, true), "0041");
+        // the rows of the table in IEEE 1800-2017 21.2.1.3
+        assert_eq!(r("00000005", Some(3), false), "005");
+        assert_eq!(r("00000100", Some(3), false), "100");
+        assert_eq!(r("00001234", Some(3), false), "1234");
+        // wider than the type, zero, width 0, unknown digits
+        assert_eq!(r("05", Some(6), false), "000005");
+        assert_eq!(r("00000000", Some(1), false), "0");
+        assert_eq!(r("0000", Some(0), false), "0");
+        assert_eq!(r("0041", Some(0), false), "41");
+        assert_eq!(r("00x5", Some(3), false), "0x5");
+        assert_eq!(r("xxxx", Some(6), false), "00xxxx");
+        // `-`: every digit, then blanks ; `%-0h` is `%0h`
+        assert_eq!(r("0a", Some(4), true), "0a  ");
+        assert_eq!(r("0000000a", Some(4), true), "0000000a");
+        assert_eq!(r("000a", Some(0), true), "a");
     }
 
     /// Q-STRBYTES: text is bytes. A packed byte >= 0x80 is itself (iverilog 13, sv2v

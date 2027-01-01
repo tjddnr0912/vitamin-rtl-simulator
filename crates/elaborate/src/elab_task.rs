@@ -164,12 +164,7 @@ impl Elaborator<'_> {
                                 'o' => 3,
                                 _ => 1,
                             };
-                            let t = diag::fmt::pad_radix(
-                                radix(bits, per),
-                                min_zero,
-                                field_width,
-                                left_just,
-                            );
+                            let t = diag::fmt::pad_radix(radix(bits, per), field_width, left_just);
                             out.extend_from_slice(t.as_bytes());
                         }
                         // `%c`: the low byte itself (runtime parity), not a Latin-1 char.

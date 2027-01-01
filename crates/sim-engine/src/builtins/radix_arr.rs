@@ -7,12 +7,11 @@ use super::*;
 pub(crate) fn fmt_radix(
     v: &Value,
     bits_per_digit: u32,
-    min_zero: bool,
     field_width: Option<usize>,
     left_just: bool,
 ) -> String {
     if v.width == 0 {
-        return "0".to_string();
+        return diag::fmt::pad_radix("0".to_string(), field_width, left_just);
     }
     let ndig = v.width.div_ceil(bits_per_digit);
     let mut s = String::new();
@@ -55,8 +54,8 @@ pub(crate) fn fmt_radix(
             std::char::from_digit(val, 16).unwrap()
         });
     }
-    // Width/flag handling (iverilog-pinned) = `diag::fmt::pad_radix`.
-    diag::fmt::pad_radix(s, min_zero, field_width, left_just)
+    // Width/flag handling = `diag::fmt::pad_radix`.
+    diag::fmt::pad_radix(s, field_width, left_just)
 }
 
 pub(crate) fn char_of(v: &Value) -> u8 {

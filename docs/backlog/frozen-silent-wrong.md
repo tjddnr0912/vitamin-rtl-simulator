@@ -3314,8 +3314,11 @@
 #### `fork-arm-inner-loop-variable` — the variable of a `for` header inside a fork arm that is started again while it runs
 * vita and iverilog 13.0 share it (`i=0 t=4`), verilator 5.054 keeps one for each start (`i=1 t=4`); the same clause as `static-task-loop-variable`
 
-#### `radix-field-width` — `%2h` and `%6h` over a value of another width
-* vita and iverilog 13.0 print every digit of the value's width and pad with blanks (`0005` for `%2h` of 16 bits, four blanks and `05` for `%6h` of 8 bits); verilator 5.054 fits the digits to the field with zeros (`05`, `000005`)
+#### `radix-left-justify` — the `-` flag on `%h` `%o` `%b`
+* the flag is not in IEEE 1800-2017 21.2.1.3; vita and iverilog 13.0 print every digit of the type and then blanks (`00000005` for `%-3h` of a 32-bit 5, `05    ` for `%-6h` of 8 bits), verilator 5.054 drops the leading zeros (`5  `, `5     `)
+
+#### `elab-message-wide-signed` — `%h` of a signed constant wider than 64 bits in an elaboration message
+* `parameter signed [99:0] M = -1; $info("%h", M);` as a module item prints `000000000ffffffffffffffff`, verilator 5.054 and vita's own `$display` 25 `f`; older than the field-width change of `%h`, found by its review
 
 #### `surplus-format-argument` — arguments left over in `$sformat(s, "hi", 123)`
 * vita and verilator 5.054 append them (`hi        123`), iverilog 13.0 drops them with a warning

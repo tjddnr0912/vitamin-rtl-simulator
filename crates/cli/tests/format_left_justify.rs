@@ -6,7 +6,7 @@
 //! and ALL sinks ($display/$write/$monitor/$strobe/$fdisplay/$swrite/$sformatf,
 //! which share one `format_args_str`). `-` renders the content at its natural
 //! width then RIGHT-pads spaces to the field width, overriding the `0` flag.
-//! Every value is pinned to LIVE iverilog 13.0.
+//! Every value is pinned to LIVE iverilog 13.0, except `%6h`: IEEE 1800-2017 21.2.1.3.
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -132,11 +132,11 @@ fn unknown_value_left_justifies() {
 #[test]
 fn non_dash_specs_unchanged() {
     // Regression guard: without the `-` flag, every spec right-justifies exactly as
-    // before (byte-identity of the common forms).
+    // before (byte-identity of the common forms), except `%6h`: IEEE 1800-2017 21.2.1.3.
     let out = run("module top; initial begin \
          $display(\"[%5d][%05d][%6h][%8.2f]\", 42, 42, 8'hA, 3.14); #1 $finish; end endmodule\n");
     assert!(
-        out.contains("[   42][00042][    0a][    3.14]"),
+        out.contains("[   42][00042][00000a][    3.14]"),
         "non-dash right-justify unchanged; got:\n{out}"
     );
 }

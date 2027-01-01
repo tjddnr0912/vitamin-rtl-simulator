@@ -109,6 +109,7 @@ endmodule
 }
 
 /// MN4: ASCII text through every format arm, with widths, flags and `-`: byte-identical.
+/// `%12b` of 4 bits and `%14o` are filled with zeros (IEEE 1800-2017 21.2.1.3).
 #[test]
 fn mn4_ascii_every_arm_is_unchanged() {
     let c = Cell {
@@ -146,7 +147,7 @@ endmodule
         mode: Mode::Word,
         staged: true,
     };
-    let want: &[u8] = b"A1 [        -42|  -42|-42  |-42|        +42|-0042]\x0aA2 [41424344|41424344|41424344|41424344|41424344]\x0aA3 [10xz|10xz|        10xz|10xz        ]\x0aA4 [10120441504|10120441504|   10120441504]\x0aA5 [3.250000e+00|3.250000|3.25|     3.250|3.25e+00  |3.250000E+00|3.25]\x0aA6 [                   0|0|           0|0           ]\x0aA7 [top|         top|top         |]\x0aA8 [%l]\x0aA9 [-42|'hffffffd6|   \"abc\"|\"abc\"   |'{'h1, 'h2}|'{\"k\":'h9}]\x0aB1 [HiZ|     StX]\x0aB2 [A|  B|C  |]\x0aB3 [abc|     abc|abc     |hello|   hello|hello]\x0aB4 [||]\x0aB5 [%|%|%q]1094861636\x0aB6 [     3.00 ns|3.00 ns|3.00 ns       |]\x0aB7 abc 1094861636 3.25\x0aB8 [x]\x0asimulation ended (Finish) at time 4000\x0aerrors=0 warnings=0 notes=0\x0a";
+    let want: &[u8] = b"A1 [        -42|  -42|-42  |-42|        +42|-0042]\x0aA2 [41424344|41424344|41424344|41424344|41424344]\x0aA3 [10xz|10xz|0000000010xz|10xz        ]\x0aA4 [10120441504|10120441504|00010120441504]\x0aA5 [3.250000e+00|3.250000|3.25|     3.250|3.25e+00  |3.250000E+00|3.25]\x0aA6 [                   0|0|           0|0           ]\x0aA7 [top|         top|top         |]\x0aA8 [%l]\x0aA9 [-42|'hffffffd6|   \"abc\"|\"abc\"   |'{'h1, 'h2}|'{\"k\":'h9}]\x0aB1 [HiZ|     StX]\x0aB2 [A|  B|C  |]\x0aB3 [abc|     abc|abc     |hello|   hello|hello]\x0aB4 [||]\x0aB5 [%|%|%q]1094861636\x0aB6 [     3.00 ns|3.00 ns|3.00 ns       |]\x0aB7 abc 1094861636 3.25\x0aB8 [x]\x0asimulation ended (Finish) at time 4000\x0aerrors=0 warnings=0 notes=0\x0a";
     for r in lanes(&c) {
         let keep = |b: &[u8]| -> Vec<u8> {
             b.split(|&x| x == b'\n')

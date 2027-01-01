@@ -1045,9 +1045,9 @@ pub(crate) fn push_default_radix(v: &Value, out: &mut Vec<u8>, radix: Option<u8>
         fmt_real(v, 'g', None, None, false, false, false)
     } else {
         match radix {
-            Some(2) => fmt_radix(v, 1, false, None, false),
-            Some(8) => fmt_radix(v, 3, false, None, false),
-            Some(16) => fmt_radix(v, 4, false, None, false),
+            Some(2) => fmt_radix(v, 1, None, false),
+            Some(8) => fmt_radix(v, 3, None, false),
+            Some(16) => fmt_radix(v, 4, None, false),
             _ => {
                 let s = fmt_dec(v);
                 let fw = dec_field_width(v.width, v.signed);
