@@ -576,6 +576,22 @@ impl Elaborator<'_> {
     }
 
     // ── $bits const-fold (v7, IR-0) ────────────────────────────────
+    /// Does the text of `e` hold a `$sformatf`, a function that returns a string (§21.3.3)?
+    /// Where it was hoisted out of `e`, the name of its temporary (`fresh_string_temp`) stands
+    /// for it.
+    fn holds_sformatf(&self, e: &ast::Expr) -> bool {
+        let mut hit = match &e.kind {
+            // `$sformatf` is the one system call the source classifier knows as a string.
+            ast::ExprKind::SysCall { .. } => self.expr_is_string_ast(e),
+            ast::ExprKind::Ident(p) => {
+                matches!(p.segments.as_slice(), [s] if s.name.starts_with("$sfmt_tmp$"))
+            }
+            _ => false,
+        };
+        e.for_each_child(|_, c| hit = hit || self.holds_sformatf(c));
+        hit
+    }
+
     /// `$bits(arg)` → 32-bit Const. The argument is a TYPE reference, never
     /// evaluated; unsupported shapes are LOUD (E3009), never a silent 0.
     pub(crate) fn lower_bits_fold(&mut self, arg: &ast::Expr) -> u32 {
@@ -621,15 +637,44 @@ impl Elaborator<'_> {
                 }
             }
         }
+        let mut string = None;
         let n = self
             .bits_of_view(arg, false)
             .or_else(|| {
                 // General expression: lower it (dead arena nodes — the arg is
                 // not evaluated at runtime) and fold its self-determined width.
                 let eid = self.lower_expr(arg);
+                if self.is_unsized_string(eid) {
+                    string = Some(eid);
+                    return None;
+                }
                 self.value_shape(eid).bits.pre(PreTag::Q046)
             })
             .filter(|&n| n > 0);
+        // An expression that is a string: 8 for each character it has now (§20.6.2). Not one
+        // with a call or a method, which `$bits` may not enclose ; the node of a `$sformatf`
+        // is that of a join, so the source is asked for it (§21.3.3).
+        if let Some(s) = string {
+            if !self.string_expr_only_reads(s) || self.holds_sformatf(arg) {
+                self.error(
+                    MsgCode::ElabUnsupported,
+                    "$bits of a string expression that calls a function or a method: $bits may \
+                     not enclose a function that returns a string (IEEE 1800-2017 20.6.2); \
+                     assign it to a string variable and ask for the size of that",
+                );
+                return self.placeholder_expr();
+            }
+            let len = self.push_expr(ir::Expr::SysFunc {
+                which: ir::SysFuncId::StrLen,
+                args: vec![s],
+            });
+            let eight = self.const_s32_expr(8);
+            return self.push_expr(ir::Expr::Binary {
+                op: ir::BinOp::Mul,
+                lhs: len,
+                rhs: eight,
+            });
+        }
         match n {
             Some(n) => self.int_result_expr(i64::from(n)),
             None => {
@@ -670,7 +715,8 @@ impl Elaborator<'_> {
             // with the Table 5-1 escapes in place it would also report an escape
             // warning about text no user wrote.
             let cid = self.intern_const(crate::literal::str_const_from_bytes(s.as_bytes()));
-            return Some(self.push_expr(ir::Expr::Const { val: cid }));
+            let name = self.push_expr(ir::Expr::Const { val: cid });
+            return Some(self.bind_as_string(name));
         }
         let with_dim = matches!(
             name,
@@ -950,7 +996,7 @@ impl Elaborator<'_> {
                     }
                     if let Some(net) = me.lookup_net_scoped(&crate::lexscope::Use::of(seg)) {
                         let nv = me.nets.get(net as usize)?;
-                        if nv.kind == ir::NetKind::String {
+                        if nv.kind == ir::NetKind::String || me.is_string_formal_slot(net) {
                             return None; // dynamic length — loud at the site
                         }
                         // An unpacked array is its element width × its element count
@@ -1026,7 +1072,7 @@ impl Elaborator<'_> {
     /// Plain `case` ONLY: casez/casex wildcard masking is a packed-bit rule with no
     /// string meaning, and a PACKED scrutinee is untouched whatever its items are.
     pub(crate) fn case_cmp(&mut self, scrut_id: u32, lbl_id: u32, kind: ast::CaseKind) -> u32 {
-        if matches!(kind, ast::CaseKind::Case) && self.case_scrutinee_is_string(scrut_id) {
+        if matches!(kind, ast::CaseKind::Case) && self.ir_expr_is_string(scrut_id) {
             let cmp = self.push_expr(ir::Expr::SysFunc {
                 which: ir::SysFuncId::StrCmp,
                 args: vec![scrut_id, lbl_id],

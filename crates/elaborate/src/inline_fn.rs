@@ -795,8 +795,11 @@ impl Elaborator<'_> {
                 self.shape_signed(p.dtype.signed, &p.shape_param),
             );
             self.decl_exit(armed);
-            let bound =
-                self.bind_formal_actual(eid, ast_actuals.get(i).copied(), kind, w, formal_signed);
+            let bound = if matches!(kind, ast::NetVarKind::String) {
+                self.bind_as_string(eid)
+            } else {
+                self.bind_formal_actual(eid, ast_actuals.get(i).copied(), kind, w, formal_signed)
+            };
             binds.fr_bind(p.name.name.clone(), bound);
             if matches!(kind, ast::NetVarKind::String) {
                 str_binds.push((p.name.name.clone(), true));

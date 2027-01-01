@@ -893,10 +893,18 @@ impl Elaborator<'_> {
                 // through `refuse_real_size_operand`: `4'(r ? a : b)` matches
                 // iverilog today, including the `-0.0` discriminator (both `0011`).
                 let c = self.lower_expr(cond);
-                let (t, f) = self.with_concat_held(true, |el| {
-                    let t = el.lower_size_ctx(then_e, n, ext);
-                    (t, el.lower_size_ctx(else_e, n, ext))
-                });
+                let errors = self.error_count;
+                let mut t = self.lower_size_ctx(then_e, n, ext);
+                let mut f = self.lower_size_ctx(else_e, n, ext);
+                // An arm beside a string is a string too (§11.4.11) and has nothing to do with
+                // the size of the cast: under an x condition the two are compared whole.
+                match (self.ir_expr_is_string(t), self.ir_expr_is_string(f)) {
+                    _ if self.error_count != errors => {} // refused, and told once
+                    (true, false) => f = self.lower_expr(else_e),
+                    (false, true) => t = self.lower_expr(then_e),
+                    _ => {}
+                }
+                let (t, f) = self.string_arms(t, f);
                 self.push_expr(ir::Expr::Ternary {
                     cond: c,
                     then_e: t,
@@ -1278,6 +1286,9 @@ impl Elaborator<'_> {
         // answer depends on bits above `n` through the width probe.
         let x = self.lower_ctx_or_plain(e, n);
         let x = self.refuse_real_size_operand(x);
+        if self.ir_expr_is_string(x) {
+            return x; // the cast makes bits of it
+        }
         // A leaf holding a CROSS-INSTANCE read or call is a placeholder node here
         // (`Signal{POISON_NET}` / `Call{POISON_FID}`, patched once every instance
         // exists), so `value_shape(e).bits` declines and the fabricated 32 made `extend_to`

@@ -1981,18 +1981,19 @@ _Section notes:_
 #### `string-concat-unsized` — an unsized constant operand in a string concatenation is accepted · **RECORD**
 * (NOTE, not queued) — an unsized constant operand of a string concatenation is accepted: `r = {a, 65}` (a = "xy") is `[xyA] 3` = verilator 5.052, where iverilog 13.0 and sv2v refuse ("Concatenation operand "'sd65" has indefinite width.")
 * IEEE 1800-2017 §11.4.12 (ieee1800-2017.txt:11976)
-* the nested `{{a}, 65}` is `[yA] 2` on PRE 3e541d67 (Q-NESTCAT) and `[xyA] 3` on Q-NESTCAT r1–r3
-* Q-NESTCAT r1 lens-sound b8/K1uns, K1unsd
+* the nested `{{a}, 65}` is the same `[xyA] 3`
 * status: RECORD
 
-#### `string-door-pairs` — nested string concatenations: every spelling has to change at once · **RECORD**
-* (NOTE, not queued) — PRE gives a string concatenation nested in a concatenation and the same text through a `?:` or a `let` the same wrong bytes, so a design comparing the two sees them equal, as the oracles do
-* fixing one door alone makes them unequal (METHOD row 1): `x = {"<", {a, "t"}}; y = {"<", (k ? {a, "t"}: {a, "e"})}` (a = "a", k = 1) `x == y` PRE 3e541d67 `[at] [at] eq`, verilator 5.052 `[<at] [<at] eq` (iverilog 13.0 and sv2v vvp syntax error), Q-NESTCAT r1–r3 `[<at] [at] ne`
-* the same through `if`, `case`, a testbench `exp != got` (`ok` → `MISMATCH`), a three-part concatenation, a replication and a `let`, and through a `?:` with nested arms that PRE gets right: b07 `{"<", (k ? {{a}, "t"}: {{a}, "e"}), ">"}` PRE `[<at>] 4` = verilator, r1–r3 `[at>] 3`
-* inside the row, a split keeping PRE's value for an excluded nest breaks pairs too (r3: n12 `eq` → `ne`, n13 n14 n15 t13 t14 f22 f23; r2b, which excludes nothing, = the oracles)
-* the other doors form no such pair (cells/y: X13 hierarchical, wrong and unequal on PRE; X14 class member and X15 package call, loud; X16 parameter, right; X17–X20 unpacked-struct member, array element, local call, `string'`, move with the nest)
-* so row 74's concatenation, replication, `?:` and `let` arms land in one slice
-* status: RECORD
+#### `string-parameter-type-lost` — a `parameter string` is a packed number where no format asks for text · **OPEN**
+* symptom: only the text of a `parameter string` is kept, not that it is a string, so it cannot be told from an untyped `localparam`, which is packed: `parameter string PS = "ab";` `$display(1 ? PS : "xy");` prints `24930` (iverilog 13.0 = verilator 5.054 `ab`), and `PS < "b"` is 0 (verilator 1, iverilog 0)
+* the same in `case` and by a select
+* IEEE 1800-2017 §6.20.2, §6.16
+* silent-wrong
+
+#### `typedef-string-return-empty` — a function typed by a typedef of `string` returns `""` · **OPEN**
+* symptom: `typedef string t;` `function automatic t ft(string a); return {a, "!"}; endfunction` `r = ft("ab");` `$display("[%s] %0d", r, r.len());` prints `[] 1` (iverilog 13.0 = verilator 5.054 `[ab!] 3`)
+* IEEE 1800-2017 §6.18
+* silent-wrong
 
 #### `dyn-md-elem-select` — selects into a multi-dimensional element of a dynamic container · **OPEN**
 * symptom: a select into a md element of a dyn array is E3009

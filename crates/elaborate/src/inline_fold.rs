@@ -153,6 +153,9 @@ impl Elaborator<'_> {
                 if target == fname {
                     *ret = Some(rhs_id); // return assignment
                 } else {
+                    if self.formal_is_string(&target) {
+                        rhs_id = self.bind_as_string(rhs_id);
+                    }
                     self.subst.fr_bind(target, rhs_id); // local: innermost-wins binding
                 }
                 true

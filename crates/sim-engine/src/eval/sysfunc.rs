@@ -717,7 +717,16 @@ impl<N: NetReader + ?Sized> EvalCtx<'_, N> {
             // eval; the kernel `format_args_str` honors arbitrary specs there.)
             SysFuncId::Sformatf => {
                 let mut bytes: Vec<u8> = Vec::new();
+                let (mut last, mut from) = (None, 0);
                 for &p in args.iter().skip(1) {
+                    // The copies of a replication: one node, evaluated once (§11.4.12.1).
+                    if last == Some(p) {
+                        let to = bytes.len();
+                        bytes.extend_from_within(from..to);
+                        from = to;
+                        continue;
+                    }
+                    (last, from) = (Some(p), bytes.len());
                     if let Some(s) = self.const_str_arg(p) {
                         bytes.extend_from_slice(&s);
                     } else {

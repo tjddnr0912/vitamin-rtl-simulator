@@ -526,6 +526,8 @@ impl Elaborator<'_> {
                 // is NOT lexicographic for unequal lengths; sizing the
                 // dynamic widths statically would truncate). `cmp <op> 0`
                 // with a SIGNED zero keeps the relational signed.
+                let l = self.lower_expr(lhs); // POST-ORDER: lhs, then rhs, then self
+                let r = self.lower_expr(rhs);
                 if matches!(
                     op,
                     ast::BinOp::Eq
@@ -535,26 +537,11 @@ impl Elaborator<'_> {
                         | ast::BinOp::Le
                         | ast::BinOp::Gt
                         | ast::BinOp::Ge
-                ) && (self.is_string_operand(lhs) || self.is_string_operand(rhs))
+                ) && (self.ir_expr_is_string(l) || self.ir_expr_is_string(r))
                 {
-                    let l = self.lower_expr(lhs);
-                    let r = self.lower_expr(rhs);
-                    let cmp = self.push_expr(ir::Expr::SysFunc {
-                        which: ir::SysFuncId::StrCmp,
-                        args: vec![l, r],
-                    });
-                    let zero = {
-                        let cid = self.intern_const(make_const_i64(0, 32, true));
-                        self.push_expr(ir::Expr::Const { val: cid })
-                    };
-                    return self.push_expr(ir::Expr::Binary {
-                        op: map_binop(*op),
-                        lhs: cmp,
-                        rhs: zero,
-                    });
+                    return self.push_string_compare(map_binop(*op), l, r);
                 }
-                let lhs = self.lower_expr(lhs); // POST-ORDER: lhs, then rhs, then self
-                let rhs = self.lower_expr(rhs);
+                let (lhs, rhs) = (l, r);
                 // §11.4.13: an `inside` element is `==?` when it is a constant with
                 // x/z bits; `None` is the `==` case, which continues as `Eq` below.
                 if matches!(op, ast::BinOp::InsideEq) {
@@ -574,8 +561,8 @@ impl Elaborator<'_> {
                 else_e,
             } => {
                 let cond = self.lower_expr(cond);
-                let (then_e, else_e) = self
-                    .with_concat_held(true, |el| (el.lower_expr(then_e), el.lower_expr(else_e)));
+                let (t, f) = (self.lower_expr(then_e), self.lower_expr(else_e));
+                let (then_e, else_e) = self.string_arms(t, f);
                 self.push_expr(ir::Expr::Ternary {
                     cond,
                     then_e,
@@ -691,6 +678,13 @@ impl Elaborator<'_> {
                     );
                 }
                 let raw_off = self.lower_index_expr(index);
+                if self.ir_expr_is_string(base_id) {
+                    // The character of a string value (§6.16), as of a string variable.
+                    return self.push_expr(ir::Expr::SysFunc {
+                        which: ir::SysFuncId::StrGetC,
+                        args: vec![base_id, raw_off],
+                    });
+                }
                 let offset = self.norm_offset_if_net(base, raw_off);
                 let width = self.const_u32_expr(1, 32);
                 self.push_expr(ir::Expr::Select {
@@ -906,23 +900,16 @@ impl Elaborator<'_> {
                 // parts…)` whose dynamic-width string result the static Concat node
                 // cannot carry. Shared with `string_concat_special` so both paths
                 // render byte-identically.
-                if parts.iter().any(|p| self.expr_is_string_ast(p)) {
-                    let part_refs: Vec<&ast::Expr> = parts.iter().collect();
-                    return self.lower_string_concat_parts(&part_refs);
+                let mut part_ids = Vec::with_capacity(parts.len());
+                for p in parts {
+                    // A DIRECT Replicate operand may carry a zero count
+                    // (§11.4.12.1); the Replicate arm takes the flag on entry.
+                    self.repl_zero_ok = matches!(p.kind, ast::ExprKind::Replicate { .. });
+                    part_ids.push(self.lower_expr(p));
                 }
-                // A method on a routine's own string (`{"<", s.toupper(), ">"}`).
-                let framed = self.is_frame_string_concat(parts);
-                let part_ids: Vec<u32> = self.with_concat_held(!framed, |el| {
-                    let lower = |p: &ast::Expr| {
-                        // A DIRECT Replicate operand may carry a zero count
-                        // (§11.4.12.1); the Replicate arm takes the flag on entry.
-                        if matches!(p.kind, ast::ExprKind::Replicate { .. }) {
-                            el.repl_zero_ok = true;
-                        }
-                        el.lower_expr(p)
-                    };
-                    parts.iter().map(lower).collect()
-                });
+                if self.has_string_part(&part_ids) {
+                    return self.push_string_concat(&part_ids);
+                }
                 if part_ids
                     .iter()
                     .any(|&p| self.value_shape(p).real.pre(PreTag::Q033))
@@ -931,9 +918,6 @@ impl Elaborator<'_> {
                         MsgCode::ElabUnsupported,
                         "real may not appear in concatenation (use $realtobits)",
                     );
-                }
-                if framed {
-                    return self.push_string_concat(&part_ids);
                 }
                 self.push_expr(ir::Expr::Concat { parts: part_ids })
             }
@@ -944,35 +928,16 @@ impl Elaborator<'_> {
                 // The count AST, kept because `count` is shadowed below by its
                 // LOWERED id and the negative-count rule reads the AST.
                 let e_count: &ast::Expr = count;
-                // G1 (IEEE §6.16): a string replicate `{N{str}}` in any context
-                // flattens to N copies of the value list, then lowers through the
-                // shared `$sformatf("%s…")` desugar (mirrors `string_concat_special`).
                 if value.iter().any(|p| self.expr_is_string_ast(p)) {
-                    let Some(n) = self.const_eval_in_scope(count) else {
-                        self.error(
-                            MsgCode::ElabUnsupported,
-                            "a non-constant replication count on a string is unsupported",
-                        );
+                    let Some(n) = self.string_copies(count) else {
                         return self.placeholder_expr();
                     };
-                    // §11.4.12.2 reaches this arm too, and it is the one the generic guard
-                    // below cannot see: a string VARIABLE operand returns from here. A
-                    // negative count used to render an empty string at exit 0 while BOTH
-                    // oracles reject it. ZERO keeps its own meaning (legal as a direct
-                    // concatenation operand, §11.4.12.1).
-                    if n < 0 {
-                        self.error(
-                            MsgCode::ElabUnsupported,
-                            "a replication count may not be negative (IEEE §11.4.12.2)",
-                        );
+                    if n == 0 && value.iter().all(Self::expr_is_inert) {
+                        return self.push_string_concat(&[]); // nothing to evaluate
                     }
-                    let n = n.max(0) as usize;
-                    let mut flat: Vec<&ast::Expr> =
-                        Vec::with_capacity(n.saturating_mul(value.len()));
-                    for _ in 0..n {
-                        flat.extend(value.iter());
-                    }
-                    return self.lower_string_concat_parts(&flat);
+                    let part_ids: Vec<u32> = value.iter().map(|p| self.lower_expr(p)).collect();
+                    let one = self.push_string_concat(&part_ids);
+                    return self.push_string_copies(one, n);
                 }
                 // A replication count that reads an unpacked-array ELEMENT
                 // (`{CNT[0]{…}}`, an arithmetic wrapper `{CNT[0]+1{…}}`, or inside
@@ -1106,6 +1071,24 @@ impl Elaborator<'_> {
                     );
                     return self.placeholder_expr();
                 }
+                let part_ids: Vec<u32> = value.iter().map(|p| self.lower_expr(p)).collect();
+                // Only the lowered parts show that a nested value is a string. Its copies are
+                // those of the count decided above, laid out now or after the deferred passes.
+                if self.has_string_part(&part_ids) {
+                    let one = self.push_string_concat(&part_ids);
+                    if self.edge_is_late(count) {
+                        let rep = self.push_expr(ir::Expr::Replicate { count, value: one });
+                        self.late_string_reps.push(rep);
+                        return rep;
+                    }
+                    let Some(n) = self
+                        .decided_count(count)
+                        .or_else(|| self.string_copies(e_count))
+                    else {
+                        return self.placeholder_expr();
+                    };
+                    return self.push_string_copies(one, n);
+                }
                 // §11.4.12.1: a zero replication count is legal ONLY as a direct
                 // concatenation operand (where it contributes nothing — that path
                 // already works). Anywhere else it is an error, not a silent
@@ -1127,8 +1110,6 @@ impl Elaborator<'_> {
                 // Concat); sim-ir Replicate wants ONE `value: u32` → wrap in a
                 // Concat node. (For a single element this is a 1-part Concat,
                 // kept for shape-uniformity / determinism.)
-                let part_ids: Vec<u32> = self
-                    .with_concat_held(true, |el| value.iter().map(|p| el.lower_expr(p)).collect());
                 if part_ids
                     .iter()
                     .any(|&p| self.value_shape(p).real.pre(PreTag::Q034))

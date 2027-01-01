@@ -121,7 +121,7 @@ impl Elaborator<'_> {
             }
             return self.coerce_real_actual_to_formal(eid, w, formal_signed);
         }
-        if self.ir_expr_is_string(eid) {
+        if self.is_unsized_string(eid) {
             return eid;
         }
         // ⚠️ A SIGNED result is safe to build and unsafe to CONSUME: it tells every

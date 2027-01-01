@@ -234,7 +234,7 @@ impl Elaborator<'_> {
     /// An already-lowered inline actual that is a plain packed value: not real, not a
     /// string, and not a read of a net [`Self::plain_packed_net`] refuses.
     fn ir_plain_packed(&self, eid: u32) -> bool {
-        if self.value_shape(eid).real.pre(PreTag::Q074) || self.ir_expr_is_string(eid) {
+        if self.value_shape(eid).real.pre(PreTag::Q074) || self.is_unsized_string(eid) {
             return false;
         }
         match self.exprs.get(eid as usize) {

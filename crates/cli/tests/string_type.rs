@@ -204,10 +204,10 @@ fn string_in_nba_and_if_condition() {
 // ── v7 adversarial-review regressions (2026-06-12) ──────────────────────
 
 #[test]
-fn bits_of_string_is_loud() {
-    // review F1: the general-expression $bits lane read the String net's
-    // width-0 table entry through `.max(1)` → silent 1.
-    let (_o, err, code) = run("module top;\n\
+fn bits_of_a_string_is_eight_for_each_character() {
+    // §20.6.2: the size it has now (verilator 5.054: 40). The String net's width-0
+    // table entry read through `.max(1)` was a silent 1.
+    let (out, err, code) = run("module top;\n\
          string s;\n\
          initial begin\n\
            s = \"hello\";\n\
@@ -215,8 +215,8 @@ fn bits_of_string_is_loud() {
            $finish;\n\
          end\n\
          endmodule\n");
-    assert_ne!(code, Some(0));
-    assert!(err.contains("E3009"), "stderr:\n{err}");
+    assert_eq!(code, Some(0), "stderr:\n{err}");
+    assert!(out.starts_with("40\n"), "got:\n{out}");
 }
 
 #[test]

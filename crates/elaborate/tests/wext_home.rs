@@ -3519,12 +3519,13 @@ const H9: &[(&str, &str, &str, usize, &str)] = &[
     ("H9:record_via", "stmt_main.rs", "lower_stmt_inner", 1, "around the action arms"),
 ];
 
-/// H11: the `exprs` arena's writers — the patch funnel and its 12 callers (the end
-/// phase's resolvers, ground Q2-B's 11 slot writers, and the drop of a thrown-away
-/// lowering), the one literal node made again at once, the append funnel, the one listed
+/// H11: the `exprs` arena's writers — the patch funnel and its 13 callers (the end
+/// phase's resolvers, ground Q2-B's 11 slot writers, the drop of a thrown-away
+/// lowering, and the copies of a late string replication), the one literal node made again at once, the append funnel, the one listed
 /// hand-off, and the read set's provenance map `rs.exprs` (another receiver).
 #[rustfmt::skip]
 const H11: &[(&str, &str, &str, usize, &str)] = &[
+    ("H11:call:patch_expr", "edge_gate.rs", "finish_late_string_reps", 1, "the joined copies over a string Replicate whose late count is decided"),
     ("H11:call:patch_expr", "hier_defer/mod.rs", "drop_deferred_since", 1, "a Const over the placeholder of a lowering that is thrown away"),
     ("H11:call:patch_expr", "hier_defer/read.rs", "resolve_deferred_hier", 1, "a readmem assoc marker over a Signal placeholder"),
     ("H11:call:patch_expr", "hier_defer/read.rs", "resolve_one_deferred_hier_sel", 4, "a built select copied over a Signal placeholder"),
@@ -3570,6 +3571,7 @@ const H11C: &[(&str, &str, &str, usize, &str, &str)] = &[
     ("H11c:deferred_hier_write:push", "hier_defer/write.rs", "defer_hier_write", 1, "no slot", "-"),
     ("H11c:error_placeholders:insert", "expr_ctx.rs", "placeholder_expr", 1, "y", "no: a Const 0 after an error only (had_error latched: no fact, the reader's guard)"),
     ("H11c:error_placeholders:insert", "packed.rs", "lower_index_expr_inner", 2, "y", "no: a Const 0 index after an error only (had_error latched: no fact, the reader's guard)"),
+    ("H11c:late_string_reps:push", "expr_main.rs", "lower_expr_ungated", 1, "n", "-"),
     ("H11c:pending_block_local_inits:entry", "lexscope/elab.rs", "push_block_local_init", 1, "no slot", "-"),
     ("H11c:pending_block_local_inits:insert", "lexscope/elab.rs", "flush_block_local_inits", 1, "no slot", "-"),
     ("H11c:pending_calls:push", "read_set.rs", "note_call_site_mark", 1, "no slot", "-"),

@@ -729,6 +729,12 @@ impl<N: NetReader + ?Sized> EvalCtx<'_, N> {
                         // both branches at (w, eff_signed); merge differing→X.
                         let t = arm(*then_e);
                         let e = arm(*else_e);
+                        if t.is_str && e.is_str {
+                            // Strings have no bits to combine: either one if they are
+                            // equal, else the default of the type (§11.4.11, Table 7-1).
+                            let same = t.to_str_bytes() == e.to_str_bytes();
+                            return if same { t } else { Value::from_str_bytes(&[]) };
+                        }
                         self.merge_x(&t, &e, w, eff_signed)
                     }
                 }

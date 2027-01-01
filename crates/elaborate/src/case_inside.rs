@@ -277,20 +277,20 @@ impl Elaborator<'_> {
             // m7b (verilator): a string case expression against string values, the
             // compare plain `case` uses (`StrCmp == 0`). s1: a string RANGE has no
             // oracle (verilator fails internally in both spellings).
-            for &(e, _, is_value) in &parts {
+            for &(e, id, is_value) in &parts {
                 let string_value = is_value
                     && (matches!(e.kind, ast::ExprKind::StrLit { .. })
-                        || self.expr_is_string_ast(e));
+                        || self.ir_expr_is_string(id));
                 if !string_value {
                     return refuse(e.span, STRING_OUT);
                 }
             }
         } else {
-            // s2/s3 (P2): a string-returning call or a frame's string formal is string
-            // by its declaration but not by its lowered node. Plain `case` takes both
-            // (`case_scrutinee_is_string`); this form still refuses them.
+            // s2/s3 (P2): the case expression is not a string by its source, but an operand
+            // is one by its lowered node (a call, a `string` formal). Plain `case` takes
+            // it ; this form still refuses it.
             for (e, id, _) in all.clone() {
-                if self.expr_is_string_ast(e) || self.ir_expr_is_string(id) {
+                if self.ir_expr_is_string(id) {
                     return refuse(e.span, STRING_OUT);
                 }
             }

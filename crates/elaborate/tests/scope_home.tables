@@ -424,8 +424,6 @@ select_scope.rs	signing_operand_admitted	D	OWN
 static_array_method.rs	static_array_recv	D	OWN
 stmt_main.rs	lower_stmt_inner	D	RNS
 strings.rs	expr_is_string_ast	D	OWN
-# R10-70 (a string method on a routine's own string is a string part): 1 row
-strings.rs	is_routine_string	D	OWN
 struct_arm.rs	struct_arm_rhs	D	OWN
 struct_arm.rs	struct_arm_context	A/C	COPY
 sva_clocking.rs	lower_clocking_blocks	A/C	PLACE
@@ -450,7 +448,8 @@ rtn_store.rs	without_formals	A/C	COPY
 # R10-42: was [rows 108 {"COPY": 15, "FRAME": 3, "OWN": 42, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, .., "XKIND": 7}]
 # R10-70: was [rows 107 {"COPY": 15, "FRAME": 3, "OWN": 42, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}]
 # a cast to an enum type (2026-12-27): was [rows 108 {"COPY": 15, "FRAME": 3, "OWN": 43, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}] ; + type_mark_of
-rows 110 {"COPY": 15, "FRAME": 3, "OWN": 45, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}
+# a nested string is a string (2027-01-01): was [rows 110 {"COPY": 15, "FRAME": 3, "OWN": 45, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}] ; - is_routine_string
+rows 109 {"COPY": 15, "FRAME": 3, "OWN": 44, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}
 == HINL
 # HINL (§5.2 Q-NAMERES S5.3, DT10 ; test hinl_the_forced_inline_attributes_are_pinned): every `#[inline(always)]` / `#[inline(never)]`
 # of src by the syntax node that OWNS it: kind = fn (free, impl, trait) | closure ; owner = its path (`Type::fn`), a closure's the fn that
@@ -1194,6 +1193,8 @@ edge_gate.rs	source_name	strip_prefix	"__forvar_"	1	spelling	-
 elab_task.rs	try_elab_task	strip_prefix	<ELAB_TASK_PREFIX>	1	spelling	-
 events.rs	lower_delay	contains	'.'	1	spelling	-
 expr_main.rs	lower_expr_ungated	starts_with	"$__vita_stream_"	1	spelling	-
+# a nested string is a string (2027-01-01): the name of the temporary a hoisted `$sformatf` left, for `$bits`
+expr_special.rs	holds_sformatf	starts_with	"$sfmt_tmp$"	1	spelling	-
 gen_scope_name.rs	gen_seg_label	rsplit_once	'['	1	scope	DK1
 gen_scope_name.rs	gen_seg_label	starts_with	'$'	1	scope	DK1
 lexscope/disp.rs	cur_context	strip_prefix	"$pkg$"	1	display	B3r
@@ -1288,7 +1289,8 @@ lexscope/hier.rs	hier_resolve	split	'.'	1	scope	walk
 # §5.2 Q-SCOPEBIND B3k-off (owner R7-5, 2026-12-11): was [tests 100 tags {"display": 9, "key": 25, "scope": 38, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 3}]
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [tests 106 tags {"display": 9, "key": 25, "scope": 44, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}]
 # R10-68: was [tests 107 tags {"display": 9, "key": 25, "scope": 44, "spelling": 29} units {"-": 42, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}]
-tests 108 tags {"display": 9, "key": 25, "scope": 44, "spelling": 30} units {"-": 43, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}
+# a nested string is a string (2027-01-01): was [tests 108 tags {"display": 9, "key": 25, "scope": 44, "spelling": 30} units {"-": 43, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}] ; + holds_sformatf
+tests 109 tags {"display": 9, "key": 25, "scope": 44, "spelling": 31} units {"-": 44, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}
 == H5
 # H5: the name-typed fields — census_fields.rs's rule: the structs reached from Elaborator and ConstFrame
 # through field types (aliases expanded), each field whose type names String / str / Symbol / Ident ; 215 =
@@ -2992,10 +2994,6 @@ rtn_store.rs	lower_static_inits_here	count_as_home	1
 scope.rs	out_subst_lookup	formal_is_hidden	1
 scope.rs	resolve_net	has	1
 scope.rs	subst_lookup	formal_is_hidden	1
-# R10-76 (2026-12-25): a string method on a formal of an expanded static task is no string part where the packed reading is held (is_held_body_formal)
-strings.rs	is_held_body_formal	formal_is_hidden	1
-# R10-76: the same
-strings.rs	is_held_body_formal	names_body_formal	1
 # R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
 inline_task.rs	inline_static_task	with_call_scope	1
 inline_task.rs	inline_static_task	with_task_scope	1
@@ -3005,7 +3003,8 @@ inline_task.rs	inline_static_task	with_task_scope	1
 # §5.2 Q-NAMERES S4.4a (2026-12-18): sites 129 -> 128 (reserve_frame_func / _task's two new_key_of_rtn calls -> mint_key_of_rtn's one)
 # R10-42: was [entries=46 sites=156]
 # R10-76: was [entries=48 sites=157] ; is_held_body_formal's two calls
-entries=48 sites=159
+# a nested string is a string (2027-01-01): was [entries=48 sites=159] ; - the two calls of is_held_body_formal
+entries=48 sites=157
 == HRK_UNWALKED
 # HRK_UNWALKED (§5.2 Q-RTNSCOPE RS1 u9): the sites per unwalked entry (a spelling taken as a routine key without the scope
 # walk: b5 rtn_key_unwalked / rtn_key_unwalked_owned, the text head with_default_arg_scope, the index's get_unwalked) — may

@@ -354,7 +354,7 @@ impl Elaborator<'_> {
         ext: bool,
         leaf: Option<&ast::Expr>,
     ) -> u32 {
-        if ctx == 0 || self.value_shape(e).real.pre(PreTag::Q057) || self.ir_expr_is_string(e) {
+        if ctx == 0 || self.value_shape(e).real.pre(PreTag::Q057) || self.is_unsized_string(e) {
             return e;
         }
         // the trusted width (the lowering's own, unless the rule says another), and the

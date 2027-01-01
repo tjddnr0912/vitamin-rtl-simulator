@@ -1073,9 +1073,6 @@ struct Elaborator<'s> {
     /// arm — the direct rhs of a string blocking assign, and a string `return`. Only
     /// there may a `$sformatf` lower as a plain expression node.
     sformatf_expr_ok: bool,
-    /// True while lowering inside a node that sizes a string operand by its placeholder
-    /// width (`with_concat_held`).
-    str_concat_held: bool,
     // N6: FQ name of a FIXED `string` ARRAY (`string files[0:1]`) → (lo, hi, element
     // net ids in index order). A string is heap-backed with no packed width, so a fixed
     // array desugars to N scalar `NetKind::String` element nets; `files[K]` (CONST K)
@@ -1673,6 +1670,11 @@ struct Elaborator<'s> {
     /// Every constant edge a funnel built (part-select widths, indexed widths, replication
     /// counts) and how it was decided (`edge_gate.rs`, §4.5.601).
     edge_recs: Vec<EdgeRec>,
+    /// String replications that wait for a late count.
+    late_string_reps: Vec<u32>,
+    /// The constants that are strings (§6.16): `string'("text")`, and a literal bound to a
+    /// name declared `string`. A string of any other node is told by the node.
+    string_texts: std::collections::BTreeSet<u32>,
     /// Edge root → its record in `edge_recs`.
     edge_index: std::collections::BTreeMap<u32, usize>,
     /// Widths a lowering-time consumer sized something from before they were decided.

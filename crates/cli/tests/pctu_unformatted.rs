@@ -743,6 +743,28 @@ endmodule
             out: &[],
             files: &[],
         },
+        // gs_tern: W/ppctu/plan2/qcells/gs_tern/t.sv
+        Want {
+            name: "gs_tern",
+            src: r##"module top;
+  string s1, s2; logic c; integer fd;
+  initial begin
+    s1 = "AB"; s2 = "CD"; c = 1;
+    fd = $fopen("o.bin", "w");
+    $fwrite(fd, "<T>%u</>", c ? s1 : s2);
+    $fclose(fd);
+    #1 $display("<END></>");
+    $finish;
+  end
+endmodule
+"##,
+            rc: 1,
+            errs: &[
+                "t.sv:6:5: error[VITA-E3009] E-ELAB-UNSUPPORTED: `%u` is not defined on a string argument (IEEE 1800-2017 §21.2.1.2: an integral argument only) [in top]",
+            ],
+            out: &[],
+            files: &[],
+        },
         // gs_cast: W/ppctu/plan2/cells/gs_cast/t.sv
         Want {
             name: "gs_cast",
@@ -6628,26 +6650,6 @@ endmodule
             errs: &[],
             out: &[("END", b"")],
             files: &[("o.bin", &[("H", b"")])],
-        },
-        // gs_tern: W/ppctu/plan2/qcells/gs_tern/t.sv
-        Want {
-            name: "gs_tern",
-            src: r##"module top;
-  string s1, s2; logic c; integer fd;
-  initial begin
-    s1 = "AB"; s2 = "CD"; c = 1;
-    fd = $fopen("o.bin", "w");
-    $fwrite(fd, "<T>%u</>", c ? s1 : s2);
-    $fclose(fd);
-    #1 $display("<END></>");
-    $finish;
-  end
-endmodule
-"##,
-            rc: 0,
-            errs: &[],
-            out: &[("END", b"")],
-            files: &[("o.bin", &[("T", b"")])],
         },
         // gr_hfn: W/ppctu/plan2/qcells/gr_hfn/t.sv
         Want {

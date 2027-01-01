@@ -41,6 +41,9 @@ pub(crate) const MAX_TOTAL_NETS: usize = 1 << 17;
 /// the worst legal net is still bounded far below an OOM-kill allocation).
 pub(crate) const MAX_ARRAY_LEN: u64 = 1 << 24;
 
+/// The most copies a string replication `{N{s}}` may ask for: its format text names each one.
+pub(crate) const MAX_STRING_COPIES: usize = 1 << 26;
+
 /// Poison NetId returned on an unresolvable reference. `u32::MAX` (not 0) so an
 /// accidentally-surviving placeholder edge is detectable, never a silent alias
 /// of the first real net. The whole IR is discarded on error anyway (had_error),

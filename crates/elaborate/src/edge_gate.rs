@@ -376,7 +376,40 @@ impl Elaborator<'_> {
         }
     }
 
-    fn edge_is_late(&self, eid: u32) -> bool {
+    /// The number of copies count `eid` asks for, if it is decided now.
+    pub(crate) fn decided_count(&self, eid: u32) -> Option<usize> {
+        match self.decided_edge_value(eid) {
+            Some(v) => usize::try_from(v).ok(),
+            None if self.edge_is_late(eid) => None,
+            None => self.const_of_expr_u32(eid).map(|v| v as usize),
+        }
+    }
+
+    /// Lay out the copies of every string replication whose count was late.
+    fn finish_late_string_reps(&mut self) {
+        for rep in std::mem::take(&mut self.late_string_reps) {
+            let ir::Expr::Replicate { count, value } = self.exprs[rep as usize] else {
+                continue;
+            };
+            if self.edge_is_refused(count) {
+                continue; // said already, and the design does not run
+            }
+            if let Some(n) = self.decided_count(count) {
+                let mark = self.mark_of_expr(rep);
+                let laid = self.with_site(mark, |el| el.push_string_copies(value, n));
+                self.patch_expr(rep, self.exprs[laid as usize].clone());
+            }
+        }
+    }
+
+    fn edge_is_refused(&self, eid: u32) -> bool {
+        self.edge_index
+            .get(&eid)
+            .and_then(|&i| self.edge_recs.get(i))
+            .is_some_and(|r| r.state == State::Refused)
+    }
+
+    pub(crate) fn edge_is_late(&self, eid: u32) -> bool {
         self.edge_index
             .get(&eid)
             .and_then(|&i| self.edge_recs.get(i))
@@ -831,6 +864,7 @@ impl Elaborator<'_> {
             self.report_at(span, &prefix, &msg, &mut reported);
         }
         self.verify_use_recs(&mut reported);
+        self.finish_late_string_reps();
         self.hier_resolved_chunk.clear();
     }
 

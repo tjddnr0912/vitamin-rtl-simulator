@@ -127,8 +127,8 @@ fn closed_reads(ir: &SimIr, eid: u32, out: &mut BTreeSet<u32>) -> bool {
         E::Const { .. } => true,
         // A system function is admitted only from the PURE list below — one
         // whose value is a function of its arguments alone — with closed
-        // arguments. `$time`, `$random`, the heap and string queries, plusargs
-        // and file handles depend on the run, not on literals.
+        // arguments (what a string value is built from is). `$time`, `$random`,
+        // the heap queries, plusargs and file handles depend on the run.
         E::SysFunc { which, args } => {
             pure_sysfunc(*which) && args.iter().all(|&a| closed_reads(ir, a, out))
         }
@@ -183,6 +183,11 @@ fn pure_sysfunc(which: sim_ir::SysFuncId) -> bool {
             | F::OneHot
             | F::OneHot0
             | F::IsUnknown
+            | F::TwoState
+            | F::StrCast
+            | F::Sformatf
+            | F::StrCmp
+            | F::StrGetC
     )
 }
 

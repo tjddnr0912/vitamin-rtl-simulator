@@ -1048,7 +1048,7 @@ impl Elaborator<'_> {
             };
             let what = if self.value_shape(e).real.pre(PreTag::Q088) {
                 "real"
-            } else if self.ir_expr_is_string(e) {
+            } else if self.is_unsized_string(e) {
                 "string"
             } else if ast_args
                 .get(k + shift)

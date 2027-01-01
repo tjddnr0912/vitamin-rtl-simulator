@@ -246,8 +246,8 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 
 **6.16 String data type**
 - [ ] 6.16 String variables: declare, assign, compare — interior NUL kept; integral taken without a cast; §5.2 Q-STRNUL, §3.b string-integral-assign-no-cast
-- [ ] 6.16 String concatenation and replication — §5.2 Q-NESTCAT, §5.2 Q-STRMETH, §5.2 Q-STRREPNC, §5.2 Q-STRREPEVAL
-- [ ] 6.16 String `?:` — not typed as a string; §5.2 Q-STRTERN
+- [ ] 6.16 String concatenation and replication — §5.2 Q-STRREPNC
+- [ ] 6.16 String `?:` — a parameter string arm is not a string value; §5.2 Q-STRTERN
 - [ ] 6.16 String ports and arrays — §5.2 Q-STRPORT, §3.b string-array, §2 string-array-element-lost-at-init
 - [x] 6.16 Byte index `s[i]` of a string variable
 - [ ] 6.16.1 Len() — no self width in a constant region; §2 string-len-self-width
@@ -328,7 +328,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 6.24.1 Signedness casts `signed'`, `unsigned'`
 - [x] 6.24.1 Narrowing 4-state cast
 - [ ] 6.24.1 Typedef casts — atom and `bit` typedefs refused; §3.b typedef-atom-cast, enum-cast-rest-refused, §2 constant-hides-cast-type, §2 enum-cast-arm-not-taken
-- [ ] 6.24.1 `string'(…)` cast — literal lowers bare; §5.2 Q-STRCASTLIT
+- [ ] 6.24.1 `string'(…)` cast — `%p` of a cast literal prints its number; not filed
 - [ ] 6.24.2 `$cast` dynamic casting — direct right side only, integral; §4 class-static-cast, §2 cast-of-base-object-succeeds
 - [ ] 6.24.3 Bit-stream casting — status not recorded
 - [ ] 6.25 Parameterized data types (class type parameters) — refused; not filed
@@ -597,7 +597,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 11.4.11 Conditional operator over string, real or aggregate arms — §5.2 Q-XNONINT, §5.2 Q-STRTERN
 - [ ] 11.4.12 Concatenation operators — unsized operand accepted; a fill into hierarchical pieces; §K7 unsized-concat-operand, §2 hier-concat-fill, §2 concat-unsized-literal
 - [ ] 11.4.12.1 Replication operator — zero-count rule; §5.2 Q-ZEROREPL, §K7 nested-zero-replication
-- [ ] 11.4.12.2 String concatenation — §5.2 Q-NESTCAT, §5.2 Q-STRCATSEL
+- [ ] 11.4.12.2 String concatenation — §5.2 Q-HIERSTR
 - [x] 11.4.13 Set membership `inside` at run time with constant elements
 - [ ] 11.4.13 `inside` in a constant expression — compares at the left width; §2 🆕 S
 - [ ] 11.4.13 `inside` with an element whose x / z exist at run time — compared with `==`; §2 🆕 S
@@ -633,7 +633,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [ ] 11.10.3 Empty string literal handling — 1 bit wide; §5.2 Q-STRWIDTH, §5.2 Q-STREMPTY
 - [ ] 11.11 Min, typical, and maximum delay expressions — typ always taken; not filed
 - [ ] 11.12 Let construct with untyped formals and an integral body — a lone unsized body loses its width; outside a module refused; §2 let-fill, §3.b let-decl-scopes, §2 cast-of-let
-- [ ] 11.12 Let with typed formals or a string body — §5.2 Q-LETCAST, §5.2 Q-LETSTR
+- [ ] 11.12 Let with typed formals — §5.2 Q-LETCAST, §5.2 Q-LETSTR
 
 ## 12 Procedural programming statements
 

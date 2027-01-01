@@ -930,7 +930,7 @@ fn an_iterator_without_an_argument_is_told_as_outside() {
   int n;
   initial begin
     q.push_back(3);
-    n = q.sum() with (item > 1 ? item : 0);
+    n = q.sum() with (item > '0 ? item : 0);
     #1 $display(\"%0d\", n);
     $finish;
   end
@@ -1610,7 +1610,7 @@ fn an_outer_declaration_found_for_an_inner_name_is_a_shadow_disagreement() {
   localparam P = 3;
   if (1) begin : b
     localparam [64:0] P = 65'h1_0000_0000_0000_0009;
-    initial #1 $display(\"%0d %0d\", (P > 65'd100), (P == 3));
+    initial #1 $display(\"%0d %0d\", (P > '0), (P == 3));
   end
   initial #2 $finish;
 endmodule

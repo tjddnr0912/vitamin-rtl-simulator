@@ -3,18 +3,6 @@
 use super::*;
 use sim_ir::pretag::PreTag;
 
-/// The string methods whose result is a string (§6.16.6–8).
-fn returns_string(method: &str) -> bool {
-    matches!(method, "substr" | "toupper" | "tolower")
-}
-
-fn strip_parens(mut e: &ast::Expr) -> &ast::Expr {
-    while let ast::ExprKind::Paren { inner } = &e.kind {
-        e = inner;
-    }
-    e
-}
-
 impl Elaborator<'_> {
     /// r19: does `e` mention a HIERARCHICAL (cross-instance) name anywhere?
     ///
@@ -499,12 +487,7 @@ impl Elaborator<'_> {
             // Route to `.getc` ONLY when the lowered base is a StrGetC-consumable
             // string HANDLE — a Signal-to-string-net (a runtime-sourced inline local)
             // or a string Const (a literal-bound local/formal) — exactly the forms the
-            // engine `handle_str_bytes` reads. A FRAME string formal is a 1-bit WIRE
-            // net (its literal actual lives in a heap slot via the str-arg mask, not
-            // byte-readable here), and a string-SysFunc actual (`s.substr(..)`) is not
-            // byte-readable either; both fall through to the unchanged bit-select
-            // (byte-identical to the prior behavior — the frame-path string-select is
-            // a separate deferred gap, NOT regressed here).
+            // engine `handle_str_bytes` reads — or any other node with a string value.
             if !self.handle_is_str_readable(h) {
                 return None;
             }
@@ -525,10 +508,8 @@ impl Elaborator<'_> {
     /// (read via `str_bytes`) OR a frame string formal, which lowers to a 1-bit wire
     /// whose frame slot holds the materialized string Value (the engine's
     /// `handle_str_bytes` reads that via an eval fallback). A string `Const` (a
-    /// literal-bound inline local) is likewise readable. A string-producing `SysFunc`
-    /// actual (`s.substr(..)`) is deliberately NOT accepted here — the engine byte
-    /// path does not eval it, so it falls through to the unchanged bit-select (a
-    /// separate follow-on), not a silent-X.
+    /// literal-bound inline local) is likewise readable, and so is every node whose
+    /// value is a string (`ir_expr_is_string`): the engine evaluates it.
     ///
     /// r19: a WORD-INDEXED `Signal` on a dyn net whose ELEMENTS are strings
     /// (`string_elem_dyn_nets`) is readable too — the engine's `handle_str_bytes`
@@ -565,7 +546,7 @@ impl Elaborator<'_> {
             Some(ir::Expr::Signal { net, word: Some(_) }) => {
                 self.string_elem_dyn_nets.contains(net)
             }
-            _ => false,
+            _ => self.ir_expr_is_string(eid),
         }
     }
 
@@ -613,7 +594,6 @@ impl Elaborator<'_> {
                     }
                 }
                 name.segments.len() == 2
-                    && !self.is_held_body_formal(&name.segments[0].name)
                     && self
                         .string_handle(&name.segments[0].name, name.span)
                         .is_some()
@@ -678,7 +658,9 @@ impl Elaborator<'_> {
     /// (subst-bound formals resolve here — review F2.)
     pub(crate) fn ir_expr_is_string(&self, eid: u32) -> bool {
         match self.exprs.get(eid as usize) {
-            Some(ir::Expr::Signal { net, word: None }) => self.is_string_net(*net),
+            Some(ir::Expr::Signal { net, word: None }) => {
+                self.is_string_net(*net) || self.is_string_formal_slot(*net)
+            }
             // r18: a string dyn-array/queue ELEMENT read `sa[i]` — a word-indexed `Signal`
             // on a dyn net whose ELEMENTS are strings (`string_elem_dyn_nets`; the container
             // net kind is Queue/DynArray, not `String`). The element is itself a string, so
@@ -689,49 +671,229 @@ impl Elaborator<'_> {
             Some(ir::Expr::Signal { net, word: Some(_) }) => {
                 self.string_elem_dyn_nets.contains(net)
             }
-            Some(ir::Expr::SysFunc { which, .. }) => matches!(
-                which,
-                ir::SysFuncId::StrSubstr
+            Some(ir::Expr::SysFunc {
+                which:
+                    ir::SysFuncId::StrSubstr
                     | ir::SysFuncId::StrToUpper
                     | ir::SysFuncId::StrToLower
                     | ir::SysFuncId::Sformatf
                     // v33: `string'(e)` denotes a string VALUE, so `{string'(x), "!"}`,
                     // `%s`, a string formal and a `case` scrutinee all see it as one.
-                    | ir::SysFuncId::StrCast
-            ),
-            _ => false,
-        }
-    }
-
-    /// Does the lowered scrutinee of a `case` denote a string (§6.16)? Beyond
-    /// [`Self::ir_expr_is_string`], the shapes whose own node does not say so: an
-    /// input `string` formal of a frame (a one-bit wire slot, `FuncMeta.str_params`),
-    /// a call whose return variable is a string net (`e.name()` too), and a `?:`
-    /// with a string arm (§11.4.11).
-    pub(crate) fn case_scrutinee_is_string(&self, eid: u32) -> bool {
-        if self.ir_expr_is_string(eid) {
-            return true;
-        }
-        match self.exprs.get(eid as usize) {
-            Some(ir::Expr::Signal { net, word: None }) => {
-                // Windows are reserved in net order and do not overlap, so the last
-                // one that starts at or before `net` is the only one that can hold it.
-                let at = self.func_metas.partition_point(|m| m.base_net <= *net);
-                at.checked_sub(1).is_some_and(|i| {
-                    let m = &self.func_metas[i];
-                    let slot = net - m.base_net;
-                    slot < m.n_params.min(64) && (m.str_params >> slot) & 1 == 1
-                })
-            }
+                    | ir::SysFuncId::StrCast,
+                ..
+            }) => true,
+            // A call whose return variable is a string net (`e.name()` too).
             Some(ir::Expr::Call { func, .. }) => self
                 .func_metas
                 .get(*func as usize)
                 .is_some_and(|m| self.is_string_net(m.base_net + m.return_slot)),
-            Some(ir::Expr::Ternary { then_e, else_e, .. }) => {
-                self.case_scrutinee_is_string(*then_e) || self.case_scrutinee_is_string(*else_e)
-            }
+            // Both arms of a `?:` are strings, or none (`string_arms`).
+            Some(ir::Expr::Ternary { then_e, .. }) => self.ir_expr_is_string(*then_e),
+            // Copies of a string that wait for a late count ; else `value` is a `Concat`.
+            Some(ir::Expr::Replicate { value, .. }) => self.ir_expr_is_string(*value),
+            Some(ir::Expr::Const { .. }) => self.string_texts.contains(&eid),
             _ => false,
         }
+    }
+
+    /// Is `eid` a string whose number of characters only the run knows? It has no static width.
+    /// A constant has one.
+    pub(crate) fn is_unsized_string(&self, eid: u32) -> bool {
+        !matches!(self.exprs.get(eid as usize), Some(ir::Expr::Const { .. }))
+            && self.ir_expr_is_string(eid)
+    }
+
+    /// Is one of the operands of a concatenation a string, and so the whole (§11.4.12.2)?
+    pub(crate) fn has_string_part(&self, ids: &[u32]) -> bool {
+        ids.iter().any(|&id| self.ir_expr_is_string(id))
+    }
+
+    fn is_real_operand(&self, eid: u32) -> bool {
+        self.value_shape(eid).real.pre(PreTag::Q087)
+    }
+
+    /// `eid` bound to a name declared `string` in the body of an expanded function, or the
+    /// operand of `string'(..)`: a literal stays the constant it is and is noted as a string,
+    /// everything else that is no string is converted (§6.16).
+    pub(crate) fn bind_as_string(&mut self, eid: u32) -> u32 {
+        if self.is_real_operand(eid) {
+            return eid;
+        }
+        if let Some(mut text) = self.literal_bytes(eid) {
+            text.retain(|&b| b != 0); // a string holds no NUL (§6.16)
+            let val = self.intern_const(literal::str_const_from_bytes(&text));
+            let node = self.push_expr(ir::Expr::Const { val });
+            self.string_texts.insert(node);
+            return node;
+        }
+        self.as_string(eid)
+    }
+
+    /// The characters of `eid`, if it is the constant of a string literal.
+    fn literal_bytes(&self, eid: u32) -> Option<Vec<u8>> {
+        let Some(ir::Expr::Const { val }) = self.exprs.get(eid as usize) else {
+            return None;
+        };
+        let c = &self.consts[*val as usize];
+        let byte = |k: u32| (c.bits.val[(k / 8) as usize] >> (k % 8 * 8)) as u8;
+        matches!(c.repr, ir::ConstRepr::StrUtf8).then(|| (0..c.width / 8).rev().map(byte).collect())
+    }
+
+    /// `eid` as a string VALUE, which carries its own length: a constant and everything that is
+    /// no string is converted (§6.16).
+    pub(crate) fn as_string(&mut self, eid: u32) -> u32 {
+        if self.is_unsized_string(eid) {
+            return eid;
+        }
+        self.push_expr(ir::Expr::SysFunc {
+            which: ir::SysFuncId::StrCast,
+            args: vec![eid],
+        })
+    }
+
+    /// The low `n` bits of the characters of the string `e` (§6.24.1, §6.24.3), read once, and
+    /// zeros where it has none: the one way from a string to bits.
+    pub(crate) fn string_to_bits(&mut self, e: u32, n: u32, signed: bool) -> u32 {
+        let low = self.select_low(e, n);
+        let bits = self.two_state_once(low);
+        let which = if signed {
+            ir::SysFuncId::Signed
+        } else {
+            ir::SysFuncId::Unsigned
+        };
+        self.push_expr(ir::Expr::SysFunc {
+            which,
+            args: vec![bits],
+        })
+    }
+
+    /// The two lowered arms of a `?:`: if one is a string, so is the other (§11.4.11, §6.16).
+    pub(crate) fn string_arms(&mut self, t: u32, f: u32) -> (u32, u32) {
+        let string = self.has_string_part(&[t, f]);
+        if !string || self.is_real_operand(t) || self.is_real_operand(f) {
+            return (t, f);
+        }
+        (self.as_string(t), self.as_string(f))
+    }
+
+    /// `l op r` between strings: the sign of their lexical comparison against 0.
+    pub(crate) fn push_string_compare(&mut self, op: ir::BinOp, l: u32, r: u32) -> u32 {
+        if matches!(op, ir::BinOp::Eq | ir::BinOp::Ne)
+            && (self.is_join_beside_text(l, r) || self.is_join_beside_text(r, l))
+        {
+            return self.push_expr(ir::Expr::Binary { op, lhs: l, rhs: r });
+        }
+        let cmp = self.push_expr(ir::Expr::SysFunc {
+            which: ir::SysFuncId::StrCmp,
+            args: vec![l, r],
+        });
+        let cid = self.intern_const(make_const_i64(0, 32, true));
+        let zero = self.push_expr(ir::Expr::Const { val: cid });
+        self.push_expr(ir::Expr::Binary {
+            op,
+            lhs: cmp,
+            rhs: zero,
+        })
+    }
+
+    /// Is `join` a joined string and `text` a literal without a NUL? Their characters are then
+    /// equal exactly if their bits are, which is the cheaper comparison.
+    fn is_join_beside_text(&self, join: u32, text: u32) -> bool {
+        let joined = matches!(
+            self.exprs.get(join as usize),
+            Some(ir::Expr::SysFunc {
+                which: ir::SysFuncId::Sformatf,
+                ..
+            })
+        );
+        joined && self.literal_bytes(text).is_some_and(|t| !t.contains(&0))
+    }
+
+    /// The count of a string replication `{N{s}}`; refused if it is no constant or negative.
+    pub(crate) fn string_copies(&mut self, count: &ast::Expr) -> Option<usize> {
+        let exact = self.const_bound_signed(count);
+        let Some(n) = exact.or_else(|| self.const_eval_in_scope(count)) else {
+            self.error(
+                MsgCode::ElabUnsupported,
+                "a non-constant replication count on a string is unsupported",
+            );
+            return None;
+        };
+        // The guard of the packed replication does not see this one.
+        if n < 0 {
+            self.error(
+                MsgCode::ElabUnsupported,
+                "a replication count may not be negative (IEEE §11.4.12.2)",
+            );
+        }
+        Some(n.max(0) as usize)
+    }
+
+    /// Does reading `eid` change nothing? `false` for a call, for a system function that writes
+    /// or draws, and for a method that returns a string, which `$bits` may not enclose (§20.6.2).
+    pub(crate) fn string_expr_only_reads(&self, eid: u32) -> bool {
+        use ir::{Expr as E, SysFuncId as F};
+        let all = |ids: &[u32]| ids.iter().all(|&e| self.string_expr_only_reads(e));
+        match self.exprs.get(eid as usize) {
+            Some(E::Const { .. } | E::ArrayItem { .. }) => true,
+            Some(E::Signal { word, .. }) => word.is_none_or(|w| all(&[w])),
+            Some(E::Select { base, offset, .. }) => all(&[*base, *offset]),
+            Some(E::Unary { operand, .. }) => all(&[*operand]),
+            Some(E::Binary { lhs, rhs, .. }) => all(&[*lhs, *rhs]),
+            Some(E::Concat { parts }) => all(parts),
+            Some(E::Replicate { value, .. }) => all(&[*value]),
+            Some(E::Ternary {
+                cond,
+                then_e,
+                else_e,
+            }) => all(&[*cond, *then_e, *else_e]),
+            Some(E::SysFunc { which, args }) => {
+                let method = matches!(which, F::StrSubstr | F::StrToUpper | F::StrToLower);
+                let draws = matches!(which, F::Urandom | F::UrandomRange | F::Fopen | F::Fgetc);
+                !method && !draws && cont_array::sysfunc_is_read_only(*which) && all(args)
+            }
+            Some(E::Call { .. }) | None => false,
+        }
+    }
+
+    /// `n` copies of the string `one`, which is evaluated once, also for `n` = 0 (§11.4.12.1):
+    /// one node named `n` times side by side in a string concatenation is read once.
+    pub(crate) fn push_string_copies(&mut self, one: u32, n: usize) -> u32 {
+        if n > MAX_STRING_COPIES {
+            self.error(
+                MsgCode::ElabUnsupported,
+                &format!(
+                    "a replication count of {n} on a string is above vita's limit of \
+                     {MAX_STRING_COPIES}"
+                ),
+            );
+            return self.placeholder_expr();
+        }
+        if n > 0 || self.string_expr_only_reads(one) {
+            return self.push_string_concat(&vec![one; n]);
+        }
+        // Its characters 1 to 0: none.
+        let (from, to) = (self.const_s32_expr(1), self.const_s32_expr(0));
+        self.push_expr(ir::Expr::SysFunc {
+            which: ir::SysFuncId::StrSubstr,
+            args: vec![one, from, to],
+        })
+    }
+
+    /// Is `net` the slot of an input `string` formal of a frame (a one-bit wire,
+    /// `FuncMeta.str_params`)?
+    pub(crate) fn is_string_formal_slot(&self, net: u32) -> bool {
+        if self.nets.get(net as usize).is_none_or(|n| n.width > 1) {
+            return false;
+        }
+        // Windows are reserved in net order and do not overlap, so the last
+        // one that starts at or before `net` is the only one that can hold it.
+        let at = self.func_metas.partition_point(|m| m.base_net <= net);
+        at.checked_sub(1).is_some_and(|i| {
+            let m = &self.func_metas[i];
+            let slot = net - m.base_net;
+            slot < m.n_params.min(64) && (m.str_params >> slot) & 1 == 1
+        })
     }
 
     /// v7 P2-C: method-call EXPRESSION on a string (`s.len()`, `s.substr(i,j)`,
@@ -890,45 +1052,21 @@ impl Elaborator<'_> {
         while let ast::ExprKind::Paren { inner: i } = &inner.kind {
             inner = i;
         }
-        // The ordered list of part expressions (a replication flattens to its
-        // value list repeated `count` times). `None` ⇒ not a string concat.
-        let part_exprs: Vec<&ast::Expr> = match &inner.kind {
-            ast::ExprKind::Concat { parts } => {
-                if !parts.iter().any(|p| self.expr_is_string_ast(p)) {
-                    return false; // no string part ⇒ ordinary bit-concat (byte-identical)
-                }
-                parts.iter().collect()
-            }
-            ast::ExprKind::Replicate { count, value } => {
-                if !value.iter().any(|p| self.expr_is_string_ast(p)) {
-                    return false; // ordinary bit-replicate (byte-identical)
-                }
-                let Some(n) = self.const_eval_in_scope(count) else {
-                    self.error(
-                        MsgCode::ElabUnsupported,
-                        "a non-constant replication count on a string is unsupported",
-                    );
-                    return true;
-                };
-                // §11.4.12.2 reaches this arm too, and it is the one the generic guard
-                // below cannot see: a string VARIABLE operand returns from here. A
-                // negative count used to render an empty string at exit 0 while BOTH
-                // oracles reject it. ZERO keeps its own meaning (legal as a direct
-                // concatenation operand, §11.4.12.1).
-                if n < 0 {
-                    self.error(
-                        MsgCode::ElabUnsupported,
-                        "a replication count may not be negative (IEEE §11.4.12.2)",
-                    );
-                }
-                let n = n.max(0) as usize;
-                let mut v = Vec::with_capacity(n.saturating_mul(value.len()));
-                for _ in 0..n {
-                    v.extend(value.iter());
-                }
-                v
-            }
+        // The operands, and how often a replication stands there.
+        let (parts, count) = match &inner.kind {
+            ast::ExprKind::Concat { parts } => (parts, None),
+            ast::ExprKind::Replicate { count, value } => (value, Some(count)),
             _ => return false,
+        };
+        if !parts.iter().any(|p| self.expr_is_string_ast(p)) {
+            return false; // the generic path asks again after lowering (`has_string_part`)
+        }
+        let copies = match count {
+            None => None,
+            Some(c) => match self.string_copies(c) {
+                None => return true,
+                n => n,
+            },
         };
         if delay.is_some() {
             self.error(
@@ -942,20 +1080,22 @@ impl Elaborator<'_> {
         // Done here, after the string-concat decision, so a rhs this helper declines
         // never gets a stray temp emitted for it. Every part is evaluated exactly once
         // by the concat, so hoisting preserves both the count and the order.
-        let hoisted: Vec<ast::Expr> = part_exprs
+        let hoisted: Vec<ast::Expr> = parts
             .iter()
             .map(|p| {
                 self.hoist_nested_sformatf(b, p)
-                    .unwrap_or_else(|| (*p).clone())
+                    .unwrap_or_else(|| p.clone())
             })
             .collect();
-        let part_exprs: Vec<&ast::Expr> = hoisted.iter().collect();
         // §4.5.252: this is the DIRECT rhs of a string blocking assign, whose value is
         // rendered by `format_args_str` — so a `$sformatf` part the hoist declined
         // (inside a frame FUNCTION body, where the temp would have to be a module net)
         // may lower as a plain expression node here instead of staying loud.
         let saved_ok = std::mem::replace(&mut self.sformatf_expr_ok, true);
-        let rhs_id = self.lower_string_concat_parts(&part_exprs);
+        let mut rhs_id = self.lower_string_concat_parts(&hoisted);
+        if let Some(n) = copies {
+            rhs_id = self.push_string_copies(rhs_id, n);
+        }
         self.sformatf_expr_ok = saved_ok;
         let lv = self.lower_lvalue(lhs);
         self.check_lvalue_kind(&lv, true);
@@ -967,175 +1107,32 @@ impl Elaborator<'_> {
         true
     }
 
-    /// Shared string-concat lowering (IEEE §6.16): the ordered `part_exprs`
-    /// (a replication already flattened to its repeated value list) lower to a
-    /// `$sformatf("%s%s…%s", part0, part1, …)` expression — the parts pass as
-    /// `%s` args, so each renders as its string/char bytes and a literal `%` in a
-    /// part value is NOT a conversion. Returns the resulting ExprId.
-    ///
-    /// Used by BOTH the statement-level concat-ASSIGN desugar
-    /// (`string_concat_special`) and the general expression path
-    /// (`lower_expr`'s `Concat`/`Replicate` arms) so display args, comparisons,
-    /// function/task args, and nested concats share one oracle-proven impl.
-    ///
-    /// A real part stays LOUD (correct-or-loud): the loud diagnostic is emitted
-    /// and the remaining parts still lower (so the dead `$sformatf` node is
-    /// well-formed), but the surrounding elaboration is already poisoned.
-    ///
-    /// ⚠️ An INTEGRAL part crosses §6.16 here and is wrapped in `StrCast`, the funnel
-    /// `string'(e)` / the implicit `string s = <integral>` assignment / `StrCmp` share
-    /// (`Value::to_sv_string_bytes`). A bare `%s` is the PACKED-ASCII surface (NULs
-    /// kept, unknown bits read on the value plane), so the mixed concat contradicted
-    /// its own pure-packed sibling: `string x = "x"; b = {x, 24'h610062}` printed
-    /// `[xa b]` 4 where both oracles print `[xab]` 3, while `a = {8'h78, 24'h610062}`
-    /// (no string part ⇒ the assignment funnel) printed `[xab]` 3. Every cell and its
-    /// two-oracle text: `cli/tests/string_cast.rs`
-    /// `::an_integral_part_of_a_string_concat_crosses_6_16`. A string-domain part is
-    /// left unwrapped so its node is unchanged (the wrap is an identity on it).
-    pub(crate) fn lower_string_concat_parts(&mut self, part_exprs: &[&ast::Expr]) -> u32 {
-        // fmt = "%s"×N (the parts pass as %s args, so a `%` in any part value is
-        // rendered literally, not as a conversion).
-        let fmt = "%s".repeat(part_exprs.len());
-        let fmt_cid = self.intern_const(literal::str_const_from_bytes(fmt.as_bytes()));
-        let fmt_eid = self.push_expr(ir::Expr::Const { val: fmt_cid });
-        let mut args = vec![fmt_eid];
-        for p in part_exprs {
-            let is_str = self.expr_is_string_ast(p);
-            let pid = self.lower_expr(p);
-            let real = self.value_shape(pid).real.pre(PreTag::Q087);
-            if real {
-                self.error(
-                    MsgCode::ElabUnsupported,
-                    "a real value may not be a string-concatenation element",
-                );
-            }
-            args.push(if is_str || real || self.ir_expr_is_string(pid) {
-                pid
-            } else {
-                self.push_expr(ir::Expr::SysFunc {
-                    which: ir::SysFuncId::StrCast,
-                    args: vec![pid],
-                })
-            });
+    /// The operands `parts` of a string concatenation, lowered and joined.
+    fn lower_string_concat_parts(&mut self, parts: &[ast::Expr]) -> u32 {
+        let mut ids = Vec::with_capacity(parts.len());
+        for p in parts {
+            // As in a packed concatenation, a direct replication may have a zero count.
+            self.repl_zero_ok = matches!(p.kind, ast::ExprKind::Replicate { .. });
+            ids.push(self.lower_expr(p));
         }
-        self.push_expr(ir::Expr::SysFunc {
-            which: ir::SysFuncId::Sformatf,
-            args,
-        })
+        self.push_string_concat(&ids)
     }
 
-    /// Is `e` a method that returns a string, on a `string` formal of the routine being
-    /// lowered, or a chain of such methods on one of its formals or locals?
-    ///
-    /// [`Self::expr_is_string_ast`] answers for a method on a string NET only. A routine's
-    /// `string` formal is a one-bit wire slot or a substituted value, so
-    /// `{"<", s.toupper(), ">"}` in a function became the packed concatenation, where a
-    /// string method counts its 8-bit placeholder width: `CD>` for `<ABCD>`. The question
-    /// is asked beside that classifier, not inside it: its other readers (a replication,
-    /// a cast, `inside`) keep their answer for such an operand.
-    fn is_frame_string_method(&self, e: &ast::Expr) -> bool {
-        let (mut e, mut chained) = (strip_parens(e), false);
-        while let ast::ExprKind::MethodCall { recv, method, .. } = &e.kind {
-            if !returns_string(&method.name) {
-                return false;
-            }
-            (e, chained) = (strip_parens(recv), true);
-        }
-        let ast::ExprKind::Call { name, .. } = &e.kind else {
-            return false;
-        };
-        let [recv, method] = name.segments.as_slice() else {
-            return false;
-        };
-        returns_string(&method.name)
-            && (self.formal_is_string(&recv.name)
-                || chained && self.is_routine_string(&recv.name, name.span))
-    }
-
-    /// Does `name` stand for a `string` of the routine being lowered that is a net or a
-    /// bound value: a frame's local, or a formal of an expanded task?
-    fn is_routine_string(&self, name: &str, at: ast::Span) -> bool {
-        self.subst_lookup(name)
-            .is_some_and(|e| self.ir_expr_is_string(e))
-            || self
-                .out_subst_lookup(name)
-                .is_some_and(|n| self.is_string_net(n))
-            || self
-                .string_handle(name, at)
-                .is_some_and(|n| self.is_frame_net(n))
-    }
-
-    /// Does `net` lie in the slot window of a framed routine?
-    fn is_frame_net(&self, net: u32) -> bool {
-        // Windows are reserved in net order and do not overlap (`case_scrutinee_is_string`).
-        let at = self.func_metas.partition_point(|m| m.base_net <= net);
-        at.checked_sub(1).is_some_and(|i| {
-            let m = &self.func_metas[i];
-            net - m.base_net < m.locals_len
-        })
-    }
-
-    /// Is the concatenation of `parts` a string only because one part is such a method?
-    /// `false` where the concatenation stands inside a packed concatenation, a
-    /// replication, a `?:` arm or a `let` ([`Self::with_concat_held`]).
-    pub(crate) fn is_frame_string_concat(&self, parts: &[ast::Expr]) -> bool {
-        !self.str_concat_held
-            && parts.iter().any(|p| self.is_frame_string_method(p))
-            && !parts.iter().any(|p| self.expr_is_string_ast(p))
-    }
-
-    /// Is `name` a formal of the expanded static task or void function being lowered, read where
-    /// the packed reading is held ([`Self::with_concat_held`])? Its `string` is a net since
-    /// Q-TASKARGINST, so [`Self::expr_is_string_ast`] would know a method on it; the nested
-    /// concatenation, replication, `?:` arm or `let` that holds the reading size such a string by
-    /// 8 bits (Q-NESTCAT, Q-STRTERN, Q-LETSTR), where the formal's substituted value, before that,
-    /// stayed packed and a one-character result was right. A local of the task or a string of the
-    /// module is no formal here.
-    fn is_held_body_formal(&self, name: &str) -> bool {
-        self.str_concat_held && self.names_body_formal(name) && !self.formal_is_hidden(name)
-    }
-
-    /// Is a comparison with the operand `e` a string comparison (§6.16)?
-    pub(crate) fn is_string_operand(&self, e: &ast::Expr) -> bool {
-        self.expr_is_string_ast(e)
-            || match &strip_parens(e).kind {
-                ast::ExprKind::Concat { parts } => self.is_frame_string_concat(parts),
-                _ => self.is_frame_string_method(e),
-            }
-    }
-
-    /// Lower with every concatenation inside kept to what the source classifier says.
-    /// The nodes that do this (a packed concatenation, a replication, `?:`, `let`) size a
-    /// string operand by its 8-bit placeholder width, so a concatenation of one-character
-    /// methods that reads right there as packed bits would lose bytes as a string; their
-    /// string meaning is Q-NESTCAT, Q-STRTERN and Q-LETSTR.
-    pub(crate) fn with_concat_held<R>(
-        &mut self,
-        held: bool,
-        lower: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        let saved = self.str_concat_held;
-        self.str_concat_held = saved || held;
-        let r = lower(self);
-        self.str_concat_held = saved;
-        r
-    }
-
-    /// The string concatenation of parts that are ALREADY lowered; an integral part
-    /// crosses §6.16, as in [`Self::lower_string_concat_parts`].
+    /// The string concatenation of lowered `parts` (§11.4.12.2): `$sformatf("%s%s…", …)`, so
+    /// that a `%` in a part is text. An integral part is converted as `string'(e)` converts it
+    /// (§6.16); a real part is refused.
     pub(crate) fn push_string_concat(&mut self, parts: &[u32]) -> u32 {
         let fmt = "%s".repeat(parts.len());
         let fmt_cid = self.intern_const(literal::str_const_from_bytes(fmt.as_bytes()));
         let mut args = vec![self.push_expr(ir::Expr::Const { val: fmt_cid })];
         for &p in parts {
-            args.push(if self.ir_expr_is_string(p) {
-                p
-            } else {
-                self.push_expr(ir::Expr::SysFunc {
-                    which: ir::SysFuncId::StrCast,
-                    args: vec![p],
-                })
-            });
+            if self.is_real_operand(p) {
+                self.error(
+                    MsgCode::ElabUnsupported,
+                    "a real value may not be a string-concatenation element",
+                );
+            }
+            args.push(self.as_string(p));
         }
         self.push_expr(ir::Expr::SysFunc {
             which: ir::SysFuncId::Sformatf,

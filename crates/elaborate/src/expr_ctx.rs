@@ -503,7 +503,7 @@ impl Elaborator<'_> {
         }
         // G4: a string ExprId (`$sformatf(...)`, a string local/return) is a heap value,
         // not a bit-vector — a resize would corrupt it. Leave untouched.
-        if self.ir_expr_is_string(e) {
+        if self.is_unsized_string(e) {
             return e;
         }
         let trusted = self.canon_answer(e).trusted_pre(PreTag::Q024);
@@ -813,7 +813,7 @@ impl Elaborator<'_> {
         if known || self.sibling_undecided(l) || self.sibling_undecided(r) {
             return (l, r);
         }
-        if self.ir_expr_is_string(l) || self.ir_expr_is_string(r) {
+        if self.is_unsized_string(l) || self.is_unsized_string(r) {
             return (l, r);
         }
         let m = self.sibling_ctx(0, l).max(self.sibling_ctx(0, r));
@@ -997,6 +997,13 @@ impl Elaborator<'_> {
                         self.lower_expr_ctx_f2(rhs, w, &f2_ops),
                     )
                 };
+                if is_cmp
+                    && !matches!(op, CaseEq | CaseNe)
+                    && (self.ir_expr_is_string(l) || self.ir_expr_is_string(r))
+                {
+                    let id = self.push_string_compare(irop, l, r);
+                    return self.widen_self_det(id, ctx);
+                }
                 // §11.4.13: an `inside` element is `==?` when it is a constant with
                 // x/z bits (a fill element is already sized to the left operand
                 // above); `None` is the `==` case, which continues as `Eq` below.
@@ -1065,27 +1072,26 @@ impl Elaborator<'_> {
                                                    // self-determined outer context (`(c)?'1:32'd7` ⇒ 32-bit).
                 let tf = expr_contains_fill(then_e);
                 let ff = expr_contains_fill(else_e);
-                let (t, f) = self.with_concat_held(true, |el| {
-                    if tf && !ff {
-                        let f = el.lower_self_det(else_e);
-                        // Same real rule as the binary arm: `c ? r : '1` read 0 where both
-                        // oracles (and `c ? r : 1'b1`) read 1.
-                        let (w, f2t) = el.fill_side_ctx(ctx, f, f2);
-                        (el.lower_expr_ctx_f2(then_e, w, &f2t), f)
-                    } else if ff && !tf {
-                        let t = el.lower_self_det(then_e);
-                        let (w, f2e) = el.fill_side_ctx(ctx, t, f2);
-                        (t, el.lower_expr_ctx_f2(else_e, w, &f2e))
-                    } else if tf && ff {
-                        el.lower_fill_pair(ctx, then_e, else_e, f2)
-                    } else {
-                        let w = ctx.max(1);
-                        (
-                            el.lower_expr_ctx_f2(then_e, w, f2),
-                            el.lower_expr_ctx_f2(else_e, w, f2),
-                        )
-                    }
-                });
+                let (t, f) = if tf && !ff {
+                    let f = self.lower_self_det(else_e);
+                    // Same real rule as the binary arm: `c ? r : '1` read 0 where both
+                    // oracles (and `c ? r : 1'b1`) read 1.
+                    let (w, f2t) = self.fill_side_ctx(ctx, f, f2);
+                    (self.lower_expr_ctx_f2(then_e, w, &f2t), f)
+                } else if ff && !tf {
+                    let t = self.lower_self_det(then_e);
+                    let (w, f2e) = self.fill_side_ctx(ctx, t, f2);
+                    (t, self.lower_expr_ctx_f2(else_e, w, &f2e))
+                } else if tf && ff {
+                    self.lower_fill_pair(ctx, then_e, else_e, f2)
+                } else {
+                    let w = ctx.max(1);
+                    (
+                        self.lower_expr_ctx_f2(then_e, w, f2),
+                        self.lower_expr_ctx_f2(else_e, w, f2),
+                    )
+                };
+                let (t, f) = self.string_arms(t, f);
                 self.push_expr(ir::Expr::Ternary {
                     cond: c,
                     then_e: t,
@@ -1144,7 +1150,8 @@ impl Elaborator<'_> {
     /// `2.5 + 1 = 3.5 → 4` says it is. Same trap as `ir_lvalue_width` in §4.5.353,
     /// one level down: at the OPERATOR rather than the assignment.
     pub(crate) fn sibling_ctx(&self, base: u32, sibling: u32) -> u32 {
-        if self.value_shape(sibling).real.pre(PreTag::Q027) {
+        // A string has no width either: the fill beside it is one bit.
+        if self.value_shape(sibling).real.pre(PreTag::Q027) || self.ir_expr_is_string(sibling) {
             return 0;
         }
         base.max(
@@ -1187,7 +1194,7 @@ impl Elaborator<'_> {
                 | ast::BinOp::Le
                 | ast::BinOp::Gt
                 | ast::BinOp::Ge
-        ) && (self.is_string_operand(lhs) || self.is_string_operand(rhs))
+        ) && (self.expr_is_string_ast(lhs) || self.expr_is_string_ast(rhs))
     }
 
     /// §6.2: a bitwise `~` or a reduction is not defined on a real operand (`+`/`-`

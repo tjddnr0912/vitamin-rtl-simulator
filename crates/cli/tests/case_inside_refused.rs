@@ -614,12 +614,14 @@ fn l08_real_case_expression() {
 }
 
 /// s1 / s2: a `string` range (verilator fails internally: `Unknown node type reached
-/// emitter: INSIDERANGE`; sv2v → iverilog aborts), and a string-returning call as the
-/// case expression (verilator `m=3`; a plain `case (sf(1))` prints 0 today — queued).
+/// emitter: INSIDERANGE`; sv2v → iverilog aborts). A string-returning call as the case
+/// expression runs (verilator `m=3`).
 #[test]
 fn l09_string_range_and_string_call() {
     refused(L09, "`string` operand");
-    refused(L10, "`string` operand");
+    let r = run(L10);
+    assert_eq!(r.code, 0, "stderr:\n{}", r.err);
+    assert_eq!(r.lines(), ["sf(1)", "m=3"], "stdout:\n{}", r.out);
 }
 
 /// m3: calls in items. No tool orders them: sv2v → iverilog runs `g(1)` seven times,

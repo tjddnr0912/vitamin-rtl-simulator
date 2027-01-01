@@ -575,7 +575,7 @@ fn systask_is_read_only(which: ir::SysTaskId) -> bool {
 /// A system function that writes no argument. Anything not listed may write one (the
 /// scanf / `$fgets` / `$fread` / `$value$plusargs` / `$cast` destinations, the seed of
 /// `$random` and `$dist_*`, the index of an associative-array traversal, a queue pop).
-fn sysfunc_is_read_only(which: ir::SysFuncId) -> bool {
+pub(crate) fn sysfunc_is_read_only(which: ir::SysFuncId) -> bool {
     use ir::SysFuncId as F;
     matches!(
         which,
@@ -607,6 +607,7 @@ fn sysfunc_is_read_only(which: ir::SysFuncId) -> bool {
             | F::StrToUpper
             | F::StrToLower
             | F::StrCmp
+            | F::StrCast
             | F::Feof
             | F::Fgetc
             | F::ArrSum

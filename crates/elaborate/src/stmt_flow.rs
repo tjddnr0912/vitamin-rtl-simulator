@@ -566,7 +566,7 @@ impl Elaborator<'_> {
         // the text. A string variable or formal is read in place (reading it has no
         // effect, and no label can write it: a call that does is refused there);
         // any other string is captured in a string net.
-        let is_str = self.case_scrutinee_is_string(scrut_id);
+        let is_str = self.ir_expr_is_string(scrut_id);
         if is_str
             && matches!(
                 self.exprs.get(scrut_id as usize),
@@ -669,7 +669,7 @@ impl Elaborator<'_> {
         if !operator || expr_contains_fill(e) || self.rhs_has_real_domain(e) {
             return false;
         }
-        if self.value_shape(id).real.pre(PreTag::Q077) || self.ir_expr_is_string(id) {
+        if self.value_shape(id).real.pre(PreTag::Q077) || self.is_unsized_string(id) {
             return false;
         }
         let Some((own, w)) = self.size_ctx_route(e) else {
@@ -709,7 +709,7 @@ impl Elaborator<'_> {
     /// Is the selector `scrut` integral, known, and beside an item that is real?
     fn case_selector_turns_real(&mut self, scrut: u32, tests: &[(Vec<u32>, BlockId)]) -> bool {
         !self.case_operand_is_real(scrut)
-            && !self.case_scrutinee_is_string(scrut)
+            && !self.ir_expr_is_string(scrut)
             && tests
                 .iter()
                 .any(|(ids, _)| ids.iter().any(|&id| self.case_operand_is_real(id)))

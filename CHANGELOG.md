@@ -9,6 +9,31 @@ changed for a user of the simulator.
 
 ## [Unreleased]
 
+### Fixed — a string inside a concatenation, a replication, a `?:` or a `let` keeps its letters
+
+- A concatenation or replication with a string operand, and a `?:` with a string arm, is a string
+  for everything that reads it, at any depth, also through a `let`, a method, an element, a call or
+  a cast (IEEE 1800-2017 11.4.12.2, 11.4.11, 6.16). A nested part was packed at 8 bits a string,
+  silently: with `a` = "ab" and `b` = "wxyz", `$display("%s", {"[",{a,"-",b},"]"})` printed `yz]`,
+  and now prints `[ab-wxyz]`. A comparison, a `case`, a character select, a method, a cast and
+  `$bits` read such a value as a string too.
+- A replicated string operand is evaluated once, also for a count of zero (11.4.12.1):
+  `{3{f()}}` called `f` three times and `{0{f()}}` not at all, and each now calls it once.
+- `string'("text")`, and a literal bound to a `string` formal or local of a function, are strings
+  (6.16): a zero byte of such a literal is not one of its characters.
+- Under an x condition a `?:` of two strings gives the string if they are equal, else the empty
+  one (11.4.11).
+- `$bits` of a string or of a string expression is 8 for each character it has now (20.6.2). It
+  was refused, or 1 for an element or a formal.
+- A replication of count zero as an operand of a concatenation that is assigned to a string is
+  accepted (11.4.12.1): `s = {a, {0{8'h41}}};` was refused.
+- Now refused, though they ran: `$bits` of a string expression with a call, a method or a
+  `$sformatf` anywhere inside (20.6.2); `%u` and `%z` of a string `?:` or a string formal
+  (21.2.1.2); a real, or a `%u` of a string, in a string replication of count zero (11.4.12); a
+  function that writes a module variable, called in a string replication of count zero inside an
+  argument of `delete` on an associative array; a string replication count that is negative at its
+  own width, `{(4'sd7+4'sd1){s}}` (11.4.12.1); more than 67,108,864 (2^26) copies of a string.
+
 ### Fixed — a comment in a memory file
 
 - In a file read by `$readmemh` or `$readmemb`, into a fixed memory or an associative array, a

@@ -1173,7 +1173,12 @@ impl Elaborator<'_> {
                     | ir::SysFuncId::IsUnknown
                     // v34: pure conversions of their one operand.
                     | ir::SysFuncId::RealToInt
-                    | ir::SysFuncId::TwoState,
+                    | ir::SysFuncId::TwoState
+                    // What a string value is built from: pure and silent.
+                    | ir::SysFuncId::StrCast
+                    | ir::SysFuncId::Sformatf
+                    | ir::SysFuncId::StrCmp
+                    | ir::SysFuncId::StrGetC,
                 args,
             }) => args.clone(),
             // `Call` runs a user body; the remaining `SysFunc`s draw or have an

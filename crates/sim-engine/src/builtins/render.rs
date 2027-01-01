@@ -16,6 +16,8 @@ pub(crate) fn render_template<N: crate::eval::NetReader + ?Sized>(
     // Only ASCII bytes are spec / flag syntax, so the walk below consumes exactly
     // what the old `char` walk consumed.
     let mut chars = template.iter().copied().peekable();
+    // The last plain `%s`: its argument, and where its text begins and ends in `out`.
+    let mut copy: Option<(u32, usize, usize)> = None;
 
     while let Some(c) = chars.next() {
         if c != b'%' {
@@ -178,6 +180,17 @@ pub(crate) fn render_template<N: crate::eval::NetReader + ?Sized>(
             b's' | b'S' => {
                 let e = args.get(*argi).copied();
                 *argi += 1;
+                // The copies of a replication: one node, evaluated once (§11.4.12.1).
+                let bare = field_width.is_none() && !left_just;
+                match copy {
+                    Some((x, from, to)) if bare && e == Some(x) && to == out.len() => {
+                        out.extend_from_within(from..to);
+                        copy = Some((x, to, out.len()));
+                        continue;
+                    }
+                    _ => {}
+                }
+                let from = out.len();
                 // Build the content string, then justify it in the field width (a
                 // MINIMUM — a longer string overflows, it is never truncated). The
                 // content for an explicit-width `%Ns`/`%0s` on a packed reg is its
@@ -266,6 +279,7 @@ pub(crate) fn render_template<N: crate::eval::NetReader + ?Sized>(
                 // right-pads spaces when `-` is set, else left-pads (byte-identical
                 // to the old match when `left_just` is false and `default_w` None).
                 diag::fmt::push_justified(out, &content, field_width.or(default_w), left_just);
+                copy = e.filter(|_| bare).map(|x| (x, from, out.len()));
             }
             // P0-8③: the remaining IEEE specs CONSUME their argument — leaving
             // them unconsumed shifted every later spec onto the wrong arg.

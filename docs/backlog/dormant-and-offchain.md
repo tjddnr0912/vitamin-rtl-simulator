@@ -787,14 +787,11 @@
 * fix: after rows 1–4: a `Stmt::Case` arm in `exec_const_stmt` that sizes the case expression and every item once (METHOD) and obeys the 4-state rule (§2 🆕 AE), then census the newly folded consumers against their plain-`if` twins
 
 ### `Q-ZEROREPL` — the zero-count replication rule admits illegal shapes and refuses legal ones (`①`)
-* slot: its string half lands in row 74 with Q-NESTCAT
 * the run-time zero-count rule (IEEE 1800-2017 §11.4.12.1: a zero replication is legal only as a direct operand of a concatenation that has an operand of positive size; `elaborate/src/expr_main.rs`, the packed `Concat` arm) admits a zero part without the positive-operand test: `r = {{0{8'h41}}}` runs (`[] 0`) and IEEE's illegal `{{{0{8'h41}}}, 8'h42}` is `0042` at exit 0, where verilator 5.052 reports ZEROREPL and iverilog 13.0 refuses (Q-NESTCAT r2 lens-sound F3 s1a s1b2; row 40 plan r_alone `45c`, r_allzero `000`; §2 "A zero-count replication nested inside a concatenation")
 * symptom: and it refuses two legal shapes: a parenthesised zero part `{a, ({0{8'h41}})}` (F4 s1p s1q; neither zero grant looks through parentheses, Z09 `{s, ({0{8'h41}})}`) and a zero part in a packed replication's value list `{2{8'h61, {0{8'h41}}}}` (F5 s1l), E3009 where iverilog 13.0 = sv2v = verilator 5.052 give a value (`6161`; row 40 plan x_paren, r_body, b_unpalone_z, b_unpbody_z)
 * scope: the run-time width walkers answer the same rule
 * note: the negative-count message cites §11.4.12.2
 * evidence: PRE 3e541d67
-* symptom: the string route has no zero grant: `r = {a, {0{8'h41}}}` (a = "a") is E3009 "a replication count of zero is only legal as a direct operand of a concatenation (IEEE §11.4.12.1)", iverilog 13.0 = sv2v = verilator 5.052 `Z7 [a] 1`
-* note: that half lands with Q-NESTCAT in row 74, after the cast, select and `wait` consumers (Q-NESTCAT r2b's grant moved C01, K01 and K05 from E3009 to wrong values), and Q-NESTCAT needs it (r1 without it: `r = {{a}, {0{8'h41}}}` `[a] 1` = all three → E3009; n12 n13 n15 t14 → E3009)
 
 ### `Q-PKRDLSB` — a part-select of a non-zero-LSB packed element of an array word reads wrong bits (`①` · state: `PARKED`)
 * slot: PARKED 2026-11-02 behind Q-IDXVALUE
@@ -1029,11 +1026,11 @@
 * symptom: a string replication count folds a module parameter that a function formal shadows: `localparam int N = 2;` with `function automatic string g(int N); return {N{a}}; endfunction` (a = "a") gives `g(0)` and `g(3)` both `aa`, verilator 5.052 `[] [aaa]`
 * witness: the nested `{N{{a}}}` the same
 * oracles: iverilog 13.0 and sv2v refuse ("A reference to a net or variable (\`N') is not allowed in a constant expression.")
-* cause: the string `Replicate` arm (`elaborate/src/expr_main.rs:943`) and `string_concat_special` (`strings.rs:869`) fold the count with `const_eval_in_scope`, whose identifier arm reads the scope's parameters (`const_fn.rs:331`) where lowering binds the formal — the hazard `const_bound.rs:203` names, on which the packed widths decline
+* cause: `string_copies` (`elaborate/src/strings.rs`) folds a count that `const_bound_signed` declines with `const_eval_in_scope`, whose identifier arm reads the scope's parameters (`const_fn.rs`) where lowering binds the formal — the hazard `const_bound.rs` names, on which the packed widths decline
 * an indexed select's width takes the parameter too, illegal source accepted (Q-PKRDLSB r2 lens-sound N2, local run log; width probe local run log, PRE 719e37d2): `logic [7:0] v = 8'hFF; logic [31:0] k = 32'd2; parameter W = 3; function automatic logic [3:0] f(input int W, input logic [31:0] i); return v[i +: W]; endfunction` `f(2, k)` `R a 0111` (width 3), iverilog and sv2v refuse (`Indexed part select width must be an integral constants greater than zero.`), verilator refuses (`Width of:+ or:- bit slice range isn't a constant`), IEEE 1800-2017 §11.5.1 (ieee1800-2017.txt:12369–12370: a positive constant integer expression)
 * fix: decline when a formal or an inline substitution binds a count name (then E3009 until Q-STRREPNC)
 * oracles: IEEE 1800-2017 §11.4.12.2 (ieee1800-2017.txt:12053)
-* evidence: PRE 3e541d67 = Q-NESTCAT r1–r3
+* evidence: PRE 3e541d67
 * status: silent-wrong
 
 ### `Q-NETBIND` — one binder per net: the flips of the escaped-identifier and scope-segment funnels (U3-U6) (`① F` · state: `filed`)
@@ -1050,7 +1047,7 @@
 * refused where both oracles run (PRE = batch 8's binary `c6115da5`, Q-NAMERES's spikes, local run log): a string package parameter as a range bound, `logic [p::S-1:0] v;` (nr3_range_pkgstr, `` error[VITA-E3009] E-ELAB-UNSUPPORTED: a string package parameter (`p::S`) is not allowed in a constant range bound ``, iverilog 13.0 = verilator 5.054 `R n=5391684`; re-run at batch 9's landing: PRE = POST); `item.find with (...)` E2002 at parse; `b.q.sum() with`, procedural `assert property` clock inference, `gi.f()` into a generate block, a package queue formal / variable (verilator runs each); `export` E2002 at parse
 * a package used before its declaration (k_late) or reading its own item (k_self) is refused where verilator runs (Q-NAMERES S2's premise N4); S2 keeps it byte-equal
 
-## K5 — Strings, reals, formatting & expression type (44)
+## K5 — Strings, reals, formatting & expression type (37)
 
 ### `Q-WITHREAL` — real-or-integral type of a `with` reduction and its `item` (`①` · state: `PARKED`)
 * slot: PARKED 2026-10-29 behind row 74 (Q-LOCSTALE is closed)
@@ -1071,18 +1068,14 @@
 * fix: realness (and self width) of a with-clause reduction from its with-expression, `item` real iff the receiver's elements are — a side set both drivers build (no frozen type) or a field on `Expr::ArrayItem` (SchemaHash, format_version) — then the casts route by the claim with no new code
 * witness (2026-12-13, batch 8's differential lens, re-sighted; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST): f05 `b.sum() with (int'(item))` PRE `AR2 2 2`, verilator 5.054 `AR2 2 18`, iverilog 13.0 `t.sv:6: syntax error`
 
-### `Q-XNONINT` — x-condition `?:` bit-merges string/real arms (`② S` · state: `PARKED`)
+### `Q-XNONINT` — x-condition `?:` bit-merges real arms (`② S` · state: `PARKED`)
 * slot: PARKED behind Q-WITHREAL, 2026-10-28: r2 lens-diff F1 BLOCKING, PLAN2 stop rules S12 / S7'
 * slot: its r2 patch stays in W, `local run log`, and r3 keeps the `merge_ambiguous` hunks keyed on plain realness, dropping `WidthTable::trusted_real`
-* slot: its real half — the string half takes slot 13 after row 74
 * slot: Q-WITHREAL parked 2026-10-29 behind row 74 (Q-LOCSTALE is closed), so the real half waits on Q-WITHREAL → row 74
-* a `?:` whose condition is x / z bit-merges a string or real result (`sim-engine/src/eval/eval_core.rs:708–713`, `Tri::Unknown` → `merge_x` whatever the type), where IEEE 1800-2017 §11.4.11 (ieee1800-2017.txt:11914–11917, 11964–11971) returns an arm when the arms are equivalent and Table 7-1's default otherwise (`""`, 0.0): real `c = 1'bx; rr = c ? ra: ra` (ra = 1.5) prints `4609434218613702656.000000` (1.5's bits read as an integer), iverilog 13.0 = sv2v → iverilog = verilator 5.052 `1.500000` (also `c ? 1.5: 1.5`, and z; the PROBE_CATALOG ENG-1c row)
-* string (no 4-state oracle: iverilog refuses the arm types or aborts in `eval_vec4.c:1360`, verilator is 2-state; hand IEEE) `v = "QQ"; r = c ? v: "PP"` `[PP] 2` (hand `[] 0`), `v = "PP"; r = c ? v: s2` `[] 0` (hand `[PP] 2`), `c ? v: s3.substr(0,1)` `[P] 1`
-* 87 of 126 x-lines with a string-valued arm wrong over 19 legal arm kinds, no `$sformatf` involved
+* a `?:` whose condition is x / z bit-merges a real result (`sim-engine/src/eval/eval_core.rs`, `Tri::Unknown` → `merge_x`), where IEEE 1800-2017 §11.4.11 (ieee1800-2017.txt:11914–11917, 11964–11971) returns an arm when the arms are equivalent and Table 7-1's default otherwise (0.0; two string arms do this): real `c = 1'bx; rr = c ? ra: ra` (ra = 1.5) prints `4609434218613702656.000000` (1.5's bits read as an integer), iverilog 13.0 = sv2v → iverilog = verilator 5.052 `1.500000` (also `c ? 1.5: 1.5`, and z; the PROBE_CATALOG ENG-1c row)
 * PRE 9d60771d, every lane
-* fix: a real result keyed on the node's realness, a string one on an arm VALUE being a string (the other arm converted per §6.16, ieee1800-2017.txt:4464–4465), census first of the Ternary evaluators (eval_core, native_eval/compile, native/wprog, native/frames, backend, state/changes) and of the 25 `from_str_bytes` producers
+* fix: a real result keyed on the node's realness; census first of the Ternary evaluators (eval_core, native_eval/compile, native/wprog, native/frames, backend, state/changes)
 * declaration-typed pairs with no string value (`c ? P: LQ`, PRE `[PP] 2`, hand `[] 0`) stay for Q-STRTERN
-* NOTE: 28 IEEE-illegal integral-arm x-lines (`c ? v: 16'h5050`, `16'("PP")`, a `logic [15:0]` variable, `c ? $sformatf(..): 8'h41`) change from the bit merge to `""` with no oracle (silent → silent; refusing them is Q-STRTERN's P-5)
 * row 26's arm axis (X1, F-Q2) is this row
 * witness (2026-12-13, batch 8's boundary reviews; PRE = batch 7's binary, POST = §4.5.657's tip; PRE == POST on every cell): the bit merge reaches more shapes
   * s09_tern_real_xz_mix (the soundness lens's F-7; `r = 2.5; i = -3; w = 70'h3f_ffff_ffff_ffff_fff0; sb = -8'sd5; c = 1'bx; k = 2'bz1;`): `(c ? r : i) + 1` PRE `A 0.000000`, iverilog 13.0 `A 1.000000`, verilator 5.054 `A -2.000000`, hand-IEEE 1.0; `(c ? r : i) > 0.0` `B 1` (both oracles `0`); `c ? (sb + r) : (w - 1)` `C 4611686018427387904.000000` (iverilog `0.000000`, verilator `1180591620717411303424.000000`); `k[1] ? r : sb` `H 4612811918334230528.000000` (iverilog `0.000000`, verilator `-5.000000`); IEEE 1800-2017 §11.4.11 (ieee1800-2017.txt:11914–11917, 11964–11971)
@@ -1136,49 +1129,20 @@
 * PARKED after three blocking rounds on one axis, the capture a delayed statement shares between overlapping activations (CAND1 Y1k / Y2k; CAND2 F1; C3A2 G1, a library-mode `span.lo` key collision, with G2 and G3): every delayed concatenation with a direct `string` operand keeps PRE's refusal
 * measured starting points: option (a) (C3A2 = C3A) opened 52 cells / 116 lines, option (b) leaves 76 cells / 160 lines loud
 * re-derived from measurement after Q-CAPLIFE and Q-ALWINTRA
-* source: Q-NESTCAT design reviews r1–r2
-
-### `Q-STRREPEVAL` — a string replication evaluates its operands once per copy (`①`)
-* slot: before row 74: Q-NESTCAT's prerequisite, local run log
-* a string replication evaluates its value list once per copy: `r = {2{f}}` prints `F! F! R [aa]` (verilator 5.052 `F! R [aa]`) and `r = {0{f}}` never calls `f` (`R []`, verilator `F! R []`)
-* IEEE 1800-2017 §11.4.12.1 (ieee1800-2017.txt:12029–12034) "the operands shall be evaluated exactly once, even if the replication constant is zero"
-* iverilog 13.0 and sv2v also evaluate n times (an oracle defect: plan3 FL7 iverilog `F! F!`)
-* shared lowering `elaborate/src/expr_main.rs` (the string `Replicate` arm) and `strings.rs` (`string_concat_rhs_parts`)
-* fix: evaluate the value list once into temps, then repeat
-* PRE 3e541d67
-* also `r = {2{a, f}}` (f returns 8'h41) `F! F! L03 [aAaA] 4`, verilator `F! L03 [aAaA] 4` (iverilog 13.0 and sv2v abort: vthread.cc `depth<stack_str_.size`)
-* through a `let` (`let LF = f; r = {2{a, LF}}`; `$display("[%s]", {2{a, LF}})`) two `F!`, verilator one
-* `r = {0{a, f}}` none, verilator one
-* and a diagnostic per copy: `r = {2{a, nope_y}}` prints E3010 twice, each oracle once
-* Q-NESTCAT, parked into row 74, waits on it: a nested replication runs the same lowering (`{2{{f}}}` the string route `F! F! R [aa]`; Q-NESTCAT r2 q03 q09 u11b, plan3 FL7, p1/W12; r3 N1 `F! F! N1 [AaAa] 4`, verilator `F! N1 [AaAa] 4`), and excluding such nests (r3) broke pairs inside the row (§3.b string-door-pairs)
-* source: Q-NESTCAT re-plan 3
 
 ### `Q-HANDLERET` — two routes into a class handle skip the handle check (`①`)
-* slot: before row 74: Q-NESTCAT's prerequisite, local run log
 * two routes into a class handle skip the N7 handle check (`check_handle_assign`, `elaborate/src/class_lower.rs:65`, called for the generic `=` and `<=` only, `stmt_main.rs:284` / `:401`): a function return — `function automatic C f; return {{8'h41, a}}; endfunction` then `h = f;` runs and `h == null` is 0, a handle made from string bytes, where `h = {{8'h41, a}}` is E3009 "cannot assign a non-handle value to a class handle" (iverilog 13.0 internal error) — and the string-concatenation route (`string_concat_special`, `elaborate/src/strings.rs:845`): `h = {e, 8'h01}` (e = "") makes a handle equal to a live object, `H9ad 1 99` (`h == o`, and `h.x` reads its 99; iverilog 13.0 internal error), `h = {8'h41, a}` `H1d 0` where verilator 5.052 reports "Assign RHS expects a CLASSREFDTYPE 'C', got BASICDTYPE 'string'", likewise H2derefd hc4 hc5 h12d G11 G13 G19 H1_hnd (iverilog 13.0 runs `G11 0`)
 * IEEE 1800-2017 §8.4
 * PRE 01cac4b3 (return) and 3e541d67 (concatenation)
-* Q-NESTCAT r2 ported the check into `string_concat_special` (r2b / r3: those 10 cells → E3009, nothing else in local run log moved)
-* Q-NESTCAT needs the concatenation route checked (r1: `h = {{8'h41, a}}` E3009 → `H1 0`, H9alias E3009 → `H9a 1 99`)
 * silent-wrong
-
-### `Q-STRCATSEL` — a select on a string concatenation reads the packed vector (`①`)
-* slot: before row 74: Q-NESTCAT's prerequisite, local run log
-* a select on a string concatenation reads the packed vector: `k = {s, "x"}[0]` (s = "ab") prints `Dar 0` with W2004, verilator 5.052 `Dar 97`
-* iverilog 13.0 and sv2v syntax error
-* IEEE 1800-2017 §11.4.12.2, §6.16
-* PRE 01cac4b3 = Q-NESTCAT r2
-* on PRE 3e541d67 `k = {a, "x"}[0]` (a = "a") `0`, verilator `97`
-* Q-NESTCAT, parked into row 74, waits on it — its zero grant and nests reach this select: K01 `k = {a, {0{8'h41}}}[0]` PRE E3009, Q-NESTCAT r2b `1`, verilator `97`
-* CS10 `{{a}, "x"}[0]` PRE `0` (verilator `97`), CS11 `[1]` `0` (`120`), CS19 `{2{{a}}}[0]` `1` (`97`)
 
 ### `74` — ET: the expression-type funnel (string, real or integral, and width) (`① F`)
 * slot: split (owner decision O1, 2026-11-09): its structure half is row 74-S, after Q-NETSHAPE, with Q-VALRULES (a); this row keeps the value half, which waits on its sinks below
-* ET, the expression-type funnel — elaborate decides an expression's kind (string, real or integral) and self width at sites that disagree and default where they cannot type an operand: an integral cast of a string operand is erased (`elaborate/src/expr_cast.rs:387` / `:406`, Q-XNONINT round 1 soundness F2), `string'(<literal>)` lowers to the bare literal `Const` (`expr_cast.rs:248–251`, Q-STRCASTLIT), and the string classifiers `expr_is_string_ast` / `ir_expr_is_string` have no `?:`, concatenation, replication, hierarchical, parameter, class-member or package-call arm (Q-STRTERN)
+* ET, the expression-type funnel — elaborate decides an expression's kind (string, real or integral) and self width at sites that disagree and default where they cannot type an operand: the source classifier `expr_is_string_ast` has no `?:`, concatenation, replication, hierarchical, parameter, class-member or package-call arm (the lowered node answers for the first three, `ir_expr_is_string`)
 * 7 queue rows and two blocking classes (row 26's string-arm classifier, Q-XNONINT's F2) read this funnel without owning it)
 * first: census every site that decides an expression's kind or self width before lowering — producer × consumer × what it does with an operand it cannot type
-* fix: a cast keeps its target kind (`string'(…)` a string value, an integral cast of a string a converted integral), the classifiers answer every arm the census lists from one shared predicate or refuse, never a default (METHOD)
-* Q-STRTERN, Q-STRCASTLIT and the lane-1 re-plan's cast row are its roots, one slice
+* fix: a cast keeps its target kind (`string'(…)` a string value, an integral cast of a string a converted integral; both hold for a string), the classifiers answer every arm the census lists from one shared predicate or refuse, never a default (METHOD)
+* Q-STRTERN and the lane-1 re-plan's cast row are its roots, one slice
 * the real / width half the Q-WITHREAL re-plan names is in the census, and Q-WITHREAL resumes on it (its doors, local run log Q1, 2026-10-29): axis A, realness — `rhs_has_real_domain` (`elaborate/src/inline_body_ctx.rs:102`) answers real for 16 branches it does not resolve (`K::PkgScoped`, an unmapped `$name`, a named or type-parameter cast, an unresolved call, a net-less identifier, …) and two routers key on it: `lower_prim_cast` (`expr_cast.rs:481`), silent-wrong on PRE 01cac4b3 — `int'(a8 + b8 + pk::ONE)` (a8 = b8 = 8'hff) 255, iverilog 13.0 = sv2v 511
 * `int'(a8 + b8 + LW'(1))`, `int'(a8 + b8 + T8'(1))` 255
 * `longint'(K + K + $bits(a8))` (K = 32'h8000_0000) 0000000000000008 (0000000100000008)
@@ -1187,77 +1151,23 @@
 * Q-WITHREAL needs every router to read the lowered node's kind or a resolved record, never this guard
 * axis B, self width — `ctx_signed_impl` / `size_ctx_self_width` / `has_opaque_leaf` (`expr_size_ctx.rs:92`, `:503`, `:1022`) and `select_chain`'s dyn-handle arm have no array-method arm, where a reduction is typed by its with-expression under the iterator's element binding (IEEE 1800-2017 §7.12.3, ieee1800-2017.txt:7199–7200), else by the element, and a dyn / queue element by the element (§2 "Fabricated width"'s blocker)
 * Q-WITHREAL needs that arm, with `item` bound inside the `&self` AST walks (today it resolves only while the clause lowers)
-* §2 🆕 Y is closed (batch 10): a `case` over a string asks `case_scrutinee_is_string`, not this guard
-* after Q-DLYCAT (sinks first) and after Q-STRREPEVAL, Q-HANDLERET and Q-STRCATSEL (Q-STRWAIT is closed), the sinks of the parked Q-NESTCAT
+* §2 🆕 Y is closed (batch 10): a `case` over a string asks `ir_expr_is_string`, not this guard
+* after Q-DLYCAT (sinks first) and after Q-HANDLERET (Q-STRWAIT is closed)
 
-### `Q-STRTERN` — a `?:` with a string arm is not typed as a string (`②`)
+### `Q-STRTERN` — a declaration-typed parameter arm of a `?:` is not a string value (`②`)
 * slot: in row 74
-* a `?:` with a string arm is not string-typed in elaborate (`expr_is_string_ast` / `ir_expr_is_string` have no Ternary arm) and its literal / parameter arms are not string values: `c = 1; r = {c ? s: "xy", "!"}` (s = "abc") `[bc!] 3`, verilator 5.052 `[abc!] 4` (iverilog refuses the arm types)
-* `{c ? s: string'(16'h7879), "!"}` with c = 0 `[y!] 2` (verilator `[xy!] 3`)
-* `$display(c ? s: "L=%0d", x)` with c = 0 prints ` 327443361892 7` (verilator `L=%0d 7`)
-* a numeric arm `{c ? s: 8'h41, "!"}` with c = 1 `[b!] 2` (verilator `[ab!] 3`)
-* IEEE 1800-2017 §11.4.11, §11.4.12.2
-* PRE 9d60771d
-* fix: the classifier types a `?:` with a string arm as string and makes its literal / parameter arms string values (C7, which also closes Q-XNONINT's residue: `c ? P: LQ` at x `[PP] 2`, hand `[] 0`), and refuses a known-integral arm opposite a string arm (P-5)
-* classifier gaps (concatenation, replication, hierarchical, parameter, class member, package call) are missed climbs, not refusals
+* a `parameter string` / `localparam string` keeps its text but not its type, so as a `?:` arm without a string arm beside it, it is a packed number (`loud-promotions.md` `string-parameter-type-lost`)
+* a `?:` between a string and a known integral that is no string literal runs, where IEEE 1800-2017 §11.4.11 wants equivalent types: the integral arm is converted (`c ? s : 8'h41`); iverilog 13.0 refuses the arm types (P-5: refuse it)
+* classifier gaps of the source question (hierarchical, parameter, class member, package call) are missed climbs, not refusals
 * row 26's elaborate half (F1, S2)
 * witness (batch 4 lens-diff, a candidate): b17_str_mentions_real `localparam string S = (R > 1.0) ? "big": "small";` over `localparam real R = 1.5`: PRE = POST E3009 ``parameter `S` value is not a constant: `R` is a real, which has no integral constant value here``; sv2v → iverilog `A big two`, verilator `A big two`, iverilog ``cannot be implicitly cast to the target type``
 
-### `Q-STRCASTLIT` — `string'(<literal>)` lowers to a bare literal, not a string (`②`)
+### `Q-LETSTR` — a typed `string` formal of a `let` is not a string (`①`)
 * slot: in row 74
-* `string'(<literal>)` lowers to the bare literal `Const` (`elaborate/src/expr_cast.rs:248–251`), so it is not a string value: `c = 1'bx; u = c ? string'("de"): "x"` ``[`] 1`` (hand IEEE 1800-2017 §11.4.11 `[] 0`; verilator 5.052, 2-state, `[x] 1`; iverilog refuses), `$display("[%s]", c ? string'("de"): "x")` ``[ `]`` (hand `[]`)
-* with the cast kept as a string value Q-XNONINT's key fires
-* PRE 9d60771d
-
-### `Q-NESTCAT` — a string concatenation nested in a concatenation drops bytes (`②` · state: `PARKED`)
-* slot: in row 74
-* slot: PARKED 2026-10-30 from slot 4 after three blocking review rounds on two axes — a replicated operand evaluated once per copy (Q-STRREPEVAL; r3 lens-sound F1, a `let` call) and a string route that lands on consumers wrong for strings on PRE (r3 F2 / DF1: a `?:` or `let` node in a packed concatenation, the integral cast, a select, a `wait`) — and DF2 (§3.b string-door-pairs)
-* slot: local run log
-* slot: the r1–r3 patches stay in local run log and are not restored, METHOD
-* a string concatenation nested in a concatenation or replication drops bytes (a = "a"): `{{8'h41, a}}` `[a] 1`, iverilog 13.0 = sv2v = verilator 5.052 `[Aa] 2`
-* `{{2{a}}}` `[a] 1` (`[aa] 2`)
-* `{"<", {8'h41, a}, ">"}` `[Aa>] 3` (`[<Aa>] 4`)
-* `{{"A", a}}` `[a] 1` (`[Aa] 2`)
-* `{$size(arr){{s}}}` (s = "ab") `[bbb] 3` (`[ababab] 6`)
-* IEEE 1800-2017 §11.4.12.2 (ieee1800-2017.txt:12041–12058)
-* PRE 9d60771d
+* the parser drops the type of a `let` formal (`ast::LetDecl.formals` is a list of names), so a literal bound to a `string` formal stays packed: `let L(string s) = {s, "."};` `$display(L("a"));` prints 24878 (IEEE 1800-2017 §11.12: `a.`)
+* an untyped formal takes its actual, and a string stays one
+* iverilog 13.0 "sorry: let declarations... are not currently supported"
 * silent-wrong
-* fix: `expr_is_string_ast`'s concatenation and replication arms (a string leaf at any depth), landing with the string route's `check_handle_assign` (Q-HANDLERET; r1 without it: `h = {{8'h41, a}}` E3009 → `H1 0`, H9alias `h == o` 1) and zero grant (Q-ZEROREPL; r1 without it: `r = {{a}, {0{8'h41}}}` `[a] 1` = all three → E3009)
-* with every prerequisite in, nothing is excluded (r2b, which excluded nothing, = the oracles on n12 n13 n14 n15 t13 t14 f22 f23)
-* note (batch 10): a wider form of the repair of string methods (`aedb92fd`) that also takes a string part of a nested concatenation was built and stays with this parked row; the plain routine form `{"<", s.toupper()}` is right since then
-
-### `Q-STRTERNCAT` — a string `?:` as a concatenation operand drops the arm (`①`)
-* slot: in row 74, with Q-STRTERN
-* a `?:` with string arms as a string-concatenation operand drops the arm: `r = {{c ? a: t}, "!"}` and `r = {c ? a: t, "!"}` (a = "xy", c = 1) print `[!]`, verilator 5.052 `[xy!]`
-* iverilog 13.0 and sv2v vvp syntax error
-* IEEE 1800-2017 §11.4.12.2
-* PRE 01cac4b3 = Q-NESTCAT r2
-* a `?:` whose arms are string concatenations the same: b13 `{"<", (k ? {a, "t"}: {a, "e"})}` (k = 1) `[at] 2` on PRE 3e541d67 and Q-NESTCAT r1–r3, verilator 5.052 `[<at] 3` (iverilog 13.0 and sv2v vvp syntax error)
-* the `?:` door of §3.b string-door-pairs
-
-### `Q-LETSTR` — a `let` with a string body is not typed as a string (`①`)
-* slot: in row 74
-* a `let` whose body is a string is not string-typed in elaborate: `expr_is_string_ast` (`elaborate/src/strings.rs:559`) answers false for a `let` name (no `let` arm; `lower_let_use`, `sva_decl.rs:38`, expands the body per use), so the use drops bytes in a concatenation or replication: `let LB = {a, "x"}; r = {"<", LB};` (a = "a") `[ax] 2`, verilator 5.052 `[<ax] 3`
-* `let LS = fs; r = {2{LS}};` (fs returns "q") `F! L02 [] 1`, verilator `F! L02 [qq] 2`
-* `let LF = f; r = {2{{LF}}};` (f returns "a") `F! NI7 [] 1`, verilator `F! NI7 [aa] 2`
-* iverilog 13.0 "sorry: let declarations... are not currently supported", sv2v parse error
-* IEEE 1800-2017 §11.12
-* PRE 3e541d67 = Q-NESTCAT r1–r3
-* silent-wrong
-* the `let` door of §3.b string-door-pairs (X04, X10)
-
-### `Q-STRMETH` — a string method on an element, or a chain on a module string, is no string part (`①`)
-* slot: in row 74
-* `expr_is_string_ast` (`elaborate/src/strings.rs`) knows a method on a string net, and `is_frame_string_method` one on a routine's `string` formal and a chain on its formals and a frame's locals (batch 10); three receivers are left, so the concatenation is packed and the method counts 8 bits
-* an array or queue element: `{sa[1].toupper(), ">"}` (sa[1] = "Elem") prints `M>`, verilator 5.054 `ELEM>`; `{sq[0].toupper(), ">"}` (sq[0] = "Qel") `L>`, verilator `QEL>`, in a function and in a process
-* a chain on a module's string: `{ms.substr(0, 2).toupper(), ">"}` (ms = "Abcd") `C>`, verilator `ABC>`
-* a chain on a local of a static task (a module net once the task is expanded): `{"<", v.substr(0, 1).toupper(), ">"}` (v = "abcd") `AB>`, verilator `<AB>`
-* iverilog 13.0 has no `toupper`
-* IEEE 1800-2017 §6.16, §11.4.12.2
-* a replication of such a method, `{2{s.toupper()}}` on a formal (s = "Abcd") `DD`, verilator `ABCDABCD`, waits on Q-STRREPEVAL; inside a nested concatenation, a `?:` or a `let` the method keeps the packed reading (`with_concat_held`) until Q-NESTCAT, Q-STRTERN and Q-LETSTR
-* a relational of a concatenation reads packed bits: `{s, ">"} < "B"` (s = "Abcd") 0, verilator 1; only a concatenation that is a string by a method on a formal compares as a string
-* silent-wrong
-* the same comparison in a process and in every kind of routine: `{s, "z"} < "i"` with `s` `h` is 0, verilator 5.054 1; `==` and `!=` are right (batch 10's landing docs)
 
 ### `Q-STRNUL` — strings keep interior NUL bytes that IEEE removes (`① S`)
 * slot: before 26
@@ -1276,7 +1186,7 @@
 * EH1, EL2 tbs
 * PARKED 2026-10-27 after two blocking review rounds (r1 lenses, r2 design review), nothing landed, on defects pre-existing in shared code the row routes onto: the byte axis (26a r1 S1, r2 design F-Q1: every licensed node the engine renders equals its direct-form twin on main, 19 / 20 shapes; `%3s` of "\310\377a" `7 ef bf bd ef bf bd`, of "\303\210a" `4 20 c3 88 61`, iverilog = sv2v = verilator `3 c8 ff 61` / `3 c3 88 61`) → Q-STRBYTES (landed, §4.5.629)
 * the arm axis (X1, F-Q2: a `?:` at x bit-merges strings and reals) → Q-XNONINT
-* the elaborate half (F1, S2, F2, S3) → Q-STRTERN (row 74, with the parked Q-NESTCAT, after Q-DLYCAT)
+* the elaborate half (F1, S2, F2, S3) → Q-STRTERN (row 74, after Q-DLYCAT)
 * a licensed `%u` / `%z` node needs Q-STRNUL first (the string sinks' NUL policy; P-PCTU keeps every string sink at PRE)
 * re-derived from measurement after them (METHOD last row), the attempt is not restored
 * source: Q-STRBYTES re-plan D1
@@ -1361,11 +1271,6 @@
 * oracles: iverilog aborts (`eval_vec4.c:1360`)
 * IEEE 1800-2017 §11.4.12.2
 * note: its x lines (`== "U"` `x x`, hand `0 1`) are Q-XNONINT's, the typing of `u.s` is Q-STRTERN's classifier
-* evidence: PRE 9d60771d
-
-### `Q-STRCMPCAT` — a one-element concatenation over a string `?:` compares as packed, not string (`②`)
-* slot: after 74
-* symptom: a single-element concatenation `{X}` over a string `?:` compares packed: `c = 1; s = "ab"; b = ({c ? s: "xy"} < "b")` `0`, verilator 5.052 `1` = hand IEEE 1800-2017 §11.4.12.2 (a concatenation with a string operand is a string) and the string compare
 * evidence: PRE 9d60771d
 
 ### `Q-CAREALCTX` — an integral expression driving a `real` by continuous assign uses 64-bit context (`①`)
@@ -1503,9 +1408,8 @@
 * symptom: a string replication with a non-constant multiplier is refused: `r = {n{t}}` and `r = {{n{t}}, "x"}` (t = "ab", int n = 0) are E3009 "a non-constant replication count on a string is unsupported" (`string_concat_special`, `elaborate/src/strings.rs`; the string `Replicate` arm, `elaborate/src/expr_main.rs`), verilator 5.052 `RT [] 0` / `RN [x] 1`
 * oracles: iverilog 13.0 "A reference to a net or variable (\`n') is not allowed in a constant expression."
 * oracles: IEEE 1800-2017 §11.4.12.2 (ieee1800-2017.txt:12048-12052: "In the case of string replication, a non-constant multiplier is allowed.")
-* evidence: PRE 01cac4b3 = Q-NESTCAT r2b
+* evidence: PRE 01cac4b3
 * note: `$size` of a fixed-size array is a constant (IEEE 1800-2017 §20.7, ieee1800-2017.txt:27516–27519) that the string route does not fold: `int arr[3]; r = {$size(arr){s}}` (s = "ab") is this E3009, iverilog 13.0 = sv2v = verilator 5.052 `[ababab] 6`, where the packed route folds it (`{$size(arr){8'h41}}` `414141` on all four)
-* witness: the nested `{$size(arr){{s}}}` is `[bbb] 3` on PRE 3e541d67 (Q-NESTCAT) and this E3009 on Q-NESTCAT r1 / r2b — wrong → loud, its direct twin's answer (Q-NESTCAT r3 lens c21, b22; local run log)
 
 ### `Q-FRAMEREAL` — a real assigned to an element of a frame-local array is not rounded (`①`)
 * slot: past the last numbered slot

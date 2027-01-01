@@ -207,7 +207,7 @@ fn a_fill_nested_under_paren_replicate_or_binary_inside_a_string_concat() {
          initial begin #1 $display(\"%b %b %b %b\", a, b, c, d); $finish; end endmodule\n");
     assert_eq!(
         o,
-        "001000000001 001000000011 000101100010 0010000000010000\n"
+        "001000000001 001000000011 000101100010 0110001000000001\n"
     );
 }
 

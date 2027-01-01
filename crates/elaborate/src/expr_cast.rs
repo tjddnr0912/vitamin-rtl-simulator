@@ -246,11 +246,6 @@ impl Elaborator<'_> {
     /// iverilog "syntax error"), and the parser's `'(`-guarded arm never produces a
     /// method receiver, so the shape is refused where it is written.
     fn lower_string_cast(&mut self, operand: &ast::Expr) -> u32 {
-        // A string LITERAL operand is the identity at the AST level — its lowered
-        // form is a packed `Const`, which `ir_expr_is_string` cannot claim.
-        if matches!(operand.kind, ast::ExprKind::StrLit { .. }) {
-            return self.lower_expr(operand);
-        }
         let e = self.lower_expr(operand);
         if self.cast_shape(operand, e).real.pre(PreTag::Q014) {
             self.error(
@@ -260,13 +255,7 @@ impl Elaborator<'_> {
             );
             return self.placeholder_expr();
         }
-        if self.ir_expr_is_string(e) {
-            return e;
-        }
-        self.push_expr(ir::Expr::SysFunc {
-            which: ir::SysFuncId::StrCast,
-            args: vec![e],
-        })
+        self.bind_as_string(e)
     }
 
     /// The signedness a cast INHERITS from its operand (§6.24.1) — the
@@ -390,6 +379,9 @@ impl Elaborator<'_> {
     /// with it fabricated it returns exactly what it returned before the seal.
     pub(crate) fn lower_size_cast(&mut self, e: u32, n: u32) -> u32 {
         self.release_hier_call_for_widening_cast(e, n);
+        if self.is_unsized_string(e) {
+            return self.string_to_bits(e, n, false);
+        }
         let known_w = self.value_shape(e).bits.pre(PreTag::Q016);
         let canon_w = self.canon_answer(e).pre(PreTag::Q017).map(|s| s.width);
         let w = known_w.unwrap_or(32);
@@ -494,6 +486,9 @@ impl Elaborator<'_> {
         // real operand → integral target: round half away from zero, then narrow.
         if self.cast_shape(operand, e).real.pre(PreTag::Q019) {
             return self.lower_real_to_int_cast(e, tw, tsigned, t2state);
+        }
+        if self.is_unsized_string(e) {
+            return self.string_to_bits(e, tw, tsigned);
         }
         // integral operand: resize to the target width (sign-extend per the
         // OPERAND's sign), coerce X/Z for 2-state, then stamp the target sign.

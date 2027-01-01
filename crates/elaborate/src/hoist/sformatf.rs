@@ -65,7 +65,7 @@ impl Elaborator<'_> {
     /// is not free: hoisting the nested render handed argument 1 the SECOND draw and the
     /// format the FIRST — the two arguments swapped values (review F3, caught against
     /// live iverilog).
-    fn expr_is_inert(e: &ast::Expr) -> bool {
+    pub(crate) fn expr_is_inert(e: &ast::Expr) -> bool {
         use ast::ExprKind as K;
         match &e.kind {
             K::IntLit { .. }

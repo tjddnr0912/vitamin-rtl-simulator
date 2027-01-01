@@ -7,9 +7,9 @@
 //! exit 0; `s.toupper() < "B"` compared the packed bits. A chain of methods on a formal or
 //! local was missed the same way.
 //!
-//! What a nested concatenation, a replication, a `?:` and a `let` make of such a value is
-//! left as it was (Q-NESTCAT, Q-STRTERN, Q-LETSTR); `held_nodes_keep_one_character_values`
-//! pins that a value which was right in them stays right.
+//! A nested concatenation, a replication, a `?:` and a `let` keep such a value a string
+//! (§11.4.12.2, §11.4.11); the tests with one-character values pin texts that read the same
+//! as packed bits.
 //!
 //! Every program runs on the three back ends and staged. ORACLE: Verilator 5.054 prints
 //! each expected text. Icarus 13.0 has no `toupper`/`tolower` ("not a string method");
@@ -142,8 +142,8 @@ fn a_comparison_beside_a_fill_literal() {
     );
 }
 
-/// A value one character long is right as packed bits too, also where a node sizes a
-/// string by its placeholder width: such a node keeps the packed reading.
+/// A value one character long reads the same as a string and as packed bits, in every node
+/// that holds it.
 #[test]
 fn held_nodes_keep_one_character_values() {
     prints(
@@ -158,9 +158,8 @@ fn held_nodes_keep_one_character_values() {
 }
 
 /// A `string` formal of a static task or static void function is a net, so a method on it is
-/// known to the classifier; in a nested concatenation, a replication, a `?:` arm or a `let` the
-/// value is held to its packed reading, where a one-character result is right
-/// (Q-NESTCAT, Q-STRTERN, Q-LETSTR).
+/// known by the source; a one-character result of it in a nested concatenation, a replication,
+/// a `?:` arm or a `let` is printed as that character.
 /// ORACLE: Verilator 5.054 prints each expected text (Icarus 13.0 has no `toupper`).
 #[test]
 fn a_method_on_a_static_formal_in_a_held_node_keeps_one_character_values() {
@@ -198,19 +197,17 @@ fn a_method_on_a_static_formal_at_the_top_level_is_a_string_part() {
     );
 }
 
-/// A `let` whose actual holds such a concatenation keeps its released text (Q-LETSTR): the
-/// second line sizes the string by 8 bits (IEEE says `ABx`). NO ORACLE: Icarus 13.0 has no
-/// `let`, Verilator 5.054 stops on it with an internal error. The text is what the released
-/// build and the build before NESTBACK print; it guards the held flag at the `let`
-/// (`with_concat_held` in `sva_decl.rs`), not a meaning.
+/// A string bound to an untyped formal of a `let` stays a string (IEEE 1800-2017 11.4.12.2,
+/// 11.12): the second activation's two characters are both printed. NO ORACLE: Icarus 13.0
+/// has no `let`, Verilator 5.054 stops on it with an internal error.
 #[test]
-fn a_let_with_such_an_actual_keeps_the_released_text() {
+fn a_let_takes_such_an_actual_as_a_string() {
     prints(
         "let l(a) = a;\n\
          let m(a, b) = {a, b};\n\
          task automatic ta(input string u); $display(\"[%s] [%s]\", l({u.toupper(), \"x\"}), m(u.toupper(), \"x\")); endtask\n\
          initial begin ta(\"a\"); ta(\"ab\"); end",
-        "[Ax] [Ax] [Bx] [Bx]",
+        "[Ax] [Ax] [ABx] [ABx]",
     );
 }
 
