@@ -9,6 +9,17 @@ changed for a user of the simulator.
 
 ## [Unreleased]
 
+### Fixed — `$countbits` is a signed `int`
+
+- `$countbits` returns an `int` (IEEE 1800-2017 20.9). It was an unsigned 32-bit value and made
+  the expression around it unsigned, silently: `if ($countbits(v, 1'b1) - 9 < 0)` was never true,
+  `$countbits(v, 1'b1) - 9` printed 4294967291 for -5, and a division, a `>>>`, a `case` and a
+  widening assignment went the same way. `%d` of a count is 11 characters wide now, as for every
+  `int`; it was 10.
+- `$countbits` has a value in a parameter with a declared type and in a generate condition, as
+  `$countones` has. It was refused. An x or z bit in the value or in a control bit is still
+  refused there.
+
 ### Fixed — a string inside a concatenation, a replication, a `?:` or a `let` keeps its letters
 
 - A concatenation or replication with a string operand, and a `?:` with a string arm, is a string

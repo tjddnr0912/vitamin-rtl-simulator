@@ -52,11 +52,11 @@
 
 ### Start-order rows
 
-#### `🆕 B` — a `case` operation over a `with` reduction or `$countbits` keeps its sign beside an unsigned label · **OPEN**
-* witness: `u64 = (q.sum() with (item - 4)) * n; case ((q.sum() with (item - 4)) * n) u64: ..` with `int q[$] = '{1, 2}`, `int n = -7` and `bit [63:0] u64` is a hit, verilator 5.054 a miss: the assignment extends the operands by their sign, the case by zeros (§12.5, §11.8.1). The same with `$countbits(v, 1'b1) * n`
+#### `🆕 B` — a `case` operation over a `with` reduction keeps its sign beside an unsigned label · **OPEN**
+* witness: `u64 = (q.sum() with (item - 4)) * n; case ((q.sum() with (item - 4)) * n) u64: ..` with `int q[$] = '{1, 2}`, `int n = -7` and `bit [63:0] u64` is a hit, verilator 5.054 a miss: the assignment extends the operands by their sign, the case by zeros (§12.5, §11.8.1)
 * cause: `size_ctx_route` cannot type the operand, so `lower_case` only wraps the finished operation in `$unsigned`
-* fix: `1'b1 ? e : <unsigned 0 of the common width>` in place of that wrapper, or a type for these two in the walks (`$countbits` is also lowered unsigned where 20.9 says `int`: `longint'($countbits(v, 1'b1) - 12)` is 4294967292 for -4)
-* 2026-12-29: every operation the walks can type takes the common sign now, except in a case that a name resolved later leaves as it was (§5.2 75) (`case (b >>> 2)` with an unsigned label is `eq44`); a class method, `$countones` and the other system functions are typed
+* fix: `1'b1 ? e : <unsigned 0 of the common width>` in place of that wrapper, or a type for the reduction in the walks
+* 2026-12-29: every operation the walks can type takes the common sign now, except in a case that a name resolved later leaves as it was (§5.2 75) (`case (b >>> 2)` with an unsigned label is `eq44`); a class method, `$countones`, `$countbits` (2027-01-01) and the other system functions are typed
 
 #### `3b` — class-property bound normalisation has no home · **BLOCKED**
 * class-property bound normalisation has no home (`ClassField` is a heap slot)
@@ -966,13 +966,6 @@
 * a hierarchical one is E3009
 * verilator + hand-IEEE
 * OPEN
-
-#### `inline-sysfn-context-width` — a `$bits` term in a 64-bit function body loses the context width · **OPEN**
-* symptom: in a function body inlined at its call, a `$countbits` leaf (a system call with no runtime id) turns the 64-bit context off, so `g * x` folds at 32 bits (`elaborate/src/inline_body_ctx.rs:154` `None => true`)
-* witness: `function [63:0] fb(input [31:0] x); fb = g * x + $countbits(x, 1'b1); endfunction`, `g = 32'hFFFFFFFF`, `$display("%h", fb(32'hFFFFFFFF));`: `0000000000000021`
-* oracles: iverilog and verilator `fffffffe00000021`
-* note: found by SYS-1a's build; the `$bits` form of it is repaired (2026-12-29, the walks type the queries that fold to a constant)
-* status: OPEN
 
 #### `inline-real-slot` — an inlined function's real formal, local or return holds an integral value · **OPEN**
 * cause: per batch 8's differential review agy F-3, the inline binder keeps a slot that is not a bit vector as its operand (`elaborate/src/inline_bind.rs:69-71`) and the fold's slot routing (`inline_fold.rs:97`, `:111`) does not carry realness
