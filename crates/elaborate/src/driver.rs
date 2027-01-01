@@ -166,6 +166,7 @@ impl<'s> Elaborator<'s> {
             size_cast_real_reported: false,
             held: None,
             probing: false,
+            probe_kept: Vec::new(),
             signed_consts: std::collections::BTreeMap::new(),
             case_late: false,
             unpacked_array_nets: BTreeSet::new(),

@@ -183,7 +183,25 @@ mod task_call;
 mod write;
 
 /// The lengths of the lists a lowering of an expression appends to and a later pass walks.
-pub(crate) struct DeferredLens([usize; 8]);
+pub(crate) struct DeferredLens([usize; 12]);
+
+/// The positions in `DeferredLens` of the dead selects, the edges and the nodes.
+const DEAD: usize = 7;
+const EDGES: usize = 8;
+const NODES: usize = 10;
+
+/// Take the entries of `v` from `from` on, but for those that stay.
+fn take_thrown<T>(v: &mut Vec<T>, from: usize, stays: impl Fn(usize) -> bool) -> Vec<T> {
+    let mut thrown = Vec::new();
+    for (i, x) in (from..).zip(v.split_off(from)) {
+        if stays(i) {
+            v.push(x);
+        } else {
+            thrown.push(x);
+        }
+    }
+    thrown
+}
 
 impl crate::Elaborator<'_> {
     pub(crate) fn deferred_lens(&self) -> DeferredLens {
@@ -196,23 +214,82 @@ impl crate::Elaborator<'_> {
             self.deferred_hier_sel_write.len(),
             self.pending_fill_width.len(),
             self.dead_mark(),
+            self.edge_recs.len(),
+            self.use_recs.len(),
+            self.exprs.len(),
+            self.probe_kept.len(),
         ])
+    }
+
+    /// Run `f`, whose lowering stays even inside a width probe (a routine body made on first
+    /// use): it is lowered as outside one, and `drop_deferred_since` leaves what it appended.
+    pub(crate) fn outside_probe<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        if !self.probing {
+            return f(self);
+        }
+        let from = self.deferred_lens();
+        self.probing = false;
+        let out = f(self);
+        self.probing = true;
+        let to = self.deferred_lens();
+        self.probe_kept.push((from, to));
+        out
     }
 
     /// Forget what was appended since `lens`, for a lowering that is thrown away: what it
     /// left for a later pass is said again by the lowering that stays. Its placeholder nodes
-    /// are never resolved now, so each becomes a constant.
+    /// are never resolved now, so each becomes a constant, and so does each node with a width
+    /// or a count where the records of those are forgotten.
     pub(crate) fn drop_deferred_since(&mut self, lens: DeferredLens) {
-        let [hier, sel, bits, calls, write, sel_write, fill, dead] = lens.0;
-        let nodes: Vec<u32> = (self.deferred_hier.drain(hier..).map(|d| d.eid))
-            .chain(self.deferred_hier_sel.drain(sel..).map(|d| d.eid))
-            .chain(self.deferred_hier_bits.drain(bits..).map(|d| d.eid))
-            .chain(self.deferred_hier_calls.drain(calls..).map(|d| d.eid))
+        let [hier, sel, bits, calls, write, sel_write, fill, dead, edges, uses, exprs, kept] =
+            lens.0;
+        let kept = self.probe_kept.split_off(kept);
+        let stays =
+            |list: usize, i: usize| (kept.iter()).any(|(a, b)| (a.0[list]..b.0[list]).contains(&i));
+        let mut nodes: Vec<u32> = (take_thrown(&mut self.deferred_hier, hier, |i| stays(0, i)))
+            .into_iter()
+            .map(|d| d.eid)
+            .chain(
+                take_thrown(&mut self.deferred_hier_sel, sel, |i| stays(1, i))
+                    .into_iter()
+                    .map(|d| d.eid),
+            )
+            .chain(
+                take_thrown(&mut self.deferred_hier_bits, bits, |i| stays(2, i))
+                    .into_iter()
+                    .map(|d| d.eid),
+            )
+            .chain(
+                take_thrown(&mut self.deferred_hier_calls, calls, |i| stays(3, i))
+                    .into_iter()
+                    .map(|d| d.eid),
+            )
             .collect();
-        self.deferred_hier_write.truncate(write);
-        self.deferred_hier_sel_write.truncate(sel_write);
-        self.pending_fill_width.truncate(fill);
-        self.forget_dead_selects(dead..self.dead_mark());
+        // an entry's place is its name (the sentinel net), so these are cut behind the last body
+        let last = kept.last().map(|(_, b)| b.0);
+        self.deferred_hier_write
+            .truncate(last.map_or(write, |b| b[4].max(write)));
+        self.deferred_hier_sel_write
+            .truncate(last.map_or(sel_write, |b| b[5].max(sel_write)));
+        self.pending_fill_width
+            .truncate(last.map_or(fill, |b| b[6].max(fill)));
+        for i in (dead..self.dead_mark()).filter(|&i| !stays(DEAD, i)) {
+            self.forget_dead_selects(i..i + 1);
+        }
+        take_thrown(&mut self.use_recs, uses, |i| stays(9, i));
+        if self.drop_edges_since(edges, exprs as u32, |i| stays(EDGES, i)) {
+            // a width or a count in such a node has no record now, and is not decided
+            nodes.extend(
+                (exprs..self.exprs.len())
+                    .filter(|&i| !stays(NODES, i))
+                    .filter(|&i| match &self.exprs[i] {
+                        ir::Expr::Select { kind, .. } => *kind != ir::SelKind::Bit,
+                        ir::Expr::Replicate { .. } => true,
+                        _ => false,
+                    })
+                    .map(|i| i as u32),
+            );
+        }
         if nodes.is_empty() {
             return;
         }

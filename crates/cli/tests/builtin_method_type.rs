@@ -1156,3 +1156,153 @@ endmodule
     ];
     check("field", src, &want.map(String::from));
 }
+
+/// A hierarchical replication count or part bound inside an operand that is lowered a first
+/// time for its width: the lowering that is thrown away leaves no width and no count to be
+/// decided. `u1.P` is 2 and then 1. `compare` has only a sign (6.16.8): it is printed where
+/// its operands are equal, and tested against 0 where they are not. Verilator 5.054 prints
+/// every line. 11.4.12.1 keeps the count of zero of `(u1.P - 1)` inside a concatenation.
+#[test]
+fn a_width_probe_leaves_no_count_to_decide() {
+    const SHAPES: &[(&str, &str, i64, i64)] = &[
+        // operand at P = 2, operand at P = 1, value at P = 2, value at P = 1
+        (
+            r#"s.compare({u1.P{"x"}})"#,
+            r#"(s.compare({u1.P{"x"}}) > 0)"#,
+            2,
+            3,
+        ),
+        (
+            r#"s.compare({{(u1.P - 1){"x"}}, "x"})"#,
+            r#"(s.compare({{(u1.P - 1){"x"}}, "x"}) > 0)"#,
+            2,
+            3,
+        ),
+        (
+            r#"am.exists({u1.P{"x"}})"#,
+            r#"am.exists({u1.P{"x"}})"#,
+            3,
+            2,
+        ),
+        (
+            r#"am.exists({{(u1.P - 1){"x"}}, "x"})"#,
+            r#"am.exists({{(u1.P - 1){"x"}}, "x"})"#,
+            3,
+            2,
+        ),
+        ("bm.exists({u1.P{1'b1}})", "bm.exists({u1.P{1'b1}})", 3, 2),
+        ("bm.exists(v[u1.P-1:0])", "bm.exists(v[u1.P-1:0])", 3, 2),
+    ];
+    for p in [2, 1] {
+        let mut src = format!(
+            "module ch #(parameter int P = {p})(); endmodule\n\
+             module top; ch u1(); string s = \"xx\"; int am[string]; int bm[int]; int r;\n\
+             logic [31:0] v = 3;\n\
+             function automatic int f(input int k); return k; endfunction\n\
+             initial begin am[\"xx\"] = 7; bm[3] = 1; #1;\n"
+        );
+        let mut want = Vec::new();
+        for (two, one, at_two, at_one) in SHAPES {
+            let (e, value) = if p == 2 { (two, at_two) } else { (one, at_one) };
+            for ty in ["12'", "4'", "longint'"] {
+                let i = want.len();
+                src += &format!("r = {ty}({e} + f(2)); $display(\"{i} %0d\", r);\n");
+                want.push(format!("{i} {value}"));
+            }
+        }
+        src += "end\nendmodule\n";
+        check(&format!("count_{p}"), &src, &want);
+    }
+}
+
+/// The count of such an operand that is zero or negative is refused, and each cast says it
+/// once, with the text of the count it is (11.4.12.1, 11.4.12.2).
+#[test]
+fn a_probed_count_that_is_refused_says_so_once() {
+    for (p, text) in [
+        (0, "a replication count of zero is only legal"),
+        (-1, "this replication count is negative"),
+    ] {
+        let src = format!(
+            "module ch #(parameter int P = {p})(); endmodule\n\
+             module top; ch u1(); string s = \"xx\"; int am[string]; int bm[int]; int r;\n\
+             function automatic int f(input int k); return k; endfunction\n\
+             initial begin\n\
+             r = 12'(s.compare({{u1.P{{\"x\"}}}}) + f(2));\n\
+             r = 4'(am.exists({{u1.P{{\"x\"}}}}) + f(2));\n\
+             r = longint'(bm.exists({{u1.P{{1'b1}}}}) + f(2));\n\
+             end\nendmodule\n"
+        );
+        let d = std::env::temp_dir().join(format!(
+            "vita_method_type_refused_{p}_{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("t.sv"), src).unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_vita"))
+            .arg("t.sv")
+            .current_dir(&d)
+            .output()
+            .expect("run vita");
+        let said = String::from_utf8_lossy(&o.stdout) + String::from_utf8_lossy(&o.stderr);
+        for line in 5..8 {
+            let at = format!("t.sv:{line}:");
+            let here: Vec<&str> = said.lines().filter(|l| l.contains(&at)).collect();
+            assert_eq!(here.len(), 1, "P = {p}, line {line}\n{said}");
+            assert!(here[0].contains(text), "P = {p}, line {line}\n{said}");
+        }
+        assert_eq!(said.matches("error[").count(), 3, "P = {p}\n{said}");
+        assert_eq!(o.status.code(), Some(1), "P = {p}\n{said}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+/// The body of a routine called by its package name is lowered at the first such call, which
+/// can be inside an operand that is lowered for its width alone. The body is not part of
+/// that lowering: its casts, part-selects and replications are the ones of any other body.
+/// Verilator 5.054 prints every line.
+#[test]
+fn a_package_body_first_met_by_a_width_probe_keeps_its_widths() {
+    let src = r#"package pk;
+  localparam int W = 8;
+  function automatic int pick(input int v);
+    return v[W-1:0] + {W/4{2'b11}};
+  endfunction
+  function automatic longint g(input int a, input int b);
+    return longint'(a * b + 1);
+  endfunction
+  function automatic int h(input byte a);
+    return 16'(a + 8'sd100 + 8'sd100);
+  endfunction
+  function automatic longint deep(input int v);
+    return 40'(low(v) + v[W-1:0]) + longint'(v * 100000);
+  endfunction
+  function automatic int low(input int v);
+    return v[W-1:0] + {W/4{2'b11}};
+  endfunction
+endpackage
+module ch #(parameter int P = 2)(); endmodule
+module top;
+  ch u1();
+  string s = "xx"; int am[string]; int r; longint l;
+  initial begin
+    am["xx"] = 1; #1;
+    l = 64'(s.compare({u1.P{"x"}}) + pk::deep(32'h135) + am.exists({u1.P{"x"}}));
+    $display("0 %0d", l);
+    r = 12'(pk::pick(32'h135) + 1);
+    $display("1 %0d %0d", r, pk::pick(32'h135));
+    l = 64'(pk::g(100000, 100000) + 1);
+    $display("2 %0d %0d", l, pk::g(100000, 100000));
+    r = 20'(pk::h(8'sd100) + 1);
+    $display("3 %0d %0d", r, pk::h(8'sd100));
+  end
+endmodule
+"#;
+    let want = [
+        "0 30900122",
+        "1 69 68",
+        "2 10000000002 10000000001",
+        "3 301 300",
+    ];
+    check("package", src, &want.map(String::from));
+}

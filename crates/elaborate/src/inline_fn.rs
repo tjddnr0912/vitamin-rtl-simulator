@@ -694,7 +694,10 @@ impl Elaborator<'_> {
         let fid = match self.frame_idx.get(&key) {
             Some(&fid) => fid,
             // Made in the middle of a call: the caller's formals are not the routine's names.
-            None => self.without_formals(|s| s.frame_scoped_pkg_routines(pkg, &key, &func)),
+            // Its body stays also where this call is only read for a width.
+            None => self.without_formals(|s| {
+                s.outside_probe(|s| s.frame_scoped_pkg_routines(pkg, &key, &func))
+            }),
         };
         self.emit_frame_call(fid, &func, args)
     }

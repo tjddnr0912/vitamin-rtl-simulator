@@ -809,6 +809,9 @@ struct Elaborator<'s> {
     /// Inside a lowering that is only read for its width: a cast in it is as wide
     /// as its target however it is lowered, so its operand is lowered once, plain.
     probing: bool,
+    /// Inside such a lowering, the lengths of the lists before and after each routine
+    /// body made on first use: what stands between them stays.
+    probe_kept: Vec<(hier_defer::DeferredLens, hier_defer::DeferredLens)>,
     /// `const_with_sign`'s answers: a literal's constant id and the sign asked for.
     signed_consts: std::collections::BTreeMap<(u32, bool), u32>,
     /// Inside the typing of a `case` that is read as before (`lower_case`, `CaseSigns`): a

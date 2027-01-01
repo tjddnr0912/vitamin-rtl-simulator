@@ -383,6 +383,38 @@ impl Elaborator<'_> {
             .is_some_and(|r| r.state == State::Late)
     }
 
+    /// Forget the edges recorded since there were `from` of them, but for those `stays`
+    /// names: a lowering that is thrown away made the others, and the one that stays makes
+    /// its own. `first_node` is its first node. Was there an edge to forget?
+    pub(crate) fn drop_edges_since(
+        &mut self,
+        from: usize,
+        first_node: u32,
+        stays: impl Fn(usize) -> bool,
+    ) -> bool {
+        let tail = self.edge_recs.split_off(from);
+        for r in &tail {
+            // an older root is an inline formal's, which an older edge may have too
+            let older = (r.root < first_node)
+                .then(|| self.edge_recs.iter().rposition(|o| o.root == r.root))
+                .flatten();
+            match older {
+                Some(i) => self.edge_index.insert(r.root, i),
+                None => self.edge_index.remove(&r.root),
+            };
+        }
+        let mut any = false;
+        for (i, r) in (from..).zip(tail) {
+            if stays(i) {
+                self.edge_index.insert(r.root, self.edge_recs.len());
+                self.edge_recs.push(r);
+            } else {
+                any = true;
+            }
+        }
+        any
+    }
+
     // ── the funnels' decision ─────────────────────────────────────────────────────
 
     fn push_edge(
