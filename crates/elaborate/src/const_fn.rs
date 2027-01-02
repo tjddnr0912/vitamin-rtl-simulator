@@ -1286,7 +1286,7 @@ impl Elaborator<'_> {
         let call = || {
             let (f, pkg) = self.const_fn_def(name)?;
             self.in_function_text(f, pkg.as_deref(), |s, at| {
-                s.eval_const_call_at(name, args, (caller, at), depth)
+                s.eval_const_call_at((f, &pkg), name, args, (caller, at), depth)
             })
         };
         let r = if let Some(win) = self.decl_body_win() {
@@ -1301,9 +1301,11 @@ impl Elaborator<'_> {
         r
     }
 
+    /// `(f, pkg)`: what [`Self::const_fn_def`] answers for `name`.
     /// `caller`: the frame the arguments are read in, and where their text looks its names up.
     fn eval_const_call_at(
         &self,
+        (f, pkg): (&ast::FunctionDef, &Option<String>),
         name: &ast::HierPath,
         args: &[ast::Expr],
         (caller, at): (&ConstFrame, &Option<ScopeRef>),
@@ -1313,7 +1315,6 @@ impl Elaborator<'_> {
         if depth >= MAX_DEPTH {
             return None;
         }
-        let (f, pkg) = self.const_fn_def(name)?;
         if !self.respell.run_const(f) {
             return None;
         }
@@ -1393,14 +1394,14 @@ impl Elaborator<'_> {
         // bare name in the body resolve to the package's sibling function and keeps
         // an undeclared name out of the caller's scope. The ARGUMENTS were folded in
         // the caller's scope above, before the switch.
-        if let Some(p) = &pkg {
+        if let Some(p) = pkg {
             if let Some(consts) = self.pkg_consts.get(p) {
                 for (k, v) in consts {
                     fr.seed_value(k.clone(), *v);
                 }
             }
         }
-        let saved_pkg = self.const_call_pkg.replace(pkg);
+        let saved_pkg = self.const_call_pkg.replace(pkg.clone());
         let saved_fn = self.const_call_fn.replace(Some(name.to_string()));
         // §5.2 Q-AESINK: arguments folded above, against the caller's record. A formal's DEFAULT
         // did too, with this call's env: a default naming a formal that shares a seeded caller

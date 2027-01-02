@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 
+use super::{key::key_text, NewKey};
 use super::{wrap_shown, Shown};
 use super::{AmbigCounts, Atom, NameAns, PkgAns, ReadSet};
 use crate::Elaborator;
@@ -1001,6 +1002,21 @@ impl Elaborator<'_> {
             &format!("$itask${}$L", key.0),
             f,
         )
+    }
+}
+
+impl super::Scopes {
+    /// Can a name in the text of a routine of this instance reach a constant at `key` ? The walk of
+    /// a name starts in the instance that declares the routine ([`super::Mark::TfDecl`]), or in a
+    /// generate block of it, and goes outward past a `[..]` segment only: it ends at the instance,
+    /// or above it for an element of an instance array.
+    pub(crate) fn rtn_text_reaches(&self, key: &NewKey) -> bool {
+        let mut top = self.mark_text(super::Mark::TfDecl);
+        while Elaborator::is_gen_scope_segment(top.rsplit('.').next().unwrap_or(top)) {
+            top = top.rfind('.').map_or("", |i| &top[..i]);
+        }
+        let below = |rest: &str| rest.starts_with('.');
+        top.is_empty() || key_text(key).strip_prefix(top).is_some_and(below)
     }
 }
 

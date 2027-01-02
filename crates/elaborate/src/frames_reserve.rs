@@ -1067,20 +1067,37 @@ impl Elaborator<'_> {
     }
 
     /// Run `f` with the genvars of the loops around the declaration of the routine filed under `name`,
-    /// and of no other loop. A genvar is a name of its loop (IEEE 1800-2017 27.4), but it stands at the
-    /// key of the scope around the loop: a loop around the call alone would answer for the module's
-    /// constant. The routine's own loops are closed when its body is lowered after the generate walk.
+    /// and of no other loop that its text can reach. A genvar is a name of its loop (IEEE 1800-2017
+    /// 27.4), but it stands at the key of the scope around the loop: a loop around the call alone
+    /// would answer for the module's constant. The routine's own loops are closed when its body is
+    /// lowered after the generate walk. A loop that no name of the text reaches stays as it is, and
+    /// so do all when the others are the routine's own.
     fn with_genvars_of<R>(&mut self, name: &RtnKey, f: impl FnOnce(&mut Self) -> R) -> R {
-        let mut callers = Vec::new();
-        while let Some(g) = self.close_genvar() {
-            callers.push(g);
+        // The loops in reach are the innermost ones: this instance's, and those of instances in it.
+        let reached = |k: &NewKey| self.lex.rtn_text_reaches(k);
+        let kept = (self.gen_genvars.iter())
+            .rposition(|g| !reached(&g.key))
+            .map_or(0, |i| i + 1);
+        let own = (self.rtn_decl_genvars.get(name).into_iter().flatten()).filter(|g| reached(&g.0));
+        let mut open = self.gen_genvars[kept..].iter();
+        if (own.clone())
+            .all(|(k, v)| (open.next()).is_some_and(|g| g.key.is_key(k) && g.value == *v))
+            && open.next().is_none()
+        {
+            return f(self);
         }
-        let own = self.rtn_decl_genvars.get(name).cloned();
-        for (k, v) in own.into_iter().flatten() {
+        let own: Vec<_> = own.cloned().collect();
+        let mut callers = Vec::new();
+        while self.gen_genvars.len() > kept {
+            callers.extend(self.close_genvar());
+        }
+        for (k, v) in own {
             self.open_genvar(k, v);
         }
         let r = f(self);
-        while self.close_genvar().is_some() {}
+        while self.gen_genvars.len() > kept {
+            self.close_genvar();
+        }
         for (k, v) in callers.into_iter().rev() {
             self.open_genvar(k, v);
         }

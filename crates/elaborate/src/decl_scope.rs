@@ -430,7 +430,11 @@ impl Elaborator<'_> {
     ) -> Option<(u32, bool)> {
         let win = self.decl_win(pkg, &f.name.name, RtnKind::Func);
         let saved = self.decl_enter(&win, true);
-        let r = self.in_function_text(f, pkg, |s, _| s.const_fn_ret_wsign(f));
+        // A result type with no range names nothing: there is no scope to read it at.
+        let r = match f.dtype.range {
+            None => self.const_fn_ret_wsign(f),
+            Some(_) => self.in_function_text(f, pkg, |s, _| s.const_fn_ret_wsign(f)),
+        };
         self.decl_exit(saved);
         r
     }

@@ -283,6 +283,20 @@ impl Elaborator<'_> {
         cls
     }
 
+    /// [`Self::classify_array_formal`] of a formal of the routine filed under `key`, in the text that
+    /// declares it. A formal with no unpacked dimension and no shape parameter is no array and names
+    /// nothing.
+    pub(crate) fn classify_array_formal_at(
+        &mut self,
+        key: &RtnKey,
+        p: &ast::TfPort,
+    ) -> Option<Result<ArrayFormal, &'static str>> {
+        if p.unpacked.is_empty() && p.shape_param.is_none() {
+            return None;
+        }
+        self.at_header_text(key, |s| s.classify_array_formal(p))
+    }
+
     /// §13.3 UARR slice classifier, shared by array FORMALS and frame-LOCAL unpacked
     /// arrays (a frame local reuses the same md-packed `[count][elem_w]` lowering). The
     /// caller supplies the raw fields (`classify_array_formal` from a `TfPort`, the

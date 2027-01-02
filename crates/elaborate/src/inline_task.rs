@@ -301,10 +301,7 @@ impl Elaborator<'_> {
                     p.dir,
                     ast::PortDir::Input | ast::PortDir::Output | ast::PortDir::Inout
                 )
-                && matches!(
-                    self.at_header_text(&tname, |s| s.classify_array_formal(p)),
-                    Some(Ok(_))
-                ))
+                && matches!(self.classify_array_formal_at(&tname, p), Some(Ok(_))))
         }) {
             self.error(
                 MsgCode::ElabUnsupported,

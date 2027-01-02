@@ -415,6 +415,11 @@ impl NewKey {
         format!("{key}.#covered")
     }
 
+    /// Is this the key that `other` is ?
+    pub(crate) fn is_key(&self, other: &NewKey) -> bool {
+        self.0 == other.0
+    }
+
     /// Is this the key with the text `key` ?
     pub(super) fn is_at(&self, key: &str) -> bool {
         self.0 == key

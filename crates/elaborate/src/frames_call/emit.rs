@@ -169,7 +169,7 @@ impl Elaborator<'_> {
             // §13.3 UARR: an unpacked-array formal takes a whole-array actual packed
             // into its md-packed slot; a formal outside the supported slice is
             // loud-rejected here (the earlier reserve left a sane placeholder net).
-            if let Some(cls) = self.at_header_text(&rtn_key, |s| s.classify_array_formal(p)) {
+            if let Some(cls) = self.classify_array_formal_at(&rtn_key, p) {
                 match cls {
                     Ok(af) => {
                         let packed = self.lower_array_actual_packed(a, &af);
@@ -497,9 +497,7 @@ impl Elaborator<'_> {
                                 ),
                             ),
                         }
-                    } else if let Some(cls) =
-                        self.at_header_text(key, |s| s.classify_array_formal(p))
-                    {
+                    } else if let Some(cls) = self.classify_array_formal_at(key, p) {
                         // §13.3 UARR (§4.5.188): an `input` unpacked-fixed array formal —
                         // pack the whole-array actual into the md-packed slot value (the
                         // caller-side concat), IDENTICAL to the FUNCTION path
@@ -610,8 +608,7 @@ impl Elaborator<'_> {
                     // rejects unpacked subroutine array ports outright, so this is
                     // hand-IEEE / self-consistent (write→read-back round-trip).
                     if matches!(p.dir, ast::PortDir::Output | ast::PortDir::Inout) {
-                        if let Some(cls) = self.at_header_text(key, |s| s.classify_array_formal(p))
-                        {
+                        if let Some(cls) = self.classify_array_formal_at(key, p) {
                             match cls {
                                 Ok(af) => {
                                     if let ast::ExprKind::Ident(path) = &a.kind {

@@ -1270,6 +1270,11 @@ stmt_main.rs	lower_stmt_inner	starts_with	'$'	2	spelling	-
 lexscope/rtn.rs	is_pkg_scoped	contains	"::"	1	key	-
 lexscope/rtn.rs	rtn_bare_name	rsplit	"::"	1	key	-
 lexscope/rtn.rs	rtn_key_bare	rfind	'$'	1	key	-
+lexscope/rtn.rs	rtn_text_reaches	is_gen_scope_segment	-	1	scope	walk
+lexscope/rtn.rs	rtn_text_reaches	rfind	'.'	1	scope	walk
+lexscope/rtn.rs	rtn_text_reaches	rsplit	'.'	1	scope	walk
+lexscope/rtn.rs	rtn_text_reaches	starts_with	'.'	1	scope	walk
+lexscope/rtn.rs	rtn_text_reaches	strip_prefix	<top>	1	scope	walk
 lexscope/rtn.rs	is_gen_scoped	contains	'$'	1	key	-
 lexscope/rtn.rs	rtn_scoped_pkg	split_once	"::"	1	key	-
 lexscope/mod.rs	dot_blocks	contains	'.'	1	scope	B3k
@@ -1301,7 +1306,8 @@ lexscope/hier.rs	hier_resolve	split	'.'	1	scope	walk
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [tests 106 tags {"display": 9, "key": 25, "scope": 44, "spelling": 28} units {"-": 41, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}]
 # R10-68: was [tests 107 tags {"display": 9, "key": 25, "scope": 44, "spelling": 29} units {"-": 42, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}]
 # a nested string is a string (2027-01-01): was [tests 108 tags {"display": 9, "key": 25, "scope": 44, "spelling": 30} units {"-": 43, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}] ; + holds_sformatf
-tests 109 tags {"display": 9, "key": 25, "scope": 44, "spelling": 31} units {"-": 44, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}
+# a routine's text is read without closing the loops of a parent instance: was [tests 109 tags {"display": 9, "key": 25, "scope": 44, "spelling": 31} units {"-": 44, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 9}]
+tests 114 tags {"display": 9, "key": 25, "scope": 49, "spelling": 31} units {"-": 44, "B3a": 2, "B3k": 7, "B3r": 33, "DK1": 4, "DK3": 10, "walk": 14}
 == H5
 # H5: the name-typed fields — census_fields.rs's rule: the structs reached from Elaborator and ConstFrame
 # through field types (aliases expanded), each field whose type names String / str / Symbol / Ident ; 215 =
@@ -2970,6 +2976,7 @@ frames_reserve.rs	note_hier_task	rtn_rec_is_gen	1
 frames_reserve.rs	note_hier_task	rtn_rec_is_pkg	1
 frames_reserve.rs	reserve_frame_func	func_home	1
 frames_reserve.rs	reserve_frame_task	task_frame_home	1
+frames_reserve.rs	with_genvars_of	rtn_text_reaches	1
 generate.rs	register_gen_func	rtn_birth_func	2
 generate.rs	register_gen_task	rtn_birth_task	2
 hoist/mod.rs	dyn_formal_call_target	filed	1
@@ -3040,7 +3047,8 @@ pkg_body_scope.rs	is_default_of_home	rtn_declared_inside	1
 # R10-76: was [entries=48 sites=157] ; is_held_body_formal's two calls
 # a nested string is a string (2027-01-01): was [entries=48 sites=159] ; - the two calls of is_held_body_formal
 # a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [entries=48 sites=157]
-entries=51 sites=164
+# a routine's text is read without closing the loops of a parent instance: was [entries=51 sites=164]
+entries=52 sites=165
 == HRK_UNWALKED
 # HRK_UNWALKED (§5.2 Q-RTNSCOPE RS1 u9): the sites per unwalked entry (a spelling taken as a routine key without the scope
 # walk: b5 rtn_key_unwalked / rtn_key_unwalked_owned, the text head with_default_arg_scope, the index's get_unwalked) — may

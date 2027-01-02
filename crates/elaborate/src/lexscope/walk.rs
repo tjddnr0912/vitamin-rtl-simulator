@@ -207,9 +207,12 @@ impl Elaborator<'_> {
             return Some(DeclKey(key.0));
         }
         let at = (self.const_text_at.borrow().as_ref()).map(|at| at.0.clone());
-        let Some(at) = at else {
-            return self.walk_out_from(self.lex.cur.clone(), name, &hit, stop_at_net_binding, key);
-        };
+        // With no loop open nothing is covered: the walk is the plain one, from the text's scope.
+        let covers = at.is_some() && !self.gen_genvars.is_empty();
+        let at = at.unwrap_or_else(|| self.lex.cur.clone());
+        if !covers {
+            return self.walk_out_from(at, name, &hit, stop_at_net_binding, key);
+        }
         // The text of a function of the instance. The genvar of a loop around the call stands at the
         // instance's key, over what the function names: the covered constant is asked for instead
         // (`open_genvar` ; 27.4 puts the genvar in the loop's block).

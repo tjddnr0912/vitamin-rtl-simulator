@@ -277,7 +277,8 @@ present
 # batch 10 group 1, hierarchical scopes (2026-12-24, Elaborator::names_under, the table half of is_hier_scope): was [present=present files=15 rows=590 out_types=75 e_fns=114 text_flows=83]
 # R10-42 (a static task's body is lowered in the scope that declares it): was [present=present files=15 rows=590 out_types=75 e_fns=115 text_flows=83]
 # a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [present=present files=15 rows=595 out_types=75 e_fns=117 text_flows=83]
-present=present files=15 rows=602 out_types=76 e_fns=120 text_flows=83
+# a routine's text is read without closing the loops of a parent instance: was [present=present files=15 rows=602 out_types=76 e_fns=120 text_flows=83]
+present=present files=15 rows=604 out_types=76 e_fns=120 text_flows=83
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -906,10 +907,12 @@ lexscope/rtn.rs	E	FN	Elaborator::with_call_scope	IN:f	impl FnOnce(&mut Self) -> 
 lexscope/rtn.rs	E	FN	Elaborator::instance_of_function	IN:func	&ast::FunctionDef	ENTER:lookup	-
 lexscope/rtn.rs	E	FN	Elaborator::instance_of_function	RET	Option<super::ScopeRef>	CARD:hit:the instance whose names the function reads (none: a function of `$unit`)	-
 lexscope/key.rs	K	FN	NewKey::covered	RET	NewKey	PASS	-
+lexscope/key.rs	K	FN	NewKey::is_key	RET	bool	PASS	-
 lexscope/rtn.rs	E	FN	Elaborator::with_function_scope	CB:f	impl FnOnce(&mut Self) -> R	CB:once	-
 lexscope/rtn.rs	E	FN	Elaborator::with_function_scope	IN:f	impl FnOnce(&mut Self) -> R	INTERIOR:the receiver lent to its callback	-
 lexscope/rtn.rs	E	FN	Elaborator::with_function_scope	RET	R	PASS	-
 lexscope/rtn.rs	E	FN	Elaborator::rtn_declared_inside	RET	bool	PASS	-
+lexscope/rtn.rs	K	FN	Scopes::rtn_text_reaches	RET	bool	PASS	-
 == SURF_OUT_TYPES
 # SURF_OUT_TYPES, the closed list J1 asked for: the distinct normalised OUT types
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameStack<V> and FrDepth
@@ -2030,13 +2033,16 @@ Elaborator::walk_scopes_key_inner	OUT-C	.map	1	in
 Elaborator::walk_scopes_key_inner	OUT-C	hit	2	in
 Elaborator::walk_scopes_key_inner	OUT-C	super::NewKey::covered_text	1	in
 Elaborator::walk_scopes_key_inner	OUT-F	const_text_at	1	in
-Elaborator::walk_scopes_key_inner	OUT-F	gen_genvars	1	in
+Elaborator::walk_scopes_key_inner	OUT-F	gen_genvars	2	in
 Elaborator::instance_of_function	OUT-C	.is_none	1	in
 Elaborator::instance_of_function	OUT-C	.then	1	in
 Elaborator::walk_scopes_key_inner	OUT-C	beneath	2	in
 Elaborator::walk_scopes_key_inner	OUT-C	.map_or_else	1	in
 Elaborator::walk_scopes_key_inner	OUT-C	.map_or	1	in
 Elaborator::walk_scopes_key_inner	OUT-C	.then	1	in
+Elaborator::walk_scopes_key_inner	OUT-C	.is_empty	1	in
+Elaborator::walk_scopes_key_inner	OUT-C	.is_some	1	in
+Elaborator::walk_scopes_key_inner	OUT-C	.unwrap_or_else	1	in
 Elaborator::rtn_declared_inside	FN	-	-	-
 Elaborator::rtn_declared_inside	OUT-C	.get	2	in
 Elaborator::rtn_declared_inside	OUT-C	.map	2	in
@@ -2215,7 +2221,8 @@ Elaborator::error_at
 # R10-42: was [self=59 recv=6 free=12 rows=74 blind_names=1 blind_calls=59]
 # R10-68: was [self=59 recv=5 free=12 rows=73 blind_names=1 blind_calls=59]
 # a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [self=60 recv=5 free=12 rows=74 blind_names=1 blind_calls=59]
-self=61 recv=5 free=12 rows=75 blind_names=1 blind_calls=59
+# a routine's text is read without closing the loops of a parent instance: was [self=61 recv=5 free=12 rows=75 blind_names=1 blind_calls=59]
+self=61 recv=5 free=12 rows=75 blind_names=1 blind_calls=61
 == SURF_CARD
 # CARD (DELTA11 R2): an OUT position holding Option / Vec / a slice / an array / two or more
 # `bool`, with MEANS (hand): caller | hit:<question> | list:<what> ; a missing row FAILS CARD,
@@ -2675,7 +2682,7 @@ lexscope/walk.rs	Elaborator::walk_key_wide_value_or_net	a18b984b4c38586fa071d264
 lexscope/walk.rs	Elaborator::walk_out_from	059287dbad9785a00449551452898a4bf04a57b9ee288054b79b7b2d403f1a9f
 lexscope/walk.rs	Elaborator::walk_scopes_key	1a07594158e568fc20bccbdc57f2274e40bd43030b8b46b433eb7188b2c1174c
 lexscope/walk.rs	Elaborator::walk_scopes_key_from	05e4bbb729062b007ce4b35098f0005a3a4f0430cc5df12af9408714223b2abe
-lexscope/walk.rs	Elaborator::walk_scopes_key_inner	d454dd0cfeee1556553c6da8d9a5c1b4418dddf1850c0c99b4dd138d1bf60d1f
+lexscope/walk.rs	Elaborator::walk_scopes_key_inner	8e963a67e510f9f6b43a9b2f56e2b8533b1afe4e4a4b58b3d3c36616cf08cd0a
 lexscope/walk.rs	Elaborator::walk_scopes_key_shadowed	129d6d3259a98a5ea739de7d649e6a60c0b338be69d0a2ce73eaff9f6651a199
 lexscope/walk.rs	Elaborator::walk_shadowed_fixed_string_dyn	79d84053cc459cccab270f983d7b0685e862adb77a034faf90bd862de1e997bd
 lexscope/walk.rs	Elaborator::walk_shadowed_string_array_elem	770062e78e3ae45381fa70ad57589694095d7c37fb34f04deeeaf582cec19c67
@@ -2941,9 +2948,11 @@ lexscope/body.rs	names_a_type	e144b4304177616a7b3589f812df99affdaf1b38e9124320d9
 lexscope/key.rs	NewKey::covered	162aafb50a5418949e5b74cdb84f2115f5fd762f53f2f74ab274628a1e342ad0
 lexscope/key.rs	NewKey::covered_text	0fbf141020cd7ebfbc14603302f64716af0983c594c591a78795b8d9bbd5ad63
 lexscope/key.rs	NewKey::is_at	f41673c6f1fb83b860b0af273994677131c28a7964a185c0f9819814599672aa
+lexscope/key.rs	NewKey::is_key	a852f8423ea0167a5f1f4d996787116238e4593b3a488911740bb48f38f4356f
 lexscope/rtn.rs	Elaborator::instance_of_function	871958e6a00e1c921093337c086795939a042b0edcef4e2482e99b279afbf840
 lexscope/rtn.rs	Elaborator::with_function_scope	9f13d3576783c6d6801daf054c999c75c6a876988ff850968893a4eb936f3162
 lexscope/rtn.rs	Elaborator::rtn_declared_inside	be9fa90619e142f57d8f0bd2c3bbb32ccbbba4ba472f22f34b06425f205c8a51
+lexscope/rtn.rs	Scopes::rtn_text_reaches	7a2da97cce0e22a1d2f445ae9ca39a9b817b52f4f2a90686042e505470e2cb9d
 == SURF_INTERIOR
 # INTERIOR (LS1 part 6): the exemptions, each a counted, named row (as LEAVE / ENTER are):
 # item, position, the path of names INTERIOR follows to the carrier, why (hand). A row whose

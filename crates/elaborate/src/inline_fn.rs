@@ -450,8 +450,8 @@ impl Elaborator<'_> {
             );
             return self.placeholder_expr();
         }
-        let inputs: Vec<ast::TfPort> = func.ports.clone();
-        let Some(eff_args) = self.fill_default_args(&fname, Some(key), &inputs, args) else {
+        let inputs: &[ast::TfPort] = &func.ports;
+        let Some(eff_args) = self.fill_default_args(&fname, Some(key), inputs, args) else {
             return self.placeholder_expr();
         };
 
@@ -538,7 +538,7 @@ impl Elaborator<'_> {
             s.reduce_function_body(
                 func,
                 key,
-                (&inputs, &formal_dims),
+                (inputs, &formal_dims),
                 &actual_ids,
                 &eff_args,
                 &hdr_win,
@@ -725,7 +725,11 @@ impl Elaborator<'_> {
     }
 
     /// [`Self::formal_dims`] of a formal of the routine filed under `key`, in the text that declares it.
+    /// A formal with no range and no shape parameter names nothing: there is no scope to read it at.
     pub(crate) fn formal_dims_at(&mut self, key: &RtnKey, p: &ast::TfPort) -> (u32, bool) {
+        if p.dtype.range.is_none() && p.shape_param.is_none() {
+            return self.formal_dims(p);
+        }
         self.at_header_text(key, |s| s.formal_dims(p))
     }
 
