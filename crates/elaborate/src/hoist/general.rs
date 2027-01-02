@@ -196,7 +196,7 @@ impl Elaborator<'_> {
     /// stopped calling `call_effect`:
     ///
     ///   1. the callee's BODY ([`Elaborator::callee_body_cannot_touch`]);
-    ///   2. an OMITTED formal's DEFAULT, which is lowered in the CALLER's scope and so can
+    ///   2. an OMITTED formal's DEFAULT, which stands in the declaration and so can
     ///      name `v` while no written-out argument does. `call_effect` had an explicit clause
     ///      for this (R19); `callee_body_cannot_touch` never looks at `ports[i].default`.
     ///      Measured: `q = rd() + nxt(5,o)` with `rd(input int x = o)` returned a value

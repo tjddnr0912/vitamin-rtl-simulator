@@ -343,7 +343,7 @@ impl Elaborator<'_> {
             .iter()
             .any(|a| matches!(a.kind, ast::ExprKind::NamedArg { .. }))
         {
-            match self.resolve_named_args(&bare, &func.ports, args) {
+            match self.resolve_named_args(&bare, Some(&fname), &func.ports, args) {
                 Some(v) => {
                     reordered_args = v;
                     &reordered_args
@@ -402,7 +402,7 @@ impl Elaborator<'_> {
         let decl = self.decl_loc(func.name.span);
         self.note_subroutine_route(&fname, false, false, decl);
         let pk = self.rtn_key_pkg(&fname);
-        self.inline_resolved_func_in_pkg(&func, args, pk)
+        self.inline_resolved_func_in_pkg(&fname, &func, args, pk)
     }
 
     /// Inline an ALREADY-RESOLVED function definition as a straight-line fold, formals
@@ -418,6 +418,7 @@ impl Elaborator<'_> {
     /// module's, and pushing earlier would silently hand it the package's.
     pub(crate) fn inline_resolved_func_in_pkg(
         &mut self,
+        key: &RtnKey,
         func: &ast::FunctionDef,
         args: &[ast::Expr],
         pkg: Option<String>,
@@ -450,11 +451,11 @@ impl Elaborator<'_> {
             return self.placeholder_expr();
         }
         let inputs: Vec<ast::TfPort> = func.ports.clone();
-        let Some(eff_args) = self.fill_default_args(&fname, &inputs, args) else {
+        let Some(eff_args) = self.fill_default_args(&fname, Some(key), &inputs, args) else {
             return self.placeholder_expr();
         };
 
-        // (1) Lower each ACTUAL arg (incl. filled defaults) in the CALLER scope
+        // (1) Lower each ACTUAL arg in the CALLER scope (a filled default: at the routine's home)
         //     FIRST (before pushing the substitution frame) so args see the caller's
         //     nets and any OUTER substitution (nested inlining), never the function's
         //     own formals. §11.6: an arg is in the context of its FORMAL's width, so a
@@ -462,6 +463,8 @@ impl Elaborator<'_> {
         let mut actual_ids: Vec<u32> = Vec::with_capacity(eff_args.len());
         let mut dyn_binds: Vec<(String, u32)> = Vec::new();
         let hdr_win = self.decl_win(pkg.as_deref(), &func.name.name, decl_scope::RtnKind::Func);
+        // The (width, signedness) of each formal ; of a dynamic array none is asked (it is an alias).
+        let mut formal_dims: Vec<(u32, bool)> = vec![(0, false); inputs.len()];
         for (i, &a) in eff_args.iter().enumerate() {
             let p = &inputs[i];
             // R2: a read-only `input` dyn-array formal ALIASES the caller's DynArray
@@ -470,7 +473,7 @@ impl Elaborator<'_> {
             // (never read — `b` is only used via the dyn read paths). A non-bare /
             // mismatched actual is loud (correct-or-loud).
             if self.is_input_dyn_array_formal(p) {
-                match self.dyn_array_actual_net(a, p) {
+                match self.dyn_array_actual_net(key, a, p) {
                     Some(net) => dyn_binds.push((p.name.name.clone(), net)),
                     None => self.error(
                         MsgCode::ElabUnsupported,
@@ -488,15 +491,12 @@ impl Elaborator<'_> {
                 p.dtype.port().unwrap_or(ast::NetVarKind::Reg),
                 &p.shape_param,
             );
-            // §4.5.589: the formal's range is the callee's own text (`decl_scope.rs`);
-            // the actual itself stays the caller's.
+            // The formal's range is the callee's own text (`decl_scope.rs`), looked up where it is
+            // declared ; the actual itself stays the caller's.
             let armed = self.decl_enter(&hdr_win, true);
-            let (w, _, _, _) = self.range_to_dims(
-                self.shape_kind(kind, &p.shape_param),
-                p.dtype.range.as_ref(),
-                self.shape_signed(p.dtype.signed, &p.shape_param),
-            );
+            formal_dims[i] = self.formal_dims_at(key, p);
             self.decl_exit(armed);
+            let (w, _) = formal_dims[i];
             // §13.5.3 / §11.6.1: the actual is ASSIGNED to the formal, so the formal's
             // declared width is the actual's context — the same opt-in a body
             // assignment takes (§4.5.491), with the same real-target / real-operand
@@ -506,9 +506,10 @@ impl Elaborator<'_> {
             // whose formal is a net the engine sizes against, was right. A default
             // actual of a PACKAGE routine is lowered in the package's scope
             // (§13.5.4, `with_default_arg_scope`).
-            let id = self.with_default_arg_scope(&fname, decl_scope::RtnKind::Func, p, a, |s| {
-                s.lower_inline_assign_rhs(a, w, ast_kind_is_bit_vector(kind))
-            });
+            let id =
+                self.with_default_arg_scope(&fname, key, decl_scope::RtnKind::Func, p, a, |s| {
+                    s.lower_inline_assign_rhs(a, w, ast_kind_is_bit_vector(kind))
+                });
             actual_ids.push(id);
         }
 
@@ -534,7 +535,14 @@ impl Elaborator<'_> {
         // arguments, not the body (§9.4.2.2) — and the arguments are recorded against the
         // result, read even where the body ignores its formal.
         let result = self.with_read_mark(read_set::MARK_FN_INLINE, |s| {
-            s.reduce_function_body(func, &inputs, &actual_ids, &eff_args, &hdr_win)
+            s.reduce_function_body(
+                func,
+                key,
+                (&inputs, &formal_dims),
+                &actual_ids,
+                &eff_args,
+                &hdr_win,
+            )
         });
         self.rs
             .inline_args
@@ -702,6 +710,25 @@ impl Elaborator<'_> {
         self.emit_frame_call(fid, &func, args)
     }
 
+    /// The declared width and signedness of the formal `p`, its range read at the current scope.
+    pub(crate) fn formal_dims(&mut self, p: &ast::TfPort) -> (u32, bool) {
+        let kind = self.shape_kind(
+            p.dtype.port().unwrap_or(ast::NetVarKind::Reg),
+            &p.shape_param,
+        );
+        let (w, _, _, signed) = self.range_to_dims(
+            self.shape_kind(kind, &p.shape_param),
+            p.dtype.range.as_ref(),
+            self.shape_signed(p.dtype.signed, &p.shape_param),
+        );
+        (w, signed)
+    }
+
+    /// [`Self::formal_dims`] of a formal of the routine filed under `key`, in the text that declares it.
+    pub(crate) fn formal_dims_at(&mut self, key: &RtnKey, p: &ast::TfPort) -> (u32, bool) {
+        self.at_header_text(key, |s| s.formal_dims(p))
+    }
+
     /// After an inlined function's body: the caller's inputs are bound again. `idle`: the caller had
     /// none, and the body used its stack.
     fn leave_inputs(&mut self, outer: lexscope::NameStack<u32>, idle: Option<lexscope::FrDepth>) {
@@ -714,7 +741,9 @@ impl Elaborator<'_> {
     pub(crate) fn reduce_function_body(
         &mut self,
         func: &ast::FunctionDef,
-        inputs: &[ast::TfPort],
+        key: &RtnKey,
+        // The formals, and the (width, signedness) of each.
+        (inputs, formal_dims): (&[ast::TfPort], &[(u32, bool)]),
         actual_ids: &[u32],
         // The AST actuals, index-aligned with `actual_ids` (the caller builds both
         // from `eff_args`, after named-argument reordering and default fill). Needed
@@ -788,23 +817,39 @@ impl Elaborator<'_> {
                 p.dtype.port().unwrap_or(ast::NetVarKind::Reg),
                 &p.shape_param,
             );
-            let armed = self.decl_enter(hdr_win, true);
-            let (w, _, _, formal_signed) = self.range_to_dims(
-                self.shape_kind(kind, &p.shape_param),
-                p.dtype.range.as_ref(),
-                self.shape_signed(p.dtype.signed, &p.shape_param),
-            );
-            self.decl_exit(armed);
+            let (w, formal_signed) = formal_dims[i];
             let bound = if matches!(kind, ast::NetVarKind::String) {
                 self.bind_as_string(eid)
             } else {
-                self.bind_formal_actual(eid, ast_actuals.get(i).copied(), kind, w, formal_signed)
+                let a = ast_actuals.get(i).copied();
+                let bind = |s: &mut Self| s.bind_formal_actual(eid, a, kind, w, formal_signed);
+                match a {
+                    Some(a) if self.is_default_of_home(key, p, a) => self.at_header_text(key, bind),
+                    _ => bind(self),
+                }
             };
             binds.fr_bind(p.name.name.clone(), bound);
             if matches!(kind, ast::NetVarKind::String) {
                 str_binds.push((p.name.name.clone(), true));
             }
         }
+        // The arguments are the caller's text, and the last that asks them is above. The body is
+        // lowered where the function is declared: a name it does not declare is that scope's (23.9).
+        self.with_function_scope(key, |s| {
+            s.reduce_bound_body(func, binds, idle, str_binds, hdr_win)
+        })
+    }
+
+    /// [`Self::reduce_function_body`] from where its formals are bound (`binds`, the `string` ones
+    /// `str_binds` ; `idle`: see [`Self::leave_inputs`]).
+    fn reduce_bound_body(
+        &mut self,
+        func: &ast::FunctionDef,
+        binds: lexscope::NameStack<u32>,
+        idle: Option<lexscope::FrDepth>,
+        str_binds: Vec<(String, bool)>,
+        hdr_win: &Option<std::rc::Rc<decl_scope::DeclWin>>,
+    ) -> u32 {
         // The body sees its own formals only: those of a routine this call stands in are another
         // scope's names (23.9), and are bound again after it.
         let outer_in = std::mem::replace(&mut self.subst, binds);

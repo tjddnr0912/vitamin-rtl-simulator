@@ -43,7 +43,7 @@ diagnostic code carries three interchangeable spellings — the mnemonic
 | `automatic` block-locals flatten to one static net per name | loud refusal | §2.1 |
 | A framed subroutine body cannot perform a statement-level side effect | loud refusal | §2.2 |
 | `$finish` / `$stop` reached inside a subroutine body | loud refusal | §2.3 |
-| A default argument whose names bind differently at the call site | loud refusal | §2.4 |
+| A default argument of an array, `output` or `inout` formal, or of a package's or `$unit` routine, whose names bind differently at the call site | loud refusal | §2.4 |
 | The bare label of a `for`-generate block, and an INDEX on any other generate block | loud refusal | §2.5 |
 | A subroutine declared inside a generate block, called from outside it | loud refusal | §2.5 |
 | A real value where the language requires an integral constant | loud refusal | §2.6 |
@@ -520,29 +520,33 @@ behaviour uniform.
 ### 2.4 Default argument values
 
 A subroutine's default argument value is evaluated in the scope where the subroutine is
-declared (§13.5.4), not at the call site. vitamin lowers it at the call site, which gives
-the same answer whenever both scopes see the same object — a default naming a module net
-resolves outward to that net from a module process, from a generate block, and from
-another subroutine's body alike.
+declared (IEEE 1800-2017 13.5.3), not at the call site. vitamin reads it there for an
+`input` argument without unpacked dimensions of a function or task that a module, an
+interface or a generate block declares, so a local or a genvar of the caller's that has a
+name the default uses is another object.
 
-When the two scopes would differ, because the caller declares its own variable of that
-name, the call is rejected rather than quietly binding to the caller's:
+The other defaults are still lowered at the call site: the default of an unpacked or dynamic
+array, of an `output` or `inout`, and of a routine of a package or of `$unit` (a package
+routine's names are looked up in its package). Where a name of such a default means another
+object at the call, the call is rejected rather than quietly binding to the caller's:
 
 ```systemverilog
-int g = 5;
-task automatic tw (output int x, input int y = g); x = y + 1; endtask
+int A [0:1] = '{11, 12};
+function automatic int f (input int a [0:1] = A); return a[1]; endfunction
 
-task automatic outer();
-  int g;              // shadows the module `g` at this call site only
-  g = 90;
-  tw(a);              // VITA-E3009: the default's names bind differently here
-endtask
+if (1) begin : g
+  int A [0:1] = '{21, 22};   // hides the module `A` at this call site only
+  int r;
+  initial r = f();           // VITA-E3009: the default's names bind differently here
+end
 ```
 
-Pass the argument explicitly (`tw(a, g)`), or make the default a literal or a `pkg::`
-constant. A class method or constructor with a non-literal default argument is refused at
-declaration for the same reason, with a message that says the value would resolve in the
-caller's scope rather than the class scope.
+Pass the argument explicitly in that case. The check compares variables and integer
+constants only: the default of a `$unit` routine that names a `real`, a `string` or a
+constant over 64 bits that the caller redeclares takes the caller's, without a message. A
+class method or constructor with a non-literal default argument is refused at declaration,
+with a message that says the value would resolve in the caller's scope rather than the class
+scope.
 
 ### 2.5 Naming a generate block from outside
 

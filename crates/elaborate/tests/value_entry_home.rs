@@ -144,7 +144,7 @@ const E2: &[(&str, &str, &str, usize)] = &[
     ("eval_const_call", "crates/elaborate/src/const_fn.rs", "eval_const_env", 1),
     ("eval_const_call", "crates/elaborate/src/const_fn.rs", "scope_walk", 2),
     ("eval_const_call", "crates/elaborate/src/value/enum_cast.rs", "enum_leaf_bits", 1),
-    ("eval_const_call_at", "crates/elaborate/src/const_fn.rs", "eval_const_call", 2),
+    ("eval_const_call_at", "crates/elaborate/src/const_fn.rs", "eval_const_call", 1),
     ("eval_const_env", "crates/elaborate/src/const_fn.rs", "eval_const_env", 6),
     ("eval_const_env", "crates/elaborate/src/const_fn_width/fold.rs", "fold_assign", 1),
     ("eval_const_env", "crates/elaborate/src/const_fn_width/fold.rs", "fold_ctx", 1),

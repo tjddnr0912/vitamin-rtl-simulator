@@ -11,6 +11,7 @@ const_unwritten
 const_unwritten_base
 const_unwritten_live
 const_seed_reads
+const_text_at
 const_call_pkg
 decl_arm
 decl_phase

@@ -631,6 +631,9 @@ struct Elaborator<'s> {
     // The bare name of the function the constant interpreter is running, beside
     // `const_call_pkg` — see `pkg_fn_own`.
     const_call_fn: std::cell::RefCell<Option<String>>,
+    /// Where the names of the text that the constant interpreter reads are looked up, when that text is
+    /// a function's of the module and not the one at the current scope ([`Self::in_function_text`]).
+    const_text_at: std::cell::RefCell<Option<ScopeRef>>,
     /// §5.2 Q-AESINK: the running constant call's fabricated storage: a local's or the return
     /// variable's bits no statement has written, with its declaration. One Vec, a running
     /// call's records from `const_unwritten_base` up. Absent or a zero mask = nothing fabricated.

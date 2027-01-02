@@ -206,7 +206,20 @@ impl Elaborator<'_> {
         if self.decl_probe_key(name, &mut key, &hit) {
             return Some(DeclKey(key.0));
         }
-        self.walk_out_from(self.lex.cur.clone(), name, &hit, stop_at_net_binding, key)
+        let at = (self.const_text_at.borrow().as_ref()).map(|at| at.0.clone());
+        let Some(at) = at else {
+            return self.walk_out_from(self.lex.cur.clone(), name, &hit, stop_at_net_binding, key);
+        };
+        // The text of a function of the instance. The genvar of a loop around the call stands at the
+        // instance's key, over what the function names: the covered constant is asked for instead
+        // (`open_genvar` ; 27.4 puts the genvar in the loop's block).
+        let beneath = |k: &str| {
+            (self.gen_genvars.iter().any(|g| g.key.is_at(k)))
+                .then(|| AtKey(super::NewKey::covered_text(k)))
+        };
+        let hit = |k: &AtKey| beneath(&k.0).map_or_else(|| hit(k), |b| hit(&b));
+        let found = self.walk_out_from(at, name, &hit, stop_at_net_binding, key)?;
+        Some(beneath(&found.0).map_or(found, |b| DeclKey(b.0)))
     }
 
     /// [`Self::walk_scopes_key`]'s outward walk from a SAVED `prefix` (a deferred
@@ -240,9 +253,12 @@ impl Elaborator<'_> {
         mut key: AtKey,
     ) -> Option<DeclKey> {
         let mut prefix = self.lex.names[start.0 as usize].as_str();
+        // The text of an inlined task's body: its formals are declared here. They are no names of a
+        // function that is read from there.
+        let formals =
+            (self.body_formals.as_ref()).filter(|_| self.const_text_at.borrow().is_none());
         loop {
-            // The text of an inlined task's body: its formals are declared here.
-            if let Some(k) = self.body_formals.as_ref().and_then(|b| b.key(prefix, name)) {
+            if let Some(k) = formals.and_then(|b| b.key(prefix, name)) {
                 key.0.clear();
                 key.0.push_str(k);
                 return hit(&key).then_some(DeclKey(key.0));

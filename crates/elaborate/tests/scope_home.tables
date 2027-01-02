@@ -148,10 +148,13 @@ lexscope/rtn.rs	reach	scope_restore=1,swap_to_mark=1	1	LOOKUP
 rtn_store.rs	with_home_scope	scope_restore=1,swap_to_mark=1	1	SCOPE-ENTRY
 # R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
 lexscope/rtn.rs	with_task_scope	scope_restore=1,swap_to_mark=1	1	SCOPE-ENTRY
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+lexscope/rtn.rs	with_function_scope	scope_restore=1,swap_to_mark=1	1	SCOPE-ENTRY
 == H3_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [sites 27 {"CONSTRUCTOR": 1, "DEFINITION": 1, "DIAGNOSTIC": 7, "LOOKUP": 2, "PARENT-SIDE": 4, "RE-ENTRY": 4, "SCOPE-ENTRY": 8}]
 # R10-42: was [sites 30 {"CONSTRUCTOR": 1, "DEFINITION": 1, "DIAGNOSTIC": 6, "LOOKUP": 3, "PARENT-SIDE": 4, "RE-ENTRY": 4, "SCOPE-ENTRY": 11}]
-sites 31 {"CONSTRUCTOR": 1, "DEFINITION": 1, "DIAGNOSTIC": 6, "LOOKUP": 3, "PARENT-SIDE": 4, "RE-ENTRY": 4, "SCOPE-ENTRY": 12}
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [sites 31 {"CONSTRUCTOR": 1, "DEFINITION": 1, "DIAGNOSTIC": 6, "LOOKUP": 3, "PARENT-SIDE": 4, "RE-ENTRY": 4, "SCOPE-ENTRY": 12}]
+sites 32 {"CONSTRUCTOR": 1, "DEFINITION": 1, "DIAGNOSTIC": 6, "LOOKUP": 3, "PARENT-SIDE": 4, "RE-ENTRY": 4, "SCOPE-ENTRY": 13}
 == H6
 # H6: SITE = plan3/walk_sites.txt's 51 (= g2a m_hits_calls.tsv less scope.rs:35 :77
 # :145) ; HIER / RTN / PROBE = the three the 51 lack (g3 REPORT K5 N1) ; INTERNAL =
@@ -222,7 +225,7 @@ lexscope/elab.rs	walk_hits_decl_pos	walk_key_net	symbols	SITE	symbols	1
 lexscope/walk.rs	walk_scopes_key	walk_scopes_key_inner	hit	INTERNAL	hit	1
 lexscope/walk.rs	walk_scopes_key_from	walk_out_from	hit	INTERNAL	hit	1
 lexscope/walk.rs	walk_scopes_key_inner	decl_probe_key	hit	PROBE	hit	1
-lexscope/walk.rs	walk_scopes_key_inner	walk_out_from	hit	INTERNAL	hit	1
+lexscope/walk.rs	walk_scopes_key_inner	walk_out_from	hit	INTERNAL	hit	2
 lexscope/walk.rs	walk_scopes_key_shadowed	walk_scopes_key_inner	hit	INTERNAL	hit	1
 lvalue.rs	collect_lval_chunks	walk_shadowed_string_array_elem	string_array_elems	SITE	string_array_elems	1
 package.rs	bare_hit_is_shadowed_pkg_alias	walk_key_genvar	genvar_decls	SITE	genvar_decls	1
@@ -243,7 +246,8 @@ lexscope/rtn.rs	resolve_rtn_key	walk_rtn_scopes	func_table|task_table	RTN	func_t
 lexscope/rtn.rs	formal_is_hidden	walk_key_net_or_value	hit_net_or_value	SITE	params+symbols	1
 == H6_COUNTS
 # a cast to an enum type (2026-12-27): was [{"FOUND": 2, "HIER": 10, "INTERNAL": 4, "PROBE": 1, "RTN": 1, "SITE": 52} site_texts 23 site_sets 20] ; + type_mark_of
-{"FOUND": 2, "HIER": 10, "INTERNAL": 4, "PROBE": 1, "RTN": 1, "SITE": 53} site_texts 23 site_sets 20
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [{"FOUND": 2, "HIER": 10, "INTERNAL": 4, "PROBE": 1, "RTN": 1, "SITE": 53} site_texts 23 site_sets 20]
+{"FOUND": 2, "HIER": 10, "INTERNAL": 5, "PROBE": 1, "RTN": 1, "SITE": 53} site_texts 23 site_sets 20
 == ARM_FN
 # ARM_FN (§5.2 Q-NAMERES S5.3 ; a ruled list): the fn of lexscope/walk.rs whose one `match` holds every named entry's walk (rule H6 RESOLVE FORM) ; its walk
 # calls are H6A's rows, not SITE rows of H6.
@@ -392,7 +396,7 @@ iface_rtn_scope.rs	adopt_static_scoped_frames	A/C	COPY
 iface_rtn_scope.rs	restore_routine_scope	A/C	COPY
 inline_body_ctx.rs	rhs_has_real_domain	D	SAME
 inline_fn.rs	inline_function	D	RNS
-inline_fn.rs	reduce_function_body	A/C	COPY
+inline_fn.rs	reduce_bound_body	A/C	COPY
 inline_task.rs	inline_task	D	RNS
 inline_task.rs	inline_static_task	A/C	OWN
 instance.rs	elaborate_instance	A/C	COPY
@@ -443,13 +447,16 @@ lexscope/rtn.rs	value_means	D	OWN
 rtn_store.rs	with_static_formals	A/C	OWN
 rtn_store.rs	without_formals	A/C	COPY
 # §5.2 Q-ESCATOM EA1 (build): gone: lexscope/rtn.rs · reads_now_ambiguous
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+lexscope/rtn.rs	rtn_declared_inside	D	OWN
 == H6C_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [rows 101 {"COPY": 14, "FRAME": 3, "OWN": 36, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, "SAME": 13, "WBIND": 2, "XKIND": 7}]
 # R10-42: was [rows 108 {"COPY": 15, "FRAME": 3, "OWN": 42, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 18, .., "XKIND": 7}]
 # R10-70: was [rows 107 {"COPY": 15, "FRAME": 3, "OWN": 42, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}]
 # a cast to an enum type (2026-12-27): was [rows 108 {"COPY": 15, "FRAME": 3, "OWN": 43, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}] ; + type_mark_of
 # a nested string is a string (2027-01-01): was [rows 110 {"COPY": 15, "FRAME": 3, "OWN": 45, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}] ; - is_routine_string
-rows 109 {"COPY": 15, "FRAME": 3, "OWN": 44, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [rows 109 {"COPY": 15, "FRAME": 3, "OWN": 44, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}]
+rows 110 {"COPY": 15, "FRAME": 3, "OWN": 45, "PLACE": 5, "R5": 1, "R5TAIL": 2, "RNS": 17, "SAME": 13, "WBIND": 2, "XKIND": 7}
 == HINL
 # HINL (§5.2 Q-NAMERES S5.3, DT10 ; test hinl_the_forced_inline_attributes_are_pinned): every `#[inline(always)]` / `#[inline(never)]`
 # of src by the syntax node that OWNS it: kind = fn (free, impl, trait) | closure ; owner = its path (`Type::fn`), a closure's the fn that
@@ -662,7 +669,8 @@ inline_fn.rs	inline_pkg_function	1	pkg_rtn_names
 inline_fn.rs	inline_pkg_function	UNTYPED	pkg_const_names=pkg_scope_names,refused=inject_pkg_callees
 inline_fn.rs	inline_resolved_func_in_pkg	1	dyn_binds
 inline_fn.rs	inline_resolved_func_in_pkg	UNTYPED	declared=rtn_declared_names
-inline_fn.rs	reduce_function_body	7	str_binds,decl_consts,seen,local_dims,two_state,writable,non_bv
+inline_fn.rs	reduce_bound_body	6	decl_consts,seen,local_dims,two_state,writable,non_bv
+inline_fn.rs	reduce_function_body	1	str_binds
 inline_ret_select.rs	body_binding_hazard	2	owner,formals
 inline_ret_select.rs	expr_bound	1	names
 inline_task.rs	inline_static_task	4	dyn_binds,in_binds,out_binds,names
@@ -763,12 +771,12 @@ package.rs	pkg_func_self_contained	let	names
 package.rs	pkg_func_self_contained	let	read_names
 package.rs	task_self_contained_impl	let	names
 package.rs	task_self_contained_impl	let	read_names
-inline_fn.rs	reduce_function_body	let	decl_consts
-inline_fn.rs	reduce_function_body	let	seen
-inline_fn.rs	reduce_function_body	let	local_dims
-inline_fn.rs	reduce_function_body	let	two_state
-inline_fn.rs	reduce_function_body	let	writable
-inline_fn.rs	reduce_function_body	let	non_bv
+inline_fn.rs	reduce_bound_body	let	decl_consts
+inline_fn.rs	reduce_bound_body	let	seen
+inline_fn.rs	reduce_bound_body	let	local_dims
+inline_fn.rs	reduce_bound_body	let	two_state
+inline_fn.rs	reduce_bound_body	let	writable
+inline_fn.rs	reduce_bound_body	let	non_bv
 block_local_class.rs	compute_timed_blocks	let	path
 block_local_class.rs	compute_timed_blocks	field:Acc	sharers
 block_local_class.rs	compute_timed_blocks	field:Acc	scoped
@@ -782,7 +790,8 @@ block_local_class.rs	compute_timed_blocks	field:Acc	scoped
 # R10-84: was [lets 178 fns 101 untyped 38 readers 26] ; + fork_locals.rs started `names`
 # R10-107: was [lets 179 fns 102 untyped 38 readers 26] ; + held.rs with_task_body_consts's untyped `declared`
 # a cast to an enum type (2026-12-28): was [lets 179 fns 102 untyped 39 readers 26] ; + design_holds
-lets 180 fns 103 untyped 39 readers 26
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [lets 180 fns 103 untyped 39 readers 26]
+lets 180 fns 104 untyped 39 readers 26
 == HM
 # HM: the mints of scope-qualified text, by (file, fn, mint kind, name) with a count — g3 mints.tsv's rule
 # (census_g3.rs + link.py): `call` a call of a mint fn (MINT_CALLS), `fmt` / `fmt-tempname` a `format!` /
@@ -986,7 +995,7 @@ lexscope/walk.rs	walk_out_from	push	push_str	4	key
 lexscope/walk.rs	walk_scopes_key	call	walk_scopes_key_inner	1	key
 lexscope/walk.rs	walk_scopes_key_from	call	walk_out_from	1	key
 lexscope/walk.rs	walk_scopes_key_inner	call	decl_probe_key	1	key
-lexscope/walk.rs	walk_scopes_key_inner	call	walk_out_from	1	key
+lexscope/walk.rs	walk_scopes_key_inner	call	walk_out_from	2	key
 lexscope/walk.rs	walk_scopes_key_shadowed	call	walk_scopes_key_inner	1	key
 lvalue.rs	collect_lval_chunks	call	walk_shadowed_string_array_elem	1	key
 lvalue.rs	collect_lval_chunks	join	join	2	spelling
@@ -1045,6 +1054,7 @@ lexscope/names.rs	show_use	fmt	format	1	display
 # R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
 lexscope/rtn.rs	with_call_scope	fmt	format	1	segment
 lexscope/rtn.rs	with_task_scope	fmt-tempname	format	1	segment
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
 == HM_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [mints 276 kinds {"call": 101, "curp": 5, "derived-fn": 9, "fmt": 43, "fmt-tempname": 25, "join": 85, "push": 8} tags {"display": 21, "key": 120, "scope": 17, "segment": 12, "spelling": 106}]
 # §5.2 Q-ESCATOM EA1 (build): was [mints 281 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 46, "fmt-tempname": 26, "join": 85, "push": 8} tags {"display": 21, "key": 121, "scope": 21, "segment": 12, "spelling": 106}]
@@ -1054,7 +1064,8 @@ lexscope/rtn.rs	with_task_scope	fmt-tempname	format	1	segment
 # §5.2 Q-NAMERES S5.4 (2026-12-23) was [mints 281 kinds {"call": 102, "curp": 5, "derived-fn": 9, "fmt": 42, "fmt-tempname": 26, "join": 85, "push": 12} tags {"display": 22, "key": 123, "scope": 18, "segment": 12, "spelling": 106}]
 # R10-42: was [mints 287 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 46, "fmt-tempname": 26, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 12, "spelling": 106}]
 # R10-68: was [mints 289 kinds {"call": 103, "curp": 5, "derived-fn": 9, "fmt": 47, "fmt-tempname": 27, "join": 85, "push": 13} tags {"display": 26, "key": 125, "scope": 18, "segment": 14, "spelling": 106}]
-mints 292 kinds {"call": 104, "curp": 5, "derived-fn": 9, "fmt": 47, "fmt-tempname": 29, "join": 85, "push": 13} tags {"display": 26, "key": 126, "scope": 18, "segment": 15, "spelling": 107}
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [mints 292 kinds {"call": 104, "curp": 5, "derived-fn": 9, "fmt": 47, "fmt-tempname": 29, "join": 85, "push": 13} tags {"display": 26, "key": 126, "scope": 18, "segment": 15, "spelling": 107}]
+mints 293 kinds {"call": 105, "curp": 5, "derived-fn": 9, "fmt": 47, "fmt-tempname": 29, "join": 85, "push": 13} tags {"display": 26, "key": 127, "scope": 18, "segment": 15, "spelling": 107}
 == HS_STORES
 # HS: the store set — every `Elaborator` field whose type is a map / set keyed by `String`
 # (through Option / RefCell / Rc / Box / Bound) ; g3 name_keyed_fields.txt's 86 less its
@@ -1793,11 +1804,14 @@ rtn_store.rs	with_home_scope	cur_prefix	1	RECORDED
 # R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
 lexscope/rtn.rs	with_call_scope	with_scope	1	INLINE-TASK
 lexscope/rtn.rs	with_task_scope	cur_prefix	1	RECORDED
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+lexscope/rtn.rs	with_function_scope	cur_prefix	1	RECORDED
 == HK_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [{"cur_prefix:BY-CALLER": 3, "cur_prefix:DEFINITION": 1, "cur_prefix:EMPTY": 2, "cur_prefix:INTERFACE-INSTANCE": 2, "cur_prefix:PACKAGE": 2, "cur_prefix:RECORDED": 17, "elaborate_instance:INSTANCE": 1, "elaborate_instance:INSTANCE-ARRAY-ELEM": 1, "elaborate_instance:ROOT-INSTANCE": 1, "with_func_scope:FRAME-ROUTINE": 4, "with_itask_scope:INLINE-TASK": 1, "with_scope:BLOCK": 3, "with_scope:CLASS-METHOD": 2, "with_scope:FRAME-ROUTINE": 1, "with_scope:GEN-LOOP": 1, "with_scope:GEN-SINGLETON": 1, "with_scope:INLINE-TASK": 1, "with_scope_chain:BLOCK-CHAIN": 9}]
 # §5.2 Q-ESCATOM EA1 (build): was [{"cur_prefix:BY-CALLER": 5, "cur_prefix:DEFINITION": 1, "cur_prefix:EMPTY": 2, "cur_prefix:INTERFACE-INSTANCE": 2, "cur_prefix:PACKAGE": 2, "cur_prefix:RECORDED": 17, "elaborate_instance:INSTANCE": 1, "elaborate_instance:INSTANCE-ARRAY-ELEM": 1, "elaborate_instance:ROOT-INSTANCE": 1, "with_func_scope:FRAME-ROUTINE": 4, "with_itask_scope:INLINE-TASK": 1, "with_scope:BLOCK": 3, "with_scope:CLASS-METHOD": 2, "with_scope:FRAME-ROUTINE": 1, "with_scope:INLINE-TASK": 1, "with_scope_chain:BLOCK-CHAIN": 9}]
 # R10-42: was [{"cur_prefix:BY-CALLER": 3, "cur_prefix:DEFINITION": 1, "cur_prefix:EMPTY": 2, "cur_prefix:GEN-LOOP": 1, "cur_prefix:GEN-SINGLETON": 1, "cur_prefix:INTERFACE-INSTANCE": 2, "cur_prefix:PACKAGE": 2, "cur_prefix:RECORDED": 18, "elaborate_instance:INSTANCE": 1, "elaborate_instance:INSTANCE-ARRAY-ELEM": 1, "elaborate_instance:ROOT-INSTANCE": 1, "with_func_scope:FRAME-ROUTINE": 4, "with_itask_scope:INLINE-TASK": 3, "with_scope:BLOCK": 3, "with_scope:CLASS-METHOD": 2, "with_scope:FRAME-ROUTINE": 1, "with_scope:INLINE-TASK": 1, "with_scope_chain:BLOCK-CHAIN": 13}]
-{"cur_prefix:BY-CALLER": 3, "cur_prefix:DEFINITION": 1, "cur_prefix:EMPTY": 2, "cur_prefix:GEN-LOOP": 1, "cur_prefix:GEN-SINGLETON": 1, "cur_prefix:INTERFACE-INSTANCE": 2, "cur_prefix:PACKAGE": 2, "cur_prefix:RECORDED": 19, "elaborate_instance:INSTANCE": 1, "elaborate_instance:INSTANCE-ARRAY-ELEM": 1, "elaborate_instance:ROOT-INSTANCE": 1, "with_func_scope:FRAME-ROUTINE": 4, "with_itask_scope:INLINE-TASK": 2, "with_scope:BLOCK": 3, "with_scope:CLASS-METHOD": 2, "with_scope:FRAME-ROUTINE": 1, "with_scope:INLINE-TASK": 2, "with_scope_chain:BLOCK-CHAIN": 13}
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [{"cur_prefix:BY-CALLER": 3, "cur_prefix:DEFINITION": 1, "cur_prefix:EMPTY": 2, "cur_prefix:GEN-LOOP": 1, "cur_prefix:GEN-SINGLETON": 1, "cur_prefix:INTERFACE-INSTANCE": 2, "cur_prefix:PACKAGE": 2, "cur_prefix:RECORDED": 19, "elaborate_instance:INSTANCE": 1, "elaborate_instance:INSTANCE-ARRAY-ELEM": 1, "elaborate_instance:ROOT-INSTANCE": 1, "with_func_scope:FRAME-ROUTINE": 4, "with_itask_scope:INLINE-TASK": 2, "with_scope:BLOCK": 3, "with_scope:CLASS-METHOD": 2, "with_scope:FRAME-ROUTINE": 1, "with_scope:INLINE-TASK": 2, "with_scope_chain:BLOCK-CHAIN": 13}]
+{"cur_prefix:BY-CALLER": 3, "cur_prefix:DEFINITION": 1, "cur_prefix:EMPTY": 2, "cur_prefix:GEN-LOOP": 1, "cur_prefix:GEN-SINGLETON": 1, "cur_prefix:INTERFACE-INSTANCE": 2, "cur_prefix:PACKAGE": 2, "cur_prefix:RECORDED": 20, "elaborate_instance:INSTANCE": 1, "elaborate_instance:INSTANCE-ARRAY-ELEM": 1, "elaborate_instance:ROOT-INSTANCE": 1, "with_func_scope:FRAME-ROUTINE": 4, "with_itask_scope:INLINE-TASK": 2, "with_scope:BLOCK": 3, "with_scope:CLASS-METHOD": 2, "with_scope:FRAME-ROUTINE": 1, "with_scope:INLINE-TASK": 2, "with_scope_chain:BLOCK-CHAIN": 13}
 == HF
 # HF: the shape of each write site of `cur_prefix` (H3's 25), by (file, fn, site = the site's ordinal in the fn in
 # source order). A site is a `mem::replace` / `take` / `swap` opener, a clone save (`let b = <recv>.cur_prefix.clone()`
@@ -1855,12 +1869,15 @@ lexscope/rtn.rs	reach	1	swap_to_mark	saved	super::Mark::Inst	body	s2	e2	-	yes	-	
 rtn_store.rs	with_home_scope	1	swap_to_mark	saved	lexscope::Mark::Inst	body	s0	e1	-	yes	-	end=r1	with_rtn_decl_scope	FIT	with_rtn_decl_scope's call of f: f is the caller's closure, a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches
 # R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
 lexscope/rtn.rs	with_task_scope	1	swap_to_mark	caller	super::Mark::Inst	body	s1	e1	-	yes	-	end=r1	dyn:f,with_rtn_decl_scope	FIT	f is the caller's closure, as with_scope's: a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches ; the early return stands before the swap
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+lexscope/rtn.rs	with_function_scope	1	swap_to_mark	caller	super::Mark::TfDecl	body	s1	e1	-	yes	-	end=r1	with_rtn_decl_scope	FIT	with_rtn_decl_scope's call of f: f is the caller's closure, as with_home_scope's: a write in any closure is a row of its own fn here and there is none, so f moves cur only through the rows it reaches ; the early return stands before the swap
 == HF_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [sites 27 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 1, "calls:with_scope": 9, "calls:with_scope_chain": 9, "every-path-once:-": 1, "every-path-once:yes": 26, "exit-between:-": 1, "exit-between:local": 6, "exit-between:none": 19, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 22, "plan8:NOT-FIT": 4, "same-block:-": 1, "same-block:no": 1, "same-block:yes": 25}]
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [sites 29 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 1, "calls:with_scope": 9, "calls:with_scope_chain": 9, "every-path-once:-": 1, "every-path-once:yes": 26, "exit-between:-": 1, "exit-between:local": 6, "exit-between:none": 19, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 22, "plan8:NOT-FIT": 4, "same-block:-": 1, "same-block:no": 1, "same-block:yes": 25}]
 # §5.2 Q-ESCATOM EA1 (build b, LEX_OPENERS takes scope_enter_seg: with_gen_loop_scope's / with_gen_singleton_scope's stray rows are paired sites): was [sites 29 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 1, "calls:with_scope": 7, "calls:with_scope_chain": 9, "every-path-once:-": 1, "every-path-once:no": 2, "every-path-once:yes": 26, "exit-between:-": 1, "exit-between:local": 6, "exit-between:none": 21, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 24, "plan8:NOT-FIT": 4, "same-block:-": 3, "same-block:no": 1, "same-block:yes": 25}]
 # R10-42: was [sites 30 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 3, "calls:with_scope": 7, "calls:with_scope_chain": 13, "every-path-once:-": 1, "every-path-once:yes": 29, "exit-between:-": 1, "exit-between:local": 5, "exit-between:none": 23, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 26, "plan8:NOT-FIT": 3, "same-block:-": 1, "same-block:no": 1, "same-block:yes": 28}]
-sites 31 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 2, "calls:with_scope": 8, "calls:with_scope_chain": 13, "every-path-once:-": 1, "every-path-once:yes": 30, "exit-between:-": 1, "exit-between:local": 5, "exit-between:none": 24, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 27, "plan8:NOT-FIT": 3, "same-block:-": 1, "same-block:no": 1, "same-block:yes": 29}
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [sites 31 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 2, "calls:with_scope": 8, "calls:with_scope_chain": 13, "every-path-once:-": 1, "every-path-once:yes": 30, "exit-between:-": 1, "exit-between:local": 5, "exit-between:none": 24, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 27, "plan8:NOT-FIT": 3, "same-block:-": 1, "same-block:no": 1, "same-block:yes": 29}]
+sites 32 {"calls:elaborate_instance": 3, "calls:with_func_scope": 4, "calls:with_itask_scope": 2, "calls:with_scope": 8, "calls:with_scope_chain": 13, "every-path-once:-": 1, "every-path-once:yes": 31, "exit-between:-": 1, "exit-between:local": 5, "exit-between:none": 25, "exit-between:out": 1, "plan8:CTOR": 1, "plan8:FIT": 28, "plan8:NOT-FIT": 3, "same-block:-": 1, "same-block:no": 1, "same-block:yes": 30}
 == HF_CALLS
 # HF_CALLS: the `with_scope` / `elaborate_instance` calls (HK's 21 + 3 lines) by (file, fn, callee, ARG = the
 # scope argument's tokens: with_scope's first, elaborate_instance's second), with a count. The 9 chain lines are HK's
@@ -2335,12 +2352,16 @@ rtn_store.rs	lower_static_inits_here	with_scope_chain	segs	1
 rtn_store.rs	make_home_locals	with_scope_chain	segs	1
 # R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
 lexscope/rtn.rs	with_call_scope	with_scope	&seg	1
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+instance.rs	elaborate_instance	mark_exchange	&mut saved_decl_scope	2
+instance_array.rs	elaborate_instance_array	mark_put	saved_decl_scope	1
 == HC_ARGS_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [{"entry_under_cur": 1, "hier_resolve": 10, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "push_block_local_init": 3, "put_at": 2, "report_at": 2, "scope_child": 4, "scope_is_pkg": 1, "scope_reenter_init": 1, "scope_repoint": 4, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_scope": 9, "with_scope_chain": 9}]
 # §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): was [{"entry_under_cur": 1, "hier_resolve": 10, "hier_resolve_text": 1, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "pre_hier_commit": 1, "push_block_local_init": 3, "put_at": 2, "rec_hier_commit": 1, "report_at": 2, "scope_child": 3, "scope_child_idx": 1, "scope_is_pkg": 2, "scope_reenter_init": 1, "scope_repoint": 4, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_gen_loop_scope": 1, "with_gen_singleton_scope": 1, "with_scope": 7, "with_scope_chain": 9}]
 # §5.2 Q-NAMERES S5.3 (2026-12-22, the doors take the use): was [{"entry_under_cur": 1, "hier_resolve": 10, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "push_block_local_init": 3, "put_at": 2, "report_at": 2, "scope_child": 3, "scope_child_idx": 1, "scope_is_pkg": 1, "scope_reenter_init": 1, "scope_repoint": 4, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_gen_loop_scope": 1, "with_gen_singleton_scope": 1, "with_scope": 7, "with_scope_chain": 9}]
 # R10-42: was [{"entry_under_cur": 1, "hier_resolve": 10, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "push_block_local_init": 3, "put_at": 2, "report_at": 2, "resolve_use": 23, "scope_child": 3, "scope_child_idx": 1, "scope_is_pkg": 1, "scope_reenter_init": 1, "scope_repoint": 3, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_gen_loop_scope": 1, "with_gen_singleton_scope": 1, "with_scope": 7, "with_scope_chain": 13}]
-{"entry_under_cur": 1, "hier_resolve": 10, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "push_block_local_init": 3, "put_at": 2, "report_at": 2, "resolve_use": 23, "scope_child": 3, "scope_child_idx": 1, "scope_is_pkg": 1, "scope_reenter_init": 1, "scope_repoint": 3, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_gen_loop_scope": 1, "with_gen_singleton_scope": 1, "with_scope": 8, "with_scope_chain": 13}
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [{"entry_under_cur": 1, "hier_resolve": 10, "key_under": 1, "mark_exchange": 2, "mark_put": 6, "mark_swap": 4, "push_block_local_init": 3, "put_at": 2, "report_at": 2, "resolve_use": 23, "scope_child": 3, "scope_child_idx": 1, "scope_is_pkg": 1, "scope_reenter_init": 1, "scope_repoint": 3, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_gen_loop_scope": 1, "with_gen_singleton_scope": 1, "with_scope": 8, "with_scope_chain": 13}]
+{"entry_under_cur": 1, "hier_resolve": 10, "key_under": 1, "mark_exchange": 4, "mark_put": 7, "mark_swap": 4, "push_block_local_init": 3, "put_at": 2, "report_at": 2, "resolve_use": 23, "scope_child": 3, "scope_child_idx": 1, "scope_is_pkg": 1, "scope_reenter_init": 1, "scope_repoint": 3, "scope_shown": 1, "scope_swap": 16, "scope_swap_def": 1, "scope_swap_pkg": 2, "scope_text": 3, "scoped_key_at_or_above": 3, "take_at": 3, "walk_above_enum_label_type": 1, "walk_above_gen_loop_label": 1, "walk_above_gen_singleton_label": 1, "walk_from_net_or_refused_clk": 1, "walk_scopes_key_from": 1, "with_gen_loop_scope": 1, "with_gen_singleton_scope": 1, "with_scope": 8, "with_scope_chain": 13}
 == HC_LOCAL
 # HC (LS2-d ; DELTA9 J1 (2), DELTA11 N-2 (a)): the LOCAL sinks of `scope_out` (summed over HOUT's
 # scope_out rows) are the five `context` locals ; `plain`, the exit's trait method, is called
@@ -2613,6 +2634,11 @@ lexscope/mod.rs	Scopes::scope_enter_seg	RET	Saved	1
 lexscope/mod.rs	Scopes::swap_to	RET	Saved	1
 # §5.2 Q-ESCATOM EA1 (build): gone: lexscope/mod.rs · Scopes::scope_enter_gen_loop · RET · Saved ; gone: lexscope/mod.rs · Scopes::scope_enter_gen_singleton · RET · Saved
 # §5.2 Q-ESCATOM EA1 (build round d, R-EA28: the Hier question left EA1): gone: lexscope/hier.rs · Elaborator::hier_resolve_text · IN:prefix · &crate::ScopeRef ; gone: lexscope/hier.rs · Elaborator::rec_hier_commit · IN:prefix · &crate::ScopeRef ; gone: lexscope/mod.rs · Scopes::pre_hier_commit · IN:prefix · &ScopeRef
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+const_fn.rs	Elaborator::eval_const_call_at	IN:caller,at	(&ConstFrame, &Option<ScopeRef>)	1
+decl_scope.rs	Elaborator::in_text_at	IN:at	&Option<ScopeRef>	1
+lexscope/rtn.rs	Elaborator::instance_of_function	RET	Option<super::ScopeRef>	1
+lib.rs	Elaborator.const_text_at	FIELD	std::cell::RefCell<Option<ScopeRef>>	1
 == HKC
 # HKC (§5.2 Q-DECLKEY DK1-4b-1 (2026-11-24), DELTA16 R-H8 (d)): how many times each lexscope file names a key type's constructor (a call, a struct literal,
 # a pattern, a macro argument) — AtKey's field is `pub(super)` since DK1-4b-1 (the walk forms its candidates: walk.rs), so its
@@ -2637,12 +2663,12 @@ lexscope/mod.rs	Scopes::swap_to	RET	Saved	1
 #  C4 a whole-key move (`mem::swap` of two keys moves a key, not its text).
 file	type	form	count
 lexscope/key.rs	AtKey	ctor	3
-lexscope/key.rs	NewKey	ctor	2
+lexscope/key.rs	NewKey	ctor	3
 lexscope/mod.rs	AtKey	ctor	2
 lexscope/tests.rs	DeclKey	ctor	1
-lexscope/walk.rs	AtKey	ctor	3
+lexscope/walk.rs	AtKey	ctor	4
 lexscope/walk.rs	AtKey	write	12
-lexscope/walk.rs	DeclKey	ctor	4
+lexscope/walk.rs	DeclKey	ctor	5
 lexscope/elab.rs	RtnKey	ctor	1
 lexscope/rtn.rs	RtnKey	ctor	4
 # §5.2 Q-ESCATOM EA1 (probe P1'): 1 row(s) the test asked for
@@ -2650,7 +2676,8 @@ lexscope/mod.rs	RtnKey	ctor	1
 == HKC_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [ctor[AtKey=8 DeclKey=4 NewKey=2 RtnKey=5] value[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] alias[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] write[AtKey=5 DeclKey=0 NewKey=0 RtnKey=0]]
 # §5.2 Q-NAMERES S5.1 (2026-12-22, F-WALKKEY (a): walk_out_from and decl_probe_key push their key's pieces, no `write!`): was [ctor[AtKey=8 DeclKey=4 NewKey=2 RtnKey=6] value[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] alias[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] write[AtKey=5 DeclKey=0 NewKey=0 RtnKey=0]]
-ctor[AtKey=8 DeclKey=5 NewKey=2 RtnKey=6] value[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] alias[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] write[AtKey=12 DeclKey=0 NewKey=0 RtnKey=0]
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [ctor[AtKey=8 DeclKey=5 NewKey=2 RtnKey=6] value[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] alias[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] write[AtKey=12 DeclKey=0 NewKey=0 RtnKey=0]]
+ctor[AtKey=9 DeclKey=6 NewKey=3 RtnKey=6] value[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] alias[AtKey=0 DeclKey=0 NewKey=0 RtnKey=0] write[AtKey=12 DeclKey=0 NewKey=0 RtnKey=0]
 == HSHOW
 # HSHOW (§5.2 Q-DECLKEY DK4 (2026-11-27), DELTA19 H4 (4), DELTA14 DK4 ; engine test hshow_the_display_sites_are_pinned): every call of
 # key_show (a NewKey's display text) and Scopes::show_miss (a name's display text in the current scope) outside lexscope, by (file, fn,
@@ -2997,6 +3024,14 @@ scope.rs	subst_lookup	formal_is_hidden	1
 # R10-42: the body of a static task is lowered in the scope that declares it (with_task_scope), its per-call locals in a scope of the call (with_call_scope)
 inline_task.rs	inline_static_task	with_call_scope	1
 inline_task.rs	inline_static_task	with_task_scope	1
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+decl_scope.rs	at_header_text	with_function_scope	1
+decl_scope.rs	in_function_text	instance_of_function	1
+inline_fn.rs	reduce_function_body	with_function_scope	1
+dynarr.rs	hoist_dyn_pattern_actuals	resolve_rtn_key	1
+frames_call/emit.rs	emit_frame_func_out_call	resolve_rtn_key	1
+frames_call/args.rs	default_is_safe	rtn_declared_inside	1
+pkg_body_scope.rs	is_default_of_home	rtn_declared_inside	1
 == HRK_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [entries=25 sites=79]
 # §5.2 Q-ESCATOM EA1 (build): was [entries=33 sites=128]
@@ -3004,7 +3039,8 @@ inline_task.rs	inline_static_task	with_task_scope	1
 # R10-42: was [entries=46 sites=156]
 # R10-76: was [entries=48 sites=157] ; is_held_body_formal's two calls
 # a nested string is a string (2027-01-01): was [entries=48 sites=159] ; - the two calls of is_held_body_formal
-entries=48 sites=157
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [entries=48 sites=157]
+entries=51 sites=164
 == HRK_UNWALKED
 # HRK_UNWALKED (§5.2 Q-RTNSCOPE RS1 u9): the sites per unwalked entry (a spelling taken as a routine key without the scope
 # walk: b5 rtn_key_unwalked / rtn_key_unwalked_owned, the text head with_default_arg_scope, the index's get_unwalked) — may
@@ -3126,11 +3162,15 @@ HC_ARGS	lexscope/rtn.rs	with_call_scope	with_scope	1	PINNED-BY:HRK
 HK	lexscope/rtn.rs	with_call_scope	with_scope	1	PINNED-BY:HRK
 LEX	lexscope/rtn.rs	with_task_scope	scope_restore	1	PINNED-BY:HRK
 LEX	lexscope/rtn.rs	with_task_scope	swap_to_mark	1	PINNED-BY:HRK
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+LEX	lexscope/rtn.rs	with_function_scope	scope_restore	1	PINNED-BY:HRK
+LEX	lexscope/rtn.rs	with_function_scope	swap_to_mark	1	PINNED-BY:HRK
 == HWRAP_COUNTS
 # §5.2 Q-ESCATOM EA1 (probe P1'): was [groups=13 rows=18 calls=18]
 # §5.2 Q-NAMERES S5.3 (2026-12-22, the doors take the use): was [groups=13 rows=23 calls=23]
 # R10-42: was [groups=13 rows=46 calls=47]
-groups=13 rows=50 calls=51
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [groups=13 rows=50 calls=51]
+groups=13 rows=52 calls=53
 == SITE_FIXTURE_VARIANTS
 # SITE_FIXTURE_VARIANTS (§5.2 Q-RTNSCOPE RS1 u9 S11-H, DELTA21J J1.3): the syn version Cargo.lock holds and the Expr variants of
 # SITE-ALL's fixture's RefV trace — a HAND list, called one: a syn update or a fixture edit fails here, and the step is to re-run

@@ -3,11 +3,13 @@
 //! constant calls in its body — names what its DECLARING package names, never what
 //! the calling module binds under the same spelling.
 //!
-//! vita folds that text where the call is: the constant interpreter folds a
-//! callee's header before it switches to the callee's package (`eval_const_call`),
-//! and the frame reserve, the inline lane and the call-typing sites fold it at the
-//! caller's prefix with the caller's constant-function table live. A package
-//! routine `function automatic logic [f(2):0] h(...)` whose package `f` returns 3
+//! vita folds the text of a package's function where the call is (that of a function
+//! of a module, an interface or a generate block is read where it is declared:
+//! `in_function_text`, `at_header_text`, `with_function_scope`): the constant
+//! interpreter folds a callee's header before it switches to the callee's package
+//! (`eval_const_call`), and the frame reserve, the inline lane and the call-typing
+//! sites fold it at the caller's prefix with the caller's constant-function table
+//! live. A package routine `function automatic logic [f(2):0] h(...)` whose package `f` returns 3
 //! was therefore 8 bits wide, not 4 (and printed `v=232`), from a module declaring its
 //! own `f` returning 7 — iverilog and verilator print `v=8` (§2 🆕 AD).
 //!
@@ -381,6 +383,44 @@ impl Elaborator<'_> {
             .collect()
     }
 
+    /// Run `f`, a reading of the header of the routine filed under `key` (a formal's range or its
+    /// default), where the routine is declared ([`Self::with_function_scope`]). The formals of the
+    /// routine the call stands in and the iterator of a `with` clause around the call are bound then:
+    /// they are no names of the routine.
+    pub(crate) fn at_header_text<R>(&mut self, key: &RtnKey, f: impl FnOnce(&mut Self) -> R) -> R {
+        let iter = std::mem::replace(&mut self.array_iter, lexscope::IterName::fr_none());
+        let r = self.without_formals(|s| s.with_function_scope(key, f));
+        self.array_iter = iter;
+        r
+    }
+
+    /// Run `f`, a reading of the text of the constant function `func` (its result's range, its formals',
+    /// its body), filed under package `pkg`: a name in it is looked up in the instance that declares the
+    /// function (23.9). For a package's or a `$unit`'s function: at the current scope.
+    /// `f` is given where the text around the call looks its names up, for the call's arguments
+    /// ([`Self::in_text_at`]).
+    pub(crate) fn in_function_text<R>(
+        &self,
+        func: &ast::FunctionDef,
+        pkg: Option<&str>,
+        f: impl FnOnce(&Self, &Option<ScopeRef>) -> R,
+    ) -> R {
+        let at = match pkg {
+            Some(_) => None,
+            None => self.instance_of_function(func),
+        };
+        let outer = self.const_text_at.borrow().clone();
+        self.in_text_at(&at, |s| f(s, &outer))
+    }
+
+    /// Run `f` with names looked up at `at`: an argument of a call, in the middle of the callee's text.
+    pub(crate) fn in_text_at<R>(&self, at: &Option<ScopeRef>, f: impl FnOnce(&Self) -> R) -> R {
+        let inner = self.const_text_at.replace(at.clone());
+        let r = f(self);
+        self.const_text_at.replace(inner);
+        r
+    }
+
     /// A call's declared return `(width, signed)`, its return range folded as the
     /// callee's header text (`pkg` = the package `const_fn_def` filed it under).
     pub(crate) fn const_fn_ret_wsign_in(
@@ -390,7 +430,7 @@ impl Elaborator<'_> {
     ) -> Option<(u32, bool)> {
         let win = self.decl_win(pkg, &f.name.name, RtnKind::Func);
         let saved = self.decl_enter(&win, true);
-        let r = self.const_fn_ret_wsign(f);
+        let r = self.in_function_text(f, pkg, |s, _| s.const_fn_ret_wsign(f));
         self.decl_exit(saved);
         r
     }

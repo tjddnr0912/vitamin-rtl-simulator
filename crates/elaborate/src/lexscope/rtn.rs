@@ -935,6 +935,39 @@ impl Elaborator<'_> {
         r
     }
 
+    /// Is the routine filed under `key` declared in the instance whose tables are
+    /// current (not a package's or `$unit`'s copy)?
+    pub(crate) fn rtn_declared_inside(&self, key: &RtnKey) -> bool {
+        (self.func_table.get(key).map(RtnEntry::outside))
+            .or_else(|| self.task_table.get(key).map(RtnEntry::outside))
+            == Some(false)
+    }
+
+    /// Run `f`, a reading of the text of the routine filed under `key`, in the scope that declares
+    /// the routine (IEEE 1800-2017 23.9) when this instance declares it, else as it stands: the body
+    /// of a call's copy of a static function, or a header ([`Self::at_header_text`]).
+    /// [`Self::with_task_scope`]'s rule ; a copied function has no storage, so nothing is told apart
+    /// by the calling place.
+    pub(crate) fn with_function_scope<R>(
+        &mut self,
+        key: &RtnKey,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        if !self.rtn_declared_inside(key) {
+            return f(self);
+        }
+        let caller = self.lex.swap_to_mark(super::Mark::TfDecl);
+        let r = self.with_rtn_decl_scope(key, f);
+        self.lex.scope_restore(caller);
+        r
+    }
+
+    /// The scope whose names the constant function `func` of no package reads: the instance. `None` for
+    /// one of `$unit`, whose names are looked up where the call stands.
+    pub(crate) fn instance_of_function(&self, func: &ast::FunctionDef) -> Option<super::ScopeRef> {
+        (self.unit_of_rtn(&func.name).is_none()).then(|| self.lex.mark_tf_decl.clone())
+    }
+
     /// Run `f` in the scope of an inlined body's locals. `per_call`: some are variables of the call
     /// (declared `automatic`, a loop variable), and two processes that call the task from two scopes
     /// must not share them. The scope is then one for each such place. `each_runner`: and one for each

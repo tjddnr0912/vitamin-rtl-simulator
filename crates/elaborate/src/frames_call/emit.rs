@@ -81,7 +81,7 @@ impl Elaborator<'_> {
             fname,
             decl_scope::RtnKind::Func,
         );
-        let Some(eff_args) = self.fill_default_args(fname, &ports, args) else {
+        let Some(eff_args) = self.fill_default_args(fname, Some(&rtn_key), &ports, args) else {
             return self.placeholder_expr();
         };
         let mut actual_ids: Vec<u32> = Vec::with_capacity(eff_args.len());
@@ -153,7 +153,7 @@ impl Elaborator<'_> {
                 }
                 // The actual must be a bare dyn-array net of matching element type — the
                 // marker (`lower_stmt`) deep-copies THAT net into the formal's heap slot.
-                if self.dyn_array_actual_net(a, p).is_none() {
+                if self.dyn_array_actual_net(&rtn_key, a, p).is_none() {
                     self.error(
                         MsgCode::ElabUnsupported,
                         &format!(
@@ -169,7 +169,7 @@ impl Elaborator<'_> {
             // §13.3 UARR: an unpacked-array formal takes a whole-array actual packed
             // into its md-packed slot; a formal outside the supported slice is
             // loud-rejected here (the earlier reserve left a sane placeholder net).
-            if let Some(cls) = self.classify_array_formal(p) {
+            if let Some(cls) = self.at_header_text(&rtn_key, |s| s.classify_array_formal(p)) {
                 match cls {
                     Ok(af) => {
                         let packed = self.lower_array_actual_packed(a, &af);
@@ -197,13 +197,10 @@ impl Elaborator<'_> {
             // `range_to_dims` EMITS diagnostics, so a second call with the same
             // arguments printed the same warning (and counted the same error)
             // twice — measured, `input logic [3:-2]` reported W3056 two times.
-            // §4.5.589: the formal's range is the callee's own text (`decl_scope.rs`).
+            // The formal's range is the callee's own text (`decl_scope.rs`), looked up where the
+            // function is declared (23.9).
             let armed = self.decl_enter(&hdr_win, true);
-            let (w, _, _, formal_signed) = self.range_to_dims(
-                self.shape_kind(kind, &p.shape_param),
-                p.dtype.range.as_ref(),
-                self.shape_signed(p.dtype.signed, &p.shape_param),
-            );
+            let (w, formal_signed) = self.formal_dims_at(&rtn_key, p);
             self.decl_exit(armed);
             // A package routine's DEFAULT actual resolves in the package (§13.5.4).
             let eid =
@@ -289,7 +286,7 @@ impl Elaborator<'_> {
             let Some(a) = args.get(i) else { continue };
             // A bare matching dyn-array actual → snapshot it into the formal's heap slot.
             // A non-bare / mismatched actual gets NO marker — `emit_frame_call` louds it.
-            if let Some(caller_net) = self.dyn_array_actual_net(a, p) {
+            if let Some(caller_net) = self.dyn_array_actual_net(&k, a, p) {
                 let formal_net = base_net + i as u32;
                 let sid = self.push_stmt(ir::Stmt::SysTask {
                     which: ir::SysTaskId::Display,
@@ -443,12 +440,14 @@ impl Elaborator<'_> {
         &mut self,
         b: &mut ProcessBuilder,
         fid: u32,
+        key: &RtnKey,
         task: &ast::TaskDef,
         args: &[ast::Expr],
     ) {
         self.note_frame_call(fid); // R2 route census
         let tname = &task.name.name;
-        let Some(eff_args) = self.fill_default_args(tname.as_str(), &task.ports, args) else {
+        let Some(eff_args) = self.fill_default_args(tname.as_str(), Some(key), &task.ports, args)
+        else {
             return;
         };
         // §11.6: an input/inout actual is in the formal's width context (the frame
@@ -481,7 +480,7 @@ impl Elaborator<'_> {
                     // copy). A select / queue / assoc / non-dyn / element-mismatched actual
                     // is loud (`dyn_array_actual_net` ⇒ None; correct-or-loud).
                     if self.is_input_dyn_array_formal(p) {
-                        match self.dyn_array_actual_net(a, p) {
+                        match self.dyn_array_actual_net(key, a, p) {
                             Some(caller_net) => {
                                 let sig = self.push_expr(ir::Expr::Signal {
                                     net: caller_net,
@@ -498,7 +497,9 @@ impl Elaborator<'_> {
                                 ),
                             ),
                         }
-                    } else if let Some(cls) = self.classify_array_formal(p) {
+                    } else if let Some(cls) =
+                        self.at_header_text(key, |s| s.classify_array_formal(p))
+                    {
                         // §13.3 UARR (§4.5.188): an `input` unpacked-fixed array formal —
                         // pack the whole-array actual into the md-packed slot value (the
                         // caller-side concat), IDENTICAL to the FUNCTION path
@@ -523,6 +524,7 @@ impl Elaborator<'_> {
                         // (§13.5.4, `with_default_arg_scope`).
                         let eid = self.with_default_arg_scope(
                             tname,
+                            key,
                             decl_scope::RtnKind::Task,
                             p,
                             a,
@@ -567,7 +569,7 @@ impl Elaborator<'_> {
                     // The out-bind is the caller's whole dyn net; the engine detects the
                     // DynArray out-slot and does the heap copy instead of a scalar write.
                     if self.is_output_or_inout_dyn_array_formal(p) {
-                        match self.dyn_array_actual_net(a, p) {
+                        match self.dyn_array_actual_net(key, a, p) {
                             Some(caller_net) => {
                                 self.deny_readonly_write(
                                     caller_net,
@@ -608,7 +610,8 @@ impl Elaborator<'_> {
                     // rejects unpacked subroutine array ports outright, so this is
                     // hand-IEEE / self-consistent (write→read-back round-trip).
                     if matches!(p.dir, ast::PortDir::Output | ast::PortDir::Inout) {
-                        if let Some(cls) = self.classify_array_formal(p) {
+                        if let Some(cls) = self.at_header_text(key, |s| s.classify_array_formal(p))
+                        {
                             match cls {
                                 Ok(af) => {
                                     if let ast::ExprKind::Ident(path) = &a.kind {
@@ -877,6 +880,7 @@ impl Elaborator<'_> {
     ) {
         self.note_frame_call(fid); // R2 route census
         let fname = func.name.name.clone();
+        let key = self.resolve_rtn_key(&fname);
         // R19 §3.3: reorder `.formal(v)` to positional first — the same G10 step the
         // inline and plain-frame paths take. Only THIS path (a frame function WITH an
         // output/inout formal) never did it, so `f(.a(1), .o(x))` reached the loop below
@@ -888,7 +892,7 @@ impl Elaborator<'_> {
             .iter()
             .any(|a| matches!(a.kind, ast::ExprKind::NamedArg { .. }))
         {
-            match self.resolve_named_args(&fname, &func.ports, args) {
+            match self.resolve_named_args(&fname, Some(&key), &func.ports, args) {
                 Some(v) => {
                     reordered = v;
                     &reordered
@@ -898,7 +902,7 @@ impl Elaborator<'_> {
         } else {
             args
         };
-        let Some(eff_args) = self.fill_default_args(&fname, &func.ports, args) else {
+        let Some(eff_args) = self.fill_default_args(&fname, Some(&key), &func.ports, args) else {
             return;
         };
         let (base_net, return_slot) = self
@@ -917,10 +921,14 @@ impl Elaborator<'_> {
                 .unwrap_or(32);
             match p.dir {
                 ast::PortDir::Input => {
-                    let eid =
-                        self.with_default_arg_scope(&fname, decl_scope::RtnKind::Func, p, a, |s| {
-                            s.lower_ctx_or_plain(a, fw)
-                        });
+                    let eid = self.with_default_arg_scope(
+                        &fname,
+                        &key,
+                        decl_scope::RtnKind::Func,
+                        p,
+                        a,
+                        |s| s.lower_ctx_or_plain(a, fw),
+                    );
                     in_binds.push((slot, eid));
                 }
                 ast::PortDir::Output | ast::PortDir::Inout => {
@@ -929,7 +937,7 @@ impl Elaborator<'_> {
                     // formal's heap array OUT to the caller at exit; INOUT also snapshots the
                     // caller IN (a bare Signal in-bind → frame_dyn_snapshot_formals).
                     if self.is_output_or_inout_dyn_array_formal(p) {
-                        match self.dyn_array_actual_net(a, p) {
+                        match self.dyn_array_actual_net(&key, a, p) {
                             Some(caller_net) => {
                                 self.deny_readonly_write(
                                     caller_net,

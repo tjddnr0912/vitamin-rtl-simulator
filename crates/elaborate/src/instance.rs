@@ -355,7 +355,7 @@ impl Elaborator<'_> {
         // The key into `module_facts` for this body's hierarchical leaves
         // (`expr_size_hier`) — the module being lowered, not the instance path.
         let saved_module = std::mem::replace(&mut self.cur_module, module.name.name.clone());
-        let saved_module_span = self.cur_module_span.replace(module.span);
+        let mut saved_module_span = self.cur_module_span.replace(module.span);
         let cu = self.mod_cu.get(&module.name.name).copied().unwrap_or(0);
         let saved_cu = std::mem::replace(&mut self.cur_cu, cu);
         // AMBIENT source anchor for this subtree: the instantiation site. Port
@@ -554,6 +554,10 @@ impl Elaborator<'_> {
         // import (`apply_import_const_funcs`, §26.3: a local definition wins a
         // wildcard, an explicit import wins, two wildcards of one name are
         // ambiguous), with the package recorded in `const_fn_pkg`.
+        // The routines of this table, and of the two of pass 3.5, are declared HERE, at this
+        // instance's own prefix: their text is read there (23.9), and a filled default is checked
+        // against it (`default_binding_matches_decl_scope`).
+        let mut saved_decl_scope = self.lex.mark_swap_here(Mark::TfDecl);
         let mut saved_const_funcs = std::mem::take(&mut self.const_func_table);
         let mut saved_const_fn_pkg = std::mem::take(&mut self.const_fn_pkg);
         let mut local_const_funcs: std::collections::BTreeSet<String> =
@@ -862,10 +866,6 @@ impl Elaborator<'_> {
         // generate Nets walk below and are module-local like the tables they key.
         let mut saved_rtn_dscope = std::mem::take(&mut self.rtn_decl_scope);
         let mut saved_rtn_dgv = std::mem::take(&mut self.rtn_decl_genvars);
-        // R19-X1: these two tables' contents are declared HERE, at this instance's own
-        // prefix. Record it so a filled default-argument value can be checked against
-        // the scope IEEE evaluates it in (see `default_binding_matches_decl_scope`).
-        let saved_decl_scope = self.lex.mark_swap_here(Mark::TfDecl);
         // R5-B: the inout-function set is module-local too (it is rebuilt by this
         // module's `lower_frame_funcs`), so a nested child instance elaborated in the
         // middle of this module must not clobber it — save/restore alongside func_table.
@@ -1185,6 +1185,10 @@ impl Elaborator<'_> {
         // the parent declares — and, worse, if the CHILD happened to declare its own
         // `mk`, the parent's connection silently bound the child's. Swap the
         // parent's tables in for the call; they are still live in these locals.
+        // With them go the scope that declares their routines (`Mark::TfDecl`) and the
+        // module's span, which tells the parent's functions from `$unit`'s. Not
+        // `Mark::Inst` or `cur_module`: they are read together and answer nothing here,
+        // and the mark alone would make the child's facts answer for the parent's text.
         // Everything else `wire_ports` touches (`symbols`, `nets`, the `.*` block)
         // is child scope and is untouched by the swap.
         std::mem::swap(&mut self.func_table, &mut saved_funcs);
@@ -1197,6 +1201,8 @@ impl Elaborator<'_> {
         std::mem::swap(&mut self.rtn_decl_genvars, &mut saved_rtn_dgv);
         std::mem::swap(&mut self.decl_pos, &mut saved_decl_pos);
         self.lex.mark_exchange(Mark::DeclPos, &mut saved_dpos_scope);
+        self.lex.mark_exchange(Mark::TfDecl, &mut saved_decl_scope);
+        std::mem::swap(&mut self.cur_module_span, &mut saved_module_span);
         std::mem::swap(&mut self.decl_pos_range, &mut saved_dpos_range);
         std::mem::swap(&mut self.decl_block_locals, &mut saved_dbl);
         self.wire_ports(
@@ -1216,6 +1222,8 @@ impl Elaborator<'_> {
         std::mem::swap(&mut self.rtn_decl_genvars, &mut saved_rtn_dgv);
         std::mem::swap(&mut self.decl_pos, &mut saved_decl_pos);
         self.lex.mark_exchange(Mark::DeclPos, &mut saved_dpos_scope);
+        self.lex.mark_exchange(Mark::TfDecl, &mut saved_decl_scope);
+        std::mem::swap(&mut self.cur_module_span, &mut saved_module_span);
         std::mem::swap(&mut self.decl_pos_range, &mut saved_dpos_range);
         std::mem::swap(&mut self.decl_block_locals, &mut saved_dbl);
 

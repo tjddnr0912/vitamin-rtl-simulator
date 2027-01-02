@@ -245,8 +245,12 @@ impl Elaborator<'_> {
             .iter()
             .any(|a| matches!(a.kind, ast::ExprKind::NamedArg { .. }))
         {
-            match self.resolve_named_args(&scope_out(lexscope::rtn_show(&tname)), &task.ports, args)
-            {
+            match self.resolve_named_args(
+                &scope_out(lexscope::rtn_show(&tname)),
+                Some(&tname),
+                &task.ports,
+                args,
+            ) {
                 Some(v) => {
                     reordered_args = v;
                     &reordered_args
@@ -297,7 +301,10 @@ impl Elaborator<'_> {
                     p.dir,
                     ast::PortDir::Input | ast::PortDir::Output | ast::PortDir::Inout
                 )
-                && matches!(self.classify_array_formal(p), Some(Ok(_))))
+                && matches!(
+                    self.at_header_text(&tname, |s| s.classify_array_formal(p)),
+                    Some(Ok(_))
+                ))
         }) {
             self.error(
                 MsgCode::ElabUnsupported,
@@ -321,7 +328,7 @@ impl Elaborator<'_> {
             // executor is `&self`, can't populate the heap) — that case stays loud in the
             // post-pass (`resolve_frame_task_rejects`). Output/inout dyn-array formals are
             // already loud (the unpacked-array formal guard above).
-            self.emit_frame_task_call(b, fid, &task, args);
+            self.emit_frame_task_call(b, fid, &tname, &task, args);
             return;
         }
         if self.inline_stack.iter().any(|n| n.matches_key(&tname)) {
@@ -392,9 +399,12 @@ impl Elaborator<'_> {
         // `t_out(a[3:0])` and `t_out(w)` with `logic [31:0] w` are not, and the old
         // gate refused all three with the same sentence. See the three narrowed
         // rejections in the Output|Inout arm below for each surviving reason.
-        let Some(eff_args) =
-            self.fill_default_args(&scope_out(lexscope::rtn_show(&tname)), &task.ports, args)
-        else {
+        let Some(eff_args) = self.fill_default_args(
+            &scope_out(lexscope::rtn_show(&tname)),
+            Some(&tname),
+            &task.ports,
+            args,
+        ) else {
             return;
         };
 
@@ -452,7 +462,7 @@ impl Elaborator<'_> {
                     // loud-rejects statement bodies, so a function can't mutate mid-body,
                     // making its direct alias safe.) A non-bare / mismatched actual is loud.
                     if self.is_input_dyn_array_formal(p) {
-                        match self.dyn_array_actual_net(a, p) {
+                        match self.dyn_array_actual_net(&tname, a, p) {
                             Some(caller_net) => {
                                 let snap = self.alloc_dyn_snapshot(caller_net);
                                 let sid = self.push_stmt(ir::Stmt::SysTask {

@@ -968,13 +968,14 @@
 
 ### `3` — a constant call in a generate block binds the module's same-named function (`①`)
 * slot: after 1
-* symptom: §2 🆕 AG — a constant call in a generate block binds the module's same-named function, and a module routine's header called from a generate block folds at the block's prefix (x_gen_fn `P=7`, iverilog `P=3`; g_ret_modpar `P=232`, both oracles `P=8`)
-* fix: first: register generate routines per scope in the constant table (one slice with §3.b `gen-rtn-edges`' constant-call half), then fold a routine's header at its declaring prefix (`rtn_decl_scope` as the window key)
+* symptom: §2 🆕 AG — a constant call in a generate block binds the module's same-named function (x_gen_fn `P=7`, iverilog `P=3`). A module routine's header called from a generate block is read where the routine is declared now (g_ret_modpar, g_for_ret_par, rv558_gen)
+* fix: first: register generate routines per scope in the constant table (one slice with §3.b `gen-rtn-edges`' constant-call half)
 * note: the body half is Q-RTNBODYSCOPE
 
 ### `Q-RTNBODYSCOPE` — a constant call's body folds at the call's scope, not the routine's (`①`)
 * slot: after 3
 * slot: `$unit` half after 4
+* done for a function of a module, an interface or a generate block: a constant call reads its body where the function is declared. Left: the `$unit` half
 * symptom: a constant call's BODY folds at the call's scope: §2 🆕 AG names a routine's header only: a body-local range: sc_widf_gif `logic [W-1:0] t; t = 8'hA5; f = t;`, home W=8, call W=4, `00000101`, all three `10100101`
 * witness: a body's own name read: bd_loop_gif `for (int i = 0; i < W; i++) t[i] = 1'b1;` over `logic [7:0] t`, home 4, call 8, `11111111`, all three `xxxx1111`
 * witness: bd_if_gif, bd_sel_gif E3009, all three `xxxx1111`, and their `+:` spelling gives a value: bd_if2_gif `t[0 +: 4] = 4'hF; if (W == 8) t[4 +: 4] = 4'hA;` `10101111`, bd_sel2_gif `t[0 +: W] = 8'hFF;` `11111111`, all three `xxxx1111`, each with a twin (the call's constant renamed; bd_loop_gif's, bd_loop_unit's, bd_if2_gif's, bd_sel2_gif's `00001111`, all three `xxxx1111`) that §4.5.633's set marks `f.t`

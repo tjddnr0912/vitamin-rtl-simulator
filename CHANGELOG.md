@@ -9,6 +9,28 @@ changed for a user of the simulator.
 
 ## [Unreleased]
 
+### Fixed — a function reads the names of the scope that declares it
+
+- A function of a module, an interface or a generate block that is copied into its caller, and a
+  constant call of a module's function, now take a name they do not declare, and the ranges of their
+  formals, result and locals, from the scope that declares the function (IEEE 1800-2017 23.9). The
+  default of an argument that a call leaves out is read there too (13.5.3). A generate block, a loop's
+  genvar or a named block around the call that declares the same name answered before.
+
+  With `parameter W = 4, K = 3;` in the module and `localparam W = 9; localparam K = 100;` in a
+  generate block `g`, called inside `g`:
+
+  | call | function | printed before | printed now |
+  |---|---|---|---|
+  | `f(-1)`, `$bits(f(-1))` | `function [W-1:0] f(input int a); f = a;` | `1ff`, 9 | `f`, 4 |
+  | `h(-1)` | `function [15:0] h(input [W-1:0] a); h = a;` | `01ff` | `000f` |
+  | `b(1)` | `function [15:0] b(input int a); b = a + K;` | `101` | `4` |
+  | `l(-1)` | a local `reg [W-1:0] t` between `a` and the result | `01ff` | `000f` |
+
+  A program that ran on one of those wrong values may be refused now: a bit select of a formal or a
+  local in a constant function, which had an answer only because a genvar or a constant of the caller
+  had the same name, is refused like the same program with the names told apart.
+
 ### Fixed — a field width on `%h`, `%x`, `%o` and `%b`
 
 - A field width on `%h`, `%x`, `%o` or `%b` now sizes the digits (IEEE 1800-2017 21.2.1.3): the

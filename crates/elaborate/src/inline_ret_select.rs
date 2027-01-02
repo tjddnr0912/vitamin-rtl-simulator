@@ -25,15 +25,16 @@
 //!   reject a reversed one);
 //! - the base must be the return variable itself (not a nested select);
 //! - every name the body or its declarations resolve is declared by the body and
-//!   bound before it is read (`body_binding_hazard`): the inline lane lowers the
-//!   body where the CALL is, so a name that reaches the fold unbound — a parameter,
-//!   module signal or package item, a local read before its first assignment or
-//!   after its block, a constant in a formal's or local's range — binds in the
-//!   caller's scope (grounding c49, c40; row-25 lens r1 B1/B2). That root is
-//!   pre-existing for a whole write and is not widened here;
+//!   bound before it is read (`body_binding_hazard`): a name that reaches the fold
+//!   unbound — a parameter, module signal or package item, a local read before its
+//!   first assignment or after its block, a constant in a formal's or local's
+//!   range — binds in the scope the inline lane reads the body in: the one that
+//!   declares a module's, an interface's or a generate block's function, the call's
+//!   for a package's or a `$unit` function. A local unbound that way is not widened
+//!   here;
 //! - the return type's range must be written in literals and fold to non-negative
 //!   bounds whose width is the width the fold sizes the return with (a bound naming
-//!   a constant folds where the call is too, grounding c53);
+//!   a constant is read in the same scope as the body);
 //! - in a body that writes a select of its return variable, EVERY assigned value
 //!   must be repeatable (`expr_is_repeatable`): the merge names the running value
 //!   once per kept slice, drops a value the select puts out of range, and the
@@ -100,17 +101,17 @@ pub(crate) fn body_writes_ret_select(s: &ast::Stmt, fname: &str) -> bool {
     }
 }
 
-/// Why a select-writing body cannot be folded where the CALL is, or `None` when
+/// Why a select-writing body cannot be folded into its caller, or `None` when
 /// every name the body or its declarations resolve is declared by the body and
 /// bound before it is read.
 ///
-/// The inline fold lowers the body at the call site: a formal is bound for the whole
+/// The inline fold copies the body into the caller: a formal is bound for the whole
 /// body, a local only from its first assignment (a substitution push), block-locals
-/// are flattened into one name space, and every declaration range is folded in the
-/// caller's window. Any name that reaches the fold unbound therefore resolves to
-/// whatever the CALLER has under it — a module or generate constant, a net, a genvar,
-/// a named-block variable (row-25 lens r1: q3a, q3b, q3c, q3e, q3o, q3q, q3r, q3t,
-/// q3v, q3w, q3z, q4b). This test fails closed on every such shape:
+/// are flattened into one name space, and every declaration range is folded there too.
+/// Any name that reaches the fold unbound therefore resolves to whatever the scope the
+/// body is read in has under it (the one that declares the function ; the caller's for
+/// a package's or a `$unit` function) — a constant, a net, a genvar, a named-block
+/// variable. This test fails closed on every such shape:
 /// - a name it does not declare (a parameter, a module signal, a package item, an
 ///   enum label, a call, a hierarchical name, a named or type-parameter cast);
 /// - a read of a local that no assignment dominates in straight-line order, in the
@@ -325,7 +326,7 @@ impl BindWalk<'_> {
 }
 
 /// `expr_reads_only_locals` reads a cast's operand, not its TARGET: a size cast
-/// `K'(x)` folds `K` where the call is. A size target must name nothing at all; a
+/// `K'(x)` folds `K` in the scope the body is read in. A size target must name nothing at all; a
 /// named or type-parameter target is a name.
 fn cast_target_reads_a_name(e: &ast::Expr) -> bool {
     if let ast::ExprKind::Cast { target, .. } = &e.kind {

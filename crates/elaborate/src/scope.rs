@@ -180,16 +180,13 @@ impl Elaborator<'_> {
         }
     }
 
-    /// R19-X1: does this filled DEFAULT argument value mean the same thing HERE as it
-    /// does where the subroutine is DECLARED?
+    /// Does this filled DEFAULT argument value mean the same thing HERE as it does where
+    /// the subroutine is DECLARED?
     ///
-    /// vita lowers a default in the CALLER's scope; IEEE 1800 §13.5.4 evaluates it in
-    /// the subroutine's own. MEASURED divergence — a module task
-    /// `tw(output int x, input int y = g)` called from a task body that declares its
-    /// own `g` read the CALLER's `g`: vita printed `91` where iverilog prints `6`, at
-    /// exit 0, no diagnostic. (The same hazard for a CLASS-method default was already
-    /// closed by [`Self::default_is_scope_safe`]; the plain function/task twin was
-    /// not — the pattern this codebase keeps re-learning.)
+    /// vita lowers some defaults where the CALL stands: that of an unpacked or dynamic
+    /// array, of an `output` or `inout`, of a class method, of a routine of a package or of
+    /// `$unit` (the others: [`Self::with_default_arg_scope`]). IEEE 1800-2017 13.5.3
+    /// evaluates a default in the scope that declares the subroutine.
     ///
     /// Answers by COMPARING BINDINGS rather than by banning names, because banning
     /// them would loud-reject the common and correct case: a module-level default

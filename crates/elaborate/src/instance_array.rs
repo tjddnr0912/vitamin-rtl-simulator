@@ -101,6 +101,9 @@ impl Elaborator<'_> {
         // Everything the prepass binds is scratch; the tables are put back.
         // U3 (SIDE8, `bound/undo.rs`).
         let side = self.side_snapshot();
+        // The functions the header can call are the parent's (the child's are in no table
+        // here), and one reads its names in this scope, where the child's constants stand.
+        let saved_decl_scope = self.lex.mark_swap_here(Mark::TfDecl);
         let (saved, _) = self.bind_params(child, overrides);
         let mut port_widths: Vec<(String, u32)> = Vec::with_capacity(ports.len());
         let mut widths_ok = true;
@@ -127,6 +130,7 @@ impl Elaborator<'_> {
             }
             port_widths.push((p.name.name.clone(), w.min(u32::MAX as u64) as u32));
         }
+        self.lex.mark_put(Mark::TfDecl, saved_decl_scope);
         self.restore_params(saved);
         self.side_restore(side);
         if !widths_ok {

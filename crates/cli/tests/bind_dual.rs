@@ -1023,7 +1023,7 @@ const CALL_ROWS: &[(&str, &str, &str, u32)] = &[
     (
         "B08RetSel",
         "elaborate/src/inline_fn.rs",
-        "reduce_function_body",
+        "reduce_bound_body",
         1,
     ),
     (
@@ -1358,7 +1358,7 @@ const WINDOWS: &[(&str, &str, &str, &str, &str, &str)] = &[
     (
         "B08RetSel",
         "elaborate/src/inline_fn.rs",
-        "reduce_function_body",
+        "reduce_bound_body",
         "body_writes_ret_select",
         "func.body func.name.name",
         "8d6f8b42f53cbcba",
@@ -2077,7 +2077,7 @@ fn bind_dual_askers_controls() {
     }
     if !fired(
         &m,
-        "CALL_ROW UNCOVERED B99Planted elaborate/src/inline_fn.rs reduce_function_body",
+        "CALL_ROW UNCOVERED B99Planted elaborate/src/inline_fn.rs reduce_bound_body",
     ) {
         silent.push("CALL_ROW not covered");
     }

@@ -1282,23 +1282,31 @@ impl Elaborator<'_> {
         // lowered (a cast width, a replication count, a select bound) is that
         // routine's text — PRE first, then its package's function where PRE answered
         // (`decl_scope.rs`).
+        // The function that `name` resolves to here is read in its own text.
+        let call = || {
+            let (f, pkg) = self.const_fn_def(name)?;
+            self.in_function_text(f, pkg.as_deref(), |s, at| {
+                s.eval_const_call_at(name, args, (caller, at), depth)
+            })
+        };
         let r = if let Some(win) = self.decl_body_win() {
             let armed = self.decl_enter(&Some(win), false);
-            let r = self.decl_split(|| self.eval_const_call_at(name, args, caller, depth));
+            let r = self.decl_split(call);
             self.decl_exit(armed);
             r
         } else {
-            self.eval_const_call_at(name, args, caller, depth)
+            call()
         };
         self.respell.const_ended(name, r.is_some());
         r
     }
 
+    /// `caller`: the frame the arguments are read in, and where their text looks its names up.
     fn eval_const_call_at(
         &self,
         name: &ast::HierPath,
         args: &[ast::Expr],
-        caller: &ConstFrame,
+        (caller, at): (&ConstFrame, &Option<ScopeRef>),
         depth: u32,
     ) -> Option<i64> {
         const MAX_DEPTH: u32 = 64;
@@ -1365,7 +1373,7 @@ impl Elaborator<'_> {
             // module-scope delegation below). One level per default makes the
             // depth cap bound it — E3009, not a crash. iverilog aborts on both.
             let av = if let Some(a) = args.get(i) {
-                self.eval_const_assign(a, caller, depth, tw)?
+                self.in_text_at(at, |s| s.eval_const_assign(a, caller, depth, tw))?
             } else if let Some(d) = &p.default {
                 self.with_decl_hdr(&win, |s| {
                     s.decl_split(|| s.eval_const_assign(d, &fr, depth + 1, tw))

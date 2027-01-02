@@ -102,7 +102,7 @@ impl Elaborator<'_> {
 
     /// [`Self::cur_gen_rtn_key`]'s text rule (PRE's body).
     fn cur_gen_rtn_key_text(&self, bare: &str) -> Option<RtnKey> {
-        let inst = self.lex.mark_text(Mark::Inst);
+        let inst = self.lex.mark_text(Mark::TfDecl);
         let cur = self.lex.cur_prefix_text();
         let rel = if inst.is_empty() {
             cur
@@ -145,9 +145,9 @@ impl Elaborator<'_> {
     /// This is the routine-table twin of `walk_scopes_key` (lexscope/walk.rs), and it is a
     /// separate walk for one reason: `func_table` is MODULE-local (taken and
     /// restored per instance), so its keys are module-relative while `cur_prefix`
-    /// is absolute. The walk therefore runs over `cur_prefix` minus the instance mark
-    /// (`Mark::Inst`, the Elaborator's `inst_prefix` until LS3b ; `walk_rtn_scopes_text`
-    /// reads it as `mark_text(Mark::Inst)`)
+    /// is absolute. The walk therefore runs over `cur_prefix` minus the prefix of the
+    /// instance whose tables these are (`Mark::TfDecl`, which `walk_rtn_scopes_text`
+    /// reads as `mark_text(Mark::TfDecl)`)
     /// and never crosses an instance boundary — a child instance elaborates with
     /// its own tables, so there is nothing outside this module to reach.
     ///
@@ -170,16 +170,15 @@ impl Elaborator<'_> {
 
     /// [`Self::walk_rtn_scopes`]'s text walk (PRE's body).
     fn walk_rtn_scopes_text(&self, bare: &str, hit: &impl Fn(&RtnKey) -> bool) -> Option<RtnKey> {
-        let inst = self.lex.mark_text(Mark::Inst);
+        let inst = self.lex.mark_text(Mark::TfDecl);
         let cur = self.lex.cur_prefix_text();
         let mut rel: &str = if inst.is_empty() {
             cur
         } else if cur == inst {
             return None;
         } else {
-            // `None` = not under this instance's path at all (a table swapped in
-            // for a parent expression — see the `wire_ports` swap). No generate
-            // scope of THIS position can be claimed; fall back to the module key.
+            // `None` = not under the path of the instance whose tables these are. No
+            // generate scope of THIS position can be claimed; fall back to the module key.
             cur.strip_prefix(inst).and_then(|r| r.strip_prefix('.'))?
         };
         loop {

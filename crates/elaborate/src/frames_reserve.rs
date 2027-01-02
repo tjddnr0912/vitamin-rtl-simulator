@@ -1091,6 +1091,15 @@ impl Elaborator<'_> {
     pub(crate) fn open_genvar(&mut self, key: NewKey, value: i64) {
         let under = self.take_const_at(&key);
         self.put_const_at(&key, under.genvar_over(value));
+        // The text of a function of the module finds there what the genvar covers (`const_text_at`).
+        let covered = key.covered();
+        if let Some(net) = self.symbols.get_new(&key).copied() {
+            self.symbols.insert_new(covered.clone(), net);
+        }
+        if let Some(of) = self.pkg_var_aliases.get_new(&key).cloned() {
+            self.pkg_var_aliases.insert_new(covered.clone(), of);
+        }
+        self.put_const_at(&covered, under.clone());
         self.gen_genvars.push(OpenGenvar { key, value, under });
     }
 
@@ -1108,6 +1117,10 @@ impl Elaborator<'_> {
     pub(crate) fn close_genvar(&mut self) -> Option<(NewKey, i64)> {
         let g = self.gen_genvars.pop()?;
         self.take_const_at(&g.key);
+        let covered = g.key.covered();
+        self.symbols.remove_new(&covered);
+        self.pkg_var_aliases.remove_new(&covered);
+        self.take_const_at(&covered);
         self.put_const_at(&g.key, g.under);
         Some((g.key, g.value))
     }

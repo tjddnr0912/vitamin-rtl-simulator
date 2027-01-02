@@ -402,3 +402,21 @@ impl DeclKey {
         self.0.split('.').any(|seg| seg.starts_with("$func$"))
     }
 }
+
+impl NewKey {
+    /// Where the constant that a genvar at this key covers stands while the loop is open.
+    pub(crate) fn covered(&self) -> NewKey {
+        NewKey(Self::covered_text(&self.0))
+    }
+
+    /// The text of [`Self::covered`] for the key text `key`: no source spells it, and it does not begin
+    /// with the `$` of a net that vita makes.
+    pub(super) fn covered_text(key: &str) -> String {
+        format!("{key}.#covered")
+    }
+
+    /// Is this the key with the text `key` ?
+    pub(super) fn is_at(&self, key: &str) -> bool {
+        self.0 == key
+    }
+}

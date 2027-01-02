@@ -74,7 +74,7 @@ impl Elaborator<'_> {
     /// than formals — leaving the caller exactly as conservative as it was.
     ///
     /// An OMITTED formal (and a valueless `.formal()`) binds its DEFAULT, an expression
-    /// lowered in the caller's own scope, so it CAN read the flattened `name`. It is
+    /// that stands in the declaration and not at the call, so it CAN read `name`. It is
     /// reported as an `Input` bind rather than dropped: a read is a read, whoever wrote
     /// the expression. (`default_binding_matches_decl_scope` is the separate, and
     /// stricter, question of whether that lowering is legitimate at all.)
@@ -491,7 +491,7 @@ impl Elaborator<'_> {
         if callee.segments.len() == 2 {
             return callee.segments.iter().all(|s| s.name != name);
         }
-        // R19: an OMITTED formal's DEFAULT is lowered in the caller's scope too, so a
+        // An OMITTED formal's DEFAULT is read for this call too, so a
         // call whose written-out arguments never mention `name` can still read it. The
         // args loop above cannot see that — the expression is on the callee's port.
         if !self

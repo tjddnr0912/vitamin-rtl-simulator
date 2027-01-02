@@ -301,10 +301,13 @@
 * note (batch 10, Q-TASKARGINST): SIX tests of `crates/cli/tests/block_local_leak.rs` print a WRONG line since the row, on purpose: in each a block of a static task declares an output argument's name again (`begin int o; o = 11; end`), its value went into the argument until then, and the test was written so that this value IS the right answer; the entry's own defect stands under it. Without the block the build before the row prints the same wrong line. Whoever repairs the entry turns its tests; the right value stands in each comment: `unit_constant_read_before`, `unit_constant_of_a_wildcard`, `unit_constant_in_a_callee`, `unit_function_the_module_has` print `R=7`, right `R=11`; `unit_constant_in_a_range` prints `R=11`, right `R=203`; `unit_constant_in_a_cast` prints `R=-5`, right `R=-53`
 * status: OPEN (§5.2 row 4)
 
-#### `🆕 AG` — a constant call in a generate block binds the module's same-named function · **OPEN**
-* the constant lane has no generate scoping: `const_func_table` is module-level (`instance.rs:521`), so a constant call in a generate block binds the module's same-named function (x_gen_fn `P=7 bw=8`, iverilog `P=3 bw=4`; verilator refuses a generate-scoped constant function, IEEE 1800-2023 §13.4.3; staged two-CU st2 `c.g.P=5`, iverilog 3), and a module routine's header called from a generate block folds at the block's prefix (g_ret_modpar `P=232`, g_for_ret_par over a genvar `W`, rv558_gen `P=255`; both oracles `P=8`, `P=15`; rv560_genwide loud)
-* fix: generate routines registered per scope in the constant table (the root of §3.b `gen-rtn-edges`' constant-call half: one slice) and a routine's header folded at its declaring prefix (`rtn_decl_scope` as the window key)
-* iverilog (generate functions), 2 oracles (a module routine at a generate call site)
+#### `🆕 AG` — a constant call in a generate block takes the outer function of its name · **OPEN**
+* class: a generate block declares a function and a constant of the block (a localparam, a range, a count, a select, a generate condition or label, an override) calls it. The table of constant functions knows the module's, the imported and `$unit`'s functions only: where one of them has the name, its value is taken in silence, else the constant is refused (E3009)
+* IEEE 1800-2017 §13.4.3: "Constant functions shall not be declared inside a generate block (see Clause 27)": the text is illegal and has to be refused ; §23.9: the name means the block's function, so the outer one is no answer either
+* smallest program: `module top; function automatic int F(input int a); return a + 5; endfunction if (1) begin : g function automatic int F(input int a); return a + 1; endfunction localparam int C = F(3); initial $display("%0d", C); end endmodule`: vita 8, iverilog 13.0 prints 4, verilator 5.054 refuses it ; without the outer `F` vita refuses it too (also x_gen_fn `P=7 bw=8`, iverilog `P=3 bw=4` ; st2 `c.g.P=5`, iverilog 3)
+* tried: the block's function is meant where the TEXT of the call stands inside the generate construct (a typedef, a default or a routine from outside keeps its own) ; its value is refused, its type stays known, and a call that is not reached (`?:`, `&&`, `||`, `$bits`) is not refused. That much held. What did not: the width of a text AROUND a call that is not reached was found by folding it, so `1 ? 4'd7 : V[F(3)+:4]` fell to 32 bits in silence where it had been right. The last trial, `judge4/h8_full.patch` in the work folder of batch 11, takes the width of a bit select and of `+:` and `-:` from the text
+* what that trial still refuses: an arm not taken whose width needs the value (`1 ? 8'd7 : V[F(3):0]`, `{F(4){1'b1}}`, `F(4)'(1)`) ; an array element with such an index in a generate condition ; a `?:` of strings with a second one in the arm not taken (legal) ; `$info("%0d", F(2))`. What it lets run: another error in an operand that `&&` or `||` leaves out (`0 && (F(2) + nosuch)`). It moves the row `c.calls.const_self_width` of structure_ratchet, which is a rule, and was not measured on the suite or for cost
+* do first: the width of a select whose index lies outside its vector, and `&&` and `||` with each operand at its own width: both are older and the trial stands on them
 * status: OPEN (§5.2 row 3)
 
 #### `🆕 AH` — an instance array binds a child's header at the parent's scope · **OPEN**
@@ -1762,6 +1765,7 @@
 
 #### `inlined-body-free-name` — a routine body lowered in the calling block binds a same-named local · **OPEN (part)**
 * note (batch 10, the fix round of Q-TASKARGINST): REPAIRED for a static task or a `function void` that a module, an interface or a generate block declares: its body is lowered in the scope that declares it (`Elaborator::with_task_scope`, IEEE 1800-2017 23.9 and 13.3), and only its per-call variables (`automatic`, a loop variable) stay with the call (`crates/cli/tests/task_free_names.rs`; seven known-wrong lines of `timing_control_block_locals.rs` are right with it: b7_plain, b7d_plain, b7w_plain, b7n_plain, b7g, b6_plain, and l1b_plain, a `let` that such a task uses). OPEN for a package's and a `$unit`'s routine and for a `let` (door (3) of §5.2 Q-SCOPEBIND). The lines below that name a module static task tell of the time before; the refusal of a local under a timing control that such a task's text names is not lifted with it, so it refuses more than it has to
+* note (functions): a function of a module, an interface or a generate block that is copied into its caller is read where it is declared too (`Elaborator::with_function_scope`, `crates/cli/tests/function_free_names.rs`) ; a package's and a `$unit`'s are not (`inline-fn-callsite-bind`)
 * A static task's (or `function void`'s), a package routine's (static or automatic, task or function) and a `let`'s body is lowered inside the calling block, so a free name it shares with a block-local of that block binds the local: b7_plain `a=9`, b7d_plain (`#(z)`) `a=2`, b7w_plain (the task writes `z`) `b=7 mz=5`, b7n_plain, b7g (`always @(posedge clk) begin int z;`), b6_plain (an imported package variable `pv=5 a=9`), r8_plain / r8a_plain / r8f_plain (a package task, automatic task or function reading a name its package imports, `a=9`), l2_plain / l1b_plain (a `let`, `a=9`)
 * oracles: iverilog, sv2v → iverilog and verilator `a=5`, `a=5`, `b=9 mz=7`, `a=5`, verilator alone `a=5` for `let`.
 * Allow-listed as non-capturing for their own body (rounds 5–6, every free-name kind): a module `automatic` task, a module non-void function, a module static task reached only through an `automatic` task, a hierarchical call into a child or an interface.
@@ -1909,13 +1913,13 @@
 * The inline-fold lane takes §11.6.1 context by name (`inline_fn.rs` `scope.dims`)
 * status: BLOCKED (binding-resolved geometry)
 
-#### `inline-fn-callsite-bind` — an inlined function body binds unbound names where the call is · **OPEN**
-* An inlined function body binds every name that reaches the fold unbound where the CALL is (`inline_fn.rs` `reduce_function_body`: a formal is bound for the whole body, a local only from its first assignment, block-locals share one flat name space, and every declaration range folds in the caller's window), so a generate block, a caller's named block or the module answers instead of the declaring scope, whole-write lane, PRE and §4.5.615 alike: a free name (c49 `h = K` under `g: localparam K = 3`: `z=0011`, iverilog, sv2v → iverilog and verilator `z=0001`)
+#### `inline-fn-callsite-bind` — an inlined function body of a package or `$unit` binds unbound names where the call is, and a local is bound only from its assignment · **OPEN**
+* REPAIRED for a function that a module, an interface or a generate block declares: its text is read where it is declared (`with_function_scope`, `at_header_text`, `in_function_text` ; IEEE 1800-2017 §23.9, §13.5.3 ; `crates/cli/tests/function_free_names.rs`). OPEN for a function of a package or of `$unit`, and for the binding of locals inside one body (every function)
+* An inlined function body of a package or of `$unit` binds every name that reaches the fold unbound where the CALL is (`inline_fn.rs` `reduce_function_body`: a formal is bound for the whole body, a local only from its first assignment, block-locals share one flat name space, and every declaration range folds in the caller's window), so a generate block, a caller's named block or the module answers instead of the declaring scope, whole-write lane, PRE and §4.5.615 alike
 * a local read before its first assignment (q3c_twin `f = {a, t}` with a module `wire t`: `y=01101010`, iverilog and sv2v → iverilog `0110xxxx`, verilator `01100000`)
 * a block-local in a sibling block (q3q_twin: `y=01100110`, iverilog and sv2v → iverilog `xxxx0110`, verilator `00000110`)
 * a block-local shadowing a formal (q3r_twin: `y=01100110`, iverilog and sv2v → iverilog `0110xxxx`, verilator `01100000`)
 * a block-local name read after its block (q3t_twin: `y=01100110`, all three `01101001`)
-* a local's range naming a module constant called under a generate block that redeclares it (q3v_twin: `w=ff`, all three `w=0f`) and the return range likewise (c53: `z=00000011`, all three `00001011`)
 * witness: and an imported package function's part-select read bound folds the importing module's constant (c48: `a[K+1:0]` `z=1111`, all three `0111`).
 * witness: a package function's local range folds the caller's constant of the same name: ds_body `package q; localparam logic Q = 1'b1; function automatic int h(input int a); logic [(4'd9 / Q):0] t; t = '1; return $bits(t) + a; endfunction endpackage` in `module top; localparam logic Q = 1'b0; int v; initial begin v = q::h(0); $display("A v=%0d", v); $finish; end endmodule`: PRE d59629fa `A v=1`, iverilog and verilator `A v=10`
 * the same for a formal's range and a return range (ds_formal `A v=1`, iverilog and verilator `A v=10`; ds_ret4 `A v=1`, both `A v=1023`) and through a constant call (ds2p_d, r07, k3x4)
@@ -1925,7 +1929,7 @@
 * oracles: 3 oracles
 * witness (2026-11-09, local run log F-N8): the caller-scope fold also gives PRE false causes: f01_unit_lp_shadow (`$unit` `localparam int Q = 1; localparam logic [(8/Q):0] P = 0;`, module `localparam int Q = 0;`, `$bits(P)`)
   * PRE ``t.sv:2:19: error[VITA-E3009] E-ELAB-UNSUPPORTED: undefined name `Q` is not allowed in a constant range bound [in top]``; iverilog `A bp=9`, sv2v `A bp=x`, verilator `A bp=9`
-* witness: f04_mod_fn_at_net (a module function with a local `logic [(8/Q):0] t`, called from generate block g with `Q = 0` in `logic [f-1:0] w;`) PRE `t.sv:6:12: error[VITA-E3009] E-ELAB-UNSUPPORTED: a function call that does not fold to a constant is not allowed in a constant range bound (…) [in top.g]`; iverilog = sv2v = verilator `A bw=9`
+* witness: f04_mod_fn_at_net (a module function with a local `logic [(8/Q):0] t`, called from generate block g with `Q = 0` in `logic [f-1:0] w;` ; iverilog = sv2v = verilator `A bw=9`): the scope half is repaired ; it is still refused for `$bits` of a local in a constant function, which is refused without a second `Q` too
 * witness: f05_unit_fn_at_net, f06_unit_fn_at_lp (a `$unit` function in a net's range and a localparam's) and f07_pkg_fn_at_net (`q::h`) PRE the same text at t.sv:5:10, t.sv:5:21 and t.sv:4:10 `[in top]`; iverilog and verilator `A bw=9` / `A bp=9` / `A bw=9`, sv2v `x` on f05 and f06, `A bw=9` on f07
 * page cells (2026-11-09, row 46 plan F4): entropy_src keeps 2 E3009 from a package routine's locals, `prim_mubi_pkg.sv:114:12` `undefined name MuBi4Width` … `[in entropy_src.u_entropy_src_core.$func$prim_mubi_pkg::mubi4_and]` and `:88:12` the same for mubi4_or
 * note: so the 16 prim_mubi local hunks stay in the row-9 overlay until this lands (only entropy_src needs them)
@@ -2403,12 +2407,12 @@
 * pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
 
-#### `constant-call-reads-calling-genvar` — a function called in a generate loop reads the loop's genvar for the module constant of that name · **OPEN**
-* symptom: `localparam int LIM = 7; function automatic int f(input int x); return x + LIM; endfunction for (genvar LIM = 1; ..) localparam int K = f(LIM);` gives K = 2 for 8; generate conditions and ranges too
-* at run time: a static function that is folded into its caller (`function [7:0] f(input [7:0] a); f = a + K; endfunction`, module `K` 40, `genvar K` 1, 2) gives 2 3 for 41 41; the range of the result of a static function (`function logic [W-1:0] trunc(..)` under `genvar W`) and the free name of a `let` alike. A real constant there is refused (E3009)
-* right since batch 10: a static task's body, which looks names up where it is declared (`inlined-body-free-name`)
-* IEEE 1800-2017 §23.9, §27.4; oracles: verilator 5.054, and iverilog 13.0 for the run-time form
-* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
+#### `constant-call-reads-calling-genvar` — a function called in a generate loop reads the loop's genvar for the module constant of that name · **FIXED**
+* FIXED: a function of a module, an interface or a generate block is read where it is declared, in a constant call and at run time, and a genvar of a loop around the call hides no name from it (`crates/cli/tests/function_free_names.rs`). A `let` is not a function: `let-reads-calling-genvar`
+
+#### `let-reads-calling-genvar` — a `let` used in a generate loop reads the loop's genvar for the module constant of that name · **OPEN**
+* symptom: `localparam int K = 40; let lf(a) = a + K;` under `for (genvar K = 1; K < 3; K++) .. lf(1)` gives 2 and 3, right is 41 and 41
+* IEEE 1800-2017 §23.9, §27.4; oracle: verilator 5.054 (iverilog 13.0 has no `let`)
 * status: OPEN
 
 #### `generate-name-declared-later` — a name in a generate block is taken from a declaration that stands further down in the block · **OPEN**
@@ -2417,11 +2421,8 @@
 * pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
 * status: OPEN
 
-#### `default-argument-reads-calling-genvar` — the default value of an argument reads the calling loop's genvar for the module constant · **OPEN**
-* symptom: `localparam int LIM = 7; task T(input int a = LIM);` called as `T()` under `for (genvar LIM = 0; ..)` passes 0, right is 7
-* IEEE 1800-2017 §13.5.3: the default is evaluated in the scope of the subroutine's declaration; oracles: iverilog 13.0 = verilator 5.054
-* pre-existing: batch 9's binary `132563c1` and batch 10's at `17f73220` print the same line, run at batch 10's landing docs
-* status: OPEN
+#### `default-argument-reads-calling-genvar` — the default value of an argument reads the calling loop's genvar for the module constant · **FIXED**
+* FIXED: the default of an `input` without unpacked dimensions, of a function or task that a module, an interface or a generate block declares, is read where the routine is declared (IEEE 1800-2017 §13.5.3 ; `crates/cli/tests/function_free_names.rs`)
 
 #### `callee-reads-callers-enum-label` — a static task reads the enum label its caller's body declares for the module constant of that name · **OPEN**
 * symptom: module `localparam int IDLE = 7; task U; r = r * 100 + IDLE; endtask`, and a task with its own `typedef enum int {IDLE = 3, RUN = 4} st_t;` that calls `U`: `U` adds 3, right is 7
@@ -3331,6 +3332,33 @@
 
 #### `enum-next-of-invalid-value` — `next()` and `prev()` of a value that is no label
 * vita gives 0 for `next` and the value before for `prev`, 32 bits wide; iverilog 13.0 gives x, verilator 5.054 0 for both. IEEE 1800-2017 §6.19.5.3 speaks of valid values only. The width is the entry on the 32-bit result of enum methods
+
+#### `constfn-formal-select-reads-module-constant` — a select of a formal in a constant function reads the module's constant of that name · **OPEN**
+* symptom: `localparam logic [3:0] i = 4'hF; function automatic int lsb(input logic [3:0] i); lsb = i[0] ? 0 : i[1] ? 1 : 2; endfunction localparam X = lsb(4);` gives `X` 0, right is 2 ; the same call at run time is right
+* IEEE 1800-2017 §23.9; oracles: iverilog 13.0 = verilator 5.054
+* status: OPEN
+
+#### `dyn-formal-pattern-read-one-call-late` — an assignment pattern given to the dynamic array formal of a function with a frame is read one call late · **OPEN**
+* symptom: `function automatic int s(input logic [7:0] a []); s = 0; foreach (a[i]) s = s + a[i]; endfunction` called as `s('{8'd2, 8'd3})` twice gives 0 and 0, right is 5 and 5
+* cause: `emit_frame_dyn_formal_markers` (`stmt_main.rs`) runs before the pattern is hoisted into a net, so the call has no marker and takes the snapshot of the call before
+* oracle: verilator 5.054 (iverilog 13.0 does not build it)
+* status: OPEN
+
+#### `dyn-formal-function-result-loses-sign` — a copied function with a dynamic array among its formals loses the sign of its result · **OPEN**
+* symptom: `function int ds(input byte a []); ds = -4; endfunction` prints 4294967292 for `ds(z)`, and `ds(z) < 0` is 0 ; right are -4 and 1
+* oracles: iverilog 13.0 = verilator 5.054
+* status: OPEN
+
+#### `frame-omitted-dyn-array-reads-last-call` — an omitted dynamic array argument of a function with a frame reads the array of the call before · **OPEN**
+* symptom: `byte e []; function automatic int s(input int k, input byte a [] = e); s = k; foreach (a[i]) s = s + a[i]; endfunction`: with `e = '{5, 6}`, `s(1)` gives 1 (right is 12), and `s(1)` after `e[0] = 50` gives the 12 of the call `s(1, e)` before it (right is 57)
+* oracles: iverilog 13.0 = verilator 5.054
+* status: OPEN
+
+#### `default-check-compares-net-and-int-only` — the check of a default that is lowered at the call does not see a real, a string or a constant over 64 bits · **OPEN**
+* symptom: `$unit` `localparam real R = 1.5; function automatic real fr(input real x = R);` called as `fr()` under a block with its own `R = 2.5` prints 2.50, right is 1.50 ; a `string` and an 80-bit constant alike
+* cause: `default_binding_matches_decl_scope` (`scope.rs`) compares the net and the 64-bit value of a name and nothing else. It stands for every default that is not read at the routine's home: a `$unit` routine's is wrong as above ; a package routine's is read in the package's scope and was right in the programs run
+* IEEE 1800-2017 §13.5.3; oracles: iverilog 13.0 = verilator 5.054
+* status: OPEN
 
 #### `scan-end-of-file` — the end of a file whose last line ends with a newline, read by `$fscanf(fd, "%d", x)`
 * vita and iverilog 13.0 return 0 for the round after the last number and -1 the round after that, verilator 5.054 -1 at once; IEEE 1800-2017 §21.3.4.3 gives EOF when the input ends before the first conversion

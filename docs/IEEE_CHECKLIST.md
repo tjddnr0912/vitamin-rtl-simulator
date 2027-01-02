@@ -689,13 +689,13 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 13.4.1 Void functions
 - [x] 13.4.1 Return values — a static function reading its return variable
 - [ ] 13.4.2 Static and automatic functions — §3.b §3.11, §3.b static-local, §2 static-local-folded-read-first, §2 caller-unit-static-copies, §2 no-result-static-copies, §2 frame-local-array, §2 function-array-formal-recursion, §2 static-string-function-keeps-text
-- [ ] 13.4.3 Constant functions — every `case` refused, many folds decline; §5.2 5, §3.b const-fn-case, §2 const-static-function-shares-local, §2 constant-call-reads-calling-genvar
+- [ ] 13.4.3 Constant functions — every `case` refused, many folds decline; §5.2 5, §3.b const-fn-case, §2 const-static-function-shares-local
 - [ ] 13.4.4 Background processes spawned by function calls — status not recorded
 
 **13.5 Subroutine calls and argument passing**
 - [ ] 13.5.1 Pass by value — an output array whose range runs the other way is copied back in reverse; §2 output-array-by-index
 - [ ] 13.5.2 Pass by reference — copy-in, copy-out; §5.2 Q-REFCOPY, §5.2 Q-REFALIAS, §5.2 Q-REFILLEGAL, §K6 ref-write-wakes-nobody
-- [ ] 13.5.3 Default argument values — §3.b pkg-default, §3.b hier-default-arg, §2 default-argument-reads-calling-genvar
+- [ ] 13.5.3 Default argument values — §3.b pkg-default, §3.b hier-default-arg
 - [x] 13.5.4 Argument binding by name in a direct call
 - [ ] 13.5.4 Named arguments in a hierarchical call — refused; not filed
 - [ ] 13.5.5 Optional argument list (empty positional argument) — §3.b empty-positional-argument
@@ -1152,7 +1152,7 @@ subroutines 13, packages 26, configurations 33, hierarchy 23)
 - [x] 27.3 Generate regions and the optional `generate` keyword
 - [ ] 27.3 Genvar declaration — reusing a variable's name accepted; §5.2 Q-GENVARALIAS
 - [ ] 27.3 Items in generate blocks (parameters, typedefs, routines) — §5.2 77, §3.b gen-enum-uncarried, §3.b gen-rtn-edges
-- [ ] 27.4 Loop generate constructs — a function called in the loop reads the genvar for a module constant of its name; §2 constant-call-reads-calling-genvar
+- [ ] 27.4 Loop generate constructs — a `let` used in the loop reads the genvar for a module constant of its name; §2 let-reads-calling-genvar
 - [ ] 27.5 Conditional generate `if` — the condition reads a name the block declares further down; §2 generate-name-declared-later
 - [ ] 27.5 Conditional generate `case` — label compares; §5.2 7, §2 gen-case-label-unfoldable, §3.b everyday-forms-refused
 - [ ] 27.5 String-valued parameters in a condition — §5.2 50, §3.b string-literal-condition-residue

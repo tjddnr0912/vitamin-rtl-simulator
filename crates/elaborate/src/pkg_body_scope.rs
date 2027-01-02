@@ -97,6 +97,11 @@ pub(crate) fn rtn_declared_names(
     names
 }
 
+/// Is `a` the declared default of `p`, filled in for an argument the call leaves out?
+fn is_declared_default(p: &ast::TfPort, a: &ast::Expr) -> bool {
+    (p.default.as_ref()).is_some_and(|d| d.span == a.span && (d.span.lo, d.span.hi) != (0, 0))
+}
+
 impl Elaborator<'_> {
     /// Every package routine BODY currently bound in this scope's routine tables,
     /// deduped by body span, in table order.
@@ -277,32 +282,31 @@ impl Elaborator<'_> {
         self.pkg_const_range.get(pkg)?.get(name).copied()
     }
 
-    /// IEEE 1800 §13.5.4: a formal's DEFAULT value is evaluated in the scope where
+    /// IEEE 1800-2017 13.5.3: a formal's DEFAULT value is evaluated in the scope where
     /// the subroutine is DECLARED. Every lane fills an omitted actual with the
-    /// declaration's default expression and lowers it beside the user's actuals in
-    /// the CALLER's scope (`fill_default_args` / `resolve_named_args`), which for a
-    /// PACKAGE routine bound a default naming a package variable, constant or sibling
-    /// routine to the caller module's same-named object (`gd()` with
-    /// `input [15:0] a = x` read the module's `x`: `D=ef` for both oracles' `124`;
-    /// `a = C` the module's `C`; `a = h()` the module's `h`). Run `f` with the
-    /// package's scope pushed when `a` IS the declared default of `p` (the same AST
-    /// node: `resolve_named_args` clones it, span included, so identity is the span)
-    /// and the routine is a package routine; a user-written actual, a module routine
-    /// and every other call are `f` verbatim. The declared set is empty: a default
+    /// declaration's default expression and lowers it beside the user's actuals
+    /// (`fill_default_args` / `resolve_named_args`). When `a` IS the declared default
+    /// of `p` (the same AST node: `resolve_named_args` clones it, span included, so
+    /// identity is the span), run `f` where the routine is declared: at the routine's
+    /// home when this instance declares it ([`Self::at_header_text`]), and with the
+    /// package's scope pushed when it is a package routine, whose default names a
+    /// package variable, constant or sibling routine and not the caller module's object
+    /// of that name. A user-written actual and every other call are `f` verbatim.
+    /// `home` is the key the routine is filed under: a generate block may declare a
+    /// routine with the name of an imported one. The declared set is empty: a default
     /// that names another formal is refused before this point.
     pub(crate) fn with_default_arg_scope<T>(
         &mut self,
         rtn_name: &str,
+        home: &RtnKey,
         kind: decl_scope::RtnKind,
         p: &ast::TfPort,
         a: &ast::Expr,
         f: impl FnOnce(&mut Self) -> T,
     ) -> T {
-        let is_default = p
-            .default
-            .as_ref()
-            .is_some_and(|d| d.span == a.span && (d.span.lo, d.span.hi) != (0, 0));
-        if is_default {
+        if self.is_default_of_home(home, p, a) {
+            self.at_header_text(home, f)
+        } else if is_declared_default(p, a) {
             let k = lexscope::rtn_key_unwalked(rtn_name);
             self.with_rtn_default_scope(&k, kind, f)
         } else {
@@ -318,15 +322,19 @@ impl Elaborator<'_> {
         a: &ast::Expr,
         f: impl FnOnce(&mut Self) -> T,
     ) -> T {
-        let is_default = p
-            .default
-            .as_ref()
-            .is_some_and(|d| d.span == a.span && (d.span.lo, d.span.hi) != (0, 0));
-        if is_default {
+        if self.is_default_of_home(rtn_key, p, a) {
+            self.at_header_text(rtn_key, f)
+        } else if is_declared_default(p, a) {
             self.with_rtn_default_scope(rtn_key, kind, f)
         } else {
             f(self)
         }
+    }
+
+    /// Is `a` the declared default of the formal `p` of the routine filed under `key`, and that routine
+    /// one of this instance? It is read where the routine is declared (IEEE 1800-2017 13.5.3).
+    pub(crate) fn is_default_of_home(&self, key: &RtnKey, p: &ast::TfPort, a: &ast::Expr) -> bool {
+        is_declared_default(p, a) && self.rtn_declared_inside(key)
     }
 
     fn with_rtn_default_scope<T>(

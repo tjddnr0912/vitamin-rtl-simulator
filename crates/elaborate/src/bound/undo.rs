@@ -25,7 +25,7 @@ pub(crate) const GENVAR_RANGE: DeclRange = (0, 32, false);
 /// the key of a scope that is not its own (a loop's genvar, an enum label of a routine's body) takes the
 /// whole entry out and gives the whole entry back. Of the mark `param_type_guessed` the guess is not given
 /// back, as after every rebind: without it a size cast of the constant is lowered by its type.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct ConstAt {
     value: Option<i64>,
     range: Option<DeclRange>,
@@ -34,6 +34,8 @@ pub(crate) struct ConstAt {
     real: Option<f64>,
     string: Option<String>,
     wide: Option<ir::ConstVal>,
+    array: Option<Vec<i64>>,
+    array_meta: Option<crate::ArrayConstMeta>,
     mark: TypeMark,
 }
 
@@ -69,6 +71,8 @@ impl Elaborator<'_> {
             real: self.clear_real(k),
             string: self.str_param_raw.w().remove_new(k),
             wide: self.clear_wide_raw(k),
+            array: self.array_const_vals.remove_new(k),
+            array_meta: self.array_const_meta.remove_new(k),
         }
     }
 
@@ -94,6 +98,12 @@ impl Elaborator<'_> {
         }
         if let Some(w) = c.wide {
             self.set_wide_raw(k.clone(), w);
+        }
+        if let Some(a) = c.array {
+            self.array_const_vals.insert_new(k.clone(), a);
+        }
+        if let Some(m) = c.array_meta {
+            self.array_const_meta.insert_new(k.clone(), m);
         }
         if c.mark != TypeMark::default() {
             self.mark_guessed(k.clone(), c.mark);

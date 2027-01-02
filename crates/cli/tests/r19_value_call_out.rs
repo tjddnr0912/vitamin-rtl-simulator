@@ -350,28 +350,19 @@ fn an_omitted_default_that_reads_the_local_blocks_the_accept() {
 
 // ── R19-X1: the default-argument scope ───────────────────────────────────────
 
-/// SOUNDNESS PIN — a pre-existing silent-wrong, measured against iverilog 13:
-/// vita printed `91`, iverilog prints `6`, at exit 0 with no diagnostic.
-///
-/// vita lowers a filled DEFAULT argument value in the CALLER's scope; IEEE 1800
-/// §13.5.4 evaluates it where the subroutine is DECLARED. A caller that declares its
-/// own `g` therefore hijacked the callee's default. (The identical hazard for a CLASS
-/// method's default was already closed by `default_is_scope_safe`; the plain
-/// function/task twin was not.)
+/// A default is evaluated where the subroutine is DECLARED (IEEE 1800-2017 13.5.3): a caller
+/// that declares its own `g` does not change it. iverilog 13.0 and verilator 5.054 print `6`.
+/// vita printed `91`, then refused the call, and reads the module's `g` now.
 #[test]
-fn a_caller_shadowed_default_argument_is_loud() {
+fn a_caller_shadowed_default_argument_is_the_modules() {
     let (o, ok) = run(r#"module t;
         int g = 5;
         task automatic tw (output int x, input int y = g); x = y + 1; endtask
         task automatic outer(); int g; int a; g = 90; tw(a); $display("U a=%0d", a); endtask
         initial begin outer(); $finish; end
       endmodule"#);
-    assert!(!ok, "expected a diagnostic, got acceptance:\n{o}");
-    assert!(o.contains("13.5.4"), "got:\n{o}");
-    assert!(
-        !o.contains("U a=91"),
-        "the silent-wrong value escaped:\n{o}"
-    );
+    assert!(ok, "expected acceptance:\n{o}");
+    assert!(o.contains("U a=6"), "got:\n{o}");
 }
 
 /// …and the correct cases must keep working: a default naming a module net resolves

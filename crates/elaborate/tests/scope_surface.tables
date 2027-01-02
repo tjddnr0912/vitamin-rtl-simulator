@@ -276,7 +276,8 @@ present
 # §5.2 Q-PKGBLKLEAK BL1 (2026-12-24): was [present=present files=15 rows=562 out_types=71 e_fns=92 text_flows=83] ; BodyDecls::uses_outer (IN names, RET)
 # batch 10 group 1, hierarchical scopes (2026-12-24, Elaborator::names_under, the table half of is_hier_scope): was [present=present files=15 rows=590 out_types=75 e_fns=114 text_flows=83]
 # R10-42 (a static task's body is lowered in the scope that declares it): was [present=present files=15 rows=590 out_types=75 e_fns=115 text_flows=83]
-present=present files=15 rows=595 out_types=75 e_fns=117 text_flows=83
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [present=present files=15 rows=595 out_types=75 e_fns=117 text_flows=83]
+present=present files=15 rows=602 out_types=76 e_fns=120 text_flows=83
 == SURF_ROWS
 # the computed surface: one row per OUT position / IN text parameter / type / impl / use
 # §5.2 Q-DECLKEY DK1-4a (2026-11-24): the walk's 18 rows at lexscope/walk.rs (L10 8, ENTER 5, CB 4, PASS 1)
@@ -901,6 +902,14 @@ lexscope/rtn.rs	E	FN	Elaborator::with_task_scope	IN:f	impl FnOnce(&mut Self) -> 
 lexscope/rtn.rs	E	FN	Elaborator::with_call_scope	RET	R	PASS	-
 lexscope/rtn.rs	E	FN	Elaborator::with_call_scope	CB:f	impl FnOnce(&mut Self) -> R	CB:once	-
 lexscope/rtn.rs	E	FN	Elaborator::with_call_scope	IN:f	impl FnOnce(&mut Self) -> R	INTERIOR:the receiver lent to its callback	-
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+lexscope/rtn.rs	E	FN	Elaborator::instance_of_function	IN:func	&ast::FunctionDef	ENTER:lookup	-
+lexscope/rtn.rs	E	FN	Elaborator::instance_of_function	RET	Option<super::ScopeRef>	CARD:hit:the instance whose names the function reads (none: a function of `$unit`)	-
+lexscope/key.rs	K	FN	NewKey::covered	RET	NewKey	PASS	-
+lexscope/rtn.rs	E	FN	Elaborator::with_function_scope	CB:f	impl FnOnce(&mut Self) -> R	CB:once	-
+lexscope/rtn.rs	E	FN	Elaborator::with_function_scope	IN:f	impl FnOnce(&mut Self) -> R	INTERIOR:the receiver lent to its callback	-
+lexscope/rtn.rs	E	FN	Elaborator::with_function_scope	RET	R	PASS	-
+lexscope/rtn.rs	E	FN	Elaborator::rtn_declared_inside	RET	bool	PASS	-
 == SURF_OUT_TYPES
 # SURF_OUT_TYPES, the closed list J1 asked for: the distinct normalised OUT types
 # §5.2 Q-RTNSCOPE RS2 (2026-11-29): + the frame types NameStack<V> and FrDepth
@@ -991,6 +1000,8 @@ BlockLeaks
 FormalVar
 Option<RtnHome>
 RtnHome
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+Option<super::ScopeRef>
 == SURF_LEAVE
 # LEAVE: text out, counted, each with its closing unit (DELTA10 L1: L0 BOUNDARY, L1-L5 ; DELTA13 D2: L6) — empty
 # until the module exists ; a row matching no failing position fails STALE
@@ -1206,6 +1217,8 @@ Elaborator::formal_var	lname	lookup	TEXT str
 Elaborator::formal_var	net	carried	NUMBER u32
 Elaborator::names_body_formal	name	lookup	TEXT str
 Elaborator::with_body_formals	vars	carried	TEXT String
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+Elaborator::instance_of_function	func	lookup	TEXT hdl_ast::FunctionDef.name -> hdl_ast::Ident.name -> String
 == SURF_ENUMS
 # crate-visible enums allowed (payload-free): the mark selector at LS3
 # §5.2 Q-SCOPEBIND B3k spike (2026-12-01): ScopeKind, the kind of a producer's entry (13 variants, payload-free)
@@ -1660,10 +1673,10 @@ Elaborator::walk_scopes_key_from	OUT-C	.clone	1	in
 Elaborator::walk_scopes_key_from	OUT-C	AtKey	1	in
 Elaborator::walk_scopes_key_from	OUT-C	String::new	1	in
 Elaborator::walk_scopes_key_inner	FN	-	-	-
-Elaborator::walk_scopes_key_inner	OUT-C	.clone	1	in
-Elaborator::walk_scopes_key_inner	OUT-C	AtKey	1	in
-Elaborator::walk_scopes_key_inner	OUT-C	DeclKey	1	text:DeclKey
-Elaborator::walk_scopes_key_inner	OUT-C	Some	1	text:DeclKey
+Elaborator::walk_scopes_key_inner	OUT-C	.clone	2	in
+Elaborator::walk_scopes_key_inner	OUT-C	AtKey	2	in
+Elaborator::walk_scopes_key_inner	OUT-C	DeclKey	2	text:DeclKey
+Elaborator::walk_scopes_key_inner	OUT-C	Some	2	text:DeclKey
 Elaborator::walk_scopes_key_inner	OUT-C	String::new	1	in
 Elaborator::walk_scopes_key_shadowed	FN	-	-	-
 Elaborator::walk_shadowed_fixed_string_dyn	FN	-	-	-
@@ -1996,6 +2009,41 @@ Elaborator::with_task_scope	OUT-C	.with_rtn_decl_scope	1	in
 # R10-42 (the genvars of a calling loop are exchanged in with_rtn_decl_scope, one store for what a genvar covers: without_callers_genvars left)
 Elaborator::with_task_scope	OUT-C	f	2	in
 Elaborator::with_task_scope	OUT-M	format	1	in
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+Elaborator::with_function_scope	FN	-	-	-
+Elaborator::with_function_scope	OUT-C	.scope_restore	1	in
+Elaborator::with_function_scope	OUT-C	.swap_to_mark	1	in
+Elaborator::with_function_scope	OUT-C	.with_rtn_decl_scope	1	in
+Elaborator::with_function_scope	OUT-C	f	1	in
+Elaborator::instance_of_function	FN	-	-	-
+Elaborator::instance_of_function	OUT-C	.clone	1	in
+Elaborator::walk_out_from	OUT-C	.borrow	1	in
+Elaborator::walk_out_from	OUT-C	.filter	1	in
+Elaborator::walk_out_from	OUT-C	.is_none	1	in
+Elaborator::walk_out_from	OUT-F	const_text_at	1	in
+Elaborator::walk_scopes_key_inner	OUT-C	.any	1	in
+Elaborator::walk_scopes_key_inner	OUT-C	.as_ref	1	in
+Elaborator::walk_scopes_key_inner	OUT-C	.borrow	1	in
+Elaborator::walk_scopes_key_inner	OUT-C	.is_at	1	in
+Elaborator::walk_scopes_key_inner	OUT-C	.iter	1	in
+Elaborator::walk_scopes_key_inner	OUT-C	.map	1	in
+Elaborator::walk_scopes_key_inner	OUT-C	hit	2	in
+Elaborator::walk_scopes_key_inner	OUT-C	super::NewKey::covered_text	1	in
+Elaborator::walk_scopes_key_inner	OUT-F	const_text_at	1	in
+Elaborator::walk_scopes_key_inner	OUT-F	gen_genvars	1	in
+Elaborator::instance_of_function	OUT-C	.is_none	1	in
+Elaborator::instance_of_function	OUT-C	.then	1	in
+Elaborator::walk_scopes_key_inner	OUT-C	beneath	2	in
+Elaborator::walk_scopes_key_inner	OUT-C	.map_or_else	1	in
+Elaborator::walk_scopes_key_inner	OUT-C	.map_or	1	in
+Elaborator::walk_scopes_key_inner	OUT-C	.then	1	in
+Elaborator::rtn_declared_inside	FN	-	-	-
+Elaborator::rtn_declared_inside	OUT-C	.get	2	in
+Elaborator::rtn_declared_inside	OUT-C	.map	2	in
+Elaborator::rtn_declared_inside	OUT-C	.or_else	1	in
+Elaborator::rtn_declared_inside	OUT-C	Some	1	in
+Elaborator::rtn_declared_inside	OUT-F	func_table	1	in
+Elaborator::rtn_declared_inside	OUT-F	task_table	1	in
 == SURF_OUTCALL
 # OUTCALL (§5.2 Q-DECLKEY DK1-6, 2026-11-25 ; DELTA18 G2.4 E1-E3, R-J3, as corrected by R-J7 (a)): every call from a fn of the module's
 # file set to a fn of the crate defined OUTSIDE it, by (item, callee) with a count ; a call with no row or a moved count FAILS OUTCALL,
@@ -2126,6 +2174,8 @@ Elaborator::count_as_home	Elaborator::restore_unit	1	none	-
 # R10-68 (2026-12-25): the automatic locals of a static task start anew at each entry where a scan of its calls allows it (auto_calls.rs)
 Elaborator::with_call_scope	Elaborator::runner_number	1	in	-
 Elaborator::with_task_scope	Elaborator::with_rtn_decl_scope	1	none	-
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+Elaborator::with_function_scope	Elaborator::with_rtn_decl_scope	1	none	-
 == SURF_OUTCALL_BLIND
 # OUTCALL's blind list (§5.2 Q-DECLKEY DK1-6): a method name both a std type and a fn defined outside the file set carry — a call
 # `<expr>.<name>(..)` on a receiver other than the Elaborator's `self` is NOT resolved (syntax does not know the receiver's type) ;
@@ -2164,7 +2214,8 @@ Elaborator::error_at
 # R10-42: was [self=58 recv=5 free=12 rows=72 blind_names=1 blind_calls=59]
 # R10-42: was [self=59 recv=6 free=12 rows=74 blind_names=1 blind_calls=59]
 # R10-68: was [self=59 recv=5 free=12 rows=73 blind_names=1 blind_calls=59]
-self=60 recv=5 free=12 rows=74 blind_names=1 blind_calls=59
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text): was [self=60 recv=5 free=12 rows=74 blind_names=1 blind_calls=59]
+self=61 recv=5 free=12 rows=75 blind_names=1 blind_calls=59
 == SURF_CARD
 # CARD (DELTA11 R2): an OUT position holding Option / Vec / a slice / an array / two or more
 # `bool`, with MEANS (hand): caller | hit:<question> | list:<what> ; a missing row FAILS CARD,
@@ -2249,6 +2300,8 @@ BlockLeaks::meant	RET	Option<&V>	hit:the caller's entry at the occurrence that d
 Elaborator::func_home	RET	Option<RtnHome>	hit:the home of the static function under the key (none: no such function, or one that keeps a frame in every scope)
 Elaborator::task_frame_home	RET	Option<RtnHome>	hit:the home of the static task under the key whose frame is one for all its callers (none: no such task, or one that keeps a frame in every scope)
 Elaborator::task_home	RET	Option<RtnHome>	hit:the home of the static task under the key (none: no such task)
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+Elaborator::instance_of_function	RET	Option<super::ScopeRef>	hit:the instance whose names the function reads (none: a function of `$unit`)
 == SURF_CB
 # CB (DELTA11 R2): a callback parameter of a surface item, kind Fn | FnMut | FnOnce | fn, its
 # argument types, CALLS (hand): once (FnOnce) | per:<what> | probe:<what>. First rows at LS2a.
@@ -2268,6 +2321,8 @@ Elaborator::with_body_formals	f	FnOnce	&mut Self	once
 # R10-42 (a static task's body is lowered in the scope that declares it, its per-call locals in a scope of the call)
 Elaborator::with_task_scope	f	FnOnce	&mut Self	once
 Elaborator::with_call_scope	f	FnOnce	&mut Self	once
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+Elaborator::with_function_scope	f	FnOnce	&mut Self	once
 == SURF_BODY
 # BODY-ALL (DELTA11 R2, R4 N-5): the sha256 of the body tokens of every fn of the file set.
 # First rows at LS2a ; each unit's verify prints the rows that changed.
@@ -2617,10 +2672,10 @@ lexscope/walk.rs	Elaborator::walk_key_value_or_net	e8fce9eb041acae65599ca182b7f9
 lexscope/walk.rs	Elaborator::walk_key_value_or_other_kind	77ad5bcf79c471e7dc09a6b5f2b91d3e738eea2e8fc8a55a9c37f7784d9f12fa
 lexscope/walk.rs	Elaborator::walk_key_wide	7ddc420f910043afb74e36690d87916309315062a1d137ea63af2449c9855d59
 lexscope/walk.rs	Elaborator::walk_key_wide_value_or_net	a18b984b4c38586fa071d264ba1f73346540c8839d36700ba9f59b9773f73481
-lexscope/walk.rs	Elaborator::walk_out_from	a3ff142967b2b93dbc874f04ffc0a763795f423822d1bab17da5c25f7ae0f940
+lexscope/walk.rs	Elaborator::walk_out_from	059287dbad9785a00449551452898a4bf04a57b9ee288054b79b7b2d403f1a9f
 lexscope/walk.rs	Elaborator::walk_scopes_key	1a07594158e568fc20bccbdc57f2274e40bd43030b8b46b433eb7188b2c1174c
 lexscope/walk.rs	Elaborator::walk_scopes_key_from	05e4bbb729062b007ce4b35098f0005a3a4f0430cc5df12af9408714223b2abe
-lexscope/walk.rs	Elaborator::walk_scopes_key_inner	a6fb4d71da247e3fc265703223e7e7b5bf25ddf930413f166a1d85d6d87eba3a
+lexscope/walk.rs	Elaborator::walk_scopes_key_inner	d454dd0cfeee1556553c6da8d9a5c1b4418dddf1850c0c99b4dd138d1bf60d1f
 lexscope/walk.rs	Elaborator::walk_scopes_key_shadowed	129d6d3259a98a5ea739de7d649e6a60c0b338be69d0a2ce73eaff9f6651a199
 lexscope/walk.rs	Elaborator::walk_shadowed_fixed_string_dyn	79d84053cc459cccab270f983d7b0685e862adb77a034faf90bd862de1e997bd
 lexscope/walk.rs	Elaborator::walk_shadowed_string_array_elem	770062e78e3ae45381fa70ad57589694095d7c37fb34f04deeeaf582cec19c67
@@ -2707,7 +2762,7 @@ lexscope/tests.rs	rec	94c033c1cddceefbfcccff66e84b1998b6a370fc0161fae458b7546db3
 # §5.2 Q-ESCATOM EA1 (probe P1'): 47 row(s) the test asked for
 lexscope/rtn.rs	Elaborator::ambig_counts	d7ddc7070fabdfb36ec5fd620ece930720943338ecd947f0dfd8ec3e38f8ad79
 lexscope/rtn.rs	Elaborator::birth_r2	fd027f0d0c6b46e497168d753d16483361212a82de68b0b84f60bc55f46d747c
-lexscope/elab.rs	Elaborator::cur_gen_rtn_key_text	145f90e1aed58635660a165acea00147262cac1991617b27de0d3efabe088e5f
+lexscope/elab.rs	Elaborator::cur_gen_rtn_key_text	db39a08d665966c628d5caadbce14f4113295011e25d979eff1db050e68e621e
 lexscope/rtn.rs	Elaborator::reads_now_ambiguous	45acf1287976f558ba384b45c5e3f4a55b78cfbb72c84f59c382a057069063c2
 lexscope/rtn.rs	Elaborator::rec_entry	ccd7be53f0a550435eec33896854a3c6e12e33b768f2c9d11e696e40f5ccda2d
 lexscope/elab.rs	Elaborator::rec_has_func_segment_found	5e118c3a40b5c381e78c771ab512f991a95211ac26bc4acf9091aa382c936159
@@ -2717,7 +2772,7 @@ lexscope/rtn.rs	Elaborator::rtn_name_rec	6bca6917695e64563edd6604f37a235133b07d7
 lexscope/rtn.rs	Elaborator::rtn_pkg_rec	2d5ada7b337b896a01ea10b89ec0aa9cf94fe96a20149103b9dbba7bdd7423d5
 lexscope/rtn.rs	Elaborator::rtn_rec_is_gen	bb33ae277f83cefaaf2c9f807fe65f4725b551b8ebd5b42d6d62f68b6eefab90
 lexscope/rtn.rs	Elaborator::rtn_rec_is_pkg	a16f29f125360476d05ba4fc53fb25244d67c3070dc204806cbec9216d2cc10b
-lexscope/elab.rs	Elaborator::walk_rtn_scopes_text	44fd92b502bfa8291ad8e714834d29e3c82538eb6c192aeea87dc975e16fb5fe
+lexscope/elab.rs	Elaborator::walk_rtn_scopes_text	ba5636c38f6710490e6717d371bf1e7d45082b70af6ab96dda71eee40a8be11f
 lexscope/elab.rs	Elaborator::with_gen_loop_scope	54ec96ce9f692a9411107921f16d3068c80198562cf8d88bdfe2014fa3d7b1a8
 lexscope/elab.rs	Elaborator::with_gen_singleton_scope	f1c4b31c62cdd8e6c09903d28ee03c68d660b350904810e85ac96ccaf9b3e0ed
 lexscope/mod.rs	KeyAns::of_key	815dc97730b8236484c4d7cd5aa834870421aa220b558aa6971ad404c5f558bf
@@ -2728,8 +2783,8 @@ lexscope/mod.rs	ReadSet::read_rtn	c81c0690f9426d1ffc1226b67b55c3606d5ea351536bfb
 lexscope/rtn.rs	RtnEntry::filed	65e12d8894990c635cbb5bf0d9a9997bbc55ca1cfad2e13088f1226175193d45
 lexscope/mod.rs	Scopes::pre_node_of	154c98e22584d854c64fc5caa36c153d2c07fc0a287a01d9f0f5cc9c2cc8e1bd
 lexscope/mod.rs	Scopes::reads_nodes_ambiguous	cfde2434b5e23058de827ad681d287e6da0bac684cce2032695a9a5b514bffd2
-lexscope/mod.rs	Scopes::rec_gen_key	303f94d2d56f613d04044698b9ecfe5e912815379250d71e61d3e8759b8099d4
-lexscope/mod.rs	Scopes::rec_gen_walk	1048b8db98bf0ac8fb69fe7c3f982d379c0b3472485689fc625d5dfeb0dd4dfa
+lexscope/mod.rs	Scopes::rec_gen_key	140d54b2f48e5bf986056ea7ed52e8aa0d9d37c6959fd1ef46954d66ebc22a3c
+lexscope/mod.rs	Scopes::rec_gen_walk	408716b591e872c3914fb1a3f9724e214bb94ef9cb2bc7fb985c14d32d986f8b
 lexscope/mod.rs	Scopes::rec_has_func_segment	4db355bcc8e31ead651b9ff57f94053e3c78c3a7ebe3feb11348a50afe107a44
 lexscope/mod.rs	Scopes::rec_indexed_singleton	e4c04a0c448b65335884af95f8ce4b6b753e0f8e31fa760e347135eec3d05b7c
 lexscope/mod.rs	Scopes::rec_key_scope	c0870ede3e3c4a92ece64e3617624d690e8bd25f74344868c22ae3af2ef3731e
@@ -2882,6 +2937,13 @@ lexscope/body.rs	BodyDecls::uses_outer	db2d375187b73cc4dedf775396eeb3adf33210a81
 lexscope/body.rs	BodyDecls::called_through	df3bbb085641e9c1ff5234308bbb433c2d24deb50b17ba16e2fe0eb047420471
 lexscope/body.rs	BodyDecls::free_names	b7f8ecf3ffaaecce0f0df3c1bf4da47f71689e8dbbe3b8c04b9c21718d087ac3
 lexscope/body.rs	names_a_type	e144b4304177616a7b3589f812df99affdaf1b38e9124320d9650fd5a0063b76
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+lexscope/key.rs	NewKey::covered	162aafb50a5418949e5b74cdb84f2115f5fd762f53f2f74ab274628a1e342ad0
+lexscope/key.rs	NewKey::covered_text	0fbf141020cd7ebfbc14603302f64716af0983c594c591a78795b8d9bbd5ad63
+lexscope/key.rs	NewKey::is_at	f41673c6f1fb83b860b0af273994677131c28a7964a185c0f9819814599672aa
+lexscope/rtn.rs	Elaborator::instance_of_function	871958e6a00e1c921093337c086795939a042b0edcef4e2482e99b279afbf840
+lexscope/rtn.rs	Elaborator::with_function_scope	9f13d3576783c6d6801daf054c999c75c6a876988ff850968893a4eb936f3162
+lexscope/rtn.rs	Elaborator::rtn_declared_inside	be9fa90619e142f57d8f0bd2c3bbb32ccbbba4ba472f22f34b06425f205c8a51
 == SURF_INTERIOR
 # INTERIOR (LS1 part 6): the exemptions, each a counted, named row (as LEAVE / ENTER are):
 # item, position, the path of names INTERIOR follows to the carrier, why (hand). A row whose
@@ -2898,6 +2960,8 @@ Elaborator::with_body_formals	IN:f	Self = Elaborator -> Elaborator.const_call_fn
 # R10-42 (a static task's body is lowered in the scope that declares it, its per-call locals in a scope of the call)
 Elaborator::with_task_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn -> RefCell	the receiver lent to its callback
 Elaborator::with_call_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn -> RefCell	the receiver lent to its callback
+# a function's text is read in the scope that declares it, in the lowering (with_function_scope) and in the constant interpreter (in_function_text)
+Elaborator::with_function_scope	IN:f	Self = Elaborator -> Elaborator.const_call_fn -> RefCell	the receiver lent to its callback
 == SURF_PLAN
 # SURF-PLAN: the 30 fns of plan10/g/moved.tsv (DELTA10 L2), judged by I-SURF on today's signature
 # (vis, tier, the normalised signature, verdict, the failing positions, the text IN parameters) ;

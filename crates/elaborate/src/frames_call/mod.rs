@@ -50,10 +50,8 @@ impl Elaborator<'_> {
     /// IEEE §13.5.3: build the effective actual-argument list for a tf call, filling
     /// omitted TRAILING formals with their default values. Returns None (after a loud
     /// diagnostic) on too many actuals, or a missing actual for a formal that has no
-    /// default. The default expressions are lowered in the CALLER scope at the call
-    /// site, like any other actual (so a constant / module-scope default just works;
-    /// a default that references an earlier FORMAL resolves in the caller's scope,
-    /// not the formal — out of scope here).
+    /// default. A default is read where `default_is_safe` and `with_default_arg_scope`
+    /// say ; one that names another formal is refused.
     /// G10 (IEEE §13.5.4): reorder named arguments (`.formal(v)` / `.formal()`) to
     /// positional using the callee's formal list. Leading positional args fill slots
     /// 0..k; each named arg scatters to its formal's index; every unbound slot uses the

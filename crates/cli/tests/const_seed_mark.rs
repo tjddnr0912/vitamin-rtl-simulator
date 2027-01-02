@@ -2873,13 +2873,13 @@ endmodule
     );
 }
 
-/// Non-claim, owner Q-RTNBODYSCOPE: a whole write at the call's width: `logic [W-1:0] t; t = 8'hA5;`, home `W = 8`, call `W = 4`: no seed is read in vita's run, and no never-assigned bit in IEEE's.
+/// A whole write at the home's width: `logic [W-1:0] t; t = 8'hA5;`, home `W = 8`, and the generate block of the call has a `W = 4` of its own (23.9): no bit is left unwritten. `00000101` before.
 /// iverilog `V P=10100101`
 /// sv2v `V P=10100101`
 /// verilator `V P=10100101`
-/// vita `V P=00000101`
+/// vita `V P=10100101`
 #[test]
-fn unmarked_nonclaim_whole_write_at_the_call_width() {
+fn unmarked_whole_write_at_the_home_width() {
     check(
         r#"module top;
   localparam W = 8;
@@ -2895,18 +2895,18 @@ fn unmarked_nonclaim_whole_write_at_the_call_width() {
 endmodule
 "#,
         0,
-        "V P=00000101",
+        "V P=10100101",
         &[],
     );
 }
 
-/// Non-claim, owner Q-RTNBODYSCOPE: the body's own read of `W` folds at the call (home 4, call 8): vita's word is fully written, so nothing fabricated is read.
+/// The body's own read of `W` is the home's 4, and not the 8 of the generate block the call stands in (23.9): the high bits of `t` stay unwritten and `f = t` reads them. `11111111`, unmarked, before.
 /// iverilog `V P=xxxx1111`
 /// sv2v `V P=xxxx1111`
 /// verilator `V P=xxxx1111`
-/// vita `V P=11111111`
+/// vita `V P=00001111`
 #[test]
-fn unmarked_nonclaim_body_read_at_the_call() {
+fn marks_body_read_at_the_home() {
     check(
         r#"module top;
   localparam W = 4;
@@ -2923,18 +2923,18 @@ fn unmarked_nonclaim_body_read_at_the_call() {
 endmodule
 "#,
         0,
-        "V P=11111111",
-        &[],
+        "V P=00001111",
+        &[("f", "t")],
     );
 }
 
-/// Non-claim, owner Q-RTNBODYSCOPE: a type parameter's kind folds at the call: `bit` there, no seed.  iverilog cannot parse a `localparam type` here.
+/// The type parameter `T` of the body is the home's `logic`, and not the `bit` of the generate block the call stands in (23.9): `f = t` reads unwritten bits. Unmarked before. iverilog cannot parse a `localparam type` here.
 /// iverilog `refuses: sct_tp_gif.sv:8: syntax error`
 /// sv2v `V P=0000xxxx`
 /// verilator `V P=0000xxxx`
 /// vita `V P=00000000`
 #[test]
-fn unmarked_nonclaim_type_parameter_kind() {
+fn marks_type_parameter_kind_at_the_home() {
     check(
         r#"module top;
   parameter type T = logic [3:0];
@@ -2951,7 +2951,7 @@ endmodule
 "#,
         0,
         "V P=00000000",
-        &[],
+        &[("f", "t")],
     );
 }
 
@@ -3154,13 +3154,13 @@ endmodule
     );
 }
 
-/// Non-claim, owner Q-RTNBODYSCOPE: the body's own read of `W` folds at the call (home 4, call 8), so the `if` arm writes `t[4 +: 4]` in vita's run: vita's word is fully written, nothing fabricated is read.  bd_if_gif, the `[msb:lsb]` spelling, is E3009; this `+:` spelling gives a value.  This pin holds vita's wrong value `V P=10101111`, on PRE too.  `marks_indexed_write_arm_at_the_home_width` is the twin.
+/// The body's own read of `W` is the home's 4, and not the 8 of the generate block the call stands in (23.9): the `if` arm stays shut and `f = t` reads the unwritten bits. `10101111`, unmarked, before. `marks_indexed_write_arm_at_the_home_width` is the twin.
 /// iverilog `V P=xxxx1111`
 /// sv2v `V P=xxxx1111`
 /// verilator `V P=xxxx1111`
-/// vita `V P=10101111`
+/// vita `V P=00001111`
 #[test]
-fn unmarked_nonclaim_indexed_write_arm_read_at_the_call() {
+fn marks_indexed_write_arm_read_at_the_home() {
     check(
         r#"module top;
   localparam W = 4;
@@ -3178,12 +3178,12 @@ fn unmarked_nonclaim_indexed_write_arm_read_at_the_call() {
 endmodule
 "#,
         0,
-        "V P=10101111",
-        &[],
+        "V P=00001111",
+        &[("f", "t")],
     );
 }
 
-/// tw_bd_if2_gif, the twin of `unmarked_nonclaim_indexed_write_arm_read_at_the_call`: the generate block's constant takes another name, the call folds `W` as 4, the arm stays shut and `f = t` reads the unwritten bits.
+/// tw_bd_if2_gif, the twin of `marks_indexed_write_arm_read_at_the_home`: the generate block's constant takes another name, the call folds `W` as 4, the arm stays shut and `f = t` reads the unwritten bits.
 /// iverilog `V P=xxxx1111`
 /// sv2v `V P=xxxx1111`
 /// verilator `V P=xxxx1111`
@@ -3212,13 +3212,13 @@ endmodule
     );
 }
 
-/// Non-claim, owner Q-RTNBODYSCOPE: the body's own read of `W` folds at the call (home 4, call 8), so `t[0 +: W]` writes every bit in vita's run: nothing fabricated is read.  bd_sel_gif, the `[W-1:0]` spelling, is E3009; this `+:` spelling gives a value.  This pin holds vita's wrong value `V P=11111111`, on PRE too.  `marks_indexed_write_width_at_the_home_width` is the twin.
+/// The body's own read of `W` is the home's 4, and not the 8 of the generate block the call stands in (23.9), so `t[0 +: W]` writes four bits and `f = t` reads the unwritten ones. `11111111`, unmarked, before. `marks_indexed_write_width_at_the_home_width` is the twin.
 /// iverilog `V P=xxxx1111`
 /// sv2v `V P=xxxx1111`
 /// verilator `V P=xxxx1111`
-/// vita `V P=11111111`
+/// vita `V P=00001111`
 #[test]
-fn unmarked_nonclaim_indexed_write_width_read_at_the_call() {
+fn marks_indexed_write_width_read_at_the_home() {
     check(
         r#"module top;
   localparam W = 4;
@@ -3235,12 +3235,12 @@ fn unmarked_nonclaim_indexed_write_width_read_at_the_call() {
 endmodule
 "#,
         0,
-        "V P=11111111",
-        &[],
+        "V P=00001111",
+        &[("f", "t")],
     );
 }
 
-/// tw_bd_sel2_gif, the twin of `unmarked_nonclaim_indexed_write_width_read_at_the_call`: the generate block's constant takes another name, the call folds `W` as 4 and `f = t` reads the unwritten bits.
+/// tw_bd_sel2_gif, the twin of `marks_indexed_write_width_read_at_the_home`: the generate block's constant takes another name, the call folds `W` as 4 and `f = t` reads the unwritten bits.
 /// iverilog `V P=xxxx1111`
 /// sv2v `V P=xxxx1111`
 /// verilator `V P=xxxx1111`

@@ -187,6 +187,7 @@ impl Elaborator<'_> {
             Some(t) => t.ports.clone(),
             None => self.lookup_func(nm)?.ports.clone(),
         };
+        let key = self.resolve_rtn_key(nm);
         let mut out: Vec<ast::Expr> = Vec::with_capacity(args.len());
         let mut changed = false;
         for (i, a) in args.iter().enumerate() {
@@ -206,15 +207,7 @@ impl Elaborator<'_> {
                 }
             };
             let p = &ports[i];
-            let kind = self.shape_kind(
-                p.dtype.port().unwrap_or(ast::NetVarKind::Reg),
-                &p.shape_param,
-            );
-            let (fw, _, _, fs) = self.range_to_dims(
-                self.shape_kind(kind, &p.shape_param),
-                p.dtype.range.as_ref(),
-                self.shape_signed(p.dtype.signed, &p.shape_param),
-            );
+            let (fw, fs) = self.formal_dims_at(&key, p);
             let tmp = self.fresh_dyn_temp_named(fw, fs);
             let id = ast::Ident {
                 id: hdl_ast::UseId::FORGED,
@@ -390,7 +383,12 @@ impl Elaborator<'_> {
     /// Ident resolving to a `NetKind::DynArray` net whose element width matches the
     /// formal's. `None` (→ loud) for a select / queue / assoc / non-dyn / mismatched
     /// element (correct-or-loud: the alias only shares storage of the same shape).
-    pub(crate) fn dyn_array_actual_net(&mut self, a: &ast::Expr, p: &ast::TfPort) -> Option<u32> {
+    pub(crate) fn dyn_array_actual_net(
+        &mut self,
+        key: &RtnKey,
+        a: &ast::Expr,
+        p: &ast::TfPort,
+    ) -> Option<u32> {
         // §10.9.2: an EMPTY `'{}` actual — `run_scenario('{}, msg, exp)`, the standard
         // way to say "no key" for an optional dyn-array argument. A fresh DynArray net
         // that is never allocated IS the empty array (`size()` 0, `foreach` iterates
@@ -409,15 +407,7 @@ impl Elaborator<'_> {
             && matches!(&a.kind,
                 ast::ExprKind::AssignPattern(parts) | ast::ExprKind::Concat { parts } if parts.is_empty())
         {
-            let kind = self.shape_kind(
-                p.dtype.port().unwrap_or(ast::NetVarKind::Reg),
-                &p.shape_param,
-            );
-            let (fw, _, _, fs) = self.range_to_dims(
-                self.shape_kind(kind, &p.shape_param),
-                p.dtype.range.as_ref(),
-                self.shape_signed(p.dtype.signed, &p.shape_param),
-            );
+            let (fw, fs) = self.formal_dims_at(key, p);
             return Some(self.fresh_dyn_temp(fw, fs));
         }
         let ast::ExprKind::Ident(path) = &a.kind else {
@@ -442,15 +432,7 @@ impl Elaborator<'_> {
             }
             (nv.width, nv.signed)
         };
-        let kind = self.shape_kind(
-            p.dtype.port().unwrap_or(ast::NetVarKind::Reg),
-            &p.shape_param,
-        );
-        let (fw, _, _, fs) = self.range_to_dims(
-            self.shape_kind(kind, &p.shape_param),
-            p.dtype.range.as_ref(),
-            self.shape_signed(p.dtype.signed, &p.shape_param),
-        );
+        let (fw, fs) = self.formal_dims_at(key, p);
         // Element WIDTH *and* SIGNEDNESS must match: the alias reads the caller net's
         // own storage, so `b[i]` takes the CALLER's signedness — if that differs from
         // the formal's (`byte b[]` ← `byte unsigned a[]`), a signed element would read

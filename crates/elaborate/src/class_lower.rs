@@ -544,7 +544,7 @@ impl Elaborator<'_> {
             (_, Some(t)) => &t.ports,
             _ => &[],
         };
-        let Some(eff_args) = self.fill_default_args(meth, ports, args) else {
+        let Some(eff_args) = self.fill_default_args(meth, None, ports, args) else {
             return Some(self.placeholder_expr()); // loud already emitted
         };
         // A FILLED default (index ≥ args.len()) lowers in the CALLER scope, but IEEE
@@ -608,7 +608,7 @@ impl Elaborator<'_> {
             (_, Some(t)) => &t.ports,
             _ => &[],
         };
-        let Some(eff_args) = self.fill_default_args("new", ports, args) else {
+        let Some(eff_args) = self.fill_default_args("new", None, ports, args) else {
             return; // loud already emitted
         };
         // A filled ctor default lowers in the caller scope (see `build_class_call`);

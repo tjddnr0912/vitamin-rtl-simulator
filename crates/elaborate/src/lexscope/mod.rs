@@ -253,9 +253,10 @@ pub(crate) struct Scopes {
     /// declared by the module, so `%m` in its body names this (IEEE §21.2.1), whatever
     /// generate scope or frame chain called it (mark [`Mark::Inst`] ; LS3b).
     mark_inst: ScopeRef,
-    /// R19-X1: the scope in force when `func_table` / `task_table` were collected — the
-    /// scope every function / task in them is DECLARED in (mark [`Mark::TfDecl`]). Read
-    /// only by `default_binding_matches_decl_scope` (IEEE 1800 §13.5.4).
+    /// The scope in force when `func_table` / `task_table` were collected — the scope every
+    /// function / task in them is DECLARED in (mark [`Mark::TfDecl`]). Their keys are relative
+    /// to it ; a routine's text is read there (`with_function_scope`, `instance_of_function`),
+    /// and `default_binding_matches_decl_scope` compares with it (IEEE 1800-2017 13.5.3).
     mark_tf_decl: ScopeRef,
     /// The instance scope `decl_pos` describes (mark [`Mark::DeclPos`]): the use-before-
     /// declaration check fires only when a name resolved to THAT scope's binding.
@@ -1378,7 +1379,7 @@ impl Scopes {
         let mut n = from.clone();
         let mut ok = false;
         loop {
-            if n == self.mark_inst.0 {
+            if n == self.mark_tf_decl.0 {
                 ok = true;
                 break;
             }
@@ -1412,7 +1413,7 @@ impl Scopes {
     ) -> Option<Option<KeyAns>> {
         let mut n = self.cur.clone();
         let mut found: Option<Option<KeyAns>> = Some(None);
-        while n != self.mark_inst.0 {
+        while n != self.mark_tf_decl.0 {
             match self.rec_gen_key(&n, bare, reads) {
                 None => {
                     found = None;
